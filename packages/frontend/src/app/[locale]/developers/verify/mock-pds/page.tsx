@@ -74,7 +74,7 @@ function MockPDSContent() {
 
           {redirectUri && !isValidRedirect && (
             <Alert icon={<IconAlertTriangle size={16} />} title="Security Warning" color="red">
-              The provided redirect URI is invalid. Only URLs on this site's own origin are permitted.
+              The provided redirect URI is invalid. Only URLs on the same origin as this page are permitted.
             </Alert>
           )}
 
