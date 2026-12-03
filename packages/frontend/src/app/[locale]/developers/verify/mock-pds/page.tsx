@@ -5,22 +5,18 @@ import { useSearchParams, useRouter, notFound } from 'next/navigation';
 import { IconShieldCheck, IconArrowRight, IconAlertTriangle } from '@tabler/icons-react';
 import { Suspense, useMemo } from 'react';
 
-function isAllowedRedirectUri(uri: string | null): boolean {
-  if (!uri) return false;
+// Only allow redirects back to this app's own origin.
+// The mock PDS is used by E2E tests against our own callback page,
+// so arbitrary external destinations are never needed.
+function toSameOriginUrl(uri: string | null): URL | null {
+  if (!uri || typeof window === 'undefined') return null;
   try {
-    const parsed = new URL(uri);
-    if (parsed.protocol === 'https:') {
-      return true;
-    }
-    if (
-      parsed.protocol === 'http:' &&
-      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]')
-    ) {
-      return true;
-    }
-    return false;
+    const parsed = new URL(uri, window.location.origin);
+    if (parsed.origin !== window.location.origin) return null;
+    // Rebuild from the trusted origin so only path, query and hash come from input
+    return new URL(`${parsed.pathname}${parsed.search}${parsed.hash}`, window.location.origin);
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -38,21 +34,17 @@ function MockPDSContent() {
   const scope = searchParams.get('scope');
   const loginHint = searchParams.get('login_hint');
 
-  const isValidRedirect = useMemo(() => isAllowedRedirectUri(redirectUri), [redirectUri]);
+  const isValidRedirect = useMemo(() => toSameOriginUrl(redirectUri) !== null, [redirectUri]);
 
   const handleApprove = () => {
-    if (!redirectUri || !isValidRedirect) return;
+    const callbackUrl = toSameOriginUrl(redirectUri);
+    if (!callbackUrl) return;
 
-    try {
-      const callbackUrl = new URL(redirectUri);
-      // AT Protocol OAuth typically uses query parameters for the authorization response
-      callbackUrl.searchParams.set('code', 'mock-auth-code-12345');
-      callbackUrl.searchParams.set('state', state || '');
-      
-      window.location.href = callbackUrl.toString();
-    } catch (e) {
-      console.error('Invalid redirect URI', e);
-    }
+    // AT Protocol OAuth typically uses query parameters for the authorization response
+    callbackUrl.searchParams.set('code', 'mock-auth-code-12345');
+    callbackUrl.searchParams.set('state', state || '');
+
+    window.location.assign(callbackUrl.toString());
   };
 
   return (
@@ -82,7 +74,7 @@ function MockPDSContent() {
 
           {redirectUri && !isValidRedirect && (
             <Alert icon={<IconAlertTriangle size={16} />} title="Security Warning" color="red">
-              The provided redirect URI is invalid or insecure. Only https:// schemes or http://localhost are permitted.
+              The provided redirect URI is invalid. Only URLs on the same origin as this page are permitted.
             </Alert>
           )}
 
