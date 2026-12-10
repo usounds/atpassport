@@ -32,7 +32,7 @@ overrides:
   undici: ^7.30.1
   uuid: ^14.0.0
   valibot: ^1.4.2
-  vite: ^8.3.8
+  vite: ^8.4.2
   vitest: ^4.1.12
   yaml: 2.8.3
 
@@ -237,7 +237,7 @@ importers:
         specifier: ^6.3.1
         version: 6.3.1
       js-yaml:
-        specifier: ^4.3.3
+        specifier: ^4.3.2
         version: 4.3.3
       lucide-react:
         specifier: ^1.89.0
@@ -273,7 +273,7 @@ importers:
         specifier: ^4.17.2
         version: 4.17.2
       uuid:
-        specifier: ^14.0.3
+        specifier: ^14.0.0
         version: 14.0.3
       zod:
         specifier: ^4.6.7
@@ -2268,7 +2268,7 @@ packages:
       '@rolldown/plugin-babel': ^0.1.7 || ^0.2.0
       babel-plugin-react-compiler: ^1.0.0
       oxc-transform-react: ^0.145.0
-      vite: ^8.3.8
+      vite: ^8.4.2
     peerDependenciesMeta:
       '@rolldown/plugin-babel':
         optional: true
@@ -2284,7 +2284,7 @@ packages:
       '@rolldown/plugin-babel': ^0.1.7 || ^0.2.0 || ^0.3.0
       babel-plugin-react-compiler: ^1.0.0
       oxc-transform-react: '>=0.152.0 <0.157.0'
-      vite: ^8.3.8
+      vite: ^8.4.2
     peerDependenciesMeta:
       '@rolldown/plugin-babel':
         optional: true
@@ -2326,7 +2326,7 @@ packages:
     resolution: {integrity: sha512-fKShNpKZzupWZuY0z7egydvL0sqW4INEZBEExMBMAa6izlENEVHwoXgdaTCaBZ5fwlr4xf2o1wXC83n9RpO+NA==}
     peerDependencies:
       msw: ^2.4.9
-      vite: ^8.3.8
+      vite: ^8.4.2
     peerDependenciesMeta:
       msw:
         optional: true
@@ -2363,7 +2363,7 @@ packages:
   '@wxt-dev/module-react@1.2.2':
     resolution: {integrity: sha512-+lRLi1r9dAXpLySWSIWHLJ1h/nFzR20iQnx3RNrKyA6oJg4+ClOluVXozHjfPg9Okfy/umtffiOopGayASrg6w==}
     peerDependencies:
-      vite: ^8.3.8
+      vite: ^8.4.2
       wxt: '>=0.19.16'
 
   '@wxt-dev/storage@1.4.0':
@@ -5476,7 +5476,7 @@ packages:
       rolldown: '*'
       rollup: '*'
       unloader: '*'
-      vite: ^8.3.8
+      vite: ^8.4.2
       webpack: '*'
     peerDependenciesMeta:
       '@farmfe/core':
@@ -5629,7 +5629,7 @@ packages:
       '@vitest/ui': 4.1.12
       happy-dom: '*'
       jsdom: '*'
-      vite: ^8.3.8
+      vite: ^8.4.2
     peerDependenciesMeta:
       '@edge-runtime/vm':
         optional: true
@@ -5762,7 +5762,7 @@ packages:
     peerDependencies:
       eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
       typescript: '>=5.4'
-      vite: ^8.3.8
+      vite: ^8.4.2
       web-ext: '>=9.2.0'
     peerDependenciesMeta:
       eslint:
@@ -8637,7 +8637,7 @@ snapshots:
       eslint: 9.39.5(jiti@2.7.0)
       eslint-import-resolver-node: 0.3.10
       eslint-import-resolver-typescript: 3.10.1(eslint-plugin-import@2.32.0(eslint@9.39.5(jiti@2.7.0)))(eslint@9.39.5(jiti@2.7.0))
-      eslint-plugin-import: 2.32.0(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.5(jiti@2.7.0))
+      eslint-plugin-import: 2.32.0(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(eslint@9.39.5(jiti@2.7.0)))(eslint@9.39.5(jiti@2.7.0)))(eslint@9.39.5(jiti@2.7.0))
       eslint-plugin-jsx-a11y: 6.10.2(eslint@9.39.5(jiti@2.7.0))
       eslint-plugin-react: 7.37.5(eslint@9.39.5(jiti@2.7.0))
       eslint-plugin-react-hooks: 7.1.1(eslint@9.39.5(jiti@2.7.0))
@@ -8671,7 +8671,7 @@ snapshots:
       tinyglobby: 0.2.17
       unrs-resolver: 1.13.0
     optionalDependencies:
-      eslint-plugin-import: 2.32.0(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.5(jiti@2.7.0))
+      eslint-plugin-import: 2.32.0(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(eslint@9.39.5(jiti@2.7.0)))(eslint@9.39.5(jiti@2.7.0)))(eslint@9.39.5(jiti@2.7.0))
     transitivePeerDependencies:
       - supports-color
 
@@ -8685,7 +8685,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  eslint-plugin-import@2.32.0(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.5(jiti@2.7.0)):
+  eslint-plugin-import@2.32.0(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(eslint@9.39.5(jiti@2.7.0)))(eslint@9.39.5(jiti@2.7.0)))(eslint@9.39.5(jiti@2.7.0)):
     dependencies:
       '@rtsao/scc': 1.1.0
       array-includes: 3.2.1
