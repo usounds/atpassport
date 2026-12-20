@@ -56,6 +56,7 @@ export default $config({
 
     new sst.aws.Nextjs("AtPassportApp", {
       path: ".",
+      openNextVersion: "4.2.2",
       link: [table, shareTokensTable, verifiedDomainsTable, sessionSecret, nextServerActionsEncryptionKey],
       permissions: [
         {
