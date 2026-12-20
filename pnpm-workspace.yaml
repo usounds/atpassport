@@ -15,7 +15,7 @@ overrides:
   fast-xml-builder: ^1.1.7
   fast-xml-parser: ^5.7.0
   image-size: 2.0.4
-  js-yaml: ^4.3.2
+  js-yaml: ^4.3.3
   launch-editor: ^2.14.2
   minimatch: ^10.0.3
   'multimatch@6.0.0': 8.0.0
@@ -32,8 +32,8 @@ overrides:
   source-map-js: ^1.2.2
   tmp: '>=0.2.6'
   undici: ^7.30.1
-  uuid: ^14.0.0
+  uuid: ^14.0.3
   valibot: ^1.4.2
-  vite: ^8.4.2
+  vite: ^8.4.4
   vitest: ^4.1.12
   yaml: 2.8.3
