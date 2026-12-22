@@ -5,7 +5,7 @@ import { IconPlus, IconLayoutDashboard, IconLogin, IconInfoCircle, IconExternalL
 import { useState, useEffect, useCallback, ChangeEvent, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { initOAuth } from '@/lib/oauth';
-import { createAuthorizationUrl, getSession, listStoredSessions, deleteStoredSession, OAuthUserAgent, Session } from '@atcute/oauth-browser-client';
+import { createAuthorizationUrl, getStoredSession, listStoredSessions, deleteStoredSession, OAuthUserAgent, Session } from '@atcute/oauth-browser-client';
 import { resolveHandle } from '@/lib/actions';
 import { DomainList } from './DomainList';
 import { VerifyDomainStepper } from './VerifyDomainStepper';
@@ -294,7 +294,7 @@ export function DeveloperPortal({
         const storedDids = listStoredSessions();
         if (storedDids.length > 0) {
           try {
-            const existingSession = await getSession(storedDids[0], { allowStale: true });
+            const existingSession = getStoredSession(storedDids[0]);
             if (existingSession) {
               setSession(existingSession);
               await fetchDataRef.current(existingSession);
