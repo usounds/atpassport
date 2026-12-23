@@ -7,6 +7,7 @@ import { registerHandle } from '@/lib/actions';
 import { Link } from '@/i18n/routing';
 import { notifications } from '@mantine/notifications';
 import { isAllowedCallbackUrl } from '@/lib/callback-url';
+import { CancelReturnLink } from '@/components/CancelReturnLink';
 
 export function AddHandleClient({
   handle,
@@ -134,23 +135,7 @@ export function AddHandleClient({
       </Button>
 
       {cancelUrl && (
-        <Button
-          component="a"
-          href={cancelUrl}
-          variant="subtle"
-          color="gray"
-          fullWidth
-          radius="md"
-          data-disabled={loading || undefined}
-          onClick={(event: React.MouseEvent) => {
-            // Works as a plain link before hydration; afterwards, replace so
-            // the back button does not return to @passport.
-            event.preventDefault();
-            if (!loading) window.location.replace(cancelUrl);
-          }}
-        >
-          {tAuth('cancel_and_return', { domain: new URL(cancelUrl).hostname })}
-        </Button>
+        <CancelReturnLink href={cancelUrl} label={tAuth('cancel_and_return')} disabled={loading} />
       )}
     </Stack>
   );

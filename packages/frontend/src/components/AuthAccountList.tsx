@@ -1,8 +1,9 @@
 'use client';
 
-import { Text, Stack, Box, Title, Alert, Button } from '@mantine/core';
+import { Text, Stack, Box, Title, Alert } from '@mantine/core';
 import { AuthAccountItem } from "./AuthAccountItem";
 import { RegisterForm } from "./RegisterForm";
+import { CancelReturnLink } from "./CancelReturnLink";
 import { useTranslations } from "next-intl";
 import { useState, useEffect } from 'react';
 import { refreshAssociation, removeAssociation, moveAssociation } from '@/lib/actions';
@@ -230,21 +231,7 @@ export function AuthAccountList({
       <RegisterForm handleCount={items.length} />
 
       {cancelUrl && (
-        <Button
-          component="a"
-          href={cancelUrl}
-          variant="subtle"
-          color="gray"
-          fullWidth
-          onClick={(event: React.MouseEvent) => {
-            // Works as a plain link before hydration; afterwards, replace so
-            // the back button does not return to @passport.
-            event.preventDefault();
-            window.location.replace(cancelUrl);
-          }}
-        >
-          {t('cancel_and_return', { domain })}
-        </Button>
+        <CancelReturnLink href={cancelUrl} label={t('cancel_and_return')} />
       )}
     </Stack>
   );

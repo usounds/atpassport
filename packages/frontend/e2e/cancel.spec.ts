@@ -14,7 +14,7 @@ test.describe('Cancel and return to the app', () => {
     await expect(page).toHaveURL(/\/ja\/authentication\?/);
     expect(new URL(page.url()).searchParams.get('return_errors')).toBe('1');
 
-    await page.getByRole('link', { name: 'キャンセルして localhost に戻る' }).click();
+    await page.getByRole('link', { name: 'キャンセルして戻る' }).click();
 
     await expect(page).toHaveURL(/\/ja\/example\?/);
     const back = new URL(page.url());
@@ -36,7 +36,7 @@ test.describe('Cancel and return to the app', () => {
     await page.getByRole('button', { name: '@passportにハンドルを追加' }).click();
 
     await expect(page).toHaveURL(/\/ja\/add\?/);
-    await page.getByRole('link', { name: 'キャンセルして localhost に戻る' }).click();
+    await page.getByRole('link', { name: 'キャンセルして戻る' }).click();
 
     await expect(page).toHaveURL(/\/ja\/example\?.*error=access_denied/);
     await expect(page.getByTestId('example-callback-error')).toContainText('code: access_denied');
@@ -63,7 +63,7 @@ test.describe('Cancel and return to the app', () => {
     await page.goto(`/ja/authentication?callback=${callback}&atpstate=atpstate-legacy`);
 
     await expect(page.getByRole('heading', { name: 'ハンドルを選択してください' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /キャンセルして .* に戻る/ })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'キャンセルして戻る' })).toHaveCount(0);
   });
 
   test('does not offer cancel on the add page to clients that did not opt in', async ({ page }) => {
@@ -71,7 +71,7 @@ test.describe('Cancel and return to the app', () => {
     await page.goto(`/ja/add?handle=test.bsky.social&callback=${callback}&atpstate=atpstate-legacy`);
 
     await expect(page.getByRole('button', { name: /登録して進む/ })).toBeVisible();
-    await expect(page.getByRole('link', { name: /キャンセルして .* に戻る/ })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'キャンセルして戻る' })).toHaveCount(0);
   });
 
   test('does not offer cancel without an atpstate even if the client opted in', async ({ page }) => {
@@ -79,6 +79,6 @@ test.describe('Cancel and return to the app', () => {
     await page.goto(`/ja/authentication?callback=${callback}&return_errors=1`);
 
     await expect(page.getByRole('heading', { name: 'ハンドルを選択してください' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /キャンセルして .* に戻る/ })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'キャンセルして戻る' })).toHaveCount(0);
   });
 });

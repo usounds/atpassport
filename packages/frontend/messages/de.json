@@ -51,7 +51,7 @@
     "unverified_domain_message": "Diese Domain ({domain}) wurde nicht von @passport verifiziert. Stellen Sie sicher, dass Sie dieser Seite vertrauen.",
     "loopback_warning_title": "Entwicklungs-Client (localhost)",
     "loopback_warning_message": "Diese Anfrage wurde von localhost gesendet. Sie fungiert als Loopback-Client für Entwicklungszwecke. Bitte stellen Sie sicher, dass dies eine vertrauenswürdige Entwicklungsumgebung ist.",
-    "cancel_and_return": "Abbrechen und zu {domain} zurückkehren"
+    "cancel_and_return": "Abbrechen und zurück"
   },
   "Add": {
     "title": "Handle hinzufügen",

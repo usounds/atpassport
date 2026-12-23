@@ -55,7 +55,7 @@ vi.mock('next-intl', async (importOriginal) => {
             'cancel': 'Cancel',
             'unverified_domain_title': 'Unverified Domain',
             'unverified_domain_message': 'Domain {domain} is not verified',
-            'cancel_and_return': 'Cancel and return to {domain}',
+            'cancel_and_return': 'Cancel and go back',
           };
           let msg = messages[key] || key;
           if (values) {
@@ -274,7 +274,7 @@ describe('AuthAccountList', () => {
 
   it('hides the cancel button for clients that did not opt in', () => {
     render(<AuthAccountList initialItems={mockItems} domain="example.com" callback="https://callback.com" />);
-    expect(screen.queryByText('Cancel and return to example.com')).not.toBeInTheDocument();
+    expect(screen.queryByText('Cancel and go back')).not.toBeInTheDocument();
   });
 
   it('returns to the app with the cancel URL when the user cancels', () => {
@@ -288,7 +288,7 @@ describe('AuthAccountList', () => {
         cancelUrl={cancelUrl}
       />,
     );
-    const link = screen.getByRole('link', { name: 'Cancel and return to example.com' });
+    const link = screen.getByRole('link', { name: 'Cancel and go back' });
     expect(link).toHaveAttribute('href', cancelUrl);
     fireEvent.click(link);
     expect(window.location.replace).toHaveBeenCalledWith(cancelUrl);
