@@ -122,7 +122,11 @@
     "pds_url": "PDS URL",
     "atpstate": "atpstate",
     "returned_params": "返却されたカスタムパラメータ",
-    "try_another": "別のハンドルで試す"
+    "try_another": "別のハンドルで試す",
+    "cancelled_title": "キャンセルされました",
+    "cancelled_message": "@passport でキャンセルされたため、ログインしていません。アプリではここでログイン画面に戻します。",
+    "callback_error_title": "コールバックの検証に失敗しました",
+    "callback_error_message": "もう一度ログインを試してください。"
   },
   "Developers": {
     "title": "開発者ポータル",

@@ -1,5 +1,5 @@
 import { ExampleAppClient } from './ExampleAppClient';
-import { AtPassport, readAtpstateCookie } from '@atpassport/client/core';
+import { AtPassport, AtPassportError, readAtpstateCookie } from '@atpassport/client/core';
 import { headers } from 'next/headers';
 
 export default async function ExamplePage({
@@ -19,7 +19,8 @@ export default async function ExamplePage({
   const callbackUrl = `${baseUrl}${pathname}`;
 
   let initialResult = null;
-  if (sParams.username || sParams.handle) {
+  let initialError: string | null = null;
+  if (sParams.username || sParams.handle || sParams.error) {
     const atp = new AtPassport({
       callbackUrl,
       baseUrl,
@@ -40,7 +41,12 @@ export default async function ExamplePage({
       const expectedState = readAtpstateCookie(headerList.get('cookie'));
       initialResult = atp.parseCallback(url, expectedState);
     } catch (e) {
-      console.error('Server-side parseCallback failed:', e);
+      if (e instanceof AtPassportError) {
+        initialError = e.code;
+      }
+      if (!(e instanceof AtPassportError && e.code === 'access_denied')) {
+        console.error('Server-side parseCallback failed:', e);
+      }
     }
   }
 
@@ -48,6 +54,7 @@ export default async function ExamplePage({
     <ExampleAppClient 
       locale={locale} 
       initialResult={initialResult} 
+      initialError={initialError}
     />
   );
 }

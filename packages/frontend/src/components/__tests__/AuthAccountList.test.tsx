@@ -288,7 +288,9 @@ describe('AuthAccountList', () => {
         cancelUrl={cancelUrl}
       />,
     );
-    fireEvent.click(screen.getByText('Cancel and return to example.com'));
+    const link = screen.getByRole('link', { name: 'Cancel and return to example.com' });
+    expect(link).toHaveAttribute('href', cancelUrl);
+    fireEvent.click(link);
     expect(window.location.replace).toHaveBeenCalledWith(cancelUrl);
   });
 });

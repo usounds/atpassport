@@ -1,8 +1,8 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Container, Title, Text, Stack, TextInput, ActionIcon, Group, Button, Paper, Divider, Table, Box, Tabs } from '@mantine/core';
-import { IconPlus, IconTrash, IconUserCircle, IconUserPlus, IconSettings, IconRefresh } from '@tabler/icons-react';
+import { Alert, Container, Title, Text, Stack, TextInput, ActionIcon, Group, Button, Paper, Divider, Table, Box, Tabs } from '@mantine/core';
+import { IconPlus, IconTrash, IconUserCircle, IconUserPlus, IconSettings, IconRefresh, IconAlertTriangle } from '@tabler/icons-react';
 import { useTranslations } from 'next-intl';
 import { useRouter, usePathname } from 'next/navigation';
 import { AtPassport, requestHandleAssist, setAtpstateCookie } from '@atpassport/client/core';
@@ -22,9 +22,11 @@ type SupportedLang = 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es';
 interface ExampleAppClientProps {
   locale: string;
   initialResult?: AuthResult | null;
+  /** AtPassportError code from parsing the callback, if it failed. */
+  initialError?: string | null;
 }
 
-export function ExampleAppClient({ locale, initialResult }: ExampleAppClientProps) {
+export function ExampleAppClient({ locale, initialResult, initialError = null }: ExampleAppClientProps) {
   const t = useTranslations('Example');
   const router = useRouter();
   const pathname = usePathname();
@@ -173,6 +175,21 @@ export function ExampleAppClient({ locale, initialResult }: ExampleAppClientProp
             <Text c="dimmed" size="sm">{t('description')}</Text>
           </Box>
         </header>
+
+        {!result && initialError && (
+          <Alert
+            data-testid="example-callback-error"
+            variant="light"
+            color={initialError === 'access_denied' ? 'gray' : 'red'}
+            icon={<IconAlertTriangle size={18} />}
+            title={initialError === 'access_denied' ? t('cancelled_title') : t('callback_error_title')}
+          >
+            <Text size="sm">
+              {initialError === 'access_denied' ? t('cancelled_message') : t('callback_error_message')}
+            </Text>
+            <Text size="xs" c="dimmed" ff="monospace" mt={4}>code: {initialError}</Text>
+          </Alert>
+        )}
 
         {!result ? (
           <Tabs variant="pills" defaultValue="auth" radius="md">

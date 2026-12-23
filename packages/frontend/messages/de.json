@@ -122,7 +122,11 @@
     "pds_url": "PDS-URL",
     "atpstate": "atpstate",
     "returned_params": "Zurückgegebene benutzerdefinierte Parameter",
-    "try_another": "Mit anderem Handle versuchen"
+    "try_another": "Mit anderem Handle versuchen",
+    "cancelled_title": "Abgebrochen",
+    "cancelled_message": "Der Vorgang wurde auf @passport abgebrochen, daher ist niemand angemeldet. Eine echte App würde hier zur Anmeldeseite zurückkehren.",
+    "callback_error_title": "Callback-Prüfung fehlgeschlagen",
+    "callback_error_message": "Bitte versuche erneut, dich anzumelden."
   },
   "Developers": {
     "title": "Entwickler-Portal",

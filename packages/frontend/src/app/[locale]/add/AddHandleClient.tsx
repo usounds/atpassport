@@ -135,12 +135,19 @@ export function AddHandleClient({
 
       {cancelUrl && (
         <Button
+          component="a"
+          href={cancelUrl}
           variant="subtle"
           color="gray"
           fullWidth
           radius="md"
-          disabled={loading}
-          onClick={() => window.location.replace(cancelUrl)}
+          data-disabled={loading || undefined}
+          onClick={(event: React.MouseEvent) => {
+            // Works as a plain link before hydration; afterwards, replace so
+            // the back button does not return to @passport.
+            event.preventDefault();
+            if (!loading) window.location.replace(cancelUrl);
+          }}
         >
           {tAuth('cancel_and_return', { domain: new URL(cancelUrl).hostname })}
         </Button>

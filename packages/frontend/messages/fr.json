@@ -122,7 +122,11 @@
     "pds_url": "URL du PDS",
     "atpstate": "atpstate",
     "returned_params": "Paramètres personnalisés retournés",
-    "try_another": "Essayer avec un autre handle"
+    "try_another": "Essayer avec un autre handle",
+    "cancelled_title": "Annulé",
+    "cancelled_message": "L'utilisateur a annulé sur @passport, personne n'est donc connecté. Une vraie application reviendrait ici à sa page de connexion.",
+    "callback_error_title": "Échec de la vérification du callback",
+    "callback_error_message": "Veuillez réessayer de vous connecter."
   },
   "Developers": {
     "title": "Portail développeur",

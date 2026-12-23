@@ -122,7 +122,11 @@
     "pds_url": "URL del PDS",
     "atpstate": "atpstate",
     "returned_params": "Parámetros Personalizados Devueltos",
-    "try_another": "Probar con otro handle"
+    "try_another": "Probar con otro handle",
+    "cancelled_title": "Cancelado",
+    "cancelled_message": "El usuario canceló en @passport, así que nadie ha iniciado sesión. Una app real volvería aquí a su pantalla de inicio de sesión.",
+    "callback_error_title": "Error al verificar el callback",
+    "callback_error_message": "Vuelve a intentar iniciar sesión."
   },
   "Developers": {
     "title": "Portal de Desarrolladores",

@@ -231,10 +231,17 @@ export function AuthAccountList({
 
       {cancelUrl && (
         <Button
+          component="a"
+          href={cancelUrl}
           variant="subtle"
           color="gray"
           fullWidth
-          onClick={() => window.location.replace(cancelUrl)}
+          onClick={(event: React.MouseEvent) => {
+            // Works as a plain link before hydration; afterwards, replace so
+            // the back button does not return to @passport.
+            event.preventDefault();
+            window.location.replace(cancelUrl);
+          }}
         >
           {t('cancel_and_return', { domain })}
         </Button>
