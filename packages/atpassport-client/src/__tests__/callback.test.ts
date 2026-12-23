@@ -90,7 +90,7 @@ describe('parseCallback: username / handle', () => {
   });
 
   it('accepts a 63-char label', () => {
-    const username = `${'a'.repeat(63)}.example`;
+    const username = `${'a'.repeat(63)}.test`;
     expect(passport.parseCallback(callback({ username }), 's').username).toBe(username);
   });
 
@@ -103,7 +103,7 @@ describe('parseCallback: username / handle', () => {
 });
 
 describe('parseCallback: did', () => {
-  it.each(['did:plc:abc123', 'did:web:example.com', 'did:web:localhost%3A3000'])('accepts %s', (did) => {
+  it.each(['did:plc:abc123', 'did:web:example.com', 'did:web:alice.bsky.social'])('accepts %s', (did) => {
     expect(passport.parseCallback(callback({ did }), 's').did).toBe(did);
   });
 

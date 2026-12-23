@@ -147,7 +147,7 @@ window.location.href = url;
 
 | `code` | 発生条件 |
 | :--- | :--- |
-| `invalid_options` | `callbackUrl` が絶対URLではない、`lang` が未対応、または cookie ヘルパーのオプションが不正 |
+| `invalid_options` | `callbackUrl`・`baseUrl`・FedCM の `configURL` が `https:` の URL ではない（`http:` は localhost のみ可）、`lang` が未対応、`generateAddUrl` にハンドルでも DID でもない値を渡した、または cookie ヘルパーのオプションが不正 |
 | `reserved_param` | `username`・`handle`・`did`・`pdsurl`・`atpstate`・`error` をカスタムパラメータに使用した |
 | `missing_params` | `requiredParams` のパラメータが欠けている、または空 |
 | `callback_mismatch` | コールバックのオリジンまたはパスが `callbackUrl` と一致しない |
@@ -155,8 +155,8 @@ window.location.href = url;
 | `state_mismatch` | `atpstate` が `expectedState` と一致しない（CSRFの可能性） |
 | `access_denied` | ユーザーが @passport でキャンセルした |
 | `service_error` | @passport がそのほかの `error` を返した（`err.serviceError` を参照） |
-| `invalid_callback` | `parseCallback` に渡した URL が絶対URLではない、`username`/`handle`・`did`・`pdsurl` が欠けている・不正な形式、または `pdsurl` が公開された `https:` の URL ではない |
-| `invalid_token` | FedCMの入力補助トークンを解析できない |
+| `invalid_callback` | `parseCallback` に渡した URL が絶対URLではない、または `username`/`handle`・`did`・`pdsurl` が欠けている・規則に合わない（[基本パラメータ](#基本パラメータparsecallback-で自動取得されるもの) を参照） |
+| `invalid_token` | FedCMの入力補助トークンを解析できない、またはその `username`・`did` が `parseCallback` と同じ規則に合わない |
 | `crypto_unavailable` | Web Crypto API が利用できない |
 
 ## UI組み込み用の標準テキスト・アイコン
@@ -253,10 +253,12 @@ button.addEventListener('click', async () => {
 
 いずれも **ユーザーが @passport で選んだヒントであり、検証済みの本人情報ではありません**（[使い方](#使い方) の警告を参照）。
 
-- **`username`**: ユーザーが選んだハンドル（例: `alice.bsky.social`）。atproto の OAuth に渡してください。
+- **`username`**: ユーザーが選んだハンドル（例: `alice.bsky.social`）。atproto の OAuth に渡してください。atproto の仕様で禁止されている TLD（`.alt`・`.arpa`・`.example`・`.internal`・`.invalid`・`.local`・`.localhost`・`.onion`）のハンドルは拒否します。解決すると内部のホストに接続してしまうためです。`.test` は開発用に許可しています。
 - **`handle`**: `username` と同じ値。
-- **`did`**: @passport がそのハンドルに紐付けている DID（例: `did:plc:xxxxxxxx`）。未検証のため、ユーザーの本人情報として使わないでください。
-- **`pdsurl`**: @passport がそのハンドルに紐付けている PDS の URL。未検証のため、サーバーからアクセスしないでください。`parseCallback` は公開された `https:` の URL だけを受け付けます（`callbackUrl` 自体が localhost の場合に限り、localhost も可）。
+- **`did`**: @passport がそのハンドルに紐付けている DID（例: `did:plc:xxxxxxxx`）。未検証のため、ユーザーの本人情報として使わないでください。受け付けるのは `did:plc` と、ホスト名だけの `did:web` です。`did:web` のホストには `pdsurl` と同じ規則を適用し、ポート指定は localhost の場合だけ認めます。
+- **`pdsurl`**: @passport がそのハンドルに紐付けている PDS の URL。未検証のため、サーバーからアクセスしないでください。`parseCallback` は、公開されたホストの `https:` の URL だけを受け付けます。プライベートや予約済みの IP アドレス、IPv6 アドレスの直接指定、ドットを含まないホスト名、特殊用途の TLD（`.internal`・`.local` など）、認証情報入りの URL は拒否します。`callbackUrl` 自体が localhost の場合に限り、localhost も可です。
+
+FedCM のトークン解析（`parseHandleAssistToken`）も、`username` と `did` に同じ規則を適用します。
 - **`atpstate`**: `generateAuthUrl()` / `generateAddUrl()` が生成する CSRF 対策用のステート文字列。
 
 ※ `@atpassport/client` を使った標準の `generateAuthUrl` → `parseCallback` フローでは、@passport は安全に `&username=...` のように標準的なクエリパラメータとして追記する形を採っているため、`parseCallback()` を使うことで、全ての情報を簡単に受け取ることができます。
@@ -374,9 +376,9 @@ cookie の期限切れや、別のブラウザでコールバックを開いた�
 
 特定のハンドルを登録してもらいたい場合は、これまでどおり `generateAddUrl(handle, customParams)` を使ってください。
 
-### 8. `callbackUrl` を絶対 URL にする
+### 8. `callbackUrl` を https の絶対 URL にする
 
-`new AtPassport()` は、`/callback` のような相対 URL を渡すと `invalid_options` を投げるようになりました。`` `${window.location.origin}/callback` `` のようにオリジンから組み立ててください。
+`new AtPassport()` は、`callbackUrl`（指定した場合は `baseUrl`・`fedcm.configURL` も）が `https:` の絶対 URL でないと `invalid_options` を投げるようになりました。`http:` は開発用に localhost の場合だけ受け付けます。`` `${window.location.origin}/callback` `` のようにオリジンから組み立ててください。開発サーバーに LAN の IP アドレスでアクセスしている場合は、https か `localhost` を使ってください。
 
 ### 9. `access_denied` に対応し、`error` をカスタムパラメータに使わない
 
@@ -399,6 +401,6 @@ cookie の期限切れや、別のブラウザでコールバックを開いた�
 - [ ] `AtPassportIcon` を `@atpassport/client/ui` から読み込んでいる
 - [ ] エラー処理で `error.message` ではなく `error.code` を見ている
 - [ ] `generateAuthUrl(…, { handle })` の呼び出しが残っていない
-- [ ] `callbackUrl` が絶対 URL になっている
+- [ ] `callbackUrl`（指定した場合は `baseUrl` も）が `https:` の絶対 URL になっている（開発時は `http://localhost` も可）
 - [ ] `access_denied` のときにログイン画面へ戻している
 - [ ] `error` という名前のカスタムパラメータを使っていない

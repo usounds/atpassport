@@ -29,7 +29,7 @@ function packageImports(file: string, seen = new Set<string>()): Set<string> {
 }
 
 describe('entry points', () => {
-  it.each(['index.ts', 'core.ts', 'cookie.ts', 'errors.ts'])('%s does not depend on React or any other package', (file) => {
+  it.each(['index.ts', 'core.ts', 'cookie.ts', 'errors.ts', 'validation.ts'])('%s does not depend on React or any other package', (file) => {
     expect([...packageImports(resolve(SRC, file))]).toEqual([]);
   });
 

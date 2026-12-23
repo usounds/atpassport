@@ -23,16 +23,17 @@ export default async function CallbackPage({
   // AtPassport からの戻りをサーバーサイドで解析
   let parsedHandle: string | null = null;
   if (sParams.username) {
-    const atp = new AtPassport({
-      callbackUrl,
-      baseUrl,
-      lang: locale as 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es',
-    });
     const url = new URL(callbackUrl);
     Object.entries(sParams).forEach(([k, v]) => {
       if (typeof v === 'string') url.searchParams.set(k, v);
     });
     try {
+      // Inside try: the constructor rejects e.g. plain-http non-localhost origins.
+      const atp = new AtPassport({
+        callbackUrl,
+        baseUrl,
+        lang: locale as 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es',
+      });
       const expectedState = readAtpstateCookie(headerList.get('cookie'), atpstateCookieOptions(protocol));
       const parsed = atp.parseCallback(url, expectedState);
       parsedHandle = parsed.username;

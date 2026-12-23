@@ -143,7 +143,7 @@ test.describe('Developer Portal E2E', () => {
             token: JSON.stringify({
               v: 1,
               did: 'did:plc:fedcm-developer',
-              username: 'selected.example',
+              username: 'selected.test',
             }),
           }),
         },

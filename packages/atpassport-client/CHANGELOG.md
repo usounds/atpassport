@@ -10,7 +10,7 @@ First 1.0 beta. The API is intended to be final; breaking changes may still land
 
 - **`parseCallback(url, expectedState)` now requires `expectedState`.** Passing `undefined`, `null`, or `""` throws `missing_state` instead of silently skipping the CSRF check.
 - **`parseCallback` validates the callback.** `username` (or `handle`), `did`, and `pdsurl` must be present and well-formed. Otherwise it throws `invalid_callback`. The result fields are now `string` instead of `string | null`, and `username`/`handle` are lowercased.
-- **`pdsurl` must be a public `https:` URL** (SSRF hardening). Loopback hosts are accepted only when `callbackUrl` itself is loopback (local development). Private, link-local, CGNAT, multicast and other non-public IP literals, IPv6 literals, and URLs with credentials are rejected. Never fetch `pdsUrl` from a server regardless; a public hostname can still resolve to an internal address.
+- **`pdsurl` must be a public `https:` URL** (SSRF hardening). Loopback hosts are accepted only when `callbackUrl` itself is loopback (local development). Private, link-local, CGNAT, multicast and other non-public IP literals, IPv6 literals, single-label hosts, special-use TLDs (`.internal`, `.local`, `.arpa`, `.onion`, …), and URLs with credentials are rejected. Never fetch `pdsUrl` from a server regardless; a public hostname can still resolve to an internal address.
 - **`requiredParams` is now an array of names** and is enforced at compile time.
   - Before: `requiredParams: { returnTo: 'string' }`
   - After: `requiredParams: ['returnTo']`
@@ -22,13 +22,17 @@ First 1.0 beta. The API is intended to be final; breaking changes may still land
 - **`error` is a reserved callback parameter.** Using it in `requiredParams` or custom parameters throws `reserved_param`.
 - **A cancel on @passport now reaches your callback.** URLs from `generateAuthUrl()` / `generateAddUrl()` carry `return_errors=1`, so @passport shows a "Cancel and return" button. The callback then gets `error=access_denied`, and `parseCallback` throws `access_denied` (after verifying the state). 0.2.x clients do not send the flag and never receive error callbacks.
 - **Unsupported `lang` values throw `invalid_options`** at construction (relevant for untyped JavaScript).
+- **`callbackUrl`, `baseUrl`, and `fedcm.configURL` must be `https:`** (`http:` only on localhost), without credentials; otherwise the constructor (or `requestHandleAssist`) throws `invalid_options`.
+- **`generateAddUrl(handle)` validates its argument** and throws `invalid_options` unless it is a valid handle or DID.
+- **Handles under TLDs the atproto spec disallows** (`.alt`, `.arpa`, `.example`, `.internal`, `.invalid`, `.local`, `.localhost`, `.onion`) are rejected by `parseCallback` (`invalid_callback`), `parseHandleAssistToken` (`invalid_token`), and `generateAddUrl`.
+- **Only `did:plc` and host-only `did:web` DIDs are accepted**, by `parseCallback` and `parseHandleAssistToken` alike. A `did:web` host must pass the same public-host rules as `pdsurl` (loopback only in local development; ports only on loopback).
 - Node.js 20 or later is required.
 
 ### Security
 
 - The callback result is documented as **user-editable hints, not authentication**: never create a session from `did`/`username`, never fetch `pdsUrl` server-side, and validate custom parameters such as `returnTo`. The README example shows an open-redirect-safe `returnTo` check.
 - The atpstate cookie helpers default to the name **`__Host-atpstate`**, which a sibling subdomain cannot plant or overwrite (cookie tossing). Options that would make a `__Host-`/`__Secure-` cookie invalid throw `invalid_options` instead of being dropped silently by the browser. For plain-http local development, pass `{ name: 'atpstate' }` to every helper.
-- `service_error` no longer echoes the raw callback `error` value in `message`. `serviceError` is set only for plain codes matching `/^[a-z0-9_]{1,64}$/`.
+- Error messages no longer echo request data: `service_error` omits the raw callback `error` value, and `callback_mismatch` reports only the expected origin/path. `serviceError` is set only for plain codes matching `/^[a-z0-9_]{1,64}$/`.
 
 ### Added
 

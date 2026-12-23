@@ -59,7 +59,7 @@ describe('generateAuthUrl', () => {
   it('opts in to error callbacks with return_errors=1', () => {
     const passport = new AtPassport({ callbackUrl });
     expect(new URL(passport.generateAuthUrl().url).searchParams.get('return_errors')).toBe('1');
-    expect(new URL(passport.generateAddUrl('a.example').url).searchParams.get('return_errors')).toBe('1');
+    expect(new URL(passport.generateAddUrl('a.bsky.social').url).searchParams.get('return_errors')).toBe('1');
   });
 
   it('does not put return_errors on the callback URL', () => {
@@ -97,10 +97,10 @@ describe('generateAuthUrl', () => {
 
 describe('generateAddUrl', () => {
   it('targets /add with the handle, callback and atpstate', () => {
-    const { url, atpstate } = new AtPassport({ callbackUrl }).generateAddUrl('bob.example');
+    const { url, atpstate } = new AtPassport({ callbackUrl }).generateAddUrl('bob.bsky.social');
     const parsed = new URL(url);
     expect(parsed.pathname).toBe('/add');
-    expect(parsed.searchParams.get('handle')).toBe('bob.example');
+    expect(parsed.searchParams.get('handle')).toBe('bob.bsky.social');
     expect(parsed.searchParams.get('callback')).toBe(callbackUrl);
     expect(parsed.searchParams.get('atpstate')).toBe(atpstate);
   });
@@ -108,7 +108,7 @@ describe('generateAddUrl', () => {
   it('enforces requiredParams like generateAuthUrl', () => {
     const passport = new AtPassport({ callbackUrl, requiredParams: ['returnTo'] });
     // @ts-expect-error customParams is required
-    expect(() => passport.generateAddUrl('bob.example'))
+    expect(() => passport.generateAddUrl('bob.bsky.social'))
       .toThrow(expect.objectContaining({ code: 'missing_params' }));
   });
 });

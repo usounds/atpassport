@@ -22,12 +22,6 @@ export default async function ExamplePage({
   let initialResult = null;
   let initialError: string | null = null;
   if (sParams.username || sParams.handle || sParams.error) {
-    const atp = new AtPassport({
-      callbackUrl,
-      baseUrl,
-      lang: locale as 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es',
-    });
-    
     // Construct the full URL for parseCallback
     const url = new URL(callbackUrl);
     Object.entries(sParams).forEach(([key, value]) => {
@@ -39,6 +33,12 @@ export default async function ExamplePage({
     });
 
     try {
+      // Inside try: the constructor rejects e.g. plain-http non-localhost origins.
+      const atp = new AtPassport({
+        callbackUrl,
+        baseUrl,
+        lang: locale as 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es',
+      });
       const expectedState = readAtpstateCookie(headerList.get('cookie'), atpstateCookieOptions(protocol));
       initialResult = atp.parseCallback(url, expectedState);
     } catch (e) {

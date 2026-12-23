@@ -1,4 +1,11 @@
 import { AtPassportError } from "./errors";
+import {
+  isAllowedDid,
+  isAllowedHandle,
+  isAllowedRemoteUrl,
+  isLoopbackHost,
+  parseServiceUrl,
+} from "./validation";
 
 /**
  * Represents a Decentralized Identifier (DID).
@@ -75,8 +82,6 @@ type IdentityCredentialResult = Credential & {
   token?: unknown;
 };
 
-const DID_PATTERN = /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/;
-const HANDLE_PATTERN = /^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
 
 export function parseHandleAssistToken(token: string): HandleAssistResult {
   const invalid = () => new AtPassportError("invalid_token", "Invalid @passport handle assist token.");
@@ -99,10 +104,10 @@ export function parseHandleAssistToken(token: string): HandleAssistResult {
     payload.v !== 1 ||
     !("did" in payload) ||
     typeof payload.did !== "string" ||
-    !DID_PATTERN.test(payload.did) ||
+    !isAllowedDid(payload.did, false) ||
     !("username" in payload) ||
     typeof payload.username !== "string" ||
-    !HANDLE_PATTERN.test(payload.username)
+    !isAllowedHandle(payload.username)
   ) {
     throw invalid();
   }
@@ -165,6 +170,11 @@ export function isHandleAssistSupported(): boolean {
 export async function requestHandleAssist(
   options: HandleAssistOptions = {},
 ): Promise<HandleAssistResult | null> {
+  const configURL = parseServiceUrl(
+    "configURL",
+    options.configURL ?? `${AT_PASSPORT_MAINNET}/fedcm/config.json`,
+  ).toString();
+
   if (!isHandleAssistSupported()) {
     return options.fallback ? await options.fallback() : null;
   }
@@ -175,7 +185,7 @@ export async function requestHandleAssist(
         context: "use",
         providers: [
           {
-            configURL: options.configURL ?? `${AT_PASSPORT_MAINNET}/fedcm/config.json`,
+            configURL,
             clientId: options.clientId ?? window.location.origin,
             fields: ["username", "picture"],
           },
@@ -329,51 +339,6 @@ function generateUuid(): string {
   throw new AtPassportError("crypto_unavailable", "Web Crypto API is required to generate atpstate.");
 }
 
-function isLoopbackHost(host: string): boolean {
-  return host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || /^127(\.\d{1,3}){3}$/.test(host);
-}
-
-/** IPv4 literals in private, loopback, link-local, CGNAT, benchmark, multicast or reserved ranges. */
-function isNonPublicIpv4(host: string): boolean {
-  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (!match) return false;
-  const [a, b] = [Number(match[1]), Number(match[2])];
-  return a === 0 || a === 10 || a === 127 || a >= 224 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 192 && b === 0 && Number(match[3]) === 0) ||
-    (a === 198 && (b === 18 || b === 19));
-}
-
-/**
- * Accepts only URLs that plausibly point at a public PDS. This narrows, but
- * cannot remove, SSRF risk: a public hostname may still resolve to an
- * internal address. Never fetch `pdsUrl` from a server; use the PDS that
- * atproto OAuth resolves instead.
- *
- * @param allowLoopback Allow loopback hosts (including over http) because the
- *                      app itself runs on loopback, i.e. local development.
- */
-function isAllowedPdsUrl(value: string, allowLoopback: boolean): boolean {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return false;
-  }
-  if (url.username || url.password) return false;
-
-  const host = url.hostname.toLowerCase();
-  if (isLoopbackHost(host)) {
-    return allowLoopback && (url.protocol === "https:" || url.protocol === "http:");
-  }
-  if (url.protocol !== "https:") return false;
-  if (host.startsWith("[")) return false; // IPv6 literals (link-local, ULA, mapped, ...)
-  return !isNonPublicIpv4(host);
-}
-
 /**
  * AtPassport Client
  * Facilitates the integration of @passport handle selection into
@@ -395,12 +360,7 @@ export class AtPassport<R extends string = never> {
    *         `reserved_param` if `requiredParams` contains a reserved name.
    */
   constructor(options: AtPassportOptions<R>) {
-    let callbackUrl: URL;
-    try {
-      callbackUrl = new URL(options.callbackUrl);
-    } catch (cause) {
-      throw new AtPassportError("invalid_options", "callbackUrl must be an absolute URL.", { cause });
-    }
+    const callbackUrl = parseServiceUrl("callbackUrl", options.callbackUrl);
 
     const requiredKeys = options.requiredParams ?? [];
     const reserved = requiredKeys.filter(key =>
@@ -420,7 +380,7 @@ export class AtPassport<R extends string = never> {
       );
     }
 
-    this.baseUrl = (options.baseUrl || AT_PASSPORT_MAINNET).replace(/\/$/, "");
+    this.baseUrl = parseServiceUrl("baseUrl", options.baseUrl || AT_PASSPORT_MAINNET).toString().replace(/\/$/, "");
     this.callbackUrl = callbackUrl;
     this.lang = options.lang;
     this.requiredKeys = [...requiredKeys];
@@ -429,6 +389,9 @@ export class AtPassport<R extends string = never> {
       : options.fedcm && typeof options.fedcm === "object"
         ? options.fedcm
         : null;
+    if (this.fedCm?.configURL !== undefined) {
+      parseServiceUrl("fedcm.configURL", this.fedCm.configURL);
+    }
   }
 
   isHandleAssistSupported(): boolean {
@@ -526,6 +489,9 @@ export class AtPassport<R extends string = never> {
     handle: string,
     ...[customParams]: AtPassportCustomParamsArg<R>
   ): { url: string; atpstate: string } {
+    if (typeof handle !== "string" || !(isAllowedHandle(handle) || isAllowedDid(handle, false))) {
+      throw new AtPassportError("invalid_options", "generateAddUrl needs a valid atproto handle or DID.");
+    }
     return this._buildUrl("add", customParams, { handle });
   }
 
@@ -567,14 +533,14 @@ export class AtPassport<R extends string = never> {
     if (url.origin !== this.callbackUrl.origin) {
       throw new AtPassportError(
         "callback_mismatch",
-        `Callback URL origin mismatch. Expected: ${this.callbackUrl.origin}, Got: ${url.origin}`
+        `Callback URL origin mismatch. Expected: ${this.callbackUrl.origin}`
       );
     }
 
     if (url.pathname !== this.callbackUrl.pathname) {
       throw new AtPassportError(
         "callback_mismatch",
-        `Callback URL pathname mismatch. Expected: ${this.callbackUrl.pathname}, Got: ${url.pathname}`
+        `Callback URL pathname mismatch. Expected: ${this.callbackUrl.pathname}`
       );
     }
 
@@ -608,17 +574,19 @@ export class AtPassport<R extends string = never> {
     }
 
     const rawUsername = url.searchParams.get("username") ?? url.searchParams.get("handle");
-    if (!rawUsername || !HANDLE_PATTERN.test(rawUsername)) {
+    const devLoopback = isLoopbackHost(this.callbackUrl.hostname);
+
+    if (!rawUsername || !isAllowedHandle(rawUsername)) {
       throw new AtPassportError("invalid_callback", "Callback is missing a valid username.");
     }
 
     const did = url.searchParams.get("did");
-    if (!did || !DID_PATTERN.test(did)) {
+    if (!did || !isAllowedDid(did, devLoopback)) {
       throw new AtPassportError("invalid_callback", "Callback is missing a valid did.");
     }
 
     const pdsUrl = url.searchParams.get("pdsurl");
-    if (!pdsUrl || !isAllowedPdsUrl(pdsUrl, isLoopbackHost(this.callbackUrl.hostname.toLowerCase()))) {
+    if (!pdsUrl || !isAllowedRemoteUrl(pdsUrl, devLoopback)) {
       throw new AtPassportError("invalid_callback", "Callback is missing a valid pdsurl.");
     }
 
