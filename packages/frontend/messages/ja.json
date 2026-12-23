@@ -217,5 +217,13 @@
     "description": "所有権の確認が完了し、@passport に登録されているドメインのリストです。",
     "verified_by": "確認者",
     "no_domains": "ドメインはまだありません。"
+  },
+  "Errors": {
+    "not_found_title": "ページが見つかりません",
+    "not_found_message": "お探しのページは存在しないか、移動した可能性があります。",
+    "error_title": "エラーが発生しました",
+    "error_message": "予期しないエラーが発生しました。しばらくしてからもう一度お試しください。",
+    "retry": "もう一度試す",
+    "back_home": "ホームに戻る"
   }
 }

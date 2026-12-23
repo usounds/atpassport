@@ -217,5 +217,13 @@
     "description": "List of domains registered and verified for ownership.",
     "verified_by": "Verified by",
     "no_domains": "No domains yet."
+  },
+  "Errors": {
+    "not_found_title": "Page not found",
+    "not_found_message": "The page you are looking for does not exist or has moved.",
+    "error_title": "Something went wrong",
+    "error_message": "An unexpected error occurred. Please try again in a moment.",
+    "retry": "Try again",
+    "back_home": "Back to home"
   }
 }

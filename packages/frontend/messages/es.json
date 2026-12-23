@@ -217,5 +217,13 @@
     "description": "Lista de dominios registrados con propiedad verificada.",
     "verified_by": "Verificado por",
     "no_domains": "Aún no hay dominios verificados."
+  },
+  "Errors": {
+    "not_found_title": "Página no encontrada",
+    "not_found_message": "La página que buscas no existe o se ha movido.",
+    "error_title": "Algo salió mal",
+    "error_message": "Se produjo un error inesperado. Inténtalo de nuevo en un momento.",
+    "retry": "Reintentar",
+    "back_home": "Volver al inicio"
   }
 }

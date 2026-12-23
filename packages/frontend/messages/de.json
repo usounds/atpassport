@@ -217,5 +217,13 @@
     "description": "Liste der registrierten Domains mit bestätigter Inhaberschaft.",
     "verified_by": "Verifiziert von",
     "no_domains": "Noch keine verifizierten Domains."
+  },
+  "Errors": {
+    "not_found_title": "Seite nicht gefunden",
+    "not_found_message": "Die gesuchte Seite existiert nicht oder wurde verschoben.",
+    "error_title": "Etwas ist schiefgelaufen",
+    "error_message": "Ein unerwarteter Fehler ist aufgetreten. Bitte versuche es gleich noch einmal.",
+    "retry": "Erneut versuchen",
+    "back_home": "Zur Startseite"
   }
 }

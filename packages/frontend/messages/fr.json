@@ -217,5 +217,13 @@
     "description": "Liste des domaines enregistrés avec propriété vérifiée.",
     "verified_by": "Vérifié par",
     "no_domains": "Aucun domaine vérifié pour le moment."
+  },
+  "Errors": {
+    "not_found_title": "Page introuvable",
+    "not_found_message": "La page que vous recherchez n’existe pas ou a été déplacée.",
+    "error_title": "Une erreur s’est produite",
+    "error_message": "Une erreur inattendue s’est produite. Veuillez réessayer dans un instant.",
+    "retry": "Réessayer",
+    "back_home": "Retour à l’accueil"
   }
 }
