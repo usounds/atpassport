@@ -115,11 +115,20 @@ export default $config({
         server: (args) => {
           args.memory = "1024 MB";
           args.timeout = "30 seconds";
+          // Cap concurrent instances so a flood of requests cannot run up the
+          // bill (about 0.06 req/s on average; 1-2 instances are enough).
+          // Reserved concurrency needs 100 unreserved executions left in the
+          // account, so the account quota must be at least 100 + the total.
+          args.concurrency = { reserved: $app.stage === "production" ? 20 : 5 };
           if (args.url && typeof args.url === "object") {
             args.url.cors = false;
           } else {
             args.url = { cors: false };
           }
+        },
+        imageOptimizer: (args) => {
+          // Image resizing is CPU-heavy and easy to abuse
+          args.concurrency = { reserved: $app.stage === "production" ? 5 : 2 };
         },
       },
       domain: $app.stage === "production" ? {
