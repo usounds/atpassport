@@ -141,7 +141,6 @@ export async function registerHandle(handle: string): Promise<{ success: boolean
     const { did, pdsUrl, handle: resolvedHandle } = result;
     const associations = await getAssociations(uuid);
     
-    console.log('[registerHandle] Registering handle: %s (DID: %s) for UUID: %s', resolvedHandle, did, uuid);
 
     // DIDベースで既存の登録を確認
     const existing = associations.find(a => a.did === did);

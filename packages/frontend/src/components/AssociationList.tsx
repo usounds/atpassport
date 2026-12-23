@@ -17,7 +17,6 @@ export async function AssociationList() {
   }
 
   const associations = await getAssociations(uuid);
-  console.log('[AssociationList] Found %s associations for UUID: %s', associations.length, uuid);
 
   const items = associations.map((assoc) => ({
     ...assoc,

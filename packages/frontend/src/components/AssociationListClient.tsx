@@ -15,7 +15,6 @@ export function AssociationListClient({ initialItems }: { initialItems: Associat
       const dids = initialItems.map(item => item.did);
       if (dids.length === 0) return;
 
-      console.log('[AssociationListClient] Fetching profiles for %s items...', dids.length);
       const profilesMap = await useProfileStore.getState().fetchProfiles(dids);
       
       setItems(prev => prev.map(item => ({
