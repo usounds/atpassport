@@ -38,8 +38,9 @@
     "deploy": "pnpm run test && pnpm build && npm version prerelease --preid beta && npm publish --access public --tag beta",
     "deploy:beta": "pnpm run test && pnpm build && npm publish --access public --tag beta --no-provenance",
     "update": "npx ncu -u -x eslint && pnpm install",
-    "test": "vitest run",
-    "lint": "eslint ."
+    "test": "tsc -p tsconfig.test.json && vitest run",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.test.json"
   },
   "peerDependencies": {
     "react": ">=18.0.0"
