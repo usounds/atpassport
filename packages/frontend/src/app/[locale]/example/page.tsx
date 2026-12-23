@@ -1,6 +1,7 @@
 import { ExampleAppClient } from './ExampleAppClient';
-import { AtPassport } from '@atpassport/client/core';
+import { AtPassport, AtPassportError, readAtpstateCookie } from '@atpassport/client/core';
 import { headers } from 'next/headers';
+import { atpstateCookieOptions } from '@/lib/atpstate-cookie';
 
 export default async function ExamplePage({
   params,
@@ -19,13 +20,8 @@ export default async function ExamplePage({
   const callbackUrl = `${baseUrl}${pathname}`;
 
   let initialResult = null;
-  if (sParams.username || sParams.handle) {
-    const atp = new AtPassport({
-      callbackUrl,
-      baseUrl,
-      lang: locale as 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es',
-    });
-    
+  let initialError: string | null = null;
+  if (sParams.username || sParams.handle || sParams.error) {
     // Construct the full URL for parseCallback
     const url = new URL(callbackUrl);
     Object.entries(sParams).forEach(([key, value]) => {
@@ -37,9 +33,21 @@ export default async function ExamplePage({
     });
 
     try {
-      initialResult = atp.parseCallback(url.toString());
+      // Inside try: the constructor rejects e.g. plain-http non-localhost origins.
+      const atp = new AtPassport({
+        callbackUrl,
+        baseUrl,
+        lang: locale as 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es',
+      });
+      const expectedState = readAtpstateCookie(headerList.get('cookie'), atpstateCookieOptions(protocol));
+      initialResult = atp.parseCallback(url, expectedState);
     } catch (e) {
-      console.error('Server-side parseCallback failed:', e);
+      if (e instanceof AtPassportError) {
+        initialError = e.code;
+      }
+      if (!(e instanceof AtPassportError && e.code === 'access_denied')) {
+        console.error('Server-side parseCallback failed:', e);
+      }
     }
   }
 
@@ -47,6 +55,7 @@ export default async function ExamplePage({
     <ExampleAppClient 
       locale={locale} 
       initialResult={initialResult} 
+      initialError={initialError}
     />
   );
 }

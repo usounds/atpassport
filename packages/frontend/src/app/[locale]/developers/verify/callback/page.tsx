@@ -1,7 +1,8 @@
 import { Container } from '@mantine/core';
 import { CallbackHandler } from './CallbackHandler';
-import { AtPassport } from '@atpassport/client/core';
+import { AtPassport, readAtpstateCookie } from '@atpassport/client/core';
 import { headers } from 'next/headers';
+import { atpstateCookieOptions } from '@/lib/atpstate-cookie';
 
 export default async function CallbackPage({
   params,
@@ -22,17 +23,19 @@ export default async function CallbackPage({
   // AtPassport からの戻りをサーバーサイドで解析
   let parsedHandle: string | null = null;
   if (sParams.username) {
-    const atp = new AtPassport({
-      callbackUrl,
-      baseUrl,
-      lang: locale as 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es',
-    });
     const url = new URL(callbackUrl);
     Object.entries(sParams).forEach(([k, v]) => {
       if (typeof v === 'string') url.searchParams.set(k, v);
     });
     try {
-      const parsed = atp.parseCallback(url.toString());
+      // Inside try: the constructor rejects e.g. plain-http non-localhost origins.
+      const atp = new AtPassport({
+        callbackUrl,
+        baseUrl,
+        lang: locale as 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es',
+      });
+      const expectedState = readAtpstateCookie(headerList.get('cookie'), atpstateCookieOptions(protocol));
+      const parsed = atp.parseCallback(url, expectedState);
       parsedHandle = parsed.username;
     } catch (e) {
       console.error('parseCallback failed:', e);

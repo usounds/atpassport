@@ -7,11 +7,13 @@ allowBuilds:
   esbuild: true
   unrs-resolver: true
 overrides:
+  '@devicefarmer/adbkit>node-forge': '-'
   '@types/react': 19.2.14
   '@types/react-dom': 19.2.3
   adm-zip: ^0.6.1
   brace-expansion: 5.0.12
   css-what: ^8.1.0
+  'dom-serializer@2': ^3.2.0
   esbuild: 0.28.1
   fast-xml-builder: ^1.1.7
   fast-xml-parser: ^5.7.0
@@ -23,8 +25,8 @@ overrides:
   'multimatch@6.0.0': 8.0.0
   'nanoid@<3.3.18': 3.3.18
   'nanoid@>=4.0.0 <5.1.16': 5.1.16
-  '@devicefarmer/adbkit>node-forge': '-'
   next-intl: 4.11.0
+  'parse5@>=7 <8.1.1': ^8.1.1
   picomatch: 4.0.4
   postcss: ^8.5.18
   react: 19.2.5

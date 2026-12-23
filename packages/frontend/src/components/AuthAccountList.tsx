@@ -3,6 +3,7 @@
 import { Text, Stack, Box, Title, Alert } from '@mantine/core';
 import { AuthAccountItem } from "./AuthAccountItem";
 import { RegisterForm } from "./RegisterForm";
+import { CancelReturnLink } from "./CancelReturnLink";
 import { useTranslations } from "next-intl";
 import { useState, useEffect } from 'react';
 import { refreshAssociation, removeAssociation, moveAssociation } from '@/lib/actions';
@@ -17,6 +18,7 @@ export function AuthAccountList({
   domain,
   isVerified = false,
   isLoopback = false,
+  cancelUrl = null,
 }: { 
   initialItems: AssociationWithProfile[]; 
   callback: string; 
@@ -24,6 +26,8 @@ export function AuthAccountList({
   domain: string;
   isVerified?: boolean;
   isLoopback?: boolean;
+  /** Set only for clients that opted in to error callbacks. */
+  cancelUrl?: string | null;
 }) {
   const t = useTranslations('Auth');
   const [items, setItems] = useState(initialItems);
@@ -225,6 +229,10 @@ export function AuthAccountList({
       )}
 
       <RegisterForm handleCount={items.length} />
+
+      {cancelUrl && (
+        <CancelReturnLink href={cancelUrl} label={t('cancel_and_return')} />
+      )}
     </Stack>
   );
 }

@@ -50,7 +50,8 @@
     "unverified_domain_title": "Unverified Domain",
     "unverified_domain_message": "This domain ({domain}) is not verified by @passport. Make sure you trust this site.",
     "loopback_warning_title": "Development Client (localhost)",
-    "loopback_warning_message": "This request was sent from localhost. It is acting as a loopback client for development purposes. Please ensure this is a trusted development environment."
+    "loopback_warning_message": "This request was sent from localhost. It is acting as a loopback client for development purposes. Please ensure this is a trusted development environment.",
+    "cancel_and_return": "Cancel and go back"
   },
   "Add": {
     "title": "Add Handle",
@@ -121,7 +122,11 @@
     "pds_url": "PDS URL",
     "atpstate": "atpstate",
     "returned_params": "Returned Custom Parameters",
-    "try_another": "Try with another handle"
+    "try_another": "Try with another handle",
+    "cancelled_title": "Cancelled",
+    "cancelled_message": "The user cancelled on @passport, so nobody is logged in. A real app would return to its login page here.",
+    "callback_error_title": "Callback verification failed",
+    "callback_error_message": "Please try logging in again."
   },
   "Developers": {
     "title": "Developer Portal",

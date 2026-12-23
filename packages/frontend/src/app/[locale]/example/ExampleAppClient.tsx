@@ -1,13 +1,14 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Container, Title, Text, Stack, TextInput, ActionIcon, Group, Button, Paper, Divider, Table, Box, Tabs } from '@mantine/core';
-import { IconPlus, IconTrash, IconUserCircle, IconUserPlus, IconSettings, IconRefresh } from '@tabler/icons-react';
+import { Alert, Container, Title, Text, Stack, TextInput, ActionIcon, Group, Button, Paper, Divider, Table, Box, Tabs } from '@mantine/core';
+import { IconPlus, IconTrash, IconUserCircle, IconUserPlus, IconSettings, IconRefresh, IconAlertTriangle } from '@tabler/icons-react';
 import { useTranslations } from 'next-intl';
 import { useRouter, usePathname } from 'next/navigation';
-import { AtPassport, requestHandleAssist } from '@atpassport/client/core';
+import { AtPassport, requestHandleAssist, setAtpstateCookie } from '@atpassport/client/core';
 import { AtPassportIcon, AtPassportUI } from '@atpassport/client/ui';
 import { CustomBadge } from '@/components/CustomBadge';
+import { atpstateCookieOptions } from '@/lib/atpstate-cookie';
 
 interface AuthResult {
   username: string | null;
@@ -22,9 +23,11 @@ type SupportedLang = 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es';
 interface ExampleAppClientProps {
   locale: string;
   initialResult?: AuthResult | null;
+  /** AtPassportError code from parsing the callback, if it failed. */
+  initialError?: string | null;
 }
 
-export function ExampleAppClient({ locale, initialResult }: ExampleAppClientProps) {
+export function ExampleAppClient({ locale, initialResult, initialError = null }: ExampleAppClientProps) {
   const t = useTranslations('Example');
   const router = useRouter();
   const pathname = usePathname();
@@ -60,7 +63,8 @@ export function ExampleAppClient({ locale, initialResult }: ExampleAppClientProp
       baseUrl: window.location.origin,
       lang: locale as SupportedLang
     });
-    const { url } = atp.generateAuthUrl(getParamsObj());
+    const { url, atpstate } = atp.generateAuthUrl(getParamsObj());
+    setAtpstateCookie(atpstate, atpstateCookieOptions(window.location.protocol));
     // Allow http on localhost for development/testing
     if (url.startsWith('https://') || (window.location.hostname === 'localhost' && url.startsWith('http://'))) {
       window.location.href = url;
@@ -93,7 +97,8 @@ export function ExampleAppClient({ locale, initialResult }: ExampleAppClientProp
       baseUrl: window.location.origin,
       lang: locale as SupportedLang
     });
-    const { url } = atp.generateAddUrl(suggestHandle, getParamsObj());
+    const { url, atpstate } = atp.generateAddUrl(suggestHandle, getParamsObj());
+    setAtpstateCookie(atpstate, atpstateCookieOptions(window.location.protocol));
     // Allow http on localhost for development/testing
     if (url.startsWith('https://') || (window.location.hostname === 'localhost' && url.startsWith('http://'))) {
       window.location.href = url;
@@ -171,6 +176,21 @@ export function ExampleAppClient({ locale, initialResult }: ExampleAppClientProp
             <Text c="dimmed" size="sm">{t('description')}</Text>
           </Box>
         </header>
+
+        {!result && initialError && (
+          <Alert
+            data-testid="example-callback-error"
+            variant="light"
+            color={initialError === 'access_denied' ? 'gray' : 'red'}
+            icon={<IconAlertTriangle size={18} />}
+            title={initialError === 'access_denied' ? t('cancelled_title') : t('callback_error_title')}
+          >
+            <Text size="sm">
+              {initialError === 'access_denied' ? t('cancelled_message') : t('callback_error_message')}
+            </Text>
+            <Text size="xs" c="dimmed" ff="monospace" mt={4}>code: {initialError}</Text>
+          </Alert>
+        )}
 
         {!result ? (
           <Tabs variant="pills" defaultValue="auth" radius="md">

@@ -50,7 +50,8 @@
     "unverified_domain_title": "未確認のドメイン",
     "unverified_domain_message": "このドメイン ({domain}) は、@passport による所有権の確認が完了していません。信頼できるサイトであることを確認してください。",
     "loopback_warning_title": "開発用クライアント (localhost)",
-    "loopback_warning_message": "このリクエストは localhost から送信されています。開発目的のループバッククライアントとして動作します。信頼できる開発環境であることを確認してください。"
+    "loopback_warning_message": "このリクエストは localhost から送信されています。開発目的のループバッククライアントとして動作します。信頼できる開発環境であることを確認してください。",
+    "cancel_and_return": "キャンセルして戻る"
   },
   "Add": {
     "title": "ハンドルの追加",
@@ -121,7 +122,11 @@
     "pds_url": "PDS URL",
     "atpstate": "atpstate",
     "returned_params": "返却されたカスタムパラメータ",
-    "try_another": "別のハンドルで試す"
+    "try_another": "別のハンドルで試す",
+    "cancelled_title": "キャンセルされました",
+    "cancelled_message": "@passport でキャンセルされたため、ログインしていません。アプリではここでログイン画面に戻します。",
+    "callback_error_title": "コールバックの検証に失敗しました",
+    "callback_error_message": "もう一度ログインを試してください。"
   },
   "Developers": {
     "title": "開発者ポータル",

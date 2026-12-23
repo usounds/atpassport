@@ -7,6 +7,7 @@ import { registerHandle } from '@/lib/actions';
 import { Link } from '@/i18n/routing';
 import { notifications } from '@mantine/notifications';
 import { isAllowedCallbackUrl } from '@/lib/callback-url';
+import { CancelReturnLink } from '@/components/CancelReturnLink';
 
 export function AddHandleClient({
   handle,
@@ -16,6 +17,7 @@ export function AddHandleClient({
   atpstate,
   isAlreadyRegistered,
   needsConsent,
+  cancelUrl = null,
 }: {
   handle: string;
   did: string;
@@ -24,6 +26,8 @@ export function AddHandleClient({
   atpstate?: string;
   isAlreadyRegistered: boolean;
   needsConsent: boolean;
+  /** Set only for clients that opted in to error callbacks. */
+  cancelUrl?: string | null;
 }) {
   const t = useTranslations('Add');
   const tHome = useTranslations('Home');
@@ -58,6 +62,7 @@ export function AddHandleClient({
           withCloseButton: false,
         });
 
+        url.searchParams.set('username', handle);
         url.searchParams.set('handle', handle);
         url.searchParams.set('did', did);
         url.searchParams.set('pdsurl', pdsUrl);
@@ -128,6 +133,10 @@ export function AddHandleClient({
       >
         {callback ? t('register_and_continue') : t('register_only')}
       </Button>
+
+      {cancelUrl && (
+        <CancelReturnLink href={cancelUrl} label={tAuth('cancel_and_return')} disabled={loading} />
+      )}
     </Stack>
   );
 }

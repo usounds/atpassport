@@ -50,7 +50,8 @@
     "unverified_domain_title": "Domaine non vérifié",
     "unverified_domain_message": "Ce domaine ({domain}) n'est pas vérifié par @passport. Assurez-vous de faire confiance à ce site.",
     "loopback_warning_title": "Client de Développement (localhost)",
-    "loopback_warning_message": "Cette requête a été envoyée depuis localhost. Elle agit en tant que client de bouclage (loopback) à des fins de développement. Veuillez vous assurer qu'il s'agit d'un environnement de développement de confiance."
+    "loopback_warning_message": "Cette requête a été envoyée depuis localhost. Elle agit en tant que client de bouclage (loopback) à des fins de développement. Veuillez vous assurer qu'il s'agit d'un environnement de développement de confiance.",
+    "cancel_and_return": "Annuler et revenir"
   },
   "Add": {
     "title": "Ajouter un handle",
@@ -121,7 +122,11 @@
     "pds_url": "URL du PDS",
     "atpstate": "atpstate",
     "returned_params": "Paramètres personnalisés retournés",
-    "try_another": "Essayer avec un autre handle"
+    "try_another": "Essayer avec un autre handle",
+    "cancelled_title": "Annulé",
+    "cancelled_message": "L'utilisateur a annulé sur @passport, personne n'est donc connecté. Une vraie application reviendrait ici à sa page de connexion.",
+    "callback_error_title": "Échec de la vérification du callback",
+    "callback_error_message": "Veuillez réessayer de vous connecter."
   },
   "Developers": {
     "title": "Portail développeur",

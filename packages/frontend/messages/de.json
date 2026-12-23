@@ -50,7 +50,8 @@
     "unverified_domain_title": "Nicht verifizierte Domain",
     "unverified_domain_message": "Diese Domain ({domain}) wurde nicht von @passport verifiziert. Stellen Sie sicher, dass Sie dieser Seite vertrauen.",
     "loopback_warning_title": "Entwicklungs-Client (localhost)",
-    "loopback_warning_message": "Diese Anfrage wurde von localhost gesendet. Sie fungiert als Loopback-Client für Entwicklungszwecke. Bitte stellen Sie sicher, dass dies eine vertrauenswürdige Entwicklungsumgebung ist."
+    "loopback_warning_message": "Diese Anfrage wurde von localhost gesendet. Sie fungiert als Loopback-Client für Entwicklungszwecke. Bitte stellen Sie sicher, dass dies eine vertrauenswürdige Entwicklungsumgebung ist.",
+    "cancel_and_return": "Abbrechen und zurück"
   },
   "Add": {
     "title": "Handle hinzufügen",
@@ -121,7 +122,11 @@
     "pds_url": "PDS-URL",
     "atpstate": "atpstate",
     "returned_params": "Zurückgegebene benutzerdefinierte Parameter",
-    "try_another": "Mit anderem Handle versuchen"
+    "try_another": "Mit anderem Handle versuchen",
+    "cancelled_title": "Abgebrochen",
+    "cancelled_message": "Der Vorgang wurde auf @passport abgebrochen, daher ist niemand angemeldet. Eine echte App würde hier zur Anmeldeseite zurückkehren.",
+    "callback_error_title": "Callback-Prüfung fehlgeschlagen",
+    "callback_error_message": "Bitte versuche erneut, dich anzumelden."
   },
   "Developers": {
     "title": "Entwickler-Portal",

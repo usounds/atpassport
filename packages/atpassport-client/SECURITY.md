@@ -19,7 +19,7 @@ We take the security of @passport seriously. If you believe you have found a sec
 Please do not report security vulnerabilities through public GitHub issues.
 
 Once we receive your report, we will:
-1. Acknowledge receipt of your report within 48 hours.
+1. Acknowledge receipt of your report as soon as possible.
 2. Provide an estimated timeline for a fix.
 3. Notify you once the vulnerability is patched.
 

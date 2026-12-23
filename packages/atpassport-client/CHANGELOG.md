@@ -1,0 +1,68 @@
+# Changelog
+
+This package follows [Semantic Versioning](https://semver.org/). The public API is everything exported from `@atpassport/client`, `@atpassport/client/core`, and `@atpassport/client/ui`, plus the `code` values of `AtPassportError`. Error messages are not part of the public API.
+
+## 1.0.0-beta.1
+
+First 1.0 beta. The API is intended to be final; breaking changes may still land between betas if real-world feedback requires them.
+
+### Breaking changes
+
+- **`parseCallback(url, expectedState)` now requires `expectedState`.** Passing `undefined`, `null`, or `""` throws `missing_state` instead of silently skipping the CSRF check.
+- **`parseCallback` validates the callback.** `username` (or `handle`), `did`, and `pdsurl` must be present and well-formed. Otherwise it throws `invalid_callback`. The result fields are now `string` instead of `string | null`, and `username`/`handle` are lowercased.
+- **`pdsurl` must be a public `https:` URL** (SSRF hardening). Loopback hosts are accepted only when `callbackUrl` itself is loopback (local development). Private, link-local, CGNAT, multicast and other non-public IP literals, IPv6 literals, single-label hosts, special-use TLDs (`.internal`, `.local`, `.arpa`, `.onion`, …), and URLs with credentials are rejected. Never fetch `pdsUrl` from a server regardless; a public hostname can still resolve to an internal address.
+- **`requiredParams` is now an array of names** and is enforced at compile time.
+  - Before: `requiredParams: { returnTo: 'string' }`
+  - After: `requiredParams: ['returnTo']`
+  - With `requiredParams` configured, `generateAuthUrl()` / `generateAddUrl()` require a `customParams` object containing every listed key.
+- **`generateAuthUrl()` no longer accepts `options.handle`.** The @passport service never used it.
+- **All errors are `AtPassportError`** with a `code` property. Code that matched on `error.message` should switch to `error.code`.
+- **The package root no longer imports React.** `AtPassportIcon` is only exported from `@atpassport/client/ui`. `AtPassportUI` (texts and SVG string) is still available from the root and from `/ui`.
+- **`new AtPassport()` validates `callbackUrl`** and throws `invalid_options` if it is not an absolute URL.
+- **`error` is a reserved callback parameter.** Using it in `requiredParams` or custom parameters throws `reserved_param`.
+- **A cancel on @passport now reaches your callback.** URLs from `generateAuthUrl()` / `generateAddUrl()` carry `return_errors=1`, so @passport shows a "Cancel and return" button. The callback then gets `error=access_denied`, and `parseCallback` throws `access_denied` (after verifying the state). 0.2.x clients do not send the flag and never receive error callbacks.
+- **Unsupported `lang` values throw `invalid_options`** at construction (relevant for untyped JavaScript).
+- **`callbackUrl`, `baseUrl`, and `fedcm.configURL` must be `https:`** (`http:` only on localhost), without credentials; otherwise the constructor (or `requestHandleAssist`) throws `invalid_options`.
+- **`generateAddUrl(handle)` validates its argument** and throws `invalid_options` unless it is a valid handle or DID.
+- **Handles under TLDs the atproto spec disallows** (`.alt`, `.arpa`, `.example`, `.internal`, `.invalid`, `.local`, `.localhost`, `.onion`) are rejected by `parseCallback` (`invalid_callback`), `parseHandleAssistToken` (`invalid_token`), and `generateAddUrl`.
+- **Only `did:plc` and host-only `did:web` DIDs are accepted**, by `parseCallback` and `parseHandleAssistToken` alike. A `did:web` host must pass the same public-host rules as `pdsurl` (loopback only in local development; ports only on loopback).
+- Node.js 20 or later is required.
+
+### Security
+
+- The callback result is documented as **user-editable hints, not authentication**: never create a session from `did`/`username`, never fetch `pdsUrl` server-side, and validate custom parameters such as `returnTo`. The README example shows an open-redirect-safe `returnTo` check.
+- The atpstate cookie helpers default to the name **`__Host-atpstate`**, which a sibling subdomain cannot plant or overwrite (cookie tossing). Options that would make a `__Host-`/`__Secure-` cookie invalid throw `invalid_options` instead of being dropped silently by the browser. For plain-http local development, pass `{ name: 'atpstate' }` to every helper.
+- Error messages no longer echo request data: `service_error` omits the raw callback `error` value, and `callback_mismatch` reports only the expected origin/path. `serviceError` is set only for plain codes matching `/^[a-z0-9_]{1,64}$/`.
+
+### Added
+
+- `AtPassportError` and the `AtPassportErrorCode` type.
+- `AtPassportCallbackResult<R>` type for the `parseCallback` return value.
+- `AtPassportLang` type.
+- `parseCallback` accepts a `URL` or a `Request`-like object (`{ url }`) as well as a string. A relative URL throws `invalid_callback`.
+- atpstate cookie helpers: `serializeAtpstateCookie`, `readAtpstateCookie`, `clearAtpstateCookie` (server) and `setAtpstateCookie` (browser), with the `AtpstateCookieOptions` / `AtpstateServerCookieOptions` types.
+- `access_denied` and `service_error` error codes, and `AtPassportError#serviceError`.
+
+### Migration from 0.2.x
+
+```diff
+- import { AtPassport, AtPassportIcon } from '@atpassport/client';
++ import { AtPassport, AtPassportError, readAtpstateCookie } from '@atpassport/client';
++ import { AtPassportIcon } from '@atpassport/client/ui';
+
+  const passport = new AtPassport({
+    callbackUrl: 'https://myapp.com/callback',
+-   requiredParams: { returnTo: 'string' },
++   requiredParams: ['returnTo'],
+  });
+
+- const result = passport.parseCallback(req.url, getCookie(req, 'atpstate'));
++ try {
++   const result = passport.parseCallback(req, readAtpstateCookie(req.headers.get('cookie')));
++ } catch (err) {
++   if (err instanceof AtPassportError && err.code === 'access_denied') return redirect('/login');
++   throw err;
++ }
+```
+
+The README ("Migrating from 0.2.x to 1.0") has a prompt you can paste into an AI coding assistant to do the migration.

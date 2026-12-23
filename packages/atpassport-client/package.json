@@ -1,7 +1,7 @@
 {
   "name": "@atpassport/client",
-  "version": "0.2.3",
-  "description": "@passport client library for integrating secure handle input assist into applications.",
+  "version": "1.0.0-beta.1",
+  "description": "@passport client library for integrating secure handle input assist into atproto applications.",
   "keywords": [
     "atproto",
     "bluesky",
@@ -21,11 +21,13 @@
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
+  "sideEffects": false,
   "files": [
     "dist",
     "!dist/__tests__",
     "README.md",
-    "SECURITY.md"
+    "SECURITY.md",
+    "CHANGELOG.md"
   ],
   "publishConfig": {
     "access": "public",
@@ -33,11 +35,12 @@
   },
   "scripts": {
     "build": "tsup src/index.ts src/core.ts src/ui.tsx --format cjs,esm --dts --clean",
-    "deploy": "pnpm run test && pnpm build && npm version patch && npm publish --access public",
+    "deploy": "pnpm run test && pnpm build && npm version prerelease --preid beta && npm publish --access public --tag beta",
     "deploy:beta": "pnpm run test && pnpm build && npm publish --access public --tag beta --no-provenance",
     "update": "npx ncu -u -x eslint && pnpm install",
-    "test": "vitest run",
-    "lint": "eslint ."
+    "test": "tsc -p tsconfig.test.json && vitest run",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.test.json"
   },
   "peerDependencies": {
     "react": ">=18.0.0"
@@ -80,5 +83,8 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.76.0",
     "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

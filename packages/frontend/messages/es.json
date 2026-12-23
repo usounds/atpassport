@@ -50,7 +50,8 @@
     "unverified_domain_title": "Dominio no verificado",
     "unverified_domain_message": "Este dominio ({domain}) no está verificado por @passport. Asegúrate de confiar en este sitio.",
     "loopback_warning_title": "Cliente de Desarrollo (localhost)",
-    "loopback_warning_message": "Esta solicitud se envió desde localhost. Actúa como un cliente de bucle diferido (loopback) para fines de desarrollo. Asegúrese de que este sea un entorno de desarrollo confiable."
+    "loopback_warning_message": "Esta solicitud se envió desde localhost. Actúa como un cliente de bucle diferido (loopback) para fines de desarrollo. Asegúrese de que este sea un entorno de desarrollo confiable.",
+    "cancel_and_return": "Cancelar y volver"
   },
   "Add": {
     "title": "Añadir Handle",
@@ -121,7 +122,11 @@
     "pds_url": "URL del PDS",
     "atpstate": "atpstate",
     "returned_params": "Parámetros Personalizados Devueltos",
-    "try_another": "Probar con otro handle"
+    "try_another": "Probar con otro handle",
+    "cancelled_title": "Cancelado",
+    "cancelled_message": "El usuario canceló en @passport, así que nadie ha iniciado sesión. Una app real volvería aquí a su pantalla de inicio de sesión.",
+    "callback_error_title": "Error al verificar el callback",
+    "callback_error_message": "Vuelve a intentar iniciar sesión."
   },
   "Developers": {
     "title": "Portal de Desarrolladores",
