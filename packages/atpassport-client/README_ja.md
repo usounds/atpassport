@@ -398,17 +398,3 @@ FedCM のトークン解析（`parseHandleAssistToken`）も、`username` と `d
 終わったら、型チェック・テスト・lint を実行し、変更した内容と移行できなかった
 箇所を報告してください。
 ```
-
-### チェックリスト
-
-- [ ] `parseCallback` に必ず保存済みの `atpstate` を渡している（引数 1 つの呼び出しが残っていない）
-- [ ] atproto の OAuth が終わる前に、`did` / `username` からセッションを作っていない
-- [ ] サーバーから `pdsUrl` にアクセスしていない
-- [ ] `returnTo` などのカスタムパラメータを検証してから使っている
-- [ ] `requiredParams` が配列になっている
-- [ ] `AtPassportIcon` を `@atpassport/client/ui` から読み込んでいる
-- [ ] エラー処理で `error.message` ではなく `error.code` を見ている
-- [ ] `generateAuthUrl(…, { handle })` の呼び出しが残っていない
-- [ ] `callbackUrl`（指定した場合は `baseUrl` も）が `https:` の絶対 URL になっている（開発時は `http://localhost` も可）
-- [ ] `access_denied` のときにログイン画面へ戻している
-- [ ] `error` という名前のカスタムパラメータを使っていない

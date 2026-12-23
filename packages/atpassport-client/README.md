@@ -395,17 +395,3 @@ Unchanged: `generateAddUrl`, the FedCM API (`requestHandleAssist`,
 When done, run the type checker, tests, and linter. Report what you changed
 and anything you could not migrate.
 ```
-
-### Checklist
-
-- [ ] `parseCallback` always receives the stored `atpstate` (no single-argument calls remain)
-- [ ] No session is created from `did` / `username` before atproto OAuth completes
-- [ ] `pdsUrl` is never fetched from the server
-- [ ] `returnTo` and other custom parameters are validated before use
-- [ ] `requiredParams` is an array
-- [ ] `AtPassportIcon` is imported from `@atpassport/client/ui`
-- [ ] Error handling checks `error.code`, not `error.message`
-- [ ] No `generateAuthUrl(…, { handle })` calls remain
-- [ ] `callbackUrl` (and `baseUrl`, if set) is an absolute `https:` URL, or `http://localhost` in development
-- [ ] `access_denied` sends the user back to your login page
-- [ ] No custom parameter is named `error`
