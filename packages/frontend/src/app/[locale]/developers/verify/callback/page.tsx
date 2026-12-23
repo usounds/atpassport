@@ -2,6 +2,7 @@ import { Container } from '@mantine/core';
 import { CallbackHandler } from './CallbackHandler';
 import { AtPassport, readAtpstateCookie } from '@atpassport/client/core';
 import { headers } from 'next/headers';
+import { atpstateCookieOptions } from '@/lib/atpstate-cookie';
 
 export default async function CallbackPage({
   params,
@@ -32,7 +33,7 @@ export default async function CallbackPage({
       if (typeof v === 'string') url.searchParams.set(k, v);
     });
     try {
-      const expectedState = readAtpstateCookie(headerList.get('cookie'));
+      const expectedState = readAtpstateCookie(headerList.get('cookie'), atpstateCookieOptions(protocol));
       const parsed = atp.parseCallback(url, expectedState);
       parsedHandle = parsed.username;
     } catch (e) {

@@ -112,29 +112,69 @@ describe('parseCallback: did', () => {
   });
 });
 
-describe('parseCallback: pdsurl', () => {
+describe('parseCallback: pdsurl (SSRF hardening)', () => {
   it.each([
     'https://pds.example',
     'https://pds.example:8443/path',
-    'http://localhost:2583',
-    'http://127.0.0.1:2583',
-    'http://[::1]:2583',
-    'http://pds.localhost',
-  ])('accepts %s', (pdsurl) => {
+    'https://bsky.social',
+    'https://8.8.8.8',
+  ])('accepts the public URL %s', (pdsurl) => {
     expect(passport.parseCallback(callback({ pdsurl }), 's').pdsUrl).toBe(pdsurl);
   });
 
   it.each([
-    'http://pds.example',
-    'http://localhost.evil.test',
-    'http://127.0.0.1.evil.test',
-    'ftp://pds.example',
-    'data:text/html,hi',
-    'javascript:alert(1)',
-    '/relative',
-    '',
-  ])('rejects %j', (pdsurl) => {
+    ['plain http', 'http://pds.example'],
+    ['http loopback', 'http://localhost:2583'],
+    ['https loopback', 'https://localhost'],
+    ['a *.localhost host', 'https://pds.localhost'],
+    ['127.0.0.0/8', 'https://127.0.0.2'],
+    ['a decimal-encoded loopback IP', 'https://2130706433'],
+    ['a hex-encoded loopback IP', 'https://0x7f.0.0.1'],
+    ['IPv6 loopback', 'https://[::1]'],
+    ['IPv4-mapped IPv6', 'https://[::ffff:127.0.0.1]'],
+    ['IPv6 link-local', 'https://[fe80::1]'],
+    ['IPv6 ULA', 'https://[fd00::1]'],
+    ['cloud metadata (169.254/16)', 'https://169.254.169.254/latest/meta-data'],
+    ['10/8', 'https://10.0.0.5'],
+    ['172.16/12', 'https://172.20.1.1'],
+    ['192.168/16', 'https://192.168.1.1'],
+    ['CGNAT 100.64/10', 'https://100.100.100.100'],
+    ['0.0.0.0', 'https://0.0.0.0'],
+    ['multicast', 'https://224.0.0.1'],
+    ['embedded credentials', 'https://user:pass@pds.example'],
+    ['a lookalike of localhost', 'http://localhost.evil.test'],
+    ['ftp', 'ftp://pds.example'],
+    ['data:', 'data:text/html,hi'],
+    ['javascript:', 'javascript:alert(1)'],
+    ['a relative URL', '/relative'],
+    ['an empty value', ''],
+  ])('rejects %s', (_label, pdsurl) => {
     expectCode(() => passport.parseCallback(callback({ pdsurl }), 's'), 'invalid_callback');
+  });
+
+  it.each([
+    ['172.15.x (just outside 172.16/12)', 'https://172.15.0.1'],
+    ['172.32.x (just outside 172.16/12)', 'https://172.32.0.1'],
+    ['100.63.x (just outside CGNAT)', 'https://100.63.0.1'],
+    ['a hostname that merely starts with a private prefix', 'https://10.example'],
+  ])('does not over-block %s', (_label, pdsurl) => {
+    expect(passport.parseCallback(callback({ pdsurl }), 's').pdsUrl).toBe(pdsurl);
+  });
+
+  describe('when the app itself runs on loopback (local development)', () => {
+    const devUrl = 'http://localhost:3000/callback';
+    const dev = new AtPassport({ callbackUrl: devUrl });
+
+    it.each(['http://localhost:2583', 'http://127.0.0.1:2583', 'http://[::1]:2583', 'http://pds.localhost', 'https://localhost'])(
+      'accepts the loopback PDS %s',
+      (pdsurl) => {
+        expect(dev.parseCallback(callback({ pdsurl }, devUrl), 's').pdsUrl).toBe(pdsurl);
+      },
+    );
+
+    it.each(['http://pds.example', 'https://10.0.0.5', 'https://169.254.169.254'])('still rejects %s', (pdsurl) => {
+      expectCode(() => dev.parseCallback(callback({ pdsurl }, devUrl), 's'), 'invalid_callback');
+    });
   });
 });
 
@@ -166,6 +206,23 @@ describe('parseCallback: error callbacks (cancel)', () => {
     } catch (error) {
       expect(error).toMatchObject({ code: 'access_denied', serviceError: 'access_denied' });
     }
+  });
+
+  it('never echoes the raw error value in the message (XSS hardening)', () => {
+    const payload = '<img src=x onerror=alert(1)>';
+    try {
+      passport.parseCallback(errorCallback(payload), 's');
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toMatchObject({ code: 'service_error', serviceError: undefined });
+      expect((error as Error).message).not.toContain('<');
+      expect((error as Error).message).not.toContain('onerror');
+    }
+  });
+
+  it.each(['Server_Error', 'a'.repeat(65), 'x y', 'a"b'])('hides a non-code error value %j', (value) => {
+    expect(() => passport.parseCallback(errorCallback(value), 's'))
+      .toThrow(expect.objectContaining({ code: 'service_error', serviceError: undefined }));
   });
 
   it('throws service_error for any other error value', () => {

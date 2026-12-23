@@ -3,33 +3,38 @@ import { AtPassportError } from "./errors";
 /**
  * Options for the atpstate cookie helpers.
  *
+ * The default cookie name is `__Host-atpstate`. Browsers only accept a
+ * `__Host-` cookie that is `Secure`, has `Path=/` and no `Domain`, so a
+ * sibling subdomain cannot plant or overwrite it ("cookie tossing").
+ * For plain-http local development, pass `name: "atpstate"` to every helper.
+ *
  * `SameSite` is always `Lax`: the callback is a top-level navigation from
  * @passport, so `Strict` would drop the cookie and `None` is unnecessary.
  */
 export interface AtpstateCookieOptions {
-  /** Cookie name. Defaults to `"atpstate"`. */
+  /** Cookie name. Defaults to `"__Host-atpstate"`. */
   name?: string;
-  /** Cookie path. Defaults to `"/"`. Narrow it to your callback path if you like. */
+  /** Cookie path. Defaults to `"/"`. Must be `"/"` for `__Host-` names. */
   path?: string;
-  /** Cookie domain. Omitted by default (host-only cookie). */
+  /** Cookie domain. Omitted by default. Not allowed for `__Host-` names. */
   domain?: string;
   /** Lifetime in seconds. Defaults to 600 (10 minutes). */
   maxAge?: number;
   /**
-   * Adds the `Secure` attribute. Defaults to `true` for
-   * {@link serializeAtpstateCookie}, and to "page is served over https" for
-   * {@link setAtpstateCookie}.
+   * Adds the `Secure` attribute. Defaults to `true` for the server helpers,
+   * and to "page is served over https" for {@link setAtpstateCookie}.
+   * Must be `true` for `__Host-` and `__Secure-` names.
    */
   secure?: boolean;
 }
 
-/** Options for {@link serializeAtpstateCookie}, which runs on the server. */
+/** Options for the server-side helpers. */
 export interface AtpstateServerCookieOptions extends AtpstateCookieOptions {
   /** Adds the `HttpOnly` attribute. Defaults to `true`. */
   httpOnly?: boolean;
 }
 
-const DEFAULT_NAME = "atpstate";
+const DEFAULT_NAME = "__Host-atpstate";
 const COOKIE_NAME_PATTERN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 const ATTRIBUTE_VALUE_PATTERN = /^[\x21-\x3a\x3c-\x7e]+$/; // visible ASCII except ";"
 
@@ -41,6 +46,7 @@ function buildCookie(
   const name = options.name ?? DEFAULT_NAME;
   const path = options.path ?? "/";
   const maxAge = options.maxAge ?? 600;
+  const secure = options.secure ?? defaults.secure;
 
   if (!COOKIE_NAME_PATTERN.test(name)) {
     throw new AtPassportError("invalid_options", `Invalid cookie name: ${JSON.stringify(name)}`);
@@ -55,17 +61,33 @@ function buildCookie(
     throw new AtPassportError("invalid_options", "Cookie maxAge must be a non-negative integer.");
   }
 
+  // Browsers silently drop prefixed cookies that break these rules, which
+  // would surface later as a confusing `missing_state`. Fail loudly instead.
+  const lowerName = name.toLowerCase();
+  if ((lowerName.startsWith("__host-") || lowerName.startsWith("__secure-")) && !secure) {
+    throw new AtPassportError(
+      "invalid_options",
+      `Cookie "${name}" requires Secure (https). For plain-http local development, use { name: "atpstate" }.`,
+    );
+  }
+  if (lowerName.startsWith("__host-") && (path !== "/" || options.domain !== undefined)) {
+    throw new AtPassportError(
+      "invalid_options",
+      `Cookie "${name}" requires Path=/ and no Domain. Use another name to customize them.`,
+    );
+  }
+
   const parts = [`${name}=${encodeURIComponent(value)}`, `Path=${path}`, `Max-Age=${maxAge}`];
   if (options.domain !== undefined) parts.push(`Domain=${options.domain}`);
   if (options.httpOnly ?? defaults.httpOnly) parts.push("HttpOnly");
-  if (options.secure ?? defaults.secure) parts.push("Secure");
+  if (secure) parts.push("Secure");
   parts.push("SameSite=Lax");
   return parts.join("; ");
 }
 
 /**
  * Builds a `Set-Cookie` header value that stores `atpstate` on the server side.
- * Defaults: `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600`.
+ * Defaults: `__Host-atpstate=...; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax`.
  *
  * @example
  * const { url, atpstate } = passport.generateAuthUrl();
@@ -86,7 +108,8 @@ export function serializeAtpstateCookie(
 
 /**
  * Builds a `Set-Cookie` header value that deletes the atpstate cookie.
- * Send it after {@link AtPassport.parseCallback} so a state can only be used once.
+ * Send it from your callback handler so a state can only be used once. It
+ * also deletes cookies written by {@link setAtpstateCookie}.
  * Pass the same `name`, `path`, and `domain` you used when setting it.
  */
 export function clearAtpstateCookie(options: AtpstateServerCookieOptions = {}): string {
@@ -97,6 +120,9 @@ export function clearAtpstateCookie(options: AtpstateServerCookieOptions = {}): 
  * Reads `atpstate` from a `Cookie` request header.
  * Returns `""` when it is absent, so the result can be passed straight to
  * `parseCallback`, which then fails with `missing_state`.
+ *
+ * With a non-`__Host-` name, a cookie planted by a sibling subdomain may be
+ * returned instead of yours. Keep the default name in production.
  *
  * @example
  * passport.parseCallback(request, readAtpstateCookie(request.headers.get("cookie")));
@@ -128,6 +154,7 @@ export function readAtpstateCookie(
  *
  * Browser-set cookies cannot be `HttpOnly`. Prefer
  * {@link serializeAtpstateCookie} when you redirect from the server.
+ * On plain-http pages (local development), pass `{ name: "atpstate" }`.
  */
 export function setAtpstateCookie(atpstate: string, options: AtpstateCookieOptions = {}): void {
   if (typeof document === "undefined") {

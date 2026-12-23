@@ -3,7 +3,7 @@
  * Branch on `error.code` rather than on `error.message`; messages may change.
  */
 export type AtPassportErrorCode =
-  /** Constructor options are invalid (e.g. `callbackUrl` is not an absolute URL). */
+  /** Options are invalid (e.g. `callbackUrl` is not an absolute URL, unsupported `lang`, bad cookie option). */
   | "invalid_options"
   /** A reserved callback parameter name was used in `requiredParams` or custom parameters. */
   | "reserved_param"
@@ -32,8 +32,10 @@ export type AtPassportErrorCode =
 export class AtPassportError extends Error {
   readonly code: AtPassportErrorCode;
   /**
-   * The raw `error` value from the callback, set for `access_denied` and
-   * `service_error`. Undefined for errors raised by this library.
+   * The `error` value from the callback, set for `access_denied` and
+   * `service_error`. Only plain codes matching `/^[a-z0-9_]{1,64}$/` are
+   * exposed; anything else leaves this undefined. Undefined for errors raised
+   * by this library.
    */
   readonly serviceError?: string;
 

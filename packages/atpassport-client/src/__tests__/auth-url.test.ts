@@ -125,6 +125,11 @@ describe('constructor', () => {
     }
   });
 
+  it.each(['it', '../admin', 'ja/../../x', ''])('rejects an unsupported lang %j from untyped JavaScript', (lang) => {
+    expect(() => new AtPassport({ callbackUrl, lang: lang as 'en' }))
+      .toThrow(expect.objectContaining({ code: 'invalid_options' }));
+  });
+
   it('lists every reserved name used in requiredParams', () => {
     expect(() => new AtPassport({ callbackUrl, requiredParams: ['did', 'ok', 'atpstate'] }))
       .toThrow('Reserved callback parameters cannot be used in requiredParams: did, atpstate');

@@ -25,6 +25,8 @@ export const AT_PASSPORT_MAINNET = "https://atpassport.net";
  */
 export type AtPassportLang = "en" | "ja" | "pt" | "de" | "fr" | "es";
 
+const AT_PASSPORT_LANGS: readonly string[] = ["en", "ja", "pt", "de", "fr", "es"] satisfies AtPassportLang[];
+
 export { AtPassportError, type AtPassportErrorCode } from "./errors";
 export {
   serializeAtpstateCookie,
@@ -208,6 +210,9 @@ export async function requestHandleAssist(
   }
 }
 
+/** `error` values exposed via `AtPassportError#serviceError`: lowercase codes like `server_error`. */
+const SERVICE_ERROR_PATTERN = /^[a-z0-9_]{1,64}$/;
+
 const RESERVED_CALLBACK_PARAM_KEYS = ["username", "handle", "did", "pdsurl", "atpstate", "error"] as const;
 
 type ReservedCallbackParamKey = typeof RESERVED_CALLBACK_PARAM_KEYS[number];
@@ -274,21 +279,30 @@ export interface AtPassportOptions<R extends string = never> {
 /**
  * Result returned by {@link AtPassport.parseCallback}.
  *
- * These values identify the handle the user selected on @passport. They are
- * hints for starting atproto OAuth, not proof of authentication.
+ * **Not authentication.** Every field arrives as a URL parameter that the user
+ * can edit; `atpstate` only proves the callback belongs to this browser's
+ * login attempt. Use `username` as the input to atproto OAuth and trust only
+ * the identity OAuth returns. Never create a session from `did` or `username`,
+ * and never fetch `pdsUrl` from a server.
  */
 export interface AtPassportCallbackResult<R extends string = never> {
   /** Selected handle, lowercased (e.g. `alice.bsky.social`). */
   username: string;
   /** Alias of `username`. */
   handle: string;
-  /** DID associated with the handle. Unverified until OAuth completes. */
+  /** DID associated with the handle. Unverified and user-editable; do not use it as an identity. */
   did: string;
-  /** PDS endpoint URL reported by @passport. Unverified until OAuth completes. */
+  /**
+   * PDS URL reported by @passport. Unverified and user-editable. Do not fetch
+   * it from a server (SSRF); use the PDS resolved by OAuth.
+   */
   pdsUrl: string;
   /** The `atpstate` value that was verified. */
   atpstate: string;
-  /** Custom parameters passed through the callback. */
+  /**
+   * Custom parameters passed through the callback. Not integrity-protected:
+   * validate them (e.g. allow only same-site relative paths for `returnTo`).
+   */
   customParams: Record<string, string> & Record<R, string>;
 }
 
@@ -315,16 +329,49 @@ function generateUuid(): string {
   throw new AtPassportError("crypto_unavailable", "Web Crypto API is required to generate atpstate.");
 }
 
-function isAllowedPdsUrl(value: string): boolean {
+function isLoopbackHost(host: string): boolean {
+  return host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || /^127(\.\d{1,3}){3}$/.test(host);
+}
+
+/** IPv4 literals in private, loopback, link-local, CGNAT, benchmark, multicast or reserved ranges. */
+function isNonPublicIpv4(host: string): boolean {
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!match) return false;
+  const [a, b] = [Number(match[1]), Number(match[2])];
+  return a === 0 || a === 10 || a === 127 || a >= 224 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 0 && Number(match[3]) === 0) ||
+    (a === 198 && (b === 18 || b === 19));
+}
+
+/**
+ * Accepts only URLs that plausibly point at a public PDS. This narrows, but
+ * cannot remove, SSRF risk: a public hostname may still resolve to an
+ * internal address. Never fetch `pdsUrl` from a server; use the PDS that
+ * atproto OAuth resolves instead.
+ *
+ * @param allowLoopback Allow loopback hosts (including over http) because the
+ *                      app itself runs on loopback, i.e. local development.
+ */
+function isAllowedPdsUrl(value: string, allowLoopback: boolean): boolean {
+  let url: URL;
   try {
-    const url = new URL(value);
-    if (url.protocol === "https:") return true;
-    const host = url.hostname.toLowerCase();
-    return url.protocol === "http:" &&
-      (host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host.endsWith(".localhost"));
+    url = new URL(value);
   } catch {
     return false;
   }
+  if (url.username || url.password) return false;
+
+  const host = url.hostname.toLowerCase();
+  if (isLoopbackHost(host)) {
+    return allowLoopback && (url.protocol === "https:" || url.protocol === "http:");
+  }
+  if (url.protocol !== "https:") return false;
+  if (host.startsWith("[")) return false; // IPv6 literals (link-local, ULA, mapped, ...)
+  return !isNonPublicIpv4(host);
 }
 
 /**
@@ -363,6 +410,13 @@ export class AtPassport<R extends string = never> {
       throw new AtPassportError(
         "reserved_param",
         `Reserved callback parameters cannot be used in requiredParams: ${reserved.join(", ")}`
+      );
+    }
+
+    if (options.lang !== undefined && !AT_PASSPORT_LANGS.includes(options.lang)) {
+      throw new AtPassportError(
+        "invalid_options",
+        `Unsupported lang: ${JSON.stringify(options.lang)}. Use one of ${AT_PASSPORT_LANGS.join(", ")}.`,
       );
     }
 
@@ -542,12 +596,15 @@ export class AtPassport<R extends string = never> {
 
     // Checked after the state, so a forged error redirect cannot be told apart
     // from any other forged callback.
-    const serviceError = url.searchParams.get("error");
-    if (serviceError !== null) {
-      if (serviceError === "access_denied") {
-        throw new AtPassportError("access_denied", "The user cancelled on @passport.", { serviceError });
+    const rawError = url.searchParams.get("error");
+    if (rawError !== null) {
+      if (rawError === "access_denied") {
+        throw new AtPassportError("access_denied", "The user cancelled on @passport.", { serviceError: rawError });
       }
-      throw new AtPassportError("service_error", `@passport returned an error: ${serviceError}`, { serviceError });
+      // Never echo the raw value in the message: apps sometimes render
+      // messages as HTML. Expose it only if it is a plain OAuth-style code.
+      const serviceError = SERVICE_ERROR_PATTERN.test(rawError) ? rawError : undefined;
+      throw new AtPassportError("service_error", "@passport returned an error.", { serviceError });
     }
 
     const rawUsername = url.searchParams.get("username") ?? url.searchParams.get("handle");
@@ -561,7 +618,7 @@ export class AtPassport<R extends string = never> {
     }
 
     const pdsUrl = url.searchParams.get("pdsurl");
-    if (!pdsUrl || !isAllowedPdsUrl(pdsUrl)) {
+    if (!pdsUrl || !isAllowedPdsUrl(pdsUrl, isLoopbackHost(this.callbackUrl.hostname.toLowerCase()))) {
       throw new AtPassportError("invalid_callback", "Callback is missing a valid pdsurl.");
     }
 

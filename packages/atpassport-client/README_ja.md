@@ -27,6 +27,12 @@ pnpm add @atpassport/client
 
 流れは 2 段階です。ユーザーを @passport に送り、戻ってきたコールバックを検証します。その間 `atpstate` を保存しておき、コールバックを CSRF 対策として照合します。
 
+> [!WARNING]
+> **コールバックは認証ではありません。** `username`・`did`・`pdsurl` とカスタムパラメータは URL パラメータで届くため、ユーザー自身が書き換えられます。`atpstate` が証明するのは「このブラウザのログイン試行に対するコールバックである」ことだけです。
+> - `username` は atproto OAuth への入力としてのみ使い、OAuth が返した本人情報だけを信頼してください。**`did` や `username` からセッションを作らないでください。**
+> - **`pdsUrl` にサーバーからアクセスしないでください**（SSRF）。OAuth が解決した PDS を使ってください。
+> - **カスタムパラメータは検証してから使ってください。** たとえば `returnTo` は同一サイト内の相対パスだけを許可します（オープンリダイレクト対策）。
+
 ### 方法 A: サーバーからリダイレクトする（推奨）
 
 state をスクリプトから読めない `HttpOnly` の cookie に保存できます。Fetch 形式のハンドラ（Next.js の Route Handler、Hono、Remix、Cloudflare Workers など）の例です。
@@ -67,11 +73,11 @@ export async function callback(req: Request) {
     // Request をそのまま渡せます。保存した state は必須です（"" なら失敗します）。
     const result = passport.parseCallback(req, readAtpstateCookie(req.headers.get('cookie')));
 
-    console.log('ハンドル:', result.username);
-    console.log('戻り先:', result.customParams.returnTo);
+    // カスタムパラメータは書き換え可能。検証せずにリダイレクト先にしない
+    const returnTo = safeReturnTo(result.customParams.returnTo);
 
-    // 選ばれたハンドルで atproto の OAuth を続行
-    const authUrl = await oauthClient.authorize(result.username);
+    // username はヒントにすぎない。atproto の OAuth を続行し、その結果だけを信頼する
+    const authUrl = await oauthClient.authorize(result.username, { state: returnTo });
     headers.set('Location', authUrl.toString());
     return new Response(null, { status: 302, headers });
   } catch (err) {
@@ -80,6 +86,21 @@ export async function callback(req: Request) {
       return new Response(null, { status: 302, headers });
     }
     throw err;
+  }
+}
+
+/**
+ * 自サイトのオリジン内のパスだけを許可する。文字列の比較では "/\t/evil.example" や
+ * "/..//evil.example" のような細工を見逃すため、ブラウザと同じ方法で URL として解析する。
+ */
+function safeReturnTo(value: string): string {
+  const appOrigin = 'https://myapp.com';
+  try {
+    const url = new URL(value, appOrigin);
+    if (url.origin !== appOrigin || url.pathname.startsWith('//')) return '/';
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return '/';
   }
 }
 ```
@@ -93,28 +114,32 @@ export async function callback(req: Request) {
 import { AtPassport, setAtpstateCookie } from '@atpassport/client';
 
 const { url, atpstate } = passport.generateAuthUrl({ returnTo: window.location.href });
-setAtpstateCookie(atpstate); // https のページでは Secure、SameSite=Lax、Max-Age=600
+setAtpstateCookie(atpstate); // __Host-atpstate、Secure、SameSite=Lax、Max-Age=600（https のみ）
 window.location.href = url;
 ```
 
-コールバックの検証は方法 A と同じくサーバーで行います。ブラウザから書く cookie には `HttpOnly` を付けられないため、可能なら方法 A を選んでください。
+コールバックの検証は、`clearAtpstateCookie()` も含めて方法 A と同じくサーバーで行います。`clearAtpstateCookie()` は `setAtpstateCookie` が書いた cookie も削除します。削除しないと、同じ state が期限（10 分）まで有効なままになります。ブラウザから書く cookie には `HttpOnly` を付けられないため、可能なら方法 A を選んでください。
 
 ### atpstate の cookie ヘルパー
 
 | 関数 | 実行場所 | 用途 |
 | :--- | :--- | :--- |
-| `serializeAtpstateCookie(atpstate, options?)` | サーバー | `Set-Cookie` の値を作る。既定は `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600` |
+| `serializeAtpstateCookie(atpstate, options?)` | サーバー | `Set-Cookie` の値を作る。既定は `__Host-atpstate=…; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax` |
 | `readAtpstateCookie(cookieHeader, options?)` | サーバー | `Cookie` ヘッダーから state を読む。ない場合は `""` |
 | `clearAtpstateCookie(options?)` | サーバー | cookie を削除する `Set-Cookie` の値を作る |
 | `setAtpstateCookie(atpstate, options?)` | ブラウザ | `document.cookie` で書き込む（`HttpOnly` は付かない） |
 
-`options` は `name`（既定 `"atpstate"`）、`path`（既定 `"/"`）、`domain`、`maxAge`（秒、既定 600）、`secure`、`httpOnly`（サーバーのみ）です。`SameSite` は常に `Lax` です。`Strict` にすると @passport から戻るときに cookie が送られません。`secure: false` は、`http://localhost` で `Secure` の cookie を受け付けないブラウザで開発する場合だけ指定してください。
+`options` は `name`（既定 `"__Host-atpstate"`）、`path`（既定 `"/"`）、`domain`、`maxAge`（秒、既定 600）、`secure`、`httpOnly`（サーバーのみ）です。
+
+- **`__Host-` を使う理由：** ブラウザは、`Secure` 付き・`Path=/`・`Domain` なしの場合にしか `__Host-` の cookie を受け付けません。そのため、サブドメインから cookie を置いたり上書きしたりできません（cookie tossing 対策）。本番では既定のまま使ってください。この規則に反するオプションを渡すと、ブラウザに黙って捨てられる代わりに `invalid_options` を投げます。
+- **http でのローカル開発：** `__Host-` は https が必要です。`{ name: 'atpstate' }` を**すべての**ヘルパーに渡してください（サーバー側には `secure: false` も）。たとえば `NODE_ENV !== 'production'` のときだけ切り替えます。
+- `SameSite` は常に `Lax` です。`Strict` にすると @passport から戻るときに cookie が送られません。
 
 ### キャンセルへの対応
 
 このライブラリを使うと、@passport に「エラーのコールバックに対応している」ことが伝わり、@passport 側に **「キャンセルして（あなたのドメイン）に戻る」** ボタンが表示されます。押されるとコールバックに `?error=access_denied&atpstate=...` が届き、`parseCallback` は state を検証したうえで、code が `access_denied` の `AtPassportError` を投げます。ログイン画面に戻してください。
 
-将来 @passport がほかの `error` を返した場合は `service_error` になり、元の値は `err.serviceError` に入ります。
+将来 @passport がほかの `error` を返した場合は `service_error` になります。`err.serviceError` には、値が単純なコード（`/^[a-z0-9_]{1,64}$/`）の場合だけ入ります。元の値が `err.message` に含まれることはありません。
 
 ### エラー処理
 
@@ -122,7 +147,7 @@ window.location.href = url;
 
 | `code` | 発生条件 |
 | :--- | :--- |
-| `invalid_options` | `callbackUrl` が絶対URLではない、または cookie ヘルパーのオプションが不正 |
+| `invalid_options` | `callbackUrl` が絶対URLではない、`lang` が未対応、または cookie ヘルパーのオプションが不正 |
 | `reserved_param` | `username`・`handle`・`did`・`pdsurl`・`atpstate`・`error` をカスタムパラメータに使用した |
 | `missing_params` | `requiredParams` のパラメータが欠けている、または空 |
 | `callback_mismatch` | コールバックのオリジンまたはパスが `callbackUrl` と一致しない |
@@ -130,7 +155,7 @@ window.location.href = url;
 | `state_mismatch` | `atpstate` が `expectedState` と一致しない（CSRFの可能性） |
 | `access_denied` | ユーザーが @passport でキャンセルした |
 | `service_error` | @passport がそのほかの `error` を返した（`err.serviceError` を参照） |
-| `invalid_callback` | `parseCallback` に渡した URL が絶対URLではない、または `username`/`handle`・`did`・`pdsurl` が欠けている・不正な形式 |
+| `invalid_callback` | `parseCallback` に渡した URL が絶対URLではない、`username`/`handle`・`did`・`pdsurl` が欠けている・不正な形式、または `pdsurl` が公開された `https:` の URL ではない |
 | `invalid_token` | FedCMの入力補助トークンを解析できない |
 | `crypto_unavailable` | Web Crypto API が利用できない |
 
@@ -225,11 +250,14 @@ button.addEventListener('click', async () => {
 @passport からコールバック URL にリダイレクトされる際、以下の情報が URL パラメータとして付与されます。
 
 ### 基本パラメータ（`parseCallback` で自動取得されるもの）
-- **`handle`**: `username` と同じ値。`parseCallback()` の戻り値にも含まれます。
-- **`username`**: 認証されたユーザーの Bluesky / atproto ハンドル名・ユーザー名（例: `alice.bsky.social`）
-- **`did`**: ユーザーの分散型識別子（DID）。（例: `did:plc:xxxxxxxx`。ハンドルの解決やPDSとの通信に利用します）
-- **`pdsurl`**: ユーザーのデータが保存されている PDS (Personal Data Server) のエンドポイント URL。
-- **`atpstate`**: `generateAuthUrl()` で自動生成された CSRF 防止用のステート文字列。リクエスト元の検証に用います。
+
+いずれも **ユーザーが @passport で選んだヒントであり、検証済みの本人情報ではありません**（[使い方](#使い方) の警告を参照）。
+
+- **`username`**: ユーザーが選んだハンドル（例: `alice.bsky.social`）。atproto の OAuth に渡してください。
+- **`handle`**: `username` と同じ値。
+- **`did`**: @passport がそのハンドルに紐付けている DID（例: `did:plc:xxxxxxxx`）。未検証のため、ユーザーの本人情報として使わないでください。
+- **`pdsurl`**: @passport がそのハンドルに紐付けている PDS の URL。未検証のため、サーバーからアクセスしないでください。`parseCallback` は公開された `https:` の URL だけを受け付けます（`callbackUrl` 自体が localhost の場合に限り、localhost も可）。
+- **`atpstate`**: `generateAuthUrl()` / `generateAddUrl()` が生成する CSRF 対策用のステート文字列。
 
 ※ `@atpassport/client` を使った標準の `generateAuthUrl` → `parseCallback` フローでは、@passport は安全に `&username=...` のように標準的なクエリパラメータとして追記する形を採っているため、`parseCallback()` を使うことで、全ての情報を簡単に受け取ることができます。
 
@@ -260,7 +288,7 @@ Node.js 20 以上が必要です。
 + const result = passport.parseCallback(req.url, getCookie(req, 'atpstate') ?? '');
 ```
 
-`atpstate` を保存していなかった場合は、`generateAuthUrl()` / `generateAddUrl()` の直後に保存してください。新しい cookie ヘルパーを使えます（[atpstate の cookie ヘルパー](#atpstate-の-cookie-ヘルパー) を参照）。
+`atpstate` を保存していなかった場合は、`generateAuthUrl()` / `generateAddUrl()` の直後に保存してください。新しい cookie ヘルパーを使えます（[atpstate の cookie ヘルパー](#atpstate-の-cookie-ヘルパー) を参照）。ヘルパーの cookie 名は既定で `__Host-atpstate`（https のみ）なので、自前の `atpstate` cookie と混ぜずに、保存と読み出しの両方でヘルパーを使ってください。
 
 ```diff
   const { url, atpstate } = passport.generateAuthUrl();
@@ -333,7 +361,7 @@ cookie の期限切れや、別のブラウザでコールバックを開いた�
 + await client.authorize(result.username);
 ```
 
-`pdsurl` は `https:` が必要です（ローカル開発用に、`localhost`・`127.0.0.1`・`[::1]`・`*.localhost` に限り `http:` も可）。
+`pdsurl` は公開された `https:` の URL である必要があります。localhost 系（`localhost`・`127.0.0.0/8`・`[::1]`・`*.localhost`、`http:` も含む）は、`callbackUrl` 自体が localhost の場合（ローカル開発）だけ受け付けます。プライベート・リンクローカルなど公開されていない IP アドレスや、認証情報を含む URL は拒否します。
 
 ### 7. `generateAuthUrl` の `options.handle` を削除する
 
@@ -364,6 +392,9 @@ cookie の期限切れや、別のブラウザでコールバックを開いた�
 ### チェックリスト
 
 - [ ] `parseCallback` に必ず保存済みの `atpstate` を渡している（引数 1 つの呼び出しが残っていない）
+- [ ] atproto の OAuth が終わる前に、`did` / `username` からセッションを作っていない
+- [ ] サーバーから `pdsUrl` にアクセスしていない
+- [ ] `returnTo` などのカスタムパラメータを検証してから使っている
 - [ ] `requiredParams` が配列になっている
 - [ ] `AtPassportIcon` を `@atpassport/client/ui` から読み込んでいる
 - [ ] エラー処理で `error.message` ではなく `error.code` を見ている

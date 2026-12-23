@@ -213,9 +213,9 @@ describe('AtPassport', () => {
     });
 
     it('allows a loopback http pdsurl for local development', () => {
-      const passport = new AtPassport({ callbackUrl });
+      const passport = new AtPassport({ callbackUrl: 'http://localhost:3000/callback' });
       const params = valid.replace('https://pds.example.com', 'http://localhost:2583');
-      expect(passport.parseCallback(`${callbackUrl}?${params}`, 's').pdsUrl).toBe('http://localhost:2583');
+      expect(passport.parseCallback(`http://localhost:3000/callback?${params}`, 's').pdsUrl).toBe('http://localhost:2583');
     });
   });
 

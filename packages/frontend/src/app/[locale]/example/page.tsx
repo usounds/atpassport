@@ -1,6 +1,7 @@
 import { ExampleAppClient } from './ExampleAppClient';
 import { AtPassport, AtPassportError, readAtpstateCookie } from '@atpassport/client/core';
 import { headers } from 'next/headers';
+import { atpstateCookieOptions } from '@/lib/atpstate-cookie';
 
 export default async function ExamplePage({
   params,
@@ -38,7 +39,7 @@ export default async function ExamplePage({
     });
 
     try {
-      const expectedState = readAtpstateCookie(headerList.get('cookie'));
+      const expectedState = readAtpstateCookie(headerList.get('cookie'), atpstateCookieOptions(protocol));
       initialResult = atp.parseCallback(url, expectedState);
     } catch (e) {
       if (e instanceof AtPassportError) {
