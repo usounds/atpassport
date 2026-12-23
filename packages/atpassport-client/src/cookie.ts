@@ -107,17 +107,26 @@ export function serializeAtpstateCookie(
 }
 
 /**
- * Builds a `Set-Cookie` header value that deletes the atpstate cookie.
- * Send it from your callback handler so a state can only be used once. It
- * also deletes cookies written by {@link setAtpstateCookie}.
- * Pass the same `name`, `path`, and `domain` you used when setting it.
+ * Builds a cookie string that deletes the atpstate cookie, so a state can
+ * only be used once. Pass the same `name`, `path`, and `domain` you used when
+ * setting it.
+ *
+ * - Server: send it as a `Set-Cookie` header. It also deletes cookies written
+ *   by {@link setAtpstateCookie}.
+ * - Browser: pass `httpOnly: false`, because browsers ignore `HttpOnly`
+ *   cookies written via `document.cookie`.
+ *
+ * @example
+ * headers.append("Set-Cookie", clearAtpstateCookie());          // server
+ * document.cookie = clearAtpstateCookie({ httpOnly: false });   // browser
  */
 export function clearAtpstateCookie(options: AtpstateServerCookieOptions = {}): string {
   return buildCookie("", { ...options, maxAge: 0 }, { secure: true, httpOnly: true });
 }
 
 /**
- * Reads `atpstate` from a `Cookie` request header.
+ * Reads `atpstate` from a `Cookie` request header, or from `document.cookie`
+ * in the browser.
  * Returns `""` when it is absent, so the result can be passed straight to
  * `parseCallback`, which then fails with `missing_state`.
  *
@@ -125,7 +134,8 @@ export function clearAtpstateCookie(options: AtpstateServerCookieOptions = {}): 
  * returned instead of yours. Keep the default name in production.
  *
  * @example
- * passport.parseCallback(request, readAtpstateCookie(request.headers.get("cookie")));
+ * passport.parseCallback(request, readAtpstateCookie(request.headers.get("cookie"))); // server
+ * passport.parseCallback(location.href, readAtpstateCookie(document.cookie));        // browser
  */
 export function readAtpstateCookie(
   cookieHeader: string | null | undefined,
@@ -152,8 +162,8 @@ export function readAtpstateCookie(
 /**
  * Stores `atpstate` from the browser via `document.cookie`.
  *
- * Browser-set cookies cannot be `HttpOnly`. Prefer
- * {@link serializeAtpstateCookie} when you redirect from the server.
+ * Browser-set cookies cannot be `HttpOnly`; if you redirect from a server,
+ * {@link serializeAtpstateCookie} can set one that scripts cannot read.
  * On plain-http pages (local development), pass `{ name: "atpstate" }`.
  */
 export function setAtpstateCookie(atpstate: string, options: AtpstateCookieOptions = {}): void {

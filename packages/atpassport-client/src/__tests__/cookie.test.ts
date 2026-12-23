@@ -103,6 +103,20 @@ describe('clearAtpstateCookie', () => {
   it('ignores a maxAge option', () => {
     expect(clearAtpstateCookie({ maxAge: 999 })).toContain('Max-Age=0');
   });
+
+  it('deletes a browser-set cookie from document.cookie with httpOnly: false', () => {
+    // jsdom serves http://localhost:3000, so use the plain-http dev options
+    setAtpstateCookie('atpstate-dev', DEV);
+    document.cookie = clearAtpstateCookie({ ...DEV, secure: false, httpOnly: false });
+    expect(readAtpstateCookie(document.cookie, DEV)).toBe('');
+  });
+
+  it('cannot delete from document.cookie with the default HttpOnly value', () => {
+    setAtpstateCookie('atpstate-dev', DEV);
+    document.cookie = clearAtpstateCookie({ ...DEV, secure: false });
+    expect(readAtpstateCookie(document.cookie, DEV)).toBe('atpstate-dev');
+    document.cookie = clearAtpstateCookie({ ...DEV, secure: false, httpOnly: false });
+  });
 });
 
 describe('readAtpstateCookie', () => {

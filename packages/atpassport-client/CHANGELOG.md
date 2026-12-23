@@ -65,4 +65,4 @@ First 1.0 beta. The API is intended to be final; breaking changes may still land
 + }
 ```
 
-See the full step-by-step guide in the README ("Migrating from 0.2.x to 1.0").
+The README ("Migrating from 0.2.x to 1.0") has a prompt you can paste into an AI coding assistant to do the migration.
