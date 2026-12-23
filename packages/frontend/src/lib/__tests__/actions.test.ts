@@ -58,13 +58,13 @@ describe('Actions Library', () => {
       get: vi.fn().mockReturnValue('127.0.0.1')
     } as unknown as Headers);
     // Default mock for rate-limit
-    vi.mocked(isRateLimited).mockReturnValue(false);
+    vi.mocked(isRateLimited).mockResolvedValue(false);
     vi.stubGlobal('fetch', vi.fn());
   });
 
   describe('registerHandle', () => {
     it('should return rate limit error if exceeded', async () => {
-      vi.mocked(isRateLimited).mockReturnValue(true);
+      vi.mocked(isRateLimited).mockResolvedValue(true);
       const result = await registerHandle(mockHandle);
       expect(result.success).toBe(false);
       expect(result.error).toContain('Too many requests');
@@ -156,7 +156,7 @@ describe('Actions Library', () => {
     });
 
     it('should skip if rate limited', async () => {
-      vi.mocked(isRateLimited).mockReturnValue(true);
+      vi.mocked(isRateLimited).mockResolvedValue(true);
       await refreshAssociation(mockDid);
       expect(updateAssociation).not.toHaveBeenCalled();
     });
@@ -217,14 +217,14 @@ describe('Actions Library', () => {
 
   describe('syncWithToken', () => {
     it('should return error if rate limited', async () => {
-      vi.mocked(isRateLimited).mockReturnValue(true);
+      vi.mocked(isRateLimited).mockResolvedValue(true);
       const result = await syncWithToken('token');
       expect(result.success).toBe(false);
       expect(result.error).toContain('Too many requests');
     });
 
     it('should return error if token invalid', async () => {
-      vi.mocked(isRateLimited).mockReturnValue(false);
+      vi.mocked(isRateLimited).mockResolvedValue(false);
       vi.mocked(getUuidByShareToken).mockResolvedValue(null);
       const result = await syncWithToken('invalid');
       expect(result.success).toBe(false);
@@ -232,7 +232,7 @@ describe('Actions Library', () => {
     });
 
     it('should set session cookie if token is valid', async () => {
-      vi.mocked(isRateLimited).mockReturnValue(false);
+      vi.mocked(isRateLimited).mockResolvedValue(false);
       vi.mocked(getUuidByShareToken).mockResolvedValue('target-uuid');
       vi.mocked(createSessionToken).mockResolvedValue('session-token');
       const cookieStore = mockCookieStore();
@@ -247,7 +247,7 @@ describe('Actions Library', () => {
     });
 
     it('should fail on subsequent reuse of the same token', async () => {
-      vi.mocked(isRateLimited).mockReturnValue(false);
+      vi.mocked(isRateLimited).mockResolvedValue(false);
 
       // Track active tokens in an in-memory simulated set for the mock
       const activeTokens = new Set(['valid-token']);
@@ -276,13 +276,13 @@ describe('Actions Library', () => {
 
   describe('initializeSession', () => {
     it('should skip if rate limited', async () => {
-      vi.mocked(isRateLimited).mockReturnValue(true);
+      vi.mocked(isRateLimited).mockResolvedValue(true);
       await initializeSession();
       expect(getSessionUuid).not.toHaveBeenCalled();
     });
 
     it('should return early if uuid exists', async () => {
-      vi.mocked(isRateLimited).mockReturnValue(false);
+      vi.mocked(isRateLimited).mockResolvedValue(false);
       vi.mocked(getSessionUuid).mockResolvedValue('existing');
       const cookieStore = mockCookieStore();
       vi.mocked(cookies).mockResolvedValue(cookieStore as any);
@@ -292,7 +292,7 @@ describe('Actions Library', () => {
     });
 
     it('should retry if UUID collision occurs and eventually succeed', async () => {
-      vi.mocked(isRateLimited).mockReturnValue(false);
+      vi.mocked(isRateLimited).mockResolvedValue(false);
       vi.mocked(getSessionUuid).mockResolvedValue(null);
       // Collide 3 times, then succeed
       vi.mocked(getAssociations)
@@ -312,7 +312,7 @@ describe('Actions Library', () => {
     });
 
     it('should set a new session cookie if none exists', async () => {
-      vi.mocked(isRateLimited).mockReturnValue(false);
+      vi.mocked(isRateLimited).mockResolvedValue(false);
       vi.mocked(getSessionUuid).mockResolvedValue(null);
       vi.mocked(getAssociations).mockResolvedValue([]);
       vi.mocked(createSessionToken).mockResolvedValue('new-token');
@@ -326,7 +326,7 @@ describe('Actions Library', () => {
     });
 
     it('should eventually stop retrying in initializeSession if collision continues', async () => {
-      vi.mocked(isRateLimited).mockReturnValue(false);
+      vi.mocked(isRateLimited).mockResolvedValue(false);
       vi.mocked(getSessionUuid).mockResolvedValue(null);
       // Always return associations (collision)
       vi.mocked(getAssociations).mockResolvedValue([{ did: 'did:1' } as unknown as AssociationWithProfile]);

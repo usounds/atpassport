@@ -12,7 +12,7 @@ import { getAssociations, updateAssociation, deleteAssociation, addAssociation }
 import { resolveIdentity, resolveDidDocument } from './atproto-server';
 import { getUuidByShareToken, deleteShareToken } from './share';
 import { cookies, headers } from 'next/headers';
-import { isRateLimited } from './rate-limit';
+import { getClientIp, isRateLimited } from './rate-limit';
 import { getVerifiedDomainFromDb, getVerifiedDomainsByDid, VerifiedDomain } from './security';
 import { didSchema, handleSchema, domainSchema } from './schemas';
 import { isActorIdentifier } from '@atcute/lexicons/syntax';
@@ -123,9 +123,9 @@ export async function registerHandle(handle: string): Promise<{ success: boolean
 
     // Rate limiting based on IP
     const headerList = await headers();
-    const ip = headerList.get("x-forwarded-for") || "anonymous";
+    const ip = getClientIp(headerList);
     const limit = process.env.E2E_TEST === "true" ? 100 : 15;
-    if (isRateLimited(`action:register:${ip}`, limit, 60000)) {
+    if (await isRateLimited(`action:register:ip:${ip}`, limit, 60000)) {
       console.warn('[ServerAction:registerHandle] Rate limited for IP: %s', ip);
       return { success: false, error: "Too many requests. Please try again later." };
     }
@@ -186,9 +186,9 @@ export async function setPrimaryAssociation(did: string) {
 
 export async function refreshAssociation(did: string) {
   const headerList = await headers();
-  const ip = headerList.get("x-forwarded-for") || "anonymous";
+  const ip = getClientIp(headerList);
   const limit = process.env.E2E_TEST === "true" ? 100 : 15;
-  if (isRateLimited(`action:refresh:${ip}`, limit, 60000)) {
+  if (await isRateLimited(`action:refresh:ip:${ip}`, limit, 60000)) {
     console.warn('[ServerAction:refreshAssociation] Rate limited for IP: %s', ip);
     return;
   }
@@ -260,9 +260,9 @@ export async function checkShareTokenValidity(token: string): Promise<boolean> {
 export async function syncWithToken(token: string): Promise<{ success: boolean; error?: string }> {
   // IPベースのレート制限 (1分間に10回まで)
   const headerList = await headers();
-  const ip = headerList.get("x-forwarded-for") || "anonymous";
+  const ip = getClientIp(headerList);
   const limit = process.env.E2E_TEST === "true" ? 100 : 15;
-  if (isRateLimited(`action:sync:${ip}`, limit, 60000)) {
+  if (await isRateLimited(`action:sync:ip:${ip}`, limit, 60000)) {
     return { success: false, error: "Too many requests. Please try again later." };
   }
 
@@ -296,9 +296,9 @@ export async function syncWithToken(token: string): Promise<{ success: boolean; 
 export async function initializeSession() {
   // IPベースのレート制限 (1分間に10回まで)
   const headerList = await headers();
-  const ip = headerList.get("x-forwarded-for") || "anonymous";
+  const ip = getClientIp(headerList);
   const limit = process.env.E2E_TEST === "true" ? 100 : 15;
-  if (isRateLimited(`action:init:${ip}`, limit, 60000)) {
+  if (await isRateLimited(`action:init:ip:${ip}`, limit, 60000)) {
     console.warn('[ServerAction:initializeSession] Rate limited for IP: %s', ip);
     return;
   }

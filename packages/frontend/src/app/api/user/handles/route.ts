@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUuid } from "@/lib/session";
 import { getAssociations } from "@/lib/models";
-import { isRateLimited } from "@/lib/rate-limit";
+import { getClientIp, isRateLimited } from "@/lib/rate-limit";
 import { getProfiles } from "@/lib/atproto";
 
 export const dynamic = 'force-dynamic';
@@ -35,9 +35,9 @@ function applyCors(response: NextResponse, origin: string | null): NextResponse 
 export async function GET(request: NextRequest) {
   const origin = request.headers.get("origin");
   try {
-    const ip = request.headers.get("x-forwarded-for") || "anonymous";
+    const ip = getClientIp(request.headers);
     // IPベースのレート制限 (1分間に20リクエストまで)
-    if (isRateLimited(`api:handles:ip:${ip}`, 20, 60000)) {
+    if (await isRateLimited(`api:handles:ip:${ip}`, 20, 60000)) {
       return applyCors(NextResponse.json({ error: "Too many requests" }, { status: 429 }), origin);
     }
 
@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
     }
 
     // セッションUUIDベースのレート制限 (1分間に20リクエストまで)
-    if (isRateLimited(`api:handles:uuid:${uuid}`, 20, 60000)) {
+    if (await isRateLimited(`api:handles:uuid:${uuid}`, 20, 60000)) {
       return applyCors(NextResponse.json({ error: "Too many requests" }, { status: 429 }), origin);
     }
 

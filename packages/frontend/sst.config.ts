@@ -16,6 +16,7 @@ export default $config({
     const nextServerActionsEncryptionKey = new sst.Secret("NextServerActionsEncryptionKey");
 
     const table = new sst.aws.Dynamo("AtPassportSessions", {
+      deletionProtection: $app.stage === "production",
       fields: {
         uuid: "string",
         did: "string",
@@ -25,6 +26,7 @@ export default $config({
     });
 
     const shareTokensTable = new sst.aws.Dynamo("AtPassportShareTokens", {
+      deletionProtection: $app.stage === "production",
       fields: {
         token: "string",
       },
@@ -33,6 +35,7 @@ export default $config({
     });
 
     const verifiedDomainsTable = new sst.aws.Dynamo("AtPassportVerifiedDomains", {
+      deletionProtection: $app.stage === "production",
       fields: {
         domain: "string",
         isPublic: "string",
@@ -54,10 +57,25 @@ export default $config({
       },
     });
 
+    // Fixed-window counters for rate limiting, shared by every server instance
+    const rateLimitsTable = new sst.aws.Dynamo("AtPassportRateLimits", {
+      fields: {
+        key: "string",
+      },
+      primaryIndex: { hashKey: "key" },
+      ttl: "expiresAt",
+      transform: {
+        // Counters are disposable: no backups needed
+        table: (args) => {
+          args.pointInTimeRecovery = { enabled: false };
+        },
+      },
+    });
+
     new sst.aws.Nextjs("AtPassportApp", {
       path: ".",
       openNextVersion: "4.2.2",
-      link: [table, shareTokensTable, verifiedDomainsTable, sessionSecret, nextServerActionsEncryptionKey],
+      link: [table, shareTokensTable, verifiedDomainsTable, rateLimitsTable, sessionSecret, nextServerActionsEncryptionKey],
       permissions: [
         {
           actions: ["dynamodb:Query", "dynamodb:Scan", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"],
@@ -67,7 +85,8 @@ export default $config({
             shareTokensTable.arn,
             $util.interpolate`${shareTokensTable.arn}/index/*`,
             verifiedDomainsTable.arn,
-            $util.interpolate`${verifiedDomainsTable.arn}/index/*`
+            $util.interpolate`${verifiedDomainsTable.arn}/index/*`,
+            rateLimitsTable.arn,
           ],
         },
       ],
@@ -78,6 +97,13 @@ export default $config({
           $app.stage === "production" ? "https://atpassport.net" : 
           $app.stage === "preview" ? "https://preview.atpassport.net" : 
           "https://dev.atpassport.net",
+      },
+      edge: {
+        viewerRequest: {
+          // Overwrite any client-supplied value with the real viewer IP for
+          // rate limiting (see CLIENT_IP_HEADER in src/lib/rate-limit.ts).
+          injection: `event.request.headers["x-atpassport-client-ip"] = { value: event.viewer.ip };`,
+        },
       },
       transform: {
         server: (args) => {
