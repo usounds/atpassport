@@ -3,10 +3,10 @@
 import { Button, Checkbox, Stack, Box, Text } from '@mantine/core';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { registerHandle } from '@/lib/actions';
+import { initializeSession, registerHandle } from '@/lib/actions';
 import { Link } from '@/i18n/routing';
 import { notifications } from '@mantine/notifications';
-import { isAllowedCallbackUrl } from '@/lib/callback-url';
+import { buildSuccessCallbackUrl, isAllowedCallbackUrl } from '@/lib/callback-url';
 import { CancelReturnLink } from '@/components/CancelReturnLink';
 
 export function AddHandleClient({
@@ -43,6 +43,8 @@ export function AddHandleClient({
 
     try {
       if (!isAlreadyRegistered) {
+        // First-time visitors arriving from an app have no @passport session yet
+        await initializeSession();
         const res = await registerHandle(handle);
         if (!res.success) {
           throw new Error(res.error || 'Failed to register');
@@ -62,14 +64,7 @@ export function AddHandleClient({
           withCloseButton: false,
         });
 
-        url.searchParams.set('username', handle);
-        url.searchParams.set('handle', handle);
-        url.searchParams.set('did', did);
-        url.searchParams.set('pdsurl', pdsUrl);
-        if (atpstate) {
-          url.searchParams.set('atpstate', atpstate);
-        }
-        window.location.replace(url.toString());
+        window.location.replace(buildSuccessCallbackUrl(callback, { handle, did, pdsUrl }, atpstate));
       } else {
         notifications.show({
           message: t('success', { handle }),

@@ -13,6 +13,7 @@ import { useTranslations } from 'next-intl';
 import { useTopLoader } from 'nextjs-toploader';
 import { useState } from 'react';
 import { type AssociationWithProfile } from '@/lib/models';
+import { buildSuccessCallbackUrl } from '@/lib/callback-url';
 
 export function AuthAccountItem({
   item,
@@ -69,15 +70,7 @@ export function AuthAccountItem({
 
     try {
       // Callback mode (default)
-      const url = new URL(callback);
-      url.searchParams.set('username', item.handle);
-      url.searchParams.set('handle', item.handle);
-      url.searchParams.set('did', item.did);
-      url.searchParams.set('pdsurl', item.pdsUrl);
-      if (atpstate) {
-        url.searchParams.set('atpstate', atpstate);
-      }
-      window.location.replace(url.toString());
+      window.location.replace(buildSuccessCallbackUrl(callback, item, atpstate));
     } catch (e) {
       console.error('Failed to construct redirect URL', e);
     }

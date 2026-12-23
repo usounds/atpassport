@@ -46,14 +46,14 @@ describe('AuthAccountItem', () => {
   });
 
   it('renders account information correctly', () => {
-    render(<AuthAccountItem item={mockItem} index={0} isFirst={true} isLast={false} onSelect={vi.fn()} callback="http://cb" />);
+    render(<AuthAccountItem item={mockItem} index={0} isFirst={true} isLast={false} onSelect={vi.fn()} callback="https://cb.example" />);
     expect(screen.getByText('User Name')).toBeInTheDocument();
     expect(screen.getByText('@user.test')).toBeInTheDocument();
   });
 
   it('calls onSelect and redirects when clicked', async () => {
     const onSelect = vi.fn();
-    render(<AuthAccountItem item={mockItem} index={0} isFirst={true} isLast={false} onSelect={onSelect} callback="http://cb" />);
+    render(<AuthAccountItem item={mockItem} index={0} isFirst={true} isLast={false} onSelect={onSelect} callback="https://cb.example" />);
     await act(async () => {
       fireEvent.click(screen.getByText('User Name'));
     });
@@ -66,7 +66,7 @@ describe('AuthAccountItem', () => {
 
   it('triggers refresh metadata action', async () => {
     const onRefresh = vi.fn();
-    render(<AuthAccountItem item={mockItem} index={0} isFirst={true} isLast={false} onSelect={vi.fn()} onRefresh={onRefresh} callback="http://cb" />);
+    render(<AuthAccountItem item={mockItem} index={0} isFirst={true} isLast={false} onSelect={vi.fn()} onRefresh={onRefresh} callback="https://cb.example" />);
     
     const menuBtn = screen.getByRole('button', { name: 'manage_account' });
     await act(async () => {
@@ -84,7 +84,7 @@ describe('AuthAccountItem', () => {
   it('triggers move actions', async () => {
     const onMoveUp = vi.fn();
     const onMoveDown = vi.fn();
-    render(<AuthAccountItem item={mockItem} index={1} isFirst={false} isLast={false} onSelect={vi.fn()} onMoveUp={onMoveUp} onMoveDown={onMoveDown} callback="http://cb" />);
+    render(<AuthAccountItem item={mockItem} index={1} isFirst={false} isLast={false} onSelect={vi.fn()} onMoveUp={onMoveUp} onMoveDown={onMoveDown} callback="https://cb.example" />);
     
     const menuBtn = screen.getByRole('button', { name: 'manage_account' });
     await act(async () => {
@@ -109,7 +109,7 @@ describe('AuthAccountItem', () => {
 
   it('shows and confirms deletion', async () => {
     const onDelete = vi.fn();
-    render(<AuthAccountItem item={mockItem} index={0} isFirst={true} isLast={false} onSelect={vi.fn()} onDelete={onDelete} callback="http://cb" />);
+    render(<AuthAccountItem item={mockItem} index={0} isFirst={true} isLast={false} onSelect={vi.fn()} onDelete={onDelete} callback="https://cb.example" />);
     
     const menuBtn = screen.getByRole('button', { name: 'manage_account' });
     await act(async () => {

@@ -5,7 +5,8 @@ import { Card, Avatar, Text, Group, UnstyledButton, Stack, Box, Checkbox, Button
 import { notifications } from '@mantine/notifications';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { registerHandle } from '@/lib/actions';
+import { initializeSession, registerHandle } from '@/lib/actions';
+import { buildSuccessCallbackUrl } from '@/lib/callback-url';
 import { Link } from '@/i18n/routing';
 
 export function AuthSuggestedAccountItem({
@@ -50,20 +51,13 @@ export function AuthSuggestedAccountItem({
     });
 
     try {
+      await initializeSession();
       const res = await registerHandle(item.handle);
       if (!res.success) {
         throw new Error(res.error || 'Failed to register');
       }
 
-      const url = new URL(callback);
-      url.searchParams.set('username', item.handle);
-      url.searchParams.set('handle', item.handle);
-      url.searchParams.set('did', item.did);
-      url.searchParams.set('pdsurl', item.pdsUrl);
-      if (atpstate) {
-        url.searchParams.set('atpstate', atpstate);
-      }
-      window.location.replace(url.toString());
+      window.location.replace(buildSuccessCallbackUrl(callback, item, atpstate));
     } catch (e) {
       console.error('Failed to register and auth', e);
       notifications.update({
