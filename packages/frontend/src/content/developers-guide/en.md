@@ -1,6 +1,6 @@
 ---
 title: "Implement @passport in an atproto app"
-last_updated: "May 30, 2026"
+last_updated: "December 24, 2026"
 ---
 
 @passport provides two handle input methods for atproto apps: direct @passport integration and browser extension input assist.
@@ -19,13 +19,42 @@ If you perform the redirection directly in step 2, you will be able to provide a
 
 ## 1-1. Using the Library
 
-We provide an official client library written in TypeScript to provide a more advanced and seamless experience.
+We provide an official client library written in TypeScript. It works in browsers, Node.js, and edge runtimes, and handles the CSRF state, cancel callbacks, and validation of the returned values for you.
 
 ```bash
-npm install @atpassport/client
+npm install @atpassport/client@beta   # 1.0 (beta)
 ```
 
-This library includes React components and helper classes for integration that can be directly integrated into your application. For more details, please check [@atpassport/client (npm)](https://www.npmjs.com/package/@atpassport/client) and the [GitHub repository](https://github.com/usounds/atpassport).
+```typescript
+import {
+  AtPassport,
+  AtPassportError,
+  setAtpstateCookie,
+  readAtpstateCookie,
+  clearAtpstateCookie,
+} from '@atpassport/client';
+
+const passport = new AtPassport({ callbackUrl: `${window.location.origin}/callback` });
+
+// "Login with @passport" button
+const { url, atpstate } = passport.generateAuthUrl();
+setAtpstateCookie(atpstate);
+window.location.assign(url);
+
+// On /callback
+const expectedState = readAtpstateCookie(document.cookie);
+document.cookie = clearAtpstateCookie({ httpOnly: false }); // a state is single-use
+try {
+  const { username } = passport.parseCallback(window.location.href, expectedState);
+  await startAtprotoOAuth(username); // username is a hint: trust only what OAuth returns
+} catch (err) {
+  if (err instanceof AtPassportError && err.code === 'access_denied') {
+    // The user pressed "Cancel" on @passport
+  }
+}
+```
+
+The callback is **not authentication**: never create a session from `did` or `username`, and never fetch `pdsurl` from your server. Server-side (`HttpOnly` cookie) examples, error codes, and the migration guide from 0.2.x are in the [README](https://github.com/usounds/atpassport/blob/main/packages/atpassport-client/README.md). See also [@atpassport/client (npm)](https://www.npmjs.com/package/@atpassport/client).
 
 ### FedCM handle input assist
 
@@ -52,36 +81,45 @@ The RP origin is its client ID. Complete @passport domain verification first. Yo
 It is also possible to link handle information directly via HTTP redirect without using the library.
 
 1. **Redirect to Authentication Screen**
-   Redirect users to the following URL with the required parameters.
+   Generate a random `atpstate`, store it (for example in a cookie), and redirect users to the following URL.
    - `https://atpassport.net/authentication`
    - **Parameters**:
-     - `callback`: The return URL after successful authentication.
-     - `atpstate` (Optional): A random string for CSRF protection. If provided, it will be returned as-is on callback. Recommended for security.
+     - `callback`: The return URL. Must be `https:` (`http:` only on localhost). Query parameters you put on it (custom parameters) are returned unchanged.
+     - `atpstate`: A random string for CSRF protection. Always send it and check it on the callback; without it, anyone can make your app accept a handle of their choice.
+     - `return_errors=1` (Optional): Shows a "Cancel and return" button. Only works together with `atpstate`.
 
    **Redirect Example:**
    ```url
-   https://atpassport.net/authentication?callback=https%3A%2F%2Fyour-app.com%2Fcallback&atpstate=xyz123
+   https://atpassport.net/authentication?callback=https%3A%2F%2Fyour-app.com%2Fcallback&atpstate=xyz123&return_errors=1
    ```
 
 2. **Handle Callback**
-   After authentication, the user will be redirected back to your `callback` URL with the following query parameters:
+   When the user selects a handle, they are redirected to your `callback` URL with the following query parameters:
+   - `username`: The selected handle / username.
    - `handle`: Same value as `username`.
-   - `username`: The authenticated handle / username.
    - `did`: The handle's DID.
    - `pdsurl`: The PDS URL.
-   - `atpstate`: If provided during the request, the same string will be returned.
+   - `atpstate`: The string you sent.
 
    **Callback Example:**
    ```url
    https://your-app.com/callback?username=alice.atproto.site&handle=alice.atproto.site&did=did%3Aplc%3Axxx&pdsurl=https%3A%2F%2Fpds.example.com&atpstate=xyz123
    ```
 
+   When the user presses "Cancel and return" (only with `return_errors=1`), the callback carries `error=access_denied` and `atpstate` instead, and no handle. Send the user back to your login page.
+
+3. **Verify the callback**
+   - Reject the callback unless `atpstate` matches the stored value, then delete the stored value.
+   - Every parameter can be edited by the user. Use `username` only to start atproto OAuth and trust only the identity OAuth returns; never create a session from `did` or `username`.
+   - Do not fetch `pdsurl` from your server (SSRF). Use the PDS that OAuth resolves.
+   - Validate custom parameters before using them, e.g. allow only same-origin paths for a return URL.
+
 Using these, you can provide a smooth login experience without requiring users to manually input their handles.
 
 > When users go through the @passport authentication flow, if the domain is not registered with @passport, a warning will be displayed indicating that the domain's ownership has not been verified. To provide a secure authentication experience, we recommend registering your domain via the [Developer Portal](/developers/verify).
 > In some cases, the operator may reject the registered information.
 
-We have a [sample application](/example) where you can check the actual behavior, including custom parameter passing and callback handling.
+We have a [sample application](/example) where you can check the actual behavior, including custom parameter passing, cancel, and callback handling.
 
 ## 2. Extension Input Assist
 
@@ -100,7 +138,7 @@ By setting these, the @passport extension will automatically recognize the field
 
 ### Do I need the @atpassport/client library?
 
-No. The TypeScript client library is recommended for React apps, but the same flow can be implemented with a direct redirect to the @passport authentication endpoint.
+No. The TypeScript client library is recommended, but the same flow can be implemented with a direct redirect to the @passport authentication endpoint.
 
 ### Why should I verify my domain?
 
