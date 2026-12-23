@@ -126,7 +126,8 @@
     "cancelled_title": "Cancelled",
     "cancelled_message": "The user cancelled on @passport, so nobody is logged in. A real app would return to its login page here.",
     "callback_error_title": "Callback verification failed",
-    "callback_error_message": "Please try logging in again."
+    "callback_error_message": "Please try logging in again.",
+    "remove_param": "Remove parameter"
   },
   "Developers": {
     "title": "Developer Portal",

@@ -241,12 +241,12 @@ export function RegisterForm({ handleCount = 0 }: { handleCount?: number }) {
               aria-required="true"
               label={t.rich('agree_to_terms', {
                 terms: (chunks: React.ReactNode) => (
-                  <Link href="/terms" locale={legalLocale} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-blue-6)' }}>
+                  <Link href="/terms" locale={legalLocale} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-anchor)' }}>
                     {chunks}
                   </Link>
                 ),
                 privacy: (chunks: React.ReactNode) => (
-                  <Link href="/privacy" locale={legalLocale} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-blue-6)' }}>
+                  <Link href="/privacy" locale={legalLocale} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-anchor)' }}>
                     {chunks}
                   </Link>
                 ),

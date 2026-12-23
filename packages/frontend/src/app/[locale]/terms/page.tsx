@@ -86,9 +86,9 @@ export default async function TermsPage({
                     const finalHref = href?.replace(/^https:\/\/(dev\.)?atpassport\.net(\/[a-z]{2})?/, '') || '';
                     
                     if (isInternal && href) {
-                      return <Link href={finalHref as "/"} style={{ color: 'var(--mantine-color-blue-6)' }}>{children}</Link>;
+                      return <Link href={finalHref as "/"} style={{ color: 'var(--mantine-color-anchor)' }}>{children}</Link>;
                     }
-                    return <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-blue-6)' }}>{children}</a>;
+                    return <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-anchor)' }}>{children}</a>;
                   },
                 }}
               >

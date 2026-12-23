@@ -154,3 +154,8 @@ input:user-invalid, select:user-invalid, textarea:user-invalid {
     border-radius: 0 !important;
   }
 }
+
+/* Fallback link inside the Bluesky embed before its script replaces it */
+.bluesky-embed a {
+  color: var(--mantine-color-anchor);
+}

@@ -126,7 +126,8 @@
     "cancelled_title": "Cancelado",
     "cancelled_message": "O usuário cancelou no @passport, então ninguém entrou. Um app real voltaria à tela de login aqui.",
     "callback_error_title": "Falha na verificação do callback",
-    "callback_error_message": "Tente entrar novamente."
+    "callback_error_message": "Tente entrar novamente.",
+    "remove_param": "Remover parâmetro"
   },
   "Developers": {
     "title": "Portal do Desenvolvedor",

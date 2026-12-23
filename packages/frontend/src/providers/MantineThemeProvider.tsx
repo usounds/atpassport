@@ -1,6 +1,6 @@
 'use client';
 
-import { MantineProvider, createTheme } from '@mantine/core';
+import { MantineProvider, createTheme, type CSSVariablesResolver } from '@mantine/core';
 import { setNonce } from 'get-nonce';
 
 export const theme = createTheme({
@@ -29,6 +29,18 @@ export const theme = createTheme({
       '#1971c2',
       '#1864ab',
     ],
+    orange: [
+      '#fff4e6',
+      '#ffe8cc',
+      '#ffd8a8',
+      '#ffc078',
+      '#ffa94d',
+      '#ff922b',
+      '#fd7e14',
+      '#f76707',
+      '#e8590c',
+      '#a63c06', // Overridden orange.9 (light Alert text) to achieve contrast >= 4.5:1 on orange.1
+    ],
   },
   components: {
     Badge: {
@@ -55,6 +67,15 @@ export const theme = createTheme({
   },
 });
 
+/** Dark-mode dimmed text: Mantine's default (#828282) is 4.0:1 on dark.7, below WCAG AA. */
+export const cssVariablesResolver: CSSVariablesResolver = () => ({
+  variables: {},
+  light: {},
+  dark: {
+    '--mantine-color-dimmed': '#9a9a9a',
+  },
+});
+
 export function MantineThemeProvider({ 
   children, 
   defaultColorScheme,
@@ -69,7 +90,7 @@ export function MantineThemeProvider({
   const styleNonce = (typeof document !== 'undefined' ? document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce : undefined) || nonce || '';
   if (typeof document !== 'undefined') setNonce(styleNonce);
   return (
-    <MantineProvider theme={theme} defaultColorScheme={defaultColorScheme}
+    <MantineProvider theme={theme} defaultColorScheme={defaultColorScheme} cssVariablesResolver={cssVariablesResolver}
       getStyleNonce={() => styleNonce}>
       {children}
     </MantineProvider>

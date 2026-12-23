@@ -126,7 +126,8 @@
     "cancelled_title": "Cancelado",
     "cancelled_message": "El usuario canceló en @passport, así que nadie ha iniciado sesión. Una app real volvería aquí a su pantalla de inicio de sesión.",
     "callback_error_title": "Error al verificar el callback",
-    "callback_error_message": "Vuelve a intentar iniciar sesión."
+    "callback_error_message": "Vuelve a intentar iniciar sesión.",
+    "remove_param": "Eliminar parámetro"
   },
   "Developers": {
     "title": "Portal de Desarrolladores",
