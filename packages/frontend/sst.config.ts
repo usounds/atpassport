@@ -14,6 +14,10 @@ export default $config({
   async run() {
     const sessionSecret = new sst.Secret("SessionSecret");
     const nextServerActionsEncryptionKey = new sst.Secret("NextServerActionsEncryptionKey");
+    // production and preview sit behind the Cloudflare proxy, which sends this
+    // value in x-atpassport-origin-auth (Transform Rule). Empty = not set yet.
+    const cloudflareOriginSecret = new sst.Secret("CloudflareOriginSecret", "");
+    const behindCloudflare = $app.stage === "production" || $app.stage === "preview";
 
     const table = new sst.aws.Dynamo("AtPassportSessions", {
       deletionProtection: $app.stage === "production",
@@ -100,9 +104,11 @@ export default $config({
       },
       edge: {
         viewerRequest: {
-          // Overwrite any client-supplied value with the real viewer IP for
-          // rate limiting (see CLIENT_IP_HEADER in src/lib/rate-limit.ts).
-          injection: `event.request.headers["x-atpassport-client-ip"] = { value: event.viewer.ip };`,
+          // Sets x-atpassport-client-ip for rate limiting (CLIENT_IP_HEADER in
+          // src/lib/rate-limit.ts), always overwriting any client-supplied value.
+          injection: behindCloudflare
+            ? cloudflareOriginSecret.value.apply((secret) => clientIpBehindCloudflare(secret))
+            : `event.request.headers["x-atpassport-client-ip"] = { value: event.viewer.ip };`,
         },
       },
       transform: {
@@ -128,3 +134,26 @@ export default $config({
     });
   },
 });
+
+/**
+ * CloudFront viewer-request code for a site behind the Cloudflare proxy.
+ * There, event.viewer.ip is a Cloudflare server shared by many users, and the
+ * real client is in cf-connecting-ip. That header is trusted only when the
+ * request carries the secret set by Cloudflare, because anyone can reach
+ * CloudFront directly and send it. Otherwise the client IP header is removed
+ * and the app falls back to x-forwarded-for. Requests are never blocked, so a
+ * missing Cloudflare rule cannot take the site down.
+ */
+function clientIpBehindCloudflare(secret: string): string {
+  return `
+var h = event.request.headers;
+var auth = h["x-atpassport-origin-auth"];
+var fromCloudflare = ${JSON.stringify(secret)} !== "" && auth !== undefined && auth.value === ${JSON.stringify(secret)};
+delete h["x-atpassport-origin-auth"];
+if (fromCloudflare && h["cf-connecting-ip"]) {
+  h["x-atpassport-client-ip"] = { value: h["cf-connecting-ip"].value };
+} else {
+  delete h["x-atpassport-client-ip"];
+}
+`;
+}
