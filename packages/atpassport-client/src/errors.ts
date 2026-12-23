@@ -1,0 +1,50 @@
+/**
+ * Machine-readable error codes thrown by this library.
+ * Branch on `error.code` rather than on `error.message`; messages may change.
+ */
+export type AtPassportErrorCode =
+  /** Constructor options are invalid (e.g. `callbackUrl` is not an absolute URL). */
+  | "invalid_options"
+  /** A reserved callback parameter name was used in `requiredParams` or custom parameters. */
+  | "reserved_param"
+  /** One or more `requiredParams` are missing or empty. */
+  | "missing_params"
+  /** The callback URL's origin or pathname does not match `callbackUrl`. */
+  | "callback_mismatch"
+  /** `atpstate` is missing from the callback URL, or no expected state was supplied. */
+  | "missing_state"
+  /** `atpstate` in the callback URL does not match the expected state (possible CSRF). */
+  | "state_mismatch"
+  /** The callback URL is not absolute, or lacks a valid `username`/`handle`, `did`, or `pdsurl`. */
+  | "invalid_callback"
+  /** The user cancelled on @passport (`error=access_denied` in the callback). */
+  | "access_denied"
+  /** @passport returned an error other than `access_denied`. See `error.serviceError`. */
+  | "service_error"
+  /** A FedCM handle-assist token could not be parsed. */
+  | "invalid_token"
+  /** The Web Crypto API needed to generate `atpstate` is unavailable. */
+  | "crypto_unavailable";
+
+/**
+ * Error thrown by @atpassport/client. Inspect `code` to handle specific failures.
+ */
+export class AtPassportError extends Error {
+  readonly code: AtPassportErrorCode;
+  /**
+   * The raw `error` value from the callback, set for `access_denied` and
+   * `service_error`. Undefined for errors raised by this library.
+   */
+  readonly serviceError?: string;
+
+  constructor(
+    code: AtPassportErrorCode,
+    message: string,
+    options?: { cause?: unknown; serviceError?: string },
+  ) {
+    super(message, options);
+    this.name = "AtPassportError";
+    this.code = code;
+    if (options?.serviceError !== undefined) this.serviceError = options.serviceError;
+  }
+}

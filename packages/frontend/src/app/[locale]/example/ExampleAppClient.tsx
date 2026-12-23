@@ -5,10 +5,9 @@ import { Container, Title, Text, Stack, TextInput, ActionIcon, Group, Button, Pa
 import { IconPlus, IconTrash, IconUserCircle, IconUserPlus, IconSettings, IconRefresh } from '@tabler/icons-react';
 import { useTranslations } from 'next-intl';
 import { useRouter, usePathname } from 'next/navigation';
-import { AtPassport, requestHandleAssist } from '@atpassport/client/core';
+import { AtPassport, requestHandleAssist, setAtpstateCookie } from '@atpassport/client/core';
 import { AtPassportIcon, AtPassportUI } from '@atpassport/client/ui';
 import { CustomBadge } from '@/components/CustomBadge';
-import { saveAtpstateCookie } from '@/lib/atpstate-cookie';
 
 interface AuthResult {
   username: string | null;
@@ -62,7 +61,7 @@ export function ExampleAppClient({ locale, initialResult }: ExampleAppClientProp
       lang: locale as SupportedLang
     });
     const { url, atpstate } = atp.generateAuthUrl(getParamsObj());
-    saveAtpstateCookie(atpstate);
+    setAtpstateCookie(atpstate);
     // Allow http on localhost for development/testing
     if (url.startsWith('https://') || (window.location.hostname === 'localhost' && url.startsWith('http://'))) {
       window.location.href = url;
@@ -96,7 +95,7 @@ export function ExampleAppClient({ locale, initialResult }: ExampleAppClientProp
       lang: locale as SupportedLang
     });
     const { url, atpstate } = atp.generateAddUrl(suggestHandle, getParamsObj());
-    saveAtpstateCookie(atpstate);
+    setAtpstateCookie(atpstate);
     // Allow http on localhost for development/testing
     if (url.startsWith('https://') || (window.location.hostname === 'localhost' && url.startsWith('http://'))) {
       window.location.href = url;

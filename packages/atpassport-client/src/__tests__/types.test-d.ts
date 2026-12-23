@@ -45,6 +45,10 @@ plain.parseCallback(callbackUrl);
 // @ts-expect-error expectedState must be a string, not possibly undefined
 plain.parseCallback(callbackUrl, undefined as string | undefined);
 plain.parseCallback(new URL(callbackUrl), 's');
+plain.parseCallback(new Request(callbackUrl), 's');
+plain.parseCallback({ url: callbackUrl }, 's');
+// @ts-expect-error URLSearchParams cannot be checked against callbackUrl
+plain.parseCallback(new URLSearchParams('a=1'), 's');
 
 const result = strict.parseCallback(callbackUrl, 's');
 expectTypeOf(result).toEqualTypeOf<AtPassportCallbackResult<'returnTo' | 'tenant'>>();
@@ -65,6 +69,9 @@ expectTypeOf<TranslatedLang>().toEqualTypeOf<AtPassportLang>();
 
 // --- error codes are a closed union ---
 expectTypeOf<'state_mismatch'>().toExtend<AtPassportErrorCode>();
+expectTypeOf<'access_denied'>().toExtend<AtPassportErrorCode>();
+// @ts-expect-error "error" is a reserved callback parameter
+plain.generateAuthUrl({ error: 'x' });
 // @ts-expect-error unknown error code
 const unknownCode: AtPassportErrorCode = 'whatever';
 void unknownCode;

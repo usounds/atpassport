@@ -6,7 +6,7 @@ import { type AppBskyActorDefs } from '@atcute/bluesky';
 import { getProfile } from '@/lib/atproto';
 import { resolveIdentity } from '@/lib/atproto-server';
 import { AddHandleClient } from './AddHandleClient';
-import { getCallbackUrlError } from '@/lib/callback-url';
+import { getCallbackUrlError, getCancelCallbackUrl } from '@/lib/callback-url';
 import { noIndexMetadata } from '@/lib/seo';
 
 export const metadata = noIndexMetadata;
@@ -16,10 +16,10 @@ export default async function AddPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ handle?: string; callback?: string; atpstate?: string }>;
+  searchParams: Promise<{ handle?: string; callback?: string; atpstate?: string; return_errors?: string }>;
 }) {
   const { locale } = await params;
-  const { handle, callback, atpstate } = await searchParams;
+  const { handle, callback, atpstate, return_errors: returnErrors } = await searchParams;
   const t = await getTranslations({ locale, namespace: 'Add' });
 
   if (!handle) {
@@ -95,6 +95,7 @@ export default async function AddPage({
               atpstate={atpstate}
               isAlreadyRegistered={isAlreadyRegistered}
               needsConsent={handleCount === 0}
+              cancelUrl={getCancelCallbackUrl(callback, atpstate, returnErrors)}
             />
           </Stack>
         </Paper>

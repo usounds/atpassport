@@ -31,3 +31,23 @@ export function getCallbackUrlError(callback: string): string | null {
     return "Invalid callback URL";
   }
 }
+
+/**
+ * Builds the callback URL that tells the app the user cancelled.
+ * Returns null unless the client opted in (`return_errors=1`, sent by
+ * @atpassport/client >= 1.0) and supplied an atpstate, so older clients never
+ * receive a callback without a handle.
+ */
+export function getCancelCallbackUrl(
+  callback: string | undefined,
+  atpstate: string | undefined,
+  returnErrors: string | undefined,
+): string | null {
+  if (!callback || !atpstate || returnErrors !== '1') return null;
+  if (!isAllowedCallbackUrl(callback)) return null;
+
+  const url = new URL(callback);
+  url.searchParams.set('error', 'access_denied');
+  url.searchParams.set('atpstate', atpstate);
+  return url.toString();
+}

@@ -1,3 +1,5 @@
+import { AtPassportError } from "./errors";
+
 /**
  * Represents a Decentralized Identifier (DID).
  */
@@ -23,43 +25,15 @@ export const AT_PASSPORT_MAINNET = "https://atpassport.net";
  */
 export type AtPassportLang = "en" | "ja" | "pt" | "de" | "fr" | "es";
 
-/**
- * Machine-readable error codes thrown by this library.
- * Branch on `error.code` rather than on `error.message`; messages may change.
- */
-export type AtPassportErrorCode =
-  /** Constructor options are invalid (e.g. `callbackUrl` is not an absolute URL). */
-  | "invalid_options"
-  /** A reserved callback parameter name was used in `requiredParams` or custom parameters. */
-  | "reserved_param"
-  /** One or more `requiredParams` are missing or empty. */
-  | "missing_params"
-  /** The callback URL's origin or pathname does not match `callbackUrl`. */
-  | "callback_mismatch"
-  /** `atpstate` is missing from the callback URL, or no expected state was supplied. */
-  | "missing_state"
-  /** `atpstate` in the callback URL does not match the expected state (possible CSRF). */
-  | "state_mismatch"
-  /** The callback URL lacks a valid `username`/`handle`, `did`, or `pdsurl`. */
-  | "invalid_callback"
-  /** A FedCM handle-assist token could not be parsed. */
-  | "invalid_token"
-  /** The Web Crypto API needed to generate `atpstate` is unavailable. */
-  | "crypto_unavailable";
-
-/**
- * Error thrown by @atpassport/client. Inspect `code` to handle specific failures.
- */
-export class AtPassportError extends Error {
-  readonly code: AtPassportErrorCode;
-
-  constructor(code: AtPassportErrorCode, message: string, options?: { cause?: unknown }) {
-    super(message, options);
-    this.name = "AtPassportError";
-    this.code = code;
-  }
-}
-
+export { AtPassportError, type AtPassportErrorCode } from "./errors";
+export {
+  serializeAtpstateCookie,
+  clearAtpstateCookie,
+  readAtpstateCookie,
+  setAtpstateCookie,
+  type AtpstateCookieOptions,
+  type AtpstateServerCookieOptions,
+} from "./cookie";
 export { AtPassportUI } from "./brand";
 
 /**
@@ -234,7 +208,7 @@ export async function requestHandleAssist(
   }
 }
 
-const RESERVED_CALLBACK_PARAM_KEYS = ["username", "handle", "did", "pdsurl", "atpstate"] as const;
+const RESERVED_CALLBACK_PARAM_KEYS = ["username", "handle", "did", "pdsurl", "atpstate", "error"] as const;
 
 type ReservedCallbackParamKey = typeof RESERVED_CALLBACK_PARAM_KEYS[number];
 
@@ -465,6 +439,9 @@ export class AtPassport<R extends string = never> {
     }
     url.searchParams.set("callback", callback.toString());
     url.searchParams.set("atpstate", atpstate);
+    // Tells @passport this client understands `error=` callbacks, so it may
+    // offer a "cancel and return" action. Older clients never receive them.
+    url.searchParams.set("return_errors", "1");
 
     return { url: url.toString(), atpstate };
   }
@@ -502,17 +479,36 @@ export class AtPassport<R extends string = never> {
    * Parses and validates the callback from @passport.
    *
    * Verifies that the URL matches `callbackUrl`, that `atpstate` matches
-   * `expectedState`, that `username`/`handle`, `did`, and `pdsurl` are present
-   * and well-formed, and that all required custom parameters are present.
+   * `expectedState`, that the user did not cancel, that `username`/`handle`,
+   * `did`, and `pdsurl` are present and well-formed, and that all required
+   * custom parameters are present.
    *
-   * @param currentUrl The full callback URL received by the application.
+   * @param currentUrl The full, absolute callback URL: a string, a `URL`, or a
+   *                   `Request`-like object with an absolute `url` (Fetch API,
+   *                   Next.js, Hono, ...).
    * @param expectedState The `atpstate` returned by `generateAuthUrl`/`generateAddUrl`
    *                      and stored before redirecting. Required.
    * @throws {AtPassportError} `callback_mismatch`, `missing_state`, `state_mismatch`,
-   *         `invalid_callback`, `reserved_param`, or `missing_params`.
+   *         `access_denied`, `service_error`, `invalid_callback`, `reserved_param`,
+   *         or `missing_params`.
    */
-  parseCallback(currentUrl: string | URL, expectedState: string): AtPassportCallbackResult<R> {
-    const url = new URL(currentUrl);
+  parseCallback(
+    currentUrl: string | URL | { readonly url: string },
+    expectedState: string,
+  ): AtPassportCallbackResult<R> {
+    const href = typeof currentUrl === "string" || currentUrl instanceof URL
+      ? currentUrl
+      : currentUrl?.url;
+    let url: URL;
+    try {
+      url = new URL(href as string | URL);
+    } catch (cause) {
+      throw new AtPassportError(
+        "invalid_callback",
+        "parseCallback needs the absolute callback URL (e.g. https://myapp.example/callback?...).",
+        { cause },
+      );
+    }
 
     if (url.origin !== this.callbackUrl.origin) {
       throw new AtPassportError(
@@ -542,6 +538,16 @@ export class AtPassport<R extends string = never> {
 
     if (atpstate !== expectedState) {
       throw new AtPassportError("state_mismatch", "Invalid atpstate: CSRF validation failed.");
+    }
+
+    // Checked after the state, so a forged error redirect cannot be told apart
+    // from any other forged callback.
+    const serviceError = url.searchParams.get("error");
+    if (serviceError !== null) {
+      if (serviceError === "access_denied") {
+        throw new AtPassportError("access_denied", "The user cancelled on @passport.", { serviceError });
+      }
+      throw new AtPassportError("service_error", `@passport returned an error: ${serviceError}`, { serviceError });
     }
 
     const rawUsername = url.searchParams.get("username") ?? url.searchParams.get("handle");

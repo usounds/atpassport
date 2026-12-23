@@ -154,3 +154,68 @@ describe('parseCallback: custom params', () => {
     expect(passport.parseCallback(url, 's').customParams.tag).toBe('b');
   });
 });
+
+describe('parseCallback: error callbacks (cancel)', () => {
+  const errorCallback = (error: string, state = 's') =>
+    `${callbackUrl}?error=${encodeURIComponent(error)}&atpstate=${state}`;
+
+  it('throws access_denied when the user cancelled', () => {
+    try {
+      passport.parseCallback(errorCallback('access_denied'), 's');
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toMatchObject({ code: 'access_denied', serviceError: 'access_denied' });
+    }
+  });
+
+  it('throws service_error for any other error value', () => {
+    try {
+      passport.parseCallback(errorCallback('temporarily_unavailable'), 's');
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toMatchObject({ code: 'service_error', serviceError: 'temporarily_unavailable' });
+    }
+  });
+
+  it('verifies the state before reporting a cancel', () => {
+    expectCode(() => passport.parseCallback(errorCallback('access_denied', 'forged'), 's'), 'state_mismatch');
+    expectCode(() => passport.parseCallback(errorCallback('access_denied'), ''), 'missing_state');
+  });
+
+  it('treats an error as authoritative even if account fields are present', () => {
+    expectCode(() => passport.parseCallback(callback({ error: 'access_denied' }), 's'), 'access_denied');
+  });
+
+  it('treats an empty error value as an error', () => {
+    expectCode(() => passport.parseCallback(callback({ error: '' }), 's'), 'service_error');
+  });
+
+  it('reserves "error" as a callback parameter name', () => {
+    expectCode(() => new AtPassport({ callbackUrl, requiredParams: ['error'] }), 'reserved_param');
+    // @ts-expect-error reserved key
+    expectCode(() => passport.generateAuthUrl({ error: 'x' }), 'reserved_param');
+  });
+});
+
+describe('parseCallback: input forms', () => {
+  it('accepts a Fetch API Request', () => {
+    expect(passport.parseCallback(new Request(callback()), 's').did).toBe('did:plc:abc123');
+  });
+
+  it('accepts any object with an absolute url (Next.js, Hono, ...)', () => {
+    expect(passport.parseCallback({ url: callback() }, 's').did).toBe('did:plc:abc123');
+  });
+
+  it.each([
+    ['a relative path (e.g. Express req.url)', '/callback?atpstate=s'],
+    ['an empty string', ''],
+  ])('throws invalid_callback for %s', (_label, input) => {
+    expectCode(() => passport.parseCallback(input, 's'), 'invalid_callback');
+    expectCode(() => passport.parseCallback({ url: input }, 's'), 'invalid_callback');
+  });
+
+  it('throws invalid_callback for null/undefined from untyped JavaScript', () => {
+    expectCode(() => passport.parseCallback(null as unknown as string, 's'), 'invalid_callback');
+    expectCode(() => passport.parseCallback(undefined as unknown as string, 's'), 'invalid_callback');
+  });
+});

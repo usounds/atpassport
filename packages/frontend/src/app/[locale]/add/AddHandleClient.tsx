@@ -16,6 +16,7 @@ export function AddHandleClient({
   atpstate,
   isAlreadyRegistered,
   needsConsent,
+  cancelUrl = null,
 }: {
   handle: string;
   did: string;
@@ -24,6 +25,8 @@ export function AddHandleClient({
   atpstate?: string;
   isAlreadyRegistered: boolean;
   needsConsent: boolean;
+  /** Set only for clients that opted in to error callbacks. */
+  cancelUrl?: string | null;
 }) {
   const t = useTranslations('Add');
   const tHome = useTranslations('Home');
@@ -129,6 +132,19 @@ export function AddHandleClient({
       >
         {callback ? t('register_and_continue') : t('register_only')}
       </Button>
+
+      {cancelUrl && (
+        <Button
+          variant="subtle"
+          color="gray"
+          fullWidth
+          radius="md"
+          disabled={loading}
+          onClick={() => window.location.replace(cancelUrl)}
+        >
+          {tAuth('cancel_and_return', { domain: new URL(cancelUrl).hostname })}
+        </Button>
+      )}
     </Stack>
   );
 }

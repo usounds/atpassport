@@ -5,7 +5,7 @@ import { getAssociations, type AssociationWithProfile } from '@/lib/models';
 import { getSessionUuid } from '@/lib/session';
 import { verifyDomain, getVerifiedDomainFromDb } from '@/lib/security';
 import { IconInfoCircle } from '@tabler/icons-react';
-import { getCallbackUrlError } from '@/lib/callback-url';
+import { getCallbackUrlError, getCancelCallbackUrl } from '@/lib/callback-url';
 import { noIndexMetadata } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -16,10 +16,10 @@ export default async function AuthPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ callback?: string; atpstate?: string }>;
+  searchParams: Promise<{ callback?: string; atpstate?: string; return_errors?: string }>;
 }) {
   const { locale } = await params;
-  const { callback, atpstate } = await searchParams;
+  const { callback, atpstate, return_errors: returnErrors } = await searchParams;
   const t = await getTranslations({ locale, namespace: 'Auth' });
   const tHome = await getTranslations({ locale, namespace: 'Home' });
 
@@ -122,6 +122,7 @@ export default async function AuthPage({
           domain={domain}
           isVerified={verified}
           isLoopback={isLoopback}
+          cancelUrl={getCancelCallbackUrl(callback, atpstate, returnErrors)}
         />
       </Stack>
     </Container>

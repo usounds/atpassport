@@ -11,9 +11,8 @@ import { DomainList } from './DomainList';
 import { VerifyDomainStepper } from './VerifyDomainStepper';
 import Link from 'next/link';
 import { notifications } from '@mantine/notifications';
-import { AtPassport } from '@atpassport/client/core';
+import { AtPassport, setAtpstateCookie } from '@atpassport/client/core';
 import { AtPassportIcon } from '@atpassport/client/ui';
-import { saveAtpstateCookie } from '@/lib/atpstate-cookie';
 import { getProfile } from '@/lib/atproto';
 import { Client } from '@atcute/client';
 import { isActorIdentifier } from '@atcute/lexicons/syntax';
@@ -346,7 +345,7 @@ export function DeveloperPortal({
     const redirectToPassport = async () => {
       redirecting = true;
       const { url, atpstate } = atp.generateAuthUrl();
-      saveAtpstateCookie(atpstate);
+      setAtpstateCookie(atpstate);
       window.location.assign(url);
       return null;
     };

@@ -1,7 +1,6 @@
 import { ExampleAppClient } from './ExampleAppClient';
-import { AtPassport } from '@atpassport/client/core';
-import { cookies, headers } from 'next/headers';
-import { ATPSTATE_COOKIE } from '@/lib/atpstate-cookie';
+import { AtPassport, readAtpstateCookie } from '@atpassport/client/core';
+import { headers } from 'next/headers';
 
 export default async function ExamplePage({
   params,
@@ -38,7 +37,7 @@ export default async function ExamplePage({
     });
 
     try {
-      const expectedState = (await cookies()).get(ATPSTATE_COOKIE)?.value ?? '';
+      const expectedState = readAtpstateCookie(headerList.get('cookie'));
       initialResult = atp.parseCallback(url, expectedState);
     } catch (e) {
       console.error('Server-side parseCallback failed:', e);

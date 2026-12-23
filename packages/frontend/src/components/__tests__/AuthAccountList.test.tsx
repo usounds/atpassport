@@ -55,6 +55,7 @@ vi.mock('next-intl', async (importOriginal) => {
             'cancel': 'Cancel',
             'unverified_domain_title': 'Unverified Domain',
             'unverified_domain_message': 'Domain {domain} is not verified',
+            'cancel_and_return': 'Cancel and return to {domain}',
           };
           let msg = messages[key] || key;
           if (values) {
@@ -269,5 +270,25 @@ describe('AuthAccountList', () => {
     
     expect(screen.getByText('@noprofile.test')).toBeInTheDocument();
     // displayName falls back to handle in AssociationItem
+  });
+
+  it('hides the cancel button for clients that did not opt in', () => {
+    render(<AuthAccountList initialItems={mockItems} domain="example.com" callback="https://callback.com" />);
+    expect(screen.queryByText('Cancel and return to example.com')).not.toBeInTheDocument();
+  });
+
+  it('returns to the app with the cancel URL when the user cancels', () => {
+    const cancelUrl = 'https://example.com/cb?error=access_denied&atpstate=s';
+    render(
+      <AuthAccountList
+        initialItems={mockItems}
+        domain="example.com"
+        callback="https://example.com/cb"
+        atpstate="s"
+        cancelUrl={cancelUrl}
+      />,
+    );
+    fireEvent.click(screen.getByText('Cancel and return to example.com'));
+    expect(window.location.replace).toHaveBeenCalledWith(cancelUrl);
   });
 });

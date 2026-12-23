@@ -1,6 +1,6 @@
 'use client';
 
-import { Text, Stack, Box, Title, Alert } from '@mantine/core';
+import { Text, Stack, Box, Title, Alert, Button } from '@mantine/core';
 import { AuthAccountItem } from "./AuthAccountItem";
 import { RegisterForm } from "./RegisterForm";
 import { useTranslations } from "next-intl";
@@ -17,6 +17,7 @@ export function AuthAccountList({
   domain,
   isVerified = false,
   isLoopback = false,
+  cancelUrl = null,
 }: { 
   initialItems: AssociationWithProfile[]; 
   callback: string; 
@@ -24,6 +25,8 @@ export function AuthAccountList({
   domain: string;
   isVerified?: boolean;
   isLoopback?: boolean;
+  /** Set only for clients that opted in to error callbacks. */
+  cancelUrl?: string | null;
 }) {
   const t = useTranslations('Auth');
   const [items, setItems] = useState(initialItems);
@@ -225,6 +228,17 @@ export function AuthAccountList({
       )}
 
       <RegisterForm handleCount={items.length} />
+
+      {cancelUrl && (
+        <Button
+          variant="subtle"
+          color="gray"
+          fullWidth
+          onClick={() => window.location.replace(cancelUrl)}
+        >
+          {t('cancel_and_return', { domain })}
+        </Button>
+      )}
     </Stack>
   );
 }

@@ -56,6 +56,17 @@ describe('generateAuthUrl', () => {
     expect(callback.searchParams.getAll('mode')).toEqual(['b']);
   });
 
+  it('opts in to error callbacks with return_errors=1', () => {
+    const passport = new AtPassport({ callbackUrl });
+    expect(new URL(passport.generateAuthUrl().url).searchParams.get('return_errors')).toBe('1');
+    expect(new URL(passport.generateAddUrl('a.example').url).searchParams.get('return_errors')).toBe('1');
+  });
+
+  it('does not put return_errors on the callback URL', () => {
+    const { url } = new AtPassport({ callbackUrl }).generateAuthUrl();
+    expect(new URL(new URL(url).searchParams.get('callback')!).searchParams.has('return_errors')).toBe(false);
+  });
+
   it('issues a fresh, unguessable atpstate for every call', () => {
     const passport = new AtPassport({ callbackUrl });
     const states = new Set(Array.from({ length: 50 }, () => passport.generateAuthUrl().atpstate));
@@ -145,6 +156,18 @@ describe('round trip: generate → @passport redirect → parseCallback', () => 
     callback.searchParams.delete('username');
 
     expect(passport.parseCallback(callback, atpstate).username).toBe('alice.bsky.social');
+  });
+
+  it('reports a cancel from @passport as access_denied', () => {
+    const passport = new AtPassport({ callbackUrl, requiredParams: ['returnTo'] });
+    const { url, atpstate } = passport.generateAuthUrl({ returnTo: '/home' });
+    const auth = new URL(url);
+    const callback = new URL(auth.searchParams.get('callback')!);
+    callback.searchParams.set('error', 'access_denied');
+    callback.searchParams.set('atpstate', auth.searchParams.get('atpstate')!);
+
+    expect(() => passport.parseCallback(callback, atpstate))
+      .toThrow(expect.objectContaining({ code: 'access_denied' }));
   });
 
   it('rejects a callback that carries the state of a different login attempt', () => {
