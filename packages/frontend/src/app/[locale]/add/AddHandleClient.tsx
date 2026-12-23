@@ -58,6 +58,7 @@ export function AddHandleClient({
           withCloseButton: false,
         });
 
+        url.searchParams.set('username', handle);
         url.searchParams.set('handle', handle);
         url.searchParams.set('did', did);
         url.searchParams.set('pdsurl', pdsUrl);

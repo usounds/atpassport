@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import {
   AtPassport,
+  AtPassportError,
+  AtPassportUI,
   fillInputValue,
   isHandleAssistSupported,
   parseHandleAssistToken,
@@ -72,14 +74,6 @@ describe('AtPassport', () => {
     expect(new URL(url).searchParams.get('atpstate')).toBe(atpstate);
   });
 
-  it('generates correct auth URL with handle option', () => {
-    const passport = new AtPassport({ baseUrl, callbackUrl });
-    const { url } = passport.generateAuthUrl({}, { handle: 'alice.bsky.social' });
-
-    const parsed = new URL(url);
-    expect(parsed.searchParams.get('handle')).toBe('alice.bsky.social');
-  });
-
   it('generates correct add URL', () => {
     const passport = new AtPassport({ baseUrl, callbackUrl, lang: 'ja' });
     const { url, atpstate } = passport.generateAddUrl('bob.bsky.social', { mode: 'fast' });
@@ -94,84 +88,146 @@ describe('AtPassport', () => {
   });
 
   it('enforces requiredParams in generateAuthUrl', () => {
-    const passport = new AtPassport({ 
-      callbackUrl, 
-      requiredParams: { apiKey: 'string', userId: 'string' } 
+    const passport = new AtPassport({
+      callbackUrl,
+      requiredParams: ['apiKey', 'userId'],
     });
 
-    // Testing runtime validation
+    // @ts-expect-error userId is required at compile time
     expect(() => passport.generateAuthUrl({ apiKey: '123' }))
       .toThrow('Missing required custom parameters: userId');
-    
-    // Testing runtime validation for empty strings
+
     expect(() => passport.generateAuthUrl({ apiKey: '123', userId: ' ' }))
       .toThrow('Missing required custom parameters: userId');
+
+    // @ts-expect-error customParams is required at compile time
+    expect(() => passport.generateAuthUrl()).toThrow(
+      expect.objectContaining({ name: 'AtPassportError', code: 'missing_params' })
+    );
   });
 
   it('rejects reserved callback parameters in customParams', () => {
     const passport = new AtPassport({ baseUrl, callbackUrl });
 
+    // @ts-expect-error reserved key
     expect(() => passport.generateAuthUrl({ handle: 'alice.bsky.social' }))
       .toThrow('Reserved callback parameters cannot be used in customParams: handle');
 
+    // @ts-expect-error reserved key
     expect(() => passport.generateAddUrl('alice.bsky.social', { did: 'did:plc:123' }))
-      .toThrow('Reserved callback parameters cannot be used in customParams: did');
+      .toThrow(expect.objectContaining({ code: 'reserved_param' }));
   });
 
   it('rejects reserved callback parameters in requiredParams', () => {
     expect(() => new AtPassport({
       callbackUrl,
-      requiredParams: { handle: 'string' },
-    })).toThrow('Reserved callback parameters cannot be used in requiredParams: handle');
+      requiredParams: ['handle'],
+    })).toThrow(expect.objectContaining({
+      code: 'reserved_param',
+      message: 'Reserved callback parameters cannot be used in requiredParams: handle',
+    }));
   });
 
-  it('parses callback URL correctly and validates requiredParams', () => {
-    const passport = new AtPassport({ 
-      callbackUrl,
-      requiredParams: { session: 'id' }
+  it('rejects a relative callbackUrl', () => {
+    expect(() => new AtPassport({ callbackUrl: '/callback' }))
+      .toThrow(expect.objectContaining({ code: 'invalid_options' }));
+  });
+
+  describe('parseCallback', () => {
+    const valid = 'username=Alice.Bsky.Social&did=did:plc:123&pdsurl=https://pds.example.com&atpstate=s';
+
+    it('parses callback URL correctly and validates requiredParams', () => {
+      const passport = new AtPassport({ callbackUrl, requiredParams: ['session'] });
+      const result = passport.parseCallback(`${callbackUrl}?${valid}&session=abc`, 's');
+
+      expect(result).toEqual({
+        username: 'alice.bsky.social',
+        handle: 'alice.bsky.social',
+        did: 'did:plc:123',
+        pdsUrl: 'https://pds.example.com',
+        atpstate: 's',
+        customParams: { session: 'abc' },
+      });
+
+      expect(() => passport.parseCallback(`${callbackUrl}?${valid}`, 's'))
+        .toThrow(expect.objectContaining({ code: 'missing_params' }));
     });
-    const testUrl = 'https://app.com/callback?handle=alice.bsky.social&did=did:plc:123&pdsurl=https://pds.example.com&atpstate=test-state&session=abc';
-    
-    const result = passport.parseCallback(testUrl, 'test-state');
-    expect(result.username).toBe('alice.bsky.social');
-    expect(result.handle).toBe('alice.bsky.social');
-    expect(result.customParams.session).toBe('abc');
 
-    // Mismatched callback path
-    const wrongPathUrl = 'https://app.com/wrong?handle=alice&atpstate=s';
-    expect(() => passport.parseCallback(wrongPathUrl, 's'))
-      .toThrow('Callback URL pathname mismatch');
+    it('accepts a URL object', () => {
+      const passport = new AtPassport({ callbackUrl });
+      expect(passport.parseCallback(new URL(`${callbackUrl}?${valid}`), 's').did).toBe('did:plc:123');
+    });
 
-    const wrongOriginUrl = 'https://evil.com/callback?handle=alice&atpstate=s';
-    expect(() => passport.parseCallback(wrongOriginUrl, 's'))
-      .toThrow('Callback URL origin mismatch');
+    it('accepts the legacy handle parameter from the add flow', () => {
+      const passport = new AtPassport({ callbackUrl });
+      const params = valid.replace('username=', 'handle=');
+      expect(passport.parseCallback(`${callbackUrl}?${params}`, 's').username).toBe('alice.bsky.social');
+    });
 
-    // Missing required param in callback
-    const missingParamUrl = 'https://app.com/callback?handle=alice&atpstate=s';
-    expect(() => passport.parseCallback(missingParamUrl, 's'))
-      .toThrow('Missing required custom parameters: session');
+    it('prefers username over handle', () => {
+      const passport = new AtPassport({ callbackUrl });
+      const result = passport.parseCallback(`${callbackUrl}?${valid}&handle=old.example`, 's');
+      expect(result.handle).toBe('alice.bsky.social');
+      expect(result.customParams).toEqual({});
+    });
+
+    it('rejects mismatched callback origin and path', () => {
+      const passport = new AtPassport({ callbackUrl });
+      expect(() => passport.parseCallback(`https://app.com/wrong?${valid}`, 's'))
+        .toThrow(expect.objectContaining({ code: 'callback_mismatch', message: expect.stringContaining('pathname mismatch') }));
+      expect(() => passport.parseCallback(`https://evil.com/callback?${valid}`, 's'))
+        .toThrow(expect.objectContaining({ code: 'callback_mismatch', message: expect.stringContaining('origin mismatch') }));
+    });
+
+    it('throws on CSRF state mismatch', () => {
+      const passport = new AtPassport({ callbackUrl });
+      expect(() => passport.parseCallback(`${callbackUrl}?${valid}`, 'wrong-state'))
+        .toThrow(expect.objectContaining({ code: 'state_mismatch' }));
+    });
+
+    it('throws on missing atpstate in the URL', () => {
+      const passport = new AtPassport({ callbackUrl });
+      const params = valid.replace('&atpstate=s', '');
+      expect(() => passport.parseCallback(`${callbackUrl}?${params}`, 's'))
+        .toThrow(expect.objectContaining({ code: 'missing_state' }));
+    });
+
+    it.each([undefined, null, ''])('fails closed when expectedState is %s', (expected) => {
+      const passport = new AtPassport({ callbackUrl });
+      expect(() => passport.parseCallback(`${callbackUrl}?${valid}`, expected as unknown as string))
+        .toThrow(expect.objectContaining({ code: 'missing_state' }));
+    });
+
+    it.each([
+      ['missing username', valid.replace('username=Alice.Bsky.Social&', '')],
+      ['invalid username', valid.replace('Alice.Bsky.Social', 'not%20a%20handle')],
+      ['missing did', valid.replace('did=did:plc:123&', '')],
+      ['invalid did', valid.replace('did:plc:123', 'nope')],
+      ['missing pdsurl', valid.replace('pdsurl=https://pds.example.com&', '')],
+      ['non-https pdsurl', valid.replace('https://pds.example.com', 'http://pds.example.com')],
+      ['javascript pdsurl', valid.replace('https://pds.example.com', 'javascript:alert(1)')],
+    ])('rejects a callback with %s', (_label, params) => {
+      const passport = new AtPassport({ callbackUrl });
+      expect(() => passport.parseCallback(`${callbackUrl}?${params}`, 's'))
+        .toThrow(expect.objectContaining({ code: 'invalid_callback' }));
+    });
+
+    it('allows a loopback http pdsurl for local development', () => {
+      const passport = new AtPassport({ callbackUrl });
+      const params = valid.replace('https://pds.example.com', 'http://localhost:2583');
+      expect(passport.parseCallback(`${callbackUrl}?${params}`, 's').pdsUrl).toBe('http://localhost:2583');
+    });
   });
 
-  it.each(['username=alice.bsky.social', 'username=alice.bsky.social&handle=old.example'])('returns handle as a username alias for %s', (params) => {
+  it('exposes AtPassportError for instanceof checks', () => {
     const passport = new AtPassport({ callbackUrl });
-    const result = passport.parseCallback(`${callbackUrl}?${params}&atpstate=s`, 's');
-    expect(result.handle).toBe('alice.bsky.social');
-    expect(result.username).toBe(result.handle);
-    expect(result.customParams).toEqual({});
-  });
-
-  it('throws on CSRF state mismatch', () => {
-    const passport = new AtPassport({ callbackUrl });
-    const testUrl = 'https://app.com/callback?handle=alice.bsky.social&atpstate=test-state';
-    
-    expect(() => passport.parseCallback(testUrl, 'wrong-state')).toThrow('Invalid atpstate: CSRF validation failed.');
-  });
-
-  it('throws on missing atpstate', () => {
-    const passport = new AtPassport({ callbackUrl });
-    const testUrl = 'https://app.com/callback?handle=alice.bsky.social';
-    
-    expect(() => passport.parseCallback(testUrl)).toThrow('Missing atpstate: CSRF token is required.');
+    try {
+      passport.parseCallback(`${callbackUrl}?atpstate=a`, 'b');
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(AtPassportError);
+      expect(error).toBeInstanceOf(Error);
+    }
   });
 
   describe('FedCM handle assist', () => {
@@ -196,7 +252,9 @@ describe('AtPassport', () => {
       JSON.stringify({ v: 1, did: 'not-a-did', username: 'alice.bsky.social' }),
       JSON.stringify({ v: 1, did: 'did:plc:123', username: 'not a handle' }),
     ])('rejects an invalid handle assist token', (token) => {
-      expect(() => parseHandleAssistToken(token)).toThrow('Invalid @passport handle assist token.');
+      expect(() => parseHandleAssistToken(token)).toThrow(
+        expect.objectContaining({ code: 'invalid_token', message: 'Invalid @passport handle assist token.' })
+      );
     });
 
     it('updates a native input and dispatches bubbling events', () => {
@@ -371,5 +429,10 @@ describe('AtPassport', () => {
 
       Reflect.deleteProperty(document, 'permissionsPolicy');
     });
+  });
+
+  it('exposes UI strings from the React-free root entry', () => {
+    expect(AtPassportUI.en.title).toBe('Login with @passport');
+    expect(AtPassportUI.getIconSvg(32)).toContain('width="32"');
   });
 });

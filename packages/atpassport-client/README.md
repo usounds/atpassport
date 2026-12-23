@@ -6,7 +6,8 @@ Using this client library, you can integrate a @passport-powered "handle input a
 *For the Japanese documentation, please see [README_ja.md](./README_ja.md).*
 
 ## Features
-- **Single package-root API**
+- **React-free core** (`@atpassport/client` works in Node, edge runtimes, and browsers; the React icon lives in `@atpassport/client/ui`)
+- **Typed errors** (`AtPassportError` with a machine-readable `code`)
 - **OAuth-like secure integration flow** (Built-in CSRF protection via `atpstate`)
 - **Custom parameter passthrough** (Query parameters attached to the callback URL are automatically returned)
 
@@ -21,23 +22,23 @@ pnpm add @atpassport/client
 ## Usage
 
 ```typescript
-import { AtPassport } from '@atpassport/client';
+import { AtPassport, AtPassportError } from '@atpassport/client';
 
 // 1. Initialize the client
 const passport = new AtPassport({
   callbackUrl: 'https://myapp.com/api/atpassport/callback', // Required: The URL to redirect back to
   lang: 'en', // Optional: 'en', 'ja', 'pt', 'de', 'fr', 'es'
-  requiredParams: { returnTo: 'string' } // Optional: Define required parameters
+  requiredParams: ['returnTo'] // Optional: names of required custom parameters
 });
 
 // 2. Generate the authentication URL and atpstate (for CSRF protection)
-// In TypeScript, 'returnTo' (defined in requiredParams) is required
+// 'returnTo' is required at compile time and at runtime
 const { url, atpstate } = passport.generateAuthUrl({
   returnTo: window.location.href
 });
 
 // 3. Save atpstate to cookies or session to prevent CSRF
-document.cookie = `atpstate=${atpstate}; path=/; max-age=600; SameSite=Lax`;
+document.cookie = `atpstate=${atpstate}; Path=/; Max-Age=600; SameSite=Lax; Secure`;
 
 // 4. Redirect the user to @passport
 window.location.href = url;
@@ -48,9 +49,10 @@ window.location.href = url;
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const expectedState = getCookie(req, 'atpstate'); // Get saved state from cookie
-  
+  const expectedState = getCookie(req, 'atpstate') ?? ''; // Get saved state from cookie
+
   try {
+    // expectedState is required. An empty value fails closed with code 'missing_state'.
     const result = passport.parseCallback(req.url, expectedState);
     
     console.log('Handle:', result.handle);
@@ -60,17 +62,38 @@ export async function GET(req: Request) {
     const authUrl = await client.authorize(result.handle);
 
   } catch (err) {
-    console.error('Finalize login failed:', err);
+    if (err instanceof AtPassportError) {
+      // err.code: 'callback_mismatch' | 'missing_state' | 'state_mismatch'
+      //         | 'invalid_callback' | 'missing_params' | ...
+      console.error('Finalize login failed:', err.code, err.message);
+    }
   }
 }
 ```
+
+### Error handling
+
+Every error thrown by this library is an `AtPassportError`. Branch on `error.code` rather than `error.message`; messages may change between versions.
+
+| `code` | When |
+| :--- | :--- |
+| `invalid_options` | `callbackUrl` is not an absolute URL |
+| `reserved_param` | `username`, `handle`, `did`, `pdsurl`, or `atpstate` was used as a custom parameter |
+| `missing_params` | A `requiredParams` entry is missing or empty |
+| `callback_mismatch` | The callback origin or pathname does not match `callbackUrl` |
+| `missing_state` | `atpstate` is missing from the URL, or `expectedState` was empty |
+| `state_mismatch` | `atpstate` does not match `expectedState` (possible CSRF) |
+| `invalid_callback` | `username`/`handle`, `did`, or `pdsurl` is missing or malformed |
+| `invalid_token` | A FedCM handle-assist token could not be parsed |
+| `crypto_unavailable` | The Web Crypto API is unavailable |
 
 ## Standard UI Texts and Icons for Integration
 
 To make it easy for developers to build consistent "Login with @passport" buttons, the client library exports multi-language standard texts and an SVG icon constant `AtPassportUI`.
 
 ```typescript
-import { AtPassportIcon, AtPassportUI } from '@atpassport/client';
+import { AtPassportUI } from '@atpassport/client'; // React-free
+import { AtPassportIcon } from '@atpassport/client/ui'; // React component
 
 // English translations
 console.log(AtPassportUI.en.title); // "Login with @passport"
@@ -112,7 +135,7 @@ button.addEventListener('click', async () => {
     fallback: async () => {
       // Fallback for browsers without FedCM
       const { url, atpstate } = passport.generateAuthUrl();
-      document.cookie = `atpstate=${atpstate}; path=/; max-age=600; SameSite=Lax`;
+      document.cookie = `atpstate=${atpstate}; Path=/; Max-Age=600; SameSite=Lax; Secure`;
       window.location.href = url;
       return null;
     },

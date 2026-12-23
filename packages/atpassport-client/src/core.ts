@@ -19,6 +19,50 @@ export type Handle = `${string}.${string}`;
 export const AT_PASSPORT_MAINNET = "https://atpassport.net";
 
 /**
+ * Languages supported by the @passport UI.
+ */
+export type AtPassportLang = "en" | "ja" | "pt" | "de" | "fr" | "es";
+
+/**
+ * Machine-readable error codes thrown by this library.
+ * Branch on `error.code` rather than on `error.message`; messages may change.
+ */
+export type AtPassportErrorCode =
+  /** Constructor options are invalid (e.g. `callbackUrl` is not an absolute URL). */
+  | "invalid_options"
+  /** A reserved callback parameter name was used in `requiredParams` or custom parameters. */
+  | "reserved_param"
+  /** One or more `requiredParams` are missing or empty. */
+  | "missing_params"
+  /** The callback URL's origin or pathname does not match `callbackUrl`. */
+  | "callback_mismatch"
+  /** `atpstate` is missing from the callback URL, or no expected state was supplied. */
+  | "missing_state"
+  /** `atpstate` in the callback URL does not match the expected state (possible CSRF). */
+  | "state_mismatch"
+  /** The callback URL lacks a valid `username`/`handle`, `did`, or `pdsurl`. */
+  | "invalid_callback"
+  /** A FedCM handle-assist token could not be parsed. */
+  | "invalid_token"
+  /** The Web Crypto API needed to generate `atpstate` is unavailable. */
+  | "crypto_unavailable";
+
+/**
+ * Error thrown by @atpassport/client. Inspect `code` to handle specific failures.
+ */
+export class AtPassportError extends Error {
+  readonly code: AtPassportErrorCode;
+
+  constructor(code: AtPassportErrorCode, message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "AtPassportError";
+    this.code = code;
+  }
+}
+
+export { AtPassportUI } from "./brand";
+
+/**
  * Handle-selection hints returned by FedCM.
  * These values are not authentication credentials and must not be used to
  * establish sessions or authorize requests. Complete atproto OAuth and rely
@@ -59,15 +103,17 @@ const DID_PATTERN = /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/;
 const HANDLE_PATTERN = /^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
 
 export function parseHandleAssistToken(token: string): HandleAssistResult {
+  const invalid = () => new AtPassportError("invalid_token", "Invalid @passport handle assist token.");
+
   if (typeof token !== "string" || token.length === 0 || token.length > 2048) {
-    throw new Error("Invalid @passport handle assist token.");
+    throw invalid();
   }
 
   let payload: unknown;
   try {
     payload = JSON.parse(token);
   } catch {
-    throw new Error("Invalid @passport handle assist token.");
+    throw invalid();
   }
 
   if (
@@ -82,7 +128,7 @@ export function parseHandleAssistToken(token: string): HandleAssistResult {
     typeof payload.username !== "string" ||
     !HANDLE_PATTERN.test(payload.username)
   ) {
-    throw new Error("Invalid @passport handle assist token.");
+    throw invalid();
   }
 
   return {
@@ -204,32 +250,72 @@ export type AtPassportCustomParams = Record<string, string> & {
 };
 
 /**
- * Options for initializing the AtPassport client.
+ * Custom-parameter argument for URL generators.
+ * Optional when no `requiredParams` are configured; otherwise an object that
+ * must contain every required key.
  */
-export interface AtPassportOptions {
+export type AtPassportCustomParamsArg<R extends string> = [R] extends [never]
+  ? [customParams?: AtPassportCustomParams]
+  : [customParams: AtPassportCustomParams & Record<R, string>];
+
+/**
+ * Options for initializing the AtPassport client.
+ *
+ * @template R Names of custom parameters that must always be supplied.
+ */
+export interface AtPassportOptions<R extends string = never> {
   /**
-   * The URL of your application where AtPassport will redirect back after handle selection.
-   * This URL will receive parameters like `handle`, `did`, and `pdsurl`.
+   * The absolute URL of your application where @passport redirects back after handle selection.
+   * This URL will receive `username`, `handle`, `did`, `pdsurl`, and `atpstate`.
    */
   callbackUrl: string;
 
   /**
-   * The base URL of the AtPassport service. 
+   * The base URL of the @passport service.
    * Defaults to "https://atpassport.net" if not provided.
    */
   baseUrl?: string;
 
   /**
-   * Preferred language for the AtPassport UI ('en', 'ja', 'pt', 'de', 'fr', 'es').
-   * If not specified, the service will use its default (usually 'en').
+   * Preferred language for the @passport UI.
+   * If not specified, the service uses its default (usually 'en').
    */
-  lang?: 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es';
+  lang?: AtPassportLang;
 
   /**
    * Enables FedCM handle input assistance for this client.
    * Pass true to use the configured baseUrl, or override FedCM URLs explicitly.
    */
   fedcm?: boolean | AtPassportFedCmOptions;
+
+  /**
+   * Names of custom parameters that must be present when generating URLs and
+   * when parsing the callback. Enforced at compile time and at runtime.
+   *
+   * @example requiredParams: ["returnTo"]
+   */
+  requiredParams?: readonly R[];
+}
+
+/**
+ * Result returned by {@link AtPassport.parseCallback}.
+ *
+ * These values identify the handle the user selected on @passport. They are
+ * hints for starting atproto OAuth, not proof of authentication.
+ */
+export interface AtPassportCallbackResult<R extends string = never> {
+  /** Selected handle, lowercased (e.g. `alice.bsky.social`). */
+  username: string;
+  /** Alias of `username`. */
+  handle: string;
+  /** DID associated with the handle. Unverified until OAuth completes. */
+  did: string;
+  /** PDS endpoint URL reported by @passport. Unverified until OAuth completes. */
+  pdsUrl: string;
+  /** The `atpstate` value that was verified. */
+  atpstate: string;
+  /** Custom parameters passed through the callback. */
+  customParams: Record<string, string> & Record<R, string>;
 }
 
 function generateUuid(): string {
@@ -252,38 +338,64 @@ function generateUuid(): string {
     ].join("-");
   }
 
-  throw new Error("Web Crypto API is required to generate atpstate.");
+  throw new AtPassportError("crypto_unavailable", "Web Crypto API is required to generate atpstate.");
+}
+
+function isAllowedPdsUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:") return true;
+    const host = url.hostname.toLowerCase();
+    return url.protocol === "http:" &&
+      (host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host.endsWith(".localhost"));
+  } catch {
+    return false;
+  }
 }
 
 /**
  * AtPassport Client
- * Facilitates the integration of AtPassport authentication and handle management 
- * into atproto-compatible applications.
- * 
- * @template T The shape of required custom parameters, inferred from the constructor.
+ * Facilitates the integration of @passport handle selection into
+ * atproto-compatible applications.
+ *
+ * @template R Names of required custom parameters, inferred from `requiredParams`.
  */
-export class AtPassport {
+export class AtPassport<R extends string = never> {
   private readonly baseUrl: string;
-  private readonly callbackUrl: string;
-  private readonly lang?: 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es';
-  private readonly requiredKeys: string[];
+  private readonly callbackUrl: URL;
+  private readonly lang?: AtPassportLang;
+  private readonly requiredKeys: readonly string[];
   private readonly fedCm: AtPassportFedCmOptions | null;
 
   /**
    * Creates a new instance of the AtPassport client.
    * @param options Configuration options for the client.
-   * @param options.requiredParams An object defining required custom parameters. 
-   *                               The keys of this object will be enforced at runtime.
+   * @throws {AtPassportError} `invalid_options` if `callbackUrl` is not an absolute URL,
+   *         `reserved_param` if `requiredParams` contains a reserved name.
    */
-  constructor(options: AtPassportOptions & { requiredParams?: AtPassportCustomParams }) {
-    this._assertNoReservedCustomParamKeys(options.requiredParams, "requiredParams");
+  constructor(options: AtPassportOptions<R>) {
+    let callbackUrl: URL;
+    try {
+      callbackUrl = new URL(options.callbackUrl);
+    } catch (cause) {
+      throw new AtPassportError("invalid_options", "callbackUrl must be an absolute URL.", { cause });
+    }
 
-    // Priority: options.baseUrl > Environment Variable > Default Constant
-    const defaultUrl = AT_PASSPORT_MAINNET;
-    this.baseUrl = (options.baseUrl || defaultUrl).replace(/\/$/, "");
-    this.callbackUrl = options.callbackUrl;
+    const requiredKeys = options.requiredParams ?? [];
+    const reserved = requiredKeys.filter(key =>
+      (RESERVED_CALLBACK_PARAM_KEYS as readonly string[]).includes(key)
+    );
+    if (reserved.length > 0) {
+      throw new AtPassportError(
+        "reserved_param",
+        `Reserved callback parameters cannot be used in requiredParams: ${reserved.join(", ")}`
+      );
+    }
+
+    this.baseUrl = (options.baseUrl || AT_PASSPORT_MAINNET).replace(/\/$/, "");
+    this.callbackUrl = callbackUrl;
     this.lang = options.lang;
-    this.requiredKeys = options.requiredParams ? Object.keys(options.requiredParams) : [];
+    this.requiredKeys = [...requiredKeys];
     this.fedCm = options.fedcm === true
       ? {}
       : options.fedcm && typeof options.fedcm === "object"
@@ -307,168 +419,163 @@ export class AtPassport {
     });
   }
 
-  /**
-   * Validates that all required custom parameters are present.
-   * @param customParams The parameters to validate at runtime.
-   * @throws {Error} If any required parameter is missing or empty.
-   */
   private _validateCustomParams(customParams?: Record<string, string>) {
-    this._assertNoReservedCustomParamKeys(customParams, "customParams");
-    if (this.requiredKeys.length === 0) return;
-    
-    const missing = this.requiredKeys.filter(
-      key => !customParams || !customParams[key] || customParams[key].trim() === ""
-    );
+    if (customParams) {
+      const reservedKeys = RESERVED_CALLBACK_PARAM_KEYS.filter(key =>
+        Object.prototype.hasOwnProperty.call(customParams, key)
+      );
+      if (reservedKeys.length > 0) {
+        throw new AtPassportError(
+          "reserved_param",
+          `Reserved callback parameters cannot be used in customParams: ${reservedKeys.join(", ")}`
+        );
+      }
+    }
+
+    const missing = this.requiredKeys.filter(key => {
+      const value = customParams?.[key];
+      return typeof value !== "string" || value.trim() === "";
+    });
 
     if (missing.length > 0) {
-      throw new Error(`Missing required custom parameters: ${missing.join(", ")}`);
-    }
-  }
-
-  private _assertNoReservedCustomParamKeys(
-    params: Record<string, string> | undefined,
-    label: "customParams" | "requiredParams"
-  ) {
-    if (!params) return;
-
-    const reservedKeys = RESERVED_CALLBACK_PARAM_KEYS.filter(key =>
-      Object.prototype.hasOwnProperty.call(params, key)
-    );
-    if (reservedKeys.length > 0) {
-      throw new Error(
-        `Reserved callback parameters cannot be used in ${label}: ${reservedKeys.join(", ")}`
+      throw new AtPassportError(
+        "missing_params",
+        `Missing required custom parameters: ${missing.join(", ")}`
       );
     }
   }
 
-  /**
-   * Generates a URL to redirect the user to the AtPassport handle selection screen.
-   * 
-   * @param customParams Key-value pairs to be passed through the callback.
-   * @param options Additional options for generating the URL.
-   * 
-   * @returns An object containing:
-   *          - `url`: The full AtPassport authentication URL.
-   *          - `atpstate`: A unique CSRF state token prefixed with `atpstate-`.
-   */
-  generateAuthUrl(
-    customParams?: AtPassportCustomParams,
-    options?: { handle?: string }
+  private _buildUrl(
+    path: "authentication" | "add",
+    customParams: Record<string, string> | undefined,
+    extra?: Record<string, string>,
   ): { url: string; atpstate: string } {
     this._validateCustomParams(customParams);
 
-    const atpstate = `atpstate-${generateUuid()}`; // Prefixed as per user request
-    const authPath = this.lang ? `${this.lang}/authentication` : 'authentication';
-    const url = new URL(`${this.baseUrl}/${authPath}`);
-    
+    const atpstate = `atpstate-${generateUuid()}`;
+    const url = new URL(`${this.baseUrl}/${this.lang ? `${this.lang}/` : ""}${path}`);
+
     const callback = new URL(this.callbackUrl);
-    if (customParams) {
-      for (const [key, value] of Object.entries(customParams)) {
-        callback.searchParams.set(key, value);
-      }
+    for (const [key, value] of Object.entries(customParams ?? {})) {
+      callback.searchParams.set(key, value);
     }
 
+    for (const [key, value] of Object.entries(extra ?? {})) {
+      url.searchParams.set(key, value);
+    }
     url.searchParams.set("callback", callback.toString());
     url.searchParams.set("atpstate", atpstate);
-
-    if (options?.handle) {
-      url.searchParams.set("handle", options.handle);
-    }
 
     return { url: url.toString(), atpstate };
   }
 
   /**
-   * Generates a URL to redirect the user directly to the AtPassport handle registration screen.
-   * 
-   * @param handle The handle to register or update.
-   * @param customParams Key-value pairs to be passed through the callback.
+   * Generates a URL to redirect the user to the @passport handle selection screen.
+   *
+   * Store the returned `atpstate` (e.g. in an HttpOnly cookie) and pass it to
+   * {@link parseCallback} when the user returns.
+   *
+   * @param customParams Key-value pairs passed through to the callback.
+   *                     Required when `requiredParams` is configured.
+   * @throws {AtPassportError} `reserved_param` or `missing_params`.
+   */
+  generateAuthUrl(...[customParams]: AtPassportCustomParamsArg<R>): { url: string; atpstate: string } {
+    return this._buildUrl("authentication", customParams);
+  }
+
+  /**
+   * Generates a URL to redirect the user directly to the @passport handle registration screen.
+   *
+   * @param handle The handle to register.
+   * @param customParams Key-value pairs passed through to the callback.
+   *                     Required when `requiredParams` is configured.
+   * @throws {AtPassportError} `reserved_param` or `missing_params`.
    */
   generateAddUrl(
-    handle: string, 
-    customParams?: AtPassportCustomParams
+    handle: string,
+    ...[customParams]: AtPassportCustomParamsArg<R>
   ): { url: string; atpstate: string } {
-    this._validateCustomParams(customParams);
-
-    const atpstate = `atpstate-${generateUuid()}`; // Prefixed as per user request
-    const addPath = this.lang ? `${this.lang}/add` : 'add';
-    const url = new URL(`${this.baseUrl}/${addPath}`);
-    
-    const callback = new URL(this.callbackUrl);
-    if (customParams) {
-      for (const [key, value] of Object.entries(customParams)) {
-        callback.searchParams.set(key, value);
-      }
-    }
-
-    url.searchParams.set("handle", handle);
-    url.searchParams.set("callback", callback.toString());
-    url.searchParams.set("atpstate", atpstate);
-
-    return { url: url.toString(), atpstate };
+    return this._buildUrl("add", customParams, { handle });
   }
 
   /**
-   * Parses the callback parameters from the URL.
-   * It validates the URL matches the configured callback URL, verifies the CSRF state, 
-   * and ensures all required custom parameters are present.
-   * 
+   * Parses and validates the callback from @passport.
+   *
+   * Verifies that the URL matches `callbackUrl`, that `atpstate` matches
+   * `expectedState`, that `username`/`handle`, `did`, and `pdsurl` are present
+   * and well-formed, and that all required custom parameters are present.
+   *
    * @param currentUrl The full callback URL received by the application.
-   * @param expectedState The CSRF state token to verify.
-   * 
-   * @throws {Error} If the URL doesn't match the configuration, CSRF validation fails, 
-   *                 or required custom parameters are missing.
+   * @param expectedState The `atpstate` returned by `generateAuthUrl`/`generateAddUrl`
+   *                      and stored before redirecting. Required.
+   * @throws {AtPassportError} `callback_mismatch`, `missing_state`, `state_mismatch`,
+   *         `invalid_callback`, `reserved_param`, or `missing_params`.
    */
-  parseCallback(currentUrl: string, expectedState?: string | null): {
-    username: Handle | string | null;
-    handle: Handle | string | null;
-    did: AtprotoDid | string | null;
-    pdsUrl: string | null;
-    atpstate: string;
-    customParams: Record<string, string>;
-  } {
+  parseCallback(currentUrl: string | URL, expectedState: string): AtPassportCallbackResult<R> {
     const url = new URL(currentUrl);
-    
-    // Verify callback URL matches configuration (origin and pathname must match)
-    const expectedBase = new URL(this.callbackUrl);
-    if (url.origin !== expectedBase.origin) {
-      throw new Error(`Callback URL origin mismatch. Expected: ${expectedBase.origin}, Got: ${url.origin}`);
+
+    if (url.origin !== this.callbackUrl.origin) {
+      throw new AtPassportError(
+        "callback_mismatch",
+        `Callback URL origin mismatch. Expected: ${this.callbackUrl.origin}, Got: ${url.origin}`
+      );
     }
 
-    if (url.pathname !== expectedBase.pathname) {
-      throw new Error(`Callback URL pathname mismatch. Expected: ${expectedBase.pathname}, Got: ${url.pathname}`);
+    if (url.pathname !== this.callbackUrl.pathname) {
+      throw new AtPassportError(
+        "callback_mismatch",
+        `Callback URL pathname mismatch. Expected: ${this.callbackUrl.pathname}, Got: ${url.pathname}`
+      );
     }
 
-    const username = url.searchParams.get("username") ?? url.searchParams.get("handle");
-    const did = url.searchParams.get("did");
-    const pdsUrl = url.searchParams.get("pdsurl");
     const atpstate = url.searchParams.get("atpstate");
     if (!atpstate) {
-      throw new Error("Missing atpstate: CSRF token is required.");
+      throw new AtPassportError("missing_state", "Missing atpstate: CSRF token is required.");
     }
 
-    if (expectedState && atpstate !== expectedState) {
-      throw new Error("Invalid atpstate: CSRF validation failed.");
+    if (typeof expectedState !== "string" || expectedState === "") {
+      throw new AtPassportError(
+        "missing_state",
+        "Missing expected atpstate: pass the value stored before redirecting."
+      );
+    }
+
+    if (atpstate !== expectedState) {
+      throw new AtPassportError("state_mismatch", "Invalid atpstate: CSRF validation failed.");
+    }
+
+    const rawUsername = url.searchParams.get("username") ?? url.searchParams.get("handle");
+    if (!rawUsername || !HANDLE_PATTERN.test(rawUsername)) {
+      throw new AtPassportError("invalid_callback", "Callback is missing a valid username.");
+    }
+
+    const did = url.searchParams.get("did");
+    if (!did || !DID_PATTERN.test(did)) {
+      throw new AtPassportError("invalid_callback", "Callback is missing a valid did.");
+    }
+
+    const pdsUrl = url.searchParams.get("pdsurl");
+    if (!pdsUrl || !isAllowedPdsUrl(pdsUrl)) {
+      throw new AtPassportError("invalid_callback", "Callback is missing a valid pdsurl.");
     }
 
     const customParams: Record<string, string> = {};
     url.searchParams.forEach((value, key) => {
-      if (!RESERVED_CALLBACK_PARAM_KEYS.includes(key as ReservedCallbackParamKey)) {
+      if (!(RESERVED_CALLBACK_PARAM_KEYS as readonly string[]).includes(key)) {
         customParams[key] = value;
       }
     });
 
-    // Validate that required custom parameters are present
     this._validateCustomParams(customParams);
 
-    return { 
-      username: username as Handle | null,
-      handle: username as Handle | null,
-      did: did as AtprotoDid | null, 
-      pdsUrl, 
-      atpstate, 
-      customParams 
+    const username = rawUsername.toLowerCase();
+    return {
+      username,
+      handle: username,
+      did,
+      pdsUrl,
+      atpstate,
+      customParams: customParams as Record<string, string> & Record<R, string>,
     };
   }
-
 }

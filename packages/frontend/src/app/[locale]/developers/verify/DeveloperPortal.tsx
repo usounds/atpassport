@@ -13,6 +13,7 @@ import Link from 'next/link';
 import { notifications } from '@mantine/notifications';
 import { AtPassport } from '@atpassport/client/core';
 import { AtPassportIcon } from '@atpassport/client/ui';
+import { saveAtpstateCookie } from '@/lib/atpstate-cookie';
 import { getProfile } from '@/lib/atproto';
 import { Client } from '@atcute/client';
 import { isActorIdentifier } from '@atcute/lexicons/syntax';
@@ -344,7 +345,8 @@ export function DeveloperPortal({
     let redirecting = false;
     const redirectToPassport = async () => {
       redirecting = true;
-      const { url } = atp.generateAuthUrl();
+      const { url, atpstate } = atp.generateAuthUrl();
+      saveAtpstateCookie(atpstate);
       window.location.assign(url);
       return null;
     };

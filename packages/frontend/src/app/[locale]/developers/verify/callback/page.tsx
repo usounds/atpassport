@@ -1,7 +1,8 @@
 import { Container } from '@mantine/core';
 import { CallbackHandler } from './CallbackHandler';
 import { AtPassport } from '@atpassport/client/core';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
+import { ATPSTATE_COOKIE } from '@/lib/atpstate-cookie';
 
 export default async function CallbackPage({
   params,
@@ -32,7 +33,8 @@ export default async function CallbackPage({
       if (typeof v === 'string') url.searchParams.set(k, v);
     });
     try {
-      const parsed = atp.parseCallback(url.toString());
+      const expectedState = (await cookies()).get(ATPSTATE_COOKIE)?.value ?? '';
+      const parsed = atp.parseCallback(url, expectedState);
       parsedHandle = parsed.username;
     } catch (e) {
       console.error('parseCallback failed:', e);

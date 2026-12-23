@@ -6,7 +6,8 @@
 *For the English documentation, please see [README.md](./README.md).*
 
 ## 特徴
-- パッケージルートに統合した単一API
+- React非依存のコア（`@atpassport/client` は Node・エッジランタイム・ブラウザで動作。Reactアイコンは `@atpassport/client/ui` から）
+- 型付きエラー（機械判定用の `code` を持つ `AtPassportError`）
 - OAuthライクなセキュアな連携フロー（CSRF対策のための `atpstate` 対応）
 - 複数のカスタムパラメータの引き回し（コールバックに付与したパラメータが自動で返却されます）
 
@@ -21,23 +22,23 @@ pnpm add @atpassport/client
 ## 使い方
 
 ```typescript
-import { AtPassport } from '@atpassport/client';
+import { AtPassport, AtPassportError } from '@atpassport/client';
 
 // 1. クライアントの初期化
 const passport = new AtPassport({
   callbackUrl: 'https://myapp.com/api/atpassport/callback', // 必須: 認証後に戻ってくるURL
   lang: 'ja', // 任意: 'en', 'ja', 'pt', 'de', 'fr', 'es'
-  requiredParams: { returnTo: 'string' } // 任意：　必須パラメータを定義
+  requiredParams: ['returnTo'] // 任意: 必須カスタムパラメータ名
 });
 
 // 2. 認証URLの生成と atpstate (CSRF対策用) の取得
-// requiredParamsで定義したパラメータは必須となります
+// requiredParamsで定義したパラメータは、型チェックと実行時の両方で必須となります
 const { url, atpstate } = passport.generateAuthUrl({
   returnTo: window.location.href
 });
 
 // 3. セキュリティのため、発行された atpstate をクッキー等に保存します
-document.cookie = `atpstate=${atpstate}; path=/; max-age=600; SameSite=Lax`;
+document.cookie = `atpstate=${atpstate}; Path=/; Max-Age=600; SameSite=Lax; Secure`;
 
 // 4. @passport のハンドル選択画面へリダイレクト
 window.location.href = url;
@@ -48,9 +49,10 @@ window.location.href = url;
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const expectedState = getCookie(req, 'atpstate'); // クッキーから保存済みステートを取得
-  
+  const expectedState = getCookie(req, 'atpstate') ?? ''; // クッキーから保存済みステートを取得
+
   try {
+    // expectedState は必須です。空の場合は code 'missing_state' で失敗します。
     const result = passport.parseCallback(req.url, expectedState);
     
     console.log('ハンドル:', result.handle);
@@ -60,17 +62,38 @@ export async function GET(req: Request) {
     const authUrl = await client.authorize(result.handle);
 
   } catch (err) {
-    console.error('ログイン処理に失敗しました:', err);
+    if (err instanceof AtPassportError) {
+      // err.code: 'callback_mismatch' | 'missing_state' | 'state_mismatch'
+      //         | 'invalid_callback' | 'missing_params' | ...
+      console.error('ログイン処理に失敗しました:', err.code, err.message);
+    }
   }
 }
 ```
+
+### エラー処理
+
+このライブラリが投げるエラーはすべて `AtPassportError` です。`error.message` はバージョン間で変わる可能性があるため、`error.code` で分岐してください。
+
+| `code` | 発生条件 |
+| :--- | :--- |
+| `invalid_options` | `callbackUrl` が絶対URLではない |
+| `reserved_param` | `username`・`handle`・`did`・`pdsurl`・`atpstate` をカスタムパラメータに使用した |
+| `missing_params` | `requiredParams` のパラメータが欠けている、または空 |
+| `callback_mismatch` | コールバックのオリジンまたはパスが `callbackUrl` と一致しない |
+| `missing_state` | URLに `atpstate` がない、または `expectedState` が空 |
+| `state_mismatch` | `atpstate` が `expectedState` と一致しない（CSRFの可能性） |
+| `invalid_callback` | `username`/`handle`・`did`・`pdsurl` が欠けている、または不正な形式 |
+| `invalid_token` | FedCMの入力補助トークンを解析できない |
+| `crypto_unavailable` | Web Crypto API が利用できない |
 
 ## UI組み込み用の標準テキスト・アイコン
 
 開発者が独自のUI（例: 「@passportでログイン」ボタン）を実装しやすいように、多言語の標準テキストとSVGアイコンの定数 `AtPassportUI` をエクスポートしています。
 
 ```typescript
-import { AtPassportIcon, AtPassportUI } from '@atpassport/client';
+import { AtPassportUI } from '@atpassport/client'; // React非依存
+import { AtPassportIcon } from '@atpassport/client/ui'; // Reactコンポーネント
 
 // 日本語のテキスト
 console.log(AtPassportUI.ja.title); // "@passportでログイン"
@@ -112,7 +135,7 @@ button.addEventListener('click', async () => {
     fallback: async () => {
       // 非対応ブラウザ用: 従来のWeb認証ページへリダイレクト
       const { url, atpstate } = passport.generateAuthUrl();
-      document.cookie = `atpstate=${atpstate}; path=/; max-age=600; SameSite=Lax`;
+      document.cookie = `atpstate=${atpstate}; Path=/; Max-Age=600; SameSite=Lax; Secure`;
       window.location.href = url;
       return null;
     },
