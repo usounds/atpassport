@@ -115,11 +115,13 @@ export default $config({
         server: (args) => {
           args.memory = "1024 MB";
           args.timeout = "30 seconds";
-          // Cap concurrent instances so a flood of requests cannot run up the
-          // bill (about 0.06 req/s on average; 1-2 instances are enough).
+          // Last-resort cap on concurrent instances so a flood that gets past
+          // Cloudflare cannot run up the bill. Keep it well above normal
+          // load: one page view fires 5-10 requests at once (RSC prefetch),
+          // and 5 already throttled a single visitor on preview.
           // Reserved concurrency needs 100 unreserved executions left in the
-          // account, so the account quota must be at least 100 + the total.
-          args.concurrency = { reserved: $app.stage === "production" ? 20 : 5 };
+          // account (quota 400), so keep the total of all reservations <= 300.
+          args.concurrency = { reserved: $app.stage === "production" ? 100 : 30 };
           if (args.url && typeof args.url === "object") {
             args.url.cors = false;
           } else {
