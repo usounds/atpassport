@@ -6,23 +6,20 @@ import { useDisclosure } from '@mantine/hooks';
 import { useTranslations, useLocale } from 'next-intl';
 import Image from 'next/image';
 import { Link, usePathname, useRouter } from '@/i18n/routing';
-import { Languages, Sun, Moon, Info, Puzzle, Code, List, ChevronRight, type LucideIcon } from 'lucide-react';
+import { Languages, Sun, Moon, Info, LayoutGrid, Code, List, ChevronRight, type LucideIcon } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import classes from './Header.module.css';
 
-// Terms, privacy and the verified domain list live in the footer; the header
-// is for what visitors come to do.
 const links: {
   link: string;
-  hash?: string;
-  labelKey: 'handles' | 'about' | 'extension' | 'guide';
-  descKey: 'handles_desc' | 'about_desc' | 'extension_desc' | 'guide_desc';
+  labelKey: 'handles' | 'about' | 'directory' | 'guide';
+  descKey: 'handles_desc' | 'about_desc' | 'directory_desc' | 'guide_desc';
   icon: LucideIcon;
   contentOnly?: boolean;
 }[] = [
   { link: '/handles', labelKey: 'handles', descKey: 'handles_desc', icon: List },
   { link: '/about', labelKey: 'about', descKey: 'about_desc', icon: Info, contentOnly: true },
-  { link: '/', hash: 'extension', labelKey: 'extension', descKey: 'extension_desc', icon: Puzzle },
+  { link: '/directory', labelKey: 'directory', descKey: 'directory_desc', icon: LayoutGrid },
   { link: '/developers/guide', labelKey: 'guide', descKey: 'guide_desc', icon: Code, contentOnly: true },
 ];
 
@@ -136,17 +133,13 @@ export function Header() {
     </Menu>
   );
 
-  const isLinkActive = (link: (typeof links)[number]) => !link.hash && pathname === link.link;
-  const linkHref = (link: (typeof links)[number]) =>
-    link.hash ? { pathname: link.link, hash: link.hash } : link.link;
-
   const items = links.map((link) => {
-    const isActive = isLinkActive(link);
+    const isActive = pathname === link.link;
     const targetLocale = link.contentOnly && !isContentLocale(locale) ? 'en' : locale;
     return (
       <Link
         key={link.labelKey}
-        href={linkHref(link)}
+        href={link.link}
         locale={targetLocale}
         className={`${classes.link} ${isActive ? classes.linkActive : ''}`}
         onClick={close}
@@ -158,14 +151,14 @@ export function Header() {
   });
 
   const drawerItems = links.map((link) => {
-    const isActive = isLinkActive(link);
+    const isActive = pathname === link.link;
     const targetLocale = link.contentOnly && !isContentLocale(locale) ? 'en' : locale;
     const Icon = link.icon;
 
     return (
       <Link
         key={link.labelKey}
-        href={linkHref(link)}
+        href={link.link}
         locale={targetLocale}
         className={`${classes.drawerLink} ${isActive ? classes.drawerLinkActive : ''}`}
         onClick={close}

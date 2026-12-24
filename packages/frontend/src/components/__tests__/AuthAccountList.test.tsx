@@ -42,7 +42,8 @@ vi.mock('next-intl', async (importOriginal) => {
         return (key: string, values?: Record<string, string | number>) => {
           const messages: Record<string, string> = {
             'title': 'Authentication',
-            'moving_to': 'Moving to {domain}',
+            'destination': 'Sign in to',
+            'departure': 'Departing for {domain}',
             'authenticating_message': 'Authenticating {domain} via {pds}',
             'no_accounts': 'No accounts found',
             'manage_account': 'Manage Account',
@@ -147,7 +148,7 @@ describe('AuthAccountList', () => {
       fireEvent.click(item);
     });
 
-    // Should show authenticating message
+    expect(screen.getByRole('heading', { name: 'Departing for example.com' })).toBeInTheDocument();
     expect(screen.getByText('Authenticating example.com via pds1.com')).toBeInTheDocument();
     
     // Should have called window.location.replace with combined search params

@@ -44,14 +44,6 @@ input:user-invalid, select:user-invalid, textarea:user-invalid {
 
 
 
-.flat-list-container > * {
-  border-bottom: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-4)) !important;
-}
-
-.flat-list-container > *:last-child {
-  border-bottom: none !important;
-}
-
 .picker-item {
   transition: all 0.2s ease;
   border-radius: 0 !important;
@@ -66,15 +58,6 @@ input:user-invalid, select:user-invalid, textarea:user-invalid {
   background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6)) !important;
   box-shadow: var(--mantine-shadow-xs);
 }
-
-.picker-item-slide:hover {
-  transform: translateX(4px);
-}
-
-.picker-item-scale:hover {
-  transform: scale(1.01);
-}
-
 
 .premium-card {
   background-color: light-dark(rgba(255, 255, 255, 0.7), var(--mantine-color-dark-7)) !important;

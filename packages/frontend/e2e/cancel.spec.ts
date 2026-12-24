@@ -62,7 +62,7 @@ test.describe('Cancel and return to the app', () => {
     const callback = encodeURIComponent('http://localhost:3001/ja/example');
     await page.goto(`/ja/authentication?callback=${callback}&atpstate=atpstate-legacy`);
 
-    await expect(page.getByRole('heading', { name: 'ハンドルを選択してください' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'ハンドルを選択' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'キャンセルして戻る' })).toHaveCount(0);
   });
 
@@ -78,7 +78,7 @@ test.describe('Cancel and return to the app', () => {
     const callback = encodeURIComponent('http://localhost:3001/ja/example');
     await page.goto(`/ja/authentication?callback=${callback}&return_errors=1`);
 
-    await expect(page.getByRole('heading', { name: 'ハンドルを選択してください' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'ハンドルを選択' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'キャンセルして戻る' })).toHaveCount(0);
   });
 });

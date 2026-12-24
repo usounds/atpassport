@@ -53,15 +53,9 @@
 
 .photo {
   flex-shrink: 0;
-  display: grid;
-  place-items: center;
   width: 76px;
   height: 92px;
   border-radius: 10px;
-  background: linear-gradient(160deg, #7cc4ff, #2f7fe0);
-  color: #fff;
-  font-size: 34px;
-  font-weight: 700;
 }
 
 .fields {
@@ -85,8 +79,21 @@
   overflow-wrap: anywhere;
 }
 
-.handle {
-  color: light-dark(#1d5fbf, #8cc4ff) !important;
+.fields .handle {
+  font-size: clamp(13px, 4.3vw, 17px);
+  color: light-dark(#1d5fbf, #8cc4ff);
+}
+
+@media (max-width: 380px) {
+  .page {
+    gap: 10px;
+    padding-inline: 12px;
+  }
+
+  .photo {
+    width: 60px;
+    height: auto;
+  }
 }
 
 .mrz {
@@ -143,4 +150,37 @@
   color: light-dark(#5f3dc4, #b197fc);
   border-radius: 999px;
   padding-inline: 18px;
+}
+
+.blank {
+  width: min(100%, 344px);
+  text-align: left;
+  padding: 20px 10px 24px;
+}
+
+.blank .photo {
+  aspect-ratio: 76 / 92;
+  display: grid;
+  place-items: center;
+  background: light-dark(#deedfc, #253e58);
+  color: light-dark(#6895c7, #aacdf4);
+  border: 1px dashed currentColor;
+}
+
+.blank .fields {
+  flex: 1;
+}
+
+.line {
+  display: inline-block;
+  width: 55%;
+  height: 8px;
+  vertical-align: middle;
+  border-radius: 6px;
+  background: light-dark(#d4dfed, #54627a);
+}
+
+.handle .line {
+  margin-left: 5px;
+  width: 76%;
 }

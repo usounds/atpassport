@@ -120,7 +120,7 @@ test.describe('Basic UI Flow', () => {
 
     // 9. Now we should be on the Auth (Account Selection) page
     await expect(page).toHaveURL(/\/ja\/authentication\?callback=/);
-    await expect(page.getByRole('heading', { name: 'ハンドルを選択してください' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'ハンドルを選択' })).toBeVisible();
 
     // 10. Select the handle we just registered (bsky.app)
     const accountItem = page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ }).first();
@@ -266,17 +266,22 @@ test.describe('Home page', () => {
   test('keeps legal and developer links in the footer', async ({ page }) => {
     await page.goto('/ja');
     const footer = page.getByRole('contentinfo');
-    for (const name of ['利用規約', 'プライバシー', '確認済みドメイン', '開発者ポータル']) {
+    for (const name of ['利用規約', 'プライバシー', '拡張機能', '開発者ポータル']) {
       await expect(footer.getByRole('link', { name })).toBeVisible();
     }
-    await footer.getByRole('link', { name: '確認済みドメイン' }).click();
+  });
+
+  test('opens the app directory from navigation', async ({ page, isMobile }) => {
+    await page.goto('/ja');
+    if (isMobile) await page.getByRole('button', { name: 'メニューを開く' }).click();
+    const nav = page.getByRole(isMobile ? 'dialog' : 'banner');
+    await nav.getByRole('link', { name: /アプリ一覧/ }).click();
     await expect(page).toHaveURL(/\/ja\/directory$/);
   });
 
-  test('jumps to the extension section from the header', async ({ page, isMobile }) => {
-    test.skip(!!isMobile, 'The header links are in the menu drawer on phones');
+  test('jumps to the extension section from the footer', async ({ page }) => {
     await page.goto('/ja/about');
-    await page.getByRole('banner').getByRole('link', { name: '拡張機能' }).click();
+    await page.getByRole('contentinfo').getByRole('link', { name: '拡張機能' }).click();
     await expect(page).toHaveURL(/\/ja#extension$/);
     await expect(page.getByRole('heading', { name: 'ブラウザ拡張機能' })).toBeInViewport();
   });

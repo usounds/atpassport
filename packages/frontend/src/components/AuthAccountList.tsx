@@ -1,6 +1,6 @@
 'use client';
 
-import { Text, Stack, Box, Title, Alert } from '@mantine/core';
+import { Text, Stack, Box, Alert, Center } from '@mantine/core';
 import { AuthAccountItem } from "./AuthAccountItem";
 import { RegisterForm } from "./RegisterForm";
 import { CancelReturnLink } from "./CancelReturnLink";
@@ -8,20 +8,22 @@ import { useTranslations } from "next-intl";
 import { useState, useEffect } from 'react';
 import { refreshAssociation, removeAssociation, moveAssociation, touchSessionAction } from '@/lib/actions';
 import { type AssociationWithProfile } from '@/lib/models';
-import { IconAlertTriangle } from '@tabler/icons-react';
+import { PassportBook } from './PassportBook';
+import styles from './AssociationList.module.css';
+import { IconAlertTriangle, IconUser } from '@tabler/icons-react';
 import { useProfileStore } from '@/lib/profile-store';
 
-export function AuthAccountList({ 
-  initialItems, 
-  callback, 
-  atpstate, 
+export function AuthAccountList({
+  initialItems,
+  callback,
+  atpstate,
   domain,
   isVerified = false,
   isLoopback = false,
   cancelUrl = null,
-}: { 
-  initialItems: AssociationWithProfile[]; 
-  callback: string; 
+}: {
+  initialItems: AssociationWithProfile[];
+  callback: string;
   atpstate?: string;
   domain: string;
   isVerified?: boolean;
@@ -60,11 +62,11 @@ export function AuthAccountList({
       const didsToFetch = items
         .filter(item => !item.profile)
         .map(item => item.did);
-      
+
       if (didsToFetch.length === 0) return;
 
       const profilesMap = await useProfileStore.getState().fetchProfiles(didsToFetch);
-      
+
       setItems(prev => prev.map(item => {
         const fetchedProfile = profilesMap[item.did];
         if (fetchedProfile) {
@@ -133,9 +135,9 @@ export function AuthAccountList({
   if (authenticating && selectedItem) {
     const pds = normalizePds(selectedItem.pdsUrl);
     return (
-      <Stack gap="xl" py="md">
-        <Box>
-          <AuthAccountItem 
+      <PassportBook title={t('departure', { domain })}>
+        <Box className={styles.rows}>
+          <AuthAccountItem
             item={selectedItem}
             callback={callback}
             atpstate={atpstate}
@@ -145,95 +147,63 @@ export function AuthAccountList({
             hideMenu={true}
           />
         </Box>
-        <Box px="sm" ta="center">
+        <div className={styles.flight} aria-hidden="true" />
+        <Box px="lg" pb="lg" ta="center" role="status">
           <Text size="sm" c="dimmed" style={{ lineHeight: 1.6 }}>
             {t('authenticating_message', { domain, pds })}
           </Text>
         </Box>
-      </Stack>
+      </PassportBook>
     );
   }
 
   return (
-    <Stack gap="xl">
-      <header style={{ textAlign: 'center' }}>
-        <Title order={3} mb="xs">{t('title')}</Title>
-        <Text c="dimmed" size="xs" fw={500}>{t('moving_to', { domain })}</Text>
-      </header>
+    <Stack gap="lg">
+      <PassportBook title={t('title')} destination={{ label: t('destination'), domain }}>
+        {(isLoopback || !isVerified) && (
+          <Alert
+            color="orange"
+            radius={0}
+            className={styles.warning}
+            icon={<IconAlertTriangle size={18} />}
+            title={isLoopback ? t('loopback_warning_title') : t('unverified_domain_title')}
+          >
+            <Text size="xs" lh={1.65}>
+              {isLoopback ? t('loopback_warning_message') : t('unverified_domain_message', { domain })}
+            </Text>
+          </Alert>
+        )}
 
-      {isLoopback ? (
-        <Alert 
-          variant="light" 
-          color="orange" 
-          title={t('loopback_warning_title')} 
-          icon={<IconAlertTriangle size={18} />}
-          radius="md"
-          styles={{
-            root: {
-              backgroundColor: 'light-dark(var(--mantine-color-orange-light), rgba(255, 145, 0, 0.05))',
-              border: '1px solid light-dark(transparent, rgba(255, 145, 0, 0.2))'
-            },
-            title: {
-              fontSize: '0.85rem',
-              fontWeight: 700
-            }
-          }}
-        >
-          <Text size="xs" style={{ lineHeight: 1.5 }}>
-            {t('loopback_warning_message')}
-          </Text>
-        </Alert>
-      ) : !isVerified && (
-        <Alert 
-          variant="light" 
-          color="orange" 
-          title={t('unverified_domain_title')} 
-          icon={<IconAlertTriangle size={18} />}
-          radius="md"
-          styles={{
-            root: {
-              backgroundColor: 'light-dark(var(--mantine-color-orange-light), rgba(255, 145, 0, 0.05))',
-              border: '1px solid light-dark(transparent, rgba(255, 145, 0, 0.2))'
-            },
-            title: {
-              fontSize: '0.85rem',
-              fontWeight: 700
-            }
-          }}
-        >
-          <Text size="xs" style={{ lineHeight: 1.5 }}>
-            {t('unverified_domain_message', { domain })}
-          </Text>
-        </Alert>
-      )}
-
-      {items.length === 0 ? (
-        <Text c="dimmed" ta="center" py="xl">
-          {t('no_accounts')}
-        </Text>
-      ) : (
-        <Stack gap={0} className="flat-list-container">
-          {items.map((item, index) => (
-            <AuthAccountItem 
-              key={`${item.did}-${index}`} 
-              item={item} 
-              callback={callback}
-              atpstate={atpstate}
-              onSelect={handleSelect}
-              onRefresh={() => handleRefresh(item.did)}
-              onDelete={() => handleDelete(item.did)}
-              onMoveUp={() => handleMove(item.did, 'up')}
-              onMoveDown={() => handleMove(item.did, 'down')}
-              isFirst={index === 0}
-              isLast={index === items.length - 1}
-              disabled={authenticating}
-              index={index}
-            />
-          ))}
-        </Stack>
-      )}
-
-      <RegisterForm handleCount={items.length} />
+        {items.length === 0 ? (
+          <Stack align="center" pt="xl" gap="sm">
+            <Center className={styles.placeholder}><IconUser size={36} stroke={1.4} aria-hidden /></Center>
+            <Text size="sm" ta="center">{t('no_accounts')}</Text>
+          </Stack>
+        ) : (
+          <Stack gap={0} className={styles.rows}>
+            {items.map((item, index) => (
+              <AuthAccountItem
+                key={`${item.did}-${index}`}
+                item={item}
+                callback={callback}
+                atpstate={atpstate}
+                onSelect={handleSelect}
+                onRefresh={() => handleRefresh(item.did)}
+                onDelete={() => handleDelete(item.did)}
+                onMoveUp={() => handleMove(item.did, 'up')}
+                onMoveDown={() => handleMove(item.did, 'down')}
+                isFirst={index === 0}
+                isLast={index === items.length - 1}
+                disabled={authenticating}
+                index={index}
+              />
+            ))}
+          </Stack>
+        )}
+        <Box className={items.length ? styles.add : undefined} p={items.length ? undefined : "lg"} ta="center">
+          <RegisterForm handleCount={items.length} ledger />
+        </Box>
+      </PassportBook>
 
       {cancelUrl && (
         <CancelReturnLink href={cancelUrl} label={t('cancel_and_return')} />

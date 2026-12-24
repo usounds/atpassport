@@ -10,14 +10,13 @@ import { publicAgent } from '@/lib/atproto';
 import { Link } from '@/i18n/routing';
 import { IconAlertCircle } from '@tabler/icons-react';
 import { ok } from '@atcute/client';
-
-const MAX_HANDLES = 15;
+import { MAX_HANDLES } from '@/lib/handle-limit';
 
 interface SuggestionItem extends ComboboxItem {
   avatar?: string;
 }
 
-export function RegisterForm({ handleCount = 0 }: { handleCount?: number }) {
+export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?: number; ledger?: boolean }) {
   const [handle, setHandle] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -149,13 +148,14 @@ export function RegisterForm({ handleCount = 0 }: { handleCount?: number }) {
           </Group>
         ) : (
           <Button
-            fullWidth
-            variant="filled"
+            fullWidth={!ledger || !needsConsent}
+            size={ledger ? 'md' : 'sm'}
+            variant={ledger && !needsConsent ? 'transparent' : 'filled'}
             color="blue"
             leftSection={<IconPlus size={16} />}
             onClick={open}
-            radius="md"
-            style={{
+            radius={ledger ? 'xl' : 'md'}
+            style={ledger ? undefined : {
               boxShadow: '0 4px 12px rgba(0, 133, 255, 0.2)',
             }}
           >

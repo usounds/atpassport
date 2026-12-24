@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { Stack } from '@mantine/core';
+import styles from './AssociationList.module.css';
 import { AssociationItem } from './AssociationItem';
 import { moveAssociation, removeAssociation, refreshAssociation, touchSessionAction } from '@/lib/actions';
 import { type AssociationWithProfile } from '@/lib/models';
@@ -68,7 +69,7 @@ export function AssociationListClient({ initialItems }: { initialItems: Associat
   };
 
   return (
-    <Stack gap={0} className="flat-list-container">
+    <Stack gap={0} className={styles.rows}>
       {items.map((item, index) => (
         <AssociationItem 
           key={item.did} 

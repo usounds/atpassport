@@ -1,0 +1,134 @@
+.container {
+  padding-block: clamp(32px, 6vw, 72px);
+}
+
+.book {
+  overflow: hidden;
+  border-radius: 20px;
+  background: repeating-radial-gradient(circle at 98% 0%, light-dark(#1d3f7209, #ffffff08) 0 1px, transparent 1px 11px), light-dark(#fffdf7, #282d36);
+  box-shadow: 0 20px 48px -21px #102f5855, 0 2px 5px #102f5814;
+}
+
+.cover {
+  padding: 20px clamp(16px, 4vw, 28px);
+  color: white;
+  background: #1d3f72;
+  border-bottom: 2px solid #f3d27a;
+}
+
+.type {
+  margin-left: auto;
+  color: #f3d27a;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+}
+
+.count {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  padding: 3px 12px;
+  border: 1px solid #ffffff66;
+  border-radius: 99px;
+  font-size: 14px;
+}
+
+.rows {
+  padding-inline: clamp(0px, 4vw - 14px, 14px);
+}
+
+.rows > * {
+  padding-block: 4px;
+  border-bottom: 1px dashed light-dark(#bdcadb, #5d6879);
+}
+
+.add {
+  padding: 10px 16px;
+}
+
+.add :global(.mantine-Button-section) {
+  position: relative;
+}
+
+.add :global(.mantine-Button-section)::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  background: url('/icon128.svg') center / contain no-repeat;
+  pointer-events: none;
+  opacity: 0;
+}
+
+@media (hover: hover) {
+  .add button:hover :global(.mantine-Button-section) svg {
+    opacity: 0;
+  }
+
+  .add button:hover :global(.mantine-Button-section)::after {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .add :global(.mantine-Button-section) svg {
+    transition: opacity 140ms ease;
+  }
+
+  .add :global(.mantine-Button-section)::after {
+    transform: translate(-26px, 6px);
+    transition: opacity 150ms ease-out, transform 240ms ease-in;
+  }
+
+  .add button:hover :global(.mantine-Button-section)::after {
+    transition: opacity 240ms ease-out, transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+.destination {
+  overflow-wrap: anywhere;
+}
+
+.warning {
+  padding-inline: clamp(16px, 4vw, 28px);
+  overflow-wrap: anywhere;
+  border-bottom: 1px dashed light-dark(#dfbd91, #896243);
+}
+
+.placeholder {
+  width: 60px;
+  height: 72px;
+  border-radius: 10px;
+  background: light-dark(#deedfc, #253e58);
+  color: light-dark(#6895c7, #aacdf4);
+  border: 1px dashed currentColor;
+}
+
+.flight {
+  position: relative;
+  height: 68px;
+  overflow: hidden;
+}
+
+.flight::after {
+  content: '';
+  position: absolute;
+  top: 18px;
+  left: calc(50% - 16px);
+  width: 32px;
+  height: 32px;
+  background: light-dark(#1d5fbf, #8cc4ff);
+  mask: url('/icon128.svg') center / contain no-repeat;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .flight::after {
+    animation: takeoff 460ms ease-in both;
+  }
+}
+
+@keyframes takeoff {
+  from { left: 8%; transform: translateY(13px); }
+  40% { left: 32%; transform: translateY(10px) rotate(-5deg); }
+  80% { opacity: 1; }
+  to { left: 94%; transform: translateY(-34px) rotate(-18deg); opacity: 0; }
+}

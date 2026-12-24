@@ -24,8 +24,8 @@ export function Footer() {
           <Anchor component={Link} size="xs" c="dimmed" href="/privacy" locale={contentLocale}>
             {t('privacy')}
           </Anchor>
-          <Anchor component={Link} size="xs" c="dimmed" href="/directory">
-            {t('directory')}
+          <Anchor component={Link} size="xs" c="dimmed" href={{ pathname: '/', hash: 'extension' }}>
+            {t('extension')}
           </Anchor>
           {/* OAuth needs a fresh document with its route-specific connect-src. */}
           <Anchor size="xs" c="dimmed" href={`/${locale}/developers/verify`}>

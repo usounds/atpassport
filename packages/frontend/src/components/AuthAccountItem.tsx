@@ -69,8 +69,11 @@ export function AuthAccountItem({
     onSelect(item);
 
     try {
-      // Callback mode (default)
-      window.location.replace(buildSuccessCallbackUrl(callback, item, atpstate));
+      const url = buildSuccessCallbackUrl(callback, item, atpstate);
+      if (window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
+        await new Promise(resolve => window.setTimeout(resolve, 460));
+      }
+      window.location.replace(url);
     } catch (e) {
       console.error('Failed to construct redirect URL', e);
     }
@@ -114,7 +117,7 @@ export function AuthAccountItem({
 
   return (
     <>
-      <Box className={`animate-slide-in stagger-${Math.min(index + 1, 10)}`}>
+      <Box className={selected ? undefined : `animate-slide-in stagger-${Math.min(index + 1, 10)}`}>
         <Group wrap="nowrap" gap={0} align="center">
           <UnstyledButton
             component="div"
@@ -139,7 +142,7 @@ export function AuthAccountItem({
             <Card
               padding="sm"
               radius={0}
-              className={`picker-item ${(!menuOpened && !disabled && !isUpdating) ? 'picker-item-hoverable picker-item-slide' : ''}`}
+              className="picker-item"
               style={{
                 backgroundColor: 'transparent',
                 border: 'none',
@@ -147,14 +150,14 @@ export function AuthAccountItem({
               }}
             >
               <Group wrap="nowrap" gap="md" align="center" style={{ minWidth: 0 }}>
-                <Avatar src={avatar} radius="xl" size="md" />
+                <Avatar src={avatar} radius="md" size={46} />
                 <Stack gap={0} style={{ flex: 1, overflow: 'hidden', minWidth: 0 }}>
-                  <Text fw={500} size="sm" truncate>{displayName}</Text>
-                  <Text size="xs" c="dimmed" truncate>
+                  <Text fw={700} size="md" truncate>{displayName}</Text>
+                  <Text size="sm" c="var(--mantine-color-anchor)" truncate>
                     @{item.handle}
                   </Text>
-                  <Text size="10px" c="dimmed" truncate style={{ opacity: 0.8 }}>
-                    PDS:{pdsHostname}
+                  <Text fz={11} lh={1.4} pb={1} c="light-dark(#586678, #b6c2d3)" truncate>
+                    PDS: {pdsHostname}
                   </Text>
                 </Stack>
               </Group>

@@ -6,7 +6,7 @@ import styles from './ExtensionSection.module.css';
 const CHROME_URL = 'https://chrome.google.com/webstore/detail/ollhnghmplgpoebaceomdaigpkihpfkn';
 const FIREFOX_URL = 'https://addons.mozilla.org/firefox/addon/atpassport/';
 
-// Anchor target for the "Extension" header link (/#extension)
+// Anchor target for the "Extension" footer link (/#extension)
 export const EXTENSION_SECTION_ID = 'extension';
 
 export async function ExtensionSection() {

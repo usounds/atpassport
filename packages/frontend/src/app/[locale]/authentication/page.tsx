@@ -1,5 +1,6 @@
-import { Container, Text, Center, Stack } from '@mantine/core';
+import { Container, Text, Center } from '@mantine/core';
 import { getTranslations } from 'next-intl/server';
+import styles from '@/components/AssociationList.module.css';
 import { AuthAccountList } from '@/components/AuthAccountList';
 import { getAssociations, type AssociationWithProfile } from '@/lib/models';
 import { getSessionUuid } from '@/lib/session';
@@ -106,8 +107,8 @@ export default async function AuthPage({
   }
 
   return (
-    <Container size="sm" py="xl" style={{ maxWidth: 500 }}>
-      <Stack gap="xl">
+    <div className="lp-hero">
+      <Container size={568} className={styles.container}>
         <AuthAccountList
           initialItems={items}
           callback={callback}
@@ -117,7 +118,7 @@ export default async function AuthPage({
           isLoopback={isLoopback}
           cancelUrl={getCancelCallbackUrl(callback, atpstate, returnErrors)}
         />
-      </Stack>
-    </Container>
+      </Container>
+    </div>
   );
 }
