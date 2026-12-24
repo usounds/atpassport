@@ -18,7 +18,7 @@ describe("FedCM login endpoint", () => {
     );
 
     expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toBe("https://atpassport.net/en?fedcm=1");
+    expect(response.headers.get("location")).toBe("https://atpassport.net/en/handles?fedcm=1");
     expect(response.headers.get("Set-Login")).toBe("logged-out");
     expect(setFedCmSessionCookie).not.toHaveBeenCalled();
   });
@@ -40,7 +40,7 @@ describe("FedCM login endpoint", () => {
     );
 
     expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toBe("https://atpassport.net/en?fedcm=1");
+    expect(response.headers.get("location")).toBe("https://atpassport.net/en/handles?fedcm=1");
     expect(response.headers.get("Set-Login")).toBe("logged-in");
     expect(setFedCmSessionCookie).toHaveBeenCalledWith("uuid");
   });
@@ -54,7 +54,7 @@ describe("FedCM login endpoint", () => {
     );
 
     expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toBe("https://atpassport.net/en?fedcm=1");
+    expect(response.headers.get("location")).toBe("https://atpassport.net/en/handles?fedcm=1");
     expect(response.headers.get("Set-Login")).toBe("logged-out");
     expect(setFedCmSessionCookie).toHaveBeenCalledWith("uuid");
   });
@@ -72,7 +72,7 @@ describe("FedCM login endpoint", () => {
     );
 
     expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toBe("https://dev.atpassport.net/en?fedcm=1");
+    expect(response.headers.get("location")).toBe("https://dev.atpassport.net/en/handles?fedcm=1");
   });
 
   it("prevents open redirect when an untrusted host header is provided", async () => {
@@ -89,7 +89,7 @@ describe("FedCM login endpoint", () => {
     );
 
     expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toBe("https://atpassport.net/en?fedcm=1");
+    expect(response.headers.get("location")).toBe("https://atpassport.net/en/handles?fedcm=1");
   });
 
   it("closes the FedCM login window when explicitly requested with close=1", async () => {

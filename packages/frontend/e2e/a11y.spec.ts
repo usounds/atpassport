@@ -10,6 +10,7 @@ const callback = encodeURIComponent('http://localhost:3001/ja/example');
 const PAGES = [
   { name: 'home', path: '/ja' },
   { name: 'home (en)', path: '/en' },
+  { name: 'handles', path: '/ja/handles' },
   { name: 'authentication', path: `/ja/authentication?callback=${callback}&atpstate=atpstate-a11y&return_errors=1` },
   { name: 'add handle', path: `/ja/add?handle=test.bsky.social&callback=${callback}&atpstate=atpstate-a11y&return_errors=1` },
   { name: 'about', path: '/ja/about' },

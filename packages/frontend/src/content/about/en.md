@@ -11,18 +11,7 @@ Because atproto is decentralized, one-button authentication like "Login with Blu
 
 To solve this problem, we launched @passport as a mechanism that allows you to register your handle once and eliminate the need for manual handle entry across multiple atproto services.
 
-```bluesky-embed
-<blockquote class="bluesky-embed" data-bluesky-uri="at://did:plc:7qu7hsthk2mtm5ilru4umrsf/app.bsky.feed.post/3mjwipt2dbc2s" data-bluesky-cid="bafyreidrjblk3g2qt23y3yhh76n6oswqrwdrm3k4qst6n425sjs7dgfpva" data-bluesky-embed-color-mode="system"><p lang="en">Here is how it works on supported sites.
-*Please note: Apps you are logging into for the first time will require an permission check.
-
-Currently, the following three apps have native support:
-
-chavatar.app
-skyblur.uk
-rito.blue
-
-(4/4)<br><br><a href="https://bsky.app/profile/did:plc:7qu7hsthk2mtm5ilru4umrsf/post/3mjwipt2dbc2s?ref_src=embed">[image or embed]</a></p>&mdash; @passport (<a href="https://bsky.app/profile/did:plc:7qu7hsthk2mtm5ilru4umrsf?ref_src=embed">@atpassport.net</a>) <a href="https://bsky.app/profile/did:plc:7qu7hsthk2mtm5ilru4umrsf/post/3mjwipt2dbc2s?ref_src=embed">2026年4月20日 21:45</a></blockquote>
-```
+On skyblur.uk and rito.blue, choose “Sign in with @passport” and select a saved handle to continue.
 
 Only your "handle (e.g., @alice.bsky.social)" is stored on this server. Authentication information, including passwords and JWT tokens, is never stored on this server, so you can use it with peace of mind.
 
@@ -52,8 +41,8 @@ We have also prepared a sharing feature to help you share your list of handles a
 In either pattern, you must first register your handle on this site.
 
 ## Registering a Handle
-1. Go to the [top page](https://atpassport.net).
-2. Tap the "+ Register handle" button.
+1. Go to [My handles](/handles).
+2. Tap the "Register a handle to get started" button ("Add Handle" for later handles).
 3. Enter your handle.
 4. Check the Terms of Service and Privacy Policy, then turn on the checkbox.
 5. Tap the "Add" button.
@@ -67,7 +56,7 @@ Please note that the maximum number of registered handles is 15; you cannot regi
 
 Please note that this operation will overwrite the content stored in the destination browser.
 
-1. Go to the [top page](https://atpassport.net) on the source browser.
+1. Go to [My handles](/handles) on the source browser.
 2. Tap the "Device Sharing" button.
 3. Copy the URL and access it on the destination browser.
 4. Tap the "Sync with original device content" button on the destination browser.
@@ -90,7 +79,7 @@ In each application, use it as follows:
 
 If you change your handle or move your PDS, you will need to "Update Metadata."
 
-1. Go to the [top page](https://atpassport.net).
+1. Go to [My handles](/handles).
 2. Tap the three-dot menu icon next to the handle you want to update.
 3. Tap "Update Metadata."
 
@@ -125,10 +114,10 @@ A: By verifying domain ownership through the Developer Portal, you can remove wa
 A: @passport is designed as an ecosystem. Once you register your handles on this site, you can log in with a single button on supported sites. On unsupported sites, the browser extension allows you to input those same handles with one tap. In both cases, your registration connects your experience seamlessly across multiple sites.
 
 ### Q: What should I do if I change my handle or move to a different PDS?
-A: If your handle string changes or you move to a different PDS (server), you need to perform a 'Metadata Update.' Open the menu next to the handle on the top page and tap 'Update Metadata.' This will reflect the new information in @passport and ensure you can continue to log in correctly.
+A: If your handle string changes or you move to a different PDS (server), you need to perform a 'Metadata Update.' Open the menu next to the handle in My handles and tap 'Update Metadata.' This will reflect the new information in @passport and ensure you can continue to log in correctly.
 
 ### Q: How can I delete my registered data?
-A: You can delete individual handles at any time by tapping the three-dot menu next to the handle on the top page and selecting 'Delete'.
+A: You can delete individual handles at any time by tapping the three-dot menu next to the handle in My handles and selecting 'Delete'.
 
 ### Q: Does it support other social networks?
 A: @passport supports the atproto ecosystem.

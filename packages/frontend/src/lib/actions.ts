@@ -167,6 +167,7 @@ export async function registerHandle(handle: string): Promise<{ success: boolean
     }
     
     revalidatePath('/[locale]', 'page');
+    revalidatePath('/[locale]/handles', 'page');
     await refreshSession();
     return { success: true };
   } catch (error) {
@@ -213,6 +214,7 @@ export async function refreshAssociation(did: string) {
       pdsUrl: result.pdsUrl,
     });
     revalidatePath('/[locale]', 'page');
+    revalidatePath('/[locale]/handles', 'page');
     await refreshSession();
   }
 }
@@ -229,6 +231,7 @@ export async function removeAssociation(did: string) {
 
   await deleteAssociation(uuid, did);
   revalidatePath('/[locale]', 'page');
+  revalidatePath('/[locale]/handles', 'page');
   await refreshSession();
 }
 
@@ -259,6 +262,7 @@ export async function moveAssociation(did: string, direction: 'up' | 'down') {
   }
 
   revalidatePath('/[locale]', 'page');
+  revalidatePath('/[locale]/handles', 'page');
   await refreshSession();
 }
 

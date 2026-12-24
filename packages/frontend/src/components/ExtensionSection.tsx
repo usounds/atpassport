@@ -1,7 +1,7 @@
-import { Paper, Stack, Group, Title, Text, Button, Badge } from '@mantine/core';
+import { Group, Title, Text, Button, Badge } from '@mantine/core';
 import { getTranslations } from 'next-intl/server';
 import { FaChrome, FaFirefoxBrowser } from 'react-icons/fa6';
-import { Puzzle } from 'lucide-react';
+import styles from './ExtensionSection.module.css';
 
 const CHROME_URL = 'https://chrome.google.com/webstore/detail/ollhnghmplgpoebaceomdaigpkihpfkn';
 const FIREFOX_URL = 'https://addons.mozilla.org/firefox/addon/atpassport/';
@@ -13,50 +13,36 @@ export async function ExtensionSection() {
   const t = await getTranslations('Home');
 
   return (
-    <Paper
-      id={EXTENSION_SECTION_ID}
-      p="md"
-      radius="lg"
-      className="premium-card"
-      style={{ scrollMarginTop: 80 }}
-    >
-      <Stack gap="sm">
-        <Stack gap={2}>
-          <Group gap="xs">
-            <Puzzle size={20} color="var(--mantine-color-blue-6)" aria-hidden />
-            <Title order={2} size="h5" fw={700}>{t('extension_title')}</Title>
-            {/* The extensions only run in desktop browsers */}
-            <Badge variant="light" color="gray" size="sm" radius="sm">{t('extension_desktop')}</Badge>
-          </Group>
-          <Text size="xs" c="dimmed" lh={1.5}>
-            {t('extension_text')}
-          </Text>
-        </Stack>
-        <Group grow gap="xs">
-          <Button
-            component="a"
-            href={CHROME_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            variant="default"
-            radius="md"
-            leftSection={<FaChrome size={16} aria-hidden />}
-          >
-            Chrome
-          </Button>
-          <Button
-            component="a"
-            href={FIREFOX_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            variant="default"
-            radius="md"
-            leftSection={<FaFirefoxBrowser size={16} aria-hidden />}
-          >
-            Firefox
-          </Button>
+    <section id={EXTENSION_SECTION_ID} className={styles.extension}>
+      <div>
+        <Group gap="sm">
+          <Title order={2} className="lp-display">{t('extension_title')}</Title>
+          <Badge variant="outline" color="#f3d27a" radius="sm">{t('extension_desktop')}</Badge>
         </Group>
-      </Stack>
-    </Paper>
+        <Text size="sm" mt="sm" lh={1.8}>{t('extension_text')}</Text>
+      </div>
+      <Group grow gap="sm">
+        {[
+          { name: 'Chrome', href: CHROME_URL, Icon: FaChrome },
+          { name: 'Firefox', href: FIREFOX_URL, Icon: FaFirefoxBrowser },
+        ].map(({ name, href, Icon }) => (
+          <Button
+            key={name}
+            component="a"
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            variant="white"
+            color="#1d3f72"
+            radius="xl"
+            h={44}
+            px="xs"
+            leftSection={<Icon size={18} aria-hidden />}
+          >
+            {name}
+          </Button>
+        ))}
+      </Group>
+    </section>
   );
 }

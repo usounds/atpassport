@@ -1,7 +1,7 @@
 import type { Viewport } from 'next';
 import { Suspense } from 'react';
 
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Zen_Maru_Gothic } from "next/font/google";
 import { Stack } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import NextTopLoader from 'nextjs-toploader';
@@ -23,6 +23,14 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+});
+
+// Rounded display face for landing page headings (covers Japanese and Latin)
+const displayFont = Zen_Maru_Gothic({
+  variable: "--font-display",
+  weight: ["700"],
+  subsets: ["latin"],
+  preload: false,
 });
 
 export async function generateMetadata(props: {
@@ -124,7 +132,7 @@ export default async function RootLayout({
           }}
         />
       </head>
-      <body className={`${geistSans.variable} ${geistMono.variable}`}>
+      <body className={`${geistSans.variable} ${geistMono.variable} ${displayFont.variable}`}>
         <NextIntlClientProvider messages={messages}>
           <MantineThemeProvider defaultColorScheme={colorScheme} nonce={nonce}>
             <FedCmSessionMigration />

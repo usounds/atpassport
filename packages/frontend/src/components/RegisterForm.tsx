@@ -31,7 +31,9 @@ export function RegisterForm({ handleCount = 0 }: { handleCount?: number }) {
   const needsConsent = handleCount === 0;
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('fedcm') === '1') {
+    // ?fedcm=1 (FedCM sign-up) and ?register=1 (landing page button) open the dialog
+    const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    if (query && (query.get('fedcm') === '1' || query.get('register') === '1')) {
       open();
     }
   }, [open]);

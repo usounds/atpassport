@@ -11,16 +11,7 @@ atprotoは分散型であるがゆえに、「Blueskyでログイン」のよう
 
 この課題を解決するために、一度ハンドルを登録すれば、複数のatprotoサービスで都度ハンドルの入力が不要になる仕組みとして@passportを立ち上げました。
 
-```bluesky-embed
-<blockquote class="bluesky-embed" data-bluesky-uri="at://did:plc:7qu7hsthk2mtm5ilru4umrsf/app.bsky.feed.post/3mjwiio2yns2s" data-bluesky-cid="bafyreidnvrfgytgt52wqbxldkh5uhribi7acfbc2tkqxmwghhndnrxb5uu" data-bluesky-embed-color-mode="system"><p lang="en">対応サイトではこのように動作します。
-※初めてログインするアプリでは、権限の確認が入ります
-
-ネイティブに対応しているアプリは現在下記の3つとなります
-
-chavatar.app
-skyblur.uk
-rito.blue<br><br><a href="https://bsky.app/profile/did:plc:7qu7hsthk2mtm5ilru4umrsf/post/3mjwiio2yns2s?ref_src=embed">[image or embed]</a></p>&mdash; @passport (<a href="https://bsky.app/profile/did:plc:7qu7hsthk2mtm5ilru4umrsf?ref_src=embed">@atpassport.net</a>) <a href="https://bsky.app/profile/did:plc:7qu7hsthk2mtm5ilru4umrsf/post/3mjwiio2yns2s?ref_src=embed">2026年4月20日 21:41</a></blockquote>
-```
+skyblur.uk や rito.blue で「@passport でログイン」を選ぶと、登録済みのハンドルを選んでログインに進めます。
 
 あくまでも「ハンドル(例: @alice.bsky.social)」のみが本サーバーに保存され、パスワードを始めとしたJWTトークンなどの認証情報は一切本サーバーには保存されませんので、安心してご利用いただけます。
 
@@ -50,8 +41,8 @@ rito.blue<br><br><a href="https://bsky.app/profile/did:plc:7qu7hsthk2mtm5ilru4um
 いずれのパターンにおいても、まずは本サイト上でハンドルの登録が必要です
 
 ## ハンドルの登録
-1. [トップページ](https://atpassport.net)に移動します
-1. 「+ ハンドルを登録」ボタンをタップします
+1. [ハンドル一覧](/handles)に移動します
+1. 「ハンドルを登録して始める」ボタン（2つ目以降は「ハンドルを追加」）をタップします
 1. あなたのハンドルを入力します
 1. 利用規約とプライバシーポリシーを確認し、チェックボックスをオンにします
 1. 「追加する」ボタンをタップします
@@ -65,7 +56,7 @@ rito.blue<br><br><a href="https://bsky.app/profile/did:plc:7qu7hsthk2mtm5ilru4um
 
 尚、この操作を行うと共有先のブラウザに保存されている内容は上書きされますのでご注意ください。
 
-1. 共有元のブラウザで[トップページ](https://atpassport.net)に移動します
+1. 共有元のブラウザで[ハンドル一覧](/handles)に移動します
 1. 「デバイス間の共有」ボタンをタップします
 1. URLをコピーし、共有先ブラウザでそのURLにアクセスします
 1. 共有先ブラウザで「元のデバイスの内容と同期する」ボタンをタップします
@@ -88,7 +79,7 @@ rito.blue<br><br><a href="https://bsky.app/profile/did:plc:7qu7hsthk2mtm5ilru4um
 
 ハンドルを変更したり、PDSを移動した場合は「メタデータの更新」が必要となります。
 
-1. [トップページ](https://atpassport.net)に移動します
+1. [ハンドル一覧](/handles)に移動します
 1. 更新したいハンドルの横にある3点リーダーをタップします
 1. 「メタデータを更新」をタップします
 
@@ -123,10 +114,10 @@ A: 開発者ポータルからドメインの所有権を確認（検証）す�
 A: @passportはエコシステムとして設計されています。あらかじめ本サイトでハンドルを登録しておけば、対応サイトではボタン一つでログインでき、未対応サイトでも拡張機能を通じて同じハンドルリストから1タップで入力が可能です。どちらの方法でも、一度の登録で複数のサイトでの体験がシームレスに繋がります。
 
 ### Q: ハンドルを変更したり、別のPDSに引っ越した場合はどうすればいいですか？
-A: ハンドルの文字列そのものが変わった場合や、利用しているPDS（サーバー）を変更した場合は、「メタデータの更新」を行う必要があります。トップページのハンドル一覧から該当するハンドルのメニューを開き、「メタデータを更新」をタップしてください。これにより、新しい情報が@passportに反映され、引き続き正しくログインできるようになります。
+A: ハンドルの文字列そのものが変わった場合や、利用しているPDS（サーバー）を変更した場合は、「メタデータの更新」を行う必要があります。ハンドル一覧のページで該当するハンドルのメニューを開き、「メタデータを更新」をタップしてください。これにより、新しい情報が@passportに反映され、引き続き正しくログインできるようになります。
 
 ### Q: 登録したデータを削除するにはどうすればいいですか？
-A: トップページのハンドル一覧から、削除したいハンドルの横にあるメニュー（3点リーダー）をタップし、「削除」を選択することでいつでも削除可能です。
+A: ハンドル一覧のページで、削除したいハンドルの横にあるメニュー（3点リーダー）をタップし、「削除」を選択することでいつでも削除可能です。
 
 ### Q: atproto以外のSNSでも使えますか？
 A: atprotoエコシステムをサポートしています。

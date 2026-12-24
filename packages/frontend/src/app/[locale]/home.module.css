@@ -1,0 +1,78 @@
+.content {
+  display: grid;
+  gap: clamp(48px, 6vw, 80px);
+  padding-block: 32px 72px;
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  background: light-dark(#fffdf7, #2a2d33);
+  border: 1px solid light-dark(#dfe5eb, #414650);
+  border-radius: 18px;
+  box-shadow: 0 16px 36px -20px rgba(20, 60, 110, 0.26);
+}
+
+.steps li {
+  padding: clamp(24px, 3vw, 38px);
+  overflow-wrap: anywhere;
+}
+
+.steps li + li {
+  border-inline-start: 1px dashed light-dark(#b9c6d5, #636c79);
+}
+
+.stamp {
+  display: inline-block;
+  margin: 4px 4px 24px;
+  padding: 4px 12px;
+  border: 2px solid;
+  outline: 1px solid;
+  outline-offset: 2px;
+  border-radius: 6px;
+  color: light-dark(#c2410c, #ffa94d);
+  transform: rotate(-5deg);
+  font: bold 13px/1.4 monospace;
+  letter-spacing: 0.12em;
+}
+
+.steps li:nth-child(2) .stamp {
+  color: light-dark(#0b7285, #66d9e8);
+  transform: rotate(4deg);
+}
+
+.steps li:nth-child(3) .stamp {
+  color: light-dark(#5f3dc4, #b197fc);
+  border-radius: 99px;
+}
+
+.faq {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 24px;
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.closing {
+  background: linear-gradient(transparent, light-dark(#e7f5ff, #162637));
+}
+
+@media (max-width: 48em) {
+  .steps, .faq {
+    grid-template-columns: 1fr;
+  }
+
+  .steps li + li {
+    border-inline-start: 0;
+    border-top: 1px dashed light-dark(#b9c6d5, #636c79);
+  }
+}

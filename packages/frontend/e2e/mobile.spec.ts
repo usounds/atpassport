@@ -117,6 +117,7 @@ test.describe('Mobile', () => {
 
   for (const [name, path] of [
     ['home', '/ja'],
+    ['handles', '/ja/handles'],
     ['authentication', `/ja/authentication?callback=${callback}&atpstate=atpstate-mobile&return_errors=1`],
     ['add handle', `/ja/add?handle=test.bsky.social&callback=${callback}&atpstate=atpstate-mobile&return_errors=1`],
     ['example', '/ja/example'],

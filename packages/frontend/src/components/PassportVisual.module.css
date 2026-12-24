@@ -1,0 +1,146 @@
+.wrap {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 44px 16px 56px;
+}
+
+.passport {
+  transform: rotate(-3deg);
+  border-radius: 18px;
+  overflow: hidden;
+  background: light-dark(#fffdf7, #2a2d33);
+  box-shadow:
+    0 24px 48px -16px light-dark(rgba(20, 60, 110, 0.35), rgba(0, 0, 0, 0.6)),
+    0 2px 6px light-dark(rgba(20, 60, 110, 0.12), rgba(0, 0, 0, 0.4));
+}
+
+.cover {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  background: #1d3f72;
+  color: #fff;
+}
+
+.brand {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.type {
+  margin-left: auto;
+  font-size: 11px;
+  letter-spacing: 0.28em;
+  color: #f3d27a;
+}
+
+.page {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 20px 18px 14px;
+  /* Faint security-paper pattern */
+  background-image: repeating-radial-gradient(
+    circle at 85% 20%,
+    light-dark(rgba(29, 63, 114, 0.07), rgba(255, 255, 255, 0.05)) 0 1px,
+    transparent 1px 9px
+  );
+}
+
+.photo {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 92px;
+  border-radius: 10px;
+  background: linear-gradient(160deg, #7cc4ff, #2f7fe0);
+  color: #fff;
+  font-size: 34px;
+  font-weight: 700;
+}
+
+.fields {
+  margin: 0;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fields dt {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: light-dark(#6b7684, #a4acb8);
+}
+
+.fields dd {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: light-dark(#1b2430, #f1f3f5);
+  overflow-wrap: anywhere;
+}
+
+.handle {
+  color: light-dark(#1d5fbf, #8cc4ff) !important;
+}
+
+.mrz {
+  padding: 10px 18px 14px;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  overflow: hidden;
+  color: light-dark(#8a94a3, #7d8693);
+  border-top: 1px dashed light-dark(rgba(29, 63, 114, 0.2), rgba(255, 255, 255, 0.15));
+}
+
+/* Entry stamps: one per supported app */
+.stamp {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  padding: 6px 12px 7px;
+  border: 2px solid currentColor;
+  border-radius: 8px;
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: light-dark(rgba(255, 255, 255, 0.75), rgba(26, 27, 30, 0.75));
+  opacity: 0.92;
+}
+
+.stampSmall {
+  font-size: 8px;
+  letter-spacing: 0.22em;
+}
+
+.stamp1 {
+  top: -12px;
+  right: 0;
+  transform: rotate(9deg);
+  color: light-dark(#c2410c, #ffa94d);
+}
+
+.stamp2 {
+  bottom: 14px;
+  left: 4px;
+  transform: rotate(-9deg);
+  color: light-dark(#0b7285, #66d9e8);
+}
+
+.stamp3 {
+  bottom: 0;
+  right: 28px;
+  transform: rotate(5deg);
+  color: light-dark(#5f3dc4, #b197fc);
+  border-radius: 999px;
+  padding-inline: 18px;
+}

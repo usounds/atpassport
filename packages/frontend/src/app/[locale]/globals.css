@@ -159,3 +159,15 @@ input:user-invalid, select:user-invalid, textarea:user-invalid {
 .bluesky-embed a {
   color: var(--mantine-color-anchor);
 }
+
+/* Landing page bands */
+.lp-hero {
+  background: linear-gradient(180deg, var(--mantine-color-blue-0) 0%, transparent 100%);
+}
+[data-mantine-color-scheme='dark'] .lp-hero {
+  background: linear-gradient(180deg, rgba(34, 139, 230, 0.14) 0%, transparent 100%);
+}
+.lp-display {
+  font-family: var(--font-display), var(--mantine-font-family-headings);
+  letter-spacing: 0.01em;
+}

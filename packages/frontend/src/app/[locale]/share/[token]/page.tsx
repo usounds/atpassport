@@ -59,7 +59,7 @@ export default function ShareSyncPage({ params }: PageProps) {
         setSuccess(true);
         // Delay a bit to show success state before redirecting
         setTimeout(() => {
-          window.location.href = `/${locale}`;
+          window.location.href = `/${locale}/handles`;
         }, 1000);
       } else {
         setError(result.error || 'unknown_error');
@@ -146,7 +146,7 @@ export default function ShareSyncPage({ params }: PageProps) {
               </Stack>
 
               <Button 
-                onClick={() => router.push(`/${locale}`)} 
+                onClick={() => router.push(`/${locale}/handles`)} 
                 variant="light"
                 color="gray"
                 fullWidth
@@ -221,7 +221,7 @@ export default function ShareSyncPage({ params }: PageProps) {
               <Button 
                 variant="subtle" 
                 color="gray" 
-                onClick={() => router.push(`/${locale}`)}
+                onClick={() => router.push(`/${locale}/handles`)}
                 disabled={isSyncing}
               >
                 {t('backToHome')}

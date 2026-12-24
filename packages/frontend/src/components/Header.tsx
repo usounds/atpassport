@@ -6,7 +6,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { useTranslations, useLocale } from 'next-intl';
 import Image from 'next/image';
 import { Link, usePathname, useRouter } from '@/i18n/routing';
-import { Languages, Sun, Moon, Info, Puzzle, Code, ChevronRight, type LucideIcon } from 'lucide-react';
+import { Languages, Sun, Moon, Info, Puzzle, Code, List, ChevronRight, type LucideIcon } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import classes from './Header.module.css';
 
@@ -15,11 +15,12 @@ import classes from './Header.module.css';
 const links: {
   link: string;
   hash?: string;
-  labelKey: 'about' | 'extension' | 'guide';
-  descKey: 'about_desc' | 'extension_desc' | 'guide_desc';
+  labelKey: 'handles' | 'about' | 'extension' | 'guide';
+  descKey: 'handles_desc' | 'about_desc' | 'extension_desc' | 'guide_desc';
   icon: LucideIcon;
   contentOnly?: boolean;
 }[] = [
+  { link: '/handles', labelKey: 'handles', descKey: 'handles_desc', icon: List },
   { link: '/about', labelKey: 'about', descKey: 'about_desc', icon: Info, contentOnly: true },
   { link: '/', hash: 'extension', labelKey: 'extension', descKey: 'extension_desc', icon: Puzzle },
   { link: '/developers/guide', labelKey: 'guide', descKey: 'guide_desc', icon: Code, contentOnly: true },

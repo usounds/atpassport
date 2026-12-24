@@ -47,7 +47,7 @@ export async function GET(
   }
 
   const origin = getPublicRequestOrigin(request);
-  const redirectUrl = new URL(`/${effectiveLocale}`, origin);
+  const redirectUrl = new URL(`/${effectiveLocale}/handles`, origin);
   redirectUrl.searchParams.set("fedcm", "1");
   const response = NextResponse.redirect(redirectUrl);
   if (uuid && (await getAssociations(uuid)).length > 0) {

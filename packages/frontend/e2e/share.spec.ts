@@ -9,7 +9,7 @@ test.describe('Token Replay Attack Protection Flow', () => {
       'x-forwarded-for': `e2e-${testInfo.testId.replace(/[^a-zA-Z0-9-]/g, '-')}`,
     });
     // 1. Go to Japanese home page
-    await page.goto('/ja');
+    await page.goto('/ja/handles');
     await page.waitForTimeout(2000);
 
     // 2. Click "ハンドルを追加" (Add Handle) to establish a session and add a handle
@@ -81,10 +81,10 @@ test.describe('Token Replay Attack Protection Flow', () => {
     await syncButton.click();
 
     // Wait for the sync to complete and redirect to the home page
-    await page.waitForURL(/\/ja$/, { timeout: 15000 });
+    await page.waitForURL(/\/ja\/handles$/, { timeout: 15000 });
     await page.waitForTimeout(2000);
 
-    // Verify we are back on the homepage and the handle is present (meaning sync was successful)
+    // Verify we are on the handle list and the handle is present (meaning sync was successful)
     await expect(page.locator('.picker-item').getByText('@e2e-sync.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
 
     // 9. REPLAY ATTACK PREVENTION CHECK: Try to access the same share URL again
@@ -101,7 +101,7 @@ test.describe('Token Replay Attack Protection Flow', () => {
     await page.setExtraHTTPHeaders({
       'x-forwarded-for': `e2e-${testInfo.testId.replace(/[^a-zA-Z0-9-]/g, '-')}`,
     });
-    await page.goto('/ja');
+    await page.goto('/ja/handles');
     await page.waitForTimeout(2000);
 
     const addBtn = page.getByRole('button', { name: /ハンドルを(追加|登録して始める)/ });
@@ -153,7 +153,7 @@ test.describe('Token Replay Attack Protection Flow', () => {
     await expect(syncButton).toBeVisible();
     await syncButton.click();
 
-    await page.waitForURL(/\/en$/, { timeout: 15000 });
+    await page.waitForURL(/\/en\/handles$/, { timeout: 15000 });
     await page.waitForTimeout(2000);
     await expect(page.locator('.picker-item').getByText('@e2e-sync.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
 
@@ -164,7 +164,7 @@ test.describe('Token Replay Attack Protection Flow', () => {
     await expect(page.getByRole('heading', { name: 'Invalid or Used Link' })).toBeVisible();
     await expect(page.getByText('This share link is expired or has already been used. For security, synchronization links are designed for single-use only. Please generate a new link from your main device.')).toBeVisible();
 
-    await page.goto('/en');
+    await page.goto('/en/handles');
     await page.waitForTimeout(2000);
 
     const secondShareBtn = page.getByRole('button', { name: 'Share with Other Devices' }).first();

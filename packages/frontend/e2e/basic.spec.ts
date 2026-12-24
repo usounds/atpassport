@@ -13,7 +13,7 @@ test.describe('Basic UI Flow', () => {
     await expect(logo).toBeVisible();
     
     // A first-time visitor sees the get-started button
-    const addButton = page.getByRole('button', { name: 'Register a handle to get started' });
+    const addButton = page.getByRole('link', { name: 'Register a handle to get started' }).first();
     await expect(addButton).toBeVisible();
   });
 
@@ -34,7 +34,7 @@ test.describe('Basic UI Flow', () => {
     await expect(page).toHaveURL(/\/ja/);
 
     // Verify translation change
-    await expect(page.locator('body')).toContainText('ハンドルを毎回入力しなくて済む');
+    await expect(page.locator('body')).toContainText('パスポートひとつで。');
   });
 
   test('should toggle theme', async ({ page }) => {
@@ -77,7 +77,7 @@ test.describe('Basic UI Flow', () => {
 
   test('should register a new handle via modal and show it in the list', async ({ page }) => {
     // 1. Go to Japanese home page
-    await page.goto('/ja');
+    await page.goto('/ja/handles');
     await page.waitForTimeout(2000);
 
     // 2. Click "ハンドルを追加" (Add Handle)
@@ -137,8 +137,8 @@ test.describe('Basic UI Flow', () => {
     await expect(page.locator('body')).toContainText('did:plc:'); // DID format
     await expect(page.locator('body')).toContainText('https://'); // PDS URL format
 
-    // 13. Verify device sharing button appears on home page
-    await page.goto('/ja');
+    // 13. Verify device sharing button appears on the handle list
+    await page.goto('/ja/handles');
     await page.waitForTimeout(2000);
     const shareBtn = page.getByRole('button', { name: 'デバイス間で共有' }).first();
     await expect(shareBtn).toBeVisible();
@@ -164,7 +164,7 @@ test.describe('Basic UI Flow', () => {
 
   test('should manage handles (move up/down, delete)', async ({ page }) => {
     // 1. Go to Japanese home page
-    await page.goto('/ja');
+    await page.goto('/ja/handles');
     await page.waitForTimeout(2000);
 
     // 2. Add first handle: jay.bsky.social
@@ -250,10 +250,12 @@ test.describe('Basic UI Flow', () => {
 test.describe('Home page', () => {
   test('explains @passport to first-time visitors', async ({ page }) => {
     await page.goto('/ja');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('ハンドルを毎回入力しなくて済む');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('パスポートひとつで。');
+    await expect(page.getByRole('img', { name: /パスポートに、対応アプリのスタンプ/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: '使い方', level: 2 })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'ハンドルを登録して始める' })).toBeVisible();
-    await expect(page.getByText(/chavatar\.app、skyblur\.uk、rito\.blue/)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'ハンドルを登録して始める' }).first()).toHaveAttribute('href', '/ja/handles?register=1');
+    await expect(page.getByRole('heading', { name: 'よくある質問' })).toBeVisible();
+    await expect(page.getByText(/skyblur\.uk、rito\.blue/)).toBeVisible();
     await expect(page.getByText('パソコン向け')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Chrome' })).toHaveAttribute('href', /chrome\.google\.com/);
     await expect(page.getByRole('link', { name: 'Firefox' })).toHaveAttribute('href', /addons\.mozilla\.org/);
@@ -277,5 +279,20 @@ test.describe('Home page', () => {
     await page.getByRole('banner').getByRole('link', { name: '拡張機能' }).click();
     await expect(page).toHaveURL(/\/ja#extension$/);
     await expect(page.getByRole('heading', { name: 'ブラウザ拡張機能' })).toBeInViewport();
+  });
+
+  test('opens the registration dialog from the landing page button', async ({ page }) => {
+    await page.goto('/ja');
+    await page.getByRole('link', { name: 'ハンドルを登録して始める' }).first().click();
+    await expect(page).toHaveURL(/\/ja\/handles\?register=1$/);
+    await expect(page.getByRole('dialog', { name: 'ハンドルを追加' })).toBeVisible({ timeout: 15000 });
+  });
+
+  test('links to the handle list from the header', async ({ page, isMobile }) => {
+    test.skip(!!isMobile, 'The header links are in the menu drawer on phones');
+    await page.goto('/ja/about');
+    await page.getByRole('banner').getByRole('link', { name: 'ハンドル一覧' }).click();
+    await expect(page).toHaveURL(/\/ja\/handles$/);
+    await expect(page.getByRole('heading', { name: 'ハンドル一覧', level: 1 })).toBeVisible();
   });
 });
