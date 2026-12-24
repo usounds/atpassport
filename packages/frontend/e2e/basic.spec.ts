@@ -34,7 +34,7 @@ test.describe('Basic UI Flow', () => {
     await expect(page).toHaveURL(/\/ja/);
 
     // Verify translation change
-    await expect(page.locator('body')).toContainText('登録済みハンドル');
+    await expect(page.locator('body')).toContainText('ハンドルを毎回入力しなくて済む');
   });
 
   test('should toggle theme', async ({ page }) => {
@@ -56,17 +56,17 @@ test.describe('Basic UI Flow', () => {
     await page.goto('/en');
     await page.waitForTimeout(2000);
 
-    // Click About link. Label is "About" from Nav.about
+    // Click the "How it works" link (Nav.about), which opens the about page
     
     // Check if any About link is visible globally (Drawer content is in a Portal outside <header>)
-    if (!(await page.getByRole('link', { name: 'About' }).filter({ visible: true }).isVisible())) {
+    if (!(await page.getByRole('link', { name: 'How it works' }).filter({ visible: true }).isVisible())) {
       // If not, open the burger menu
       await page.getByRole('button', { name: 'Open menu' }).click();
       // Wait for drawer animation
       await page.waitForTimeout(1000);
     }
     
-    const aboutLink = page.getByRole('link', { name: 'About' }).filter({ visible: true }).first();
+    const aboutLink = page.getByRole('link', { name: 'How it works' }).filter({ visible: true }).first();
     await expect(aboutLink).toBeVisible({ timeout: 10000 });
     await aboutLink.click();
 
@@ -244,5 +244,36 @@ test.describe('Basic UI Flow', () => {
     // 12. Verify "jay.bsky.social" is gone
     await expect(page.getByText('jay.bsky.social', { exact: true })).not.toBeVisible({ timeout: 15000 });
     await expect(items.nth(0)).toContainText('paul.bsky.social');
+  });
+});
+
+test.describe('Home page', () => {
+  test('explains @passport to first-time visitors', async ({ page }) => {
+    await page.goto('/ja');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('ハンドルを毎回入力しなくて済む');
+    await expect(page.getByRole('heading', { name: '使い方', level: 2 })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'ハンドルを追加' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Chrome' })).toHaveAttribute('href', /chrome\.google\.com/);
+    await expect(page.getByRole('link', { name: 'Firefox' })).toHaveAttribute('href', /addons\.mozilla\.org/);
+    // The old reset notice is gone
+    await expect(page.getByText('Notice', { exact: true })).toHaveCount(0);
+  });
+
+  test('keeps legal and developer links in the footer', async ({ page }) => {
+    await page.goto('/ja');
+    const footer = page.getByRole('contentinfo');
+    for (const name of ['利用規約', 'プライバシー', '確認済みドメイン', '開発者ポータル']) {
+      await expect(footer.getByRole('link', { name })).toBeVisible();
+    }
+    await footer.getByRole('link', { name: '確認済みドメイン' }).click();
+    await expect(page).toHaveURL(/\/ja\/directory$/);
+  });
+
+  test('jumps to the extension section from the header', async ({ page, isMobile }) => {
+    test.skip(!!isMobile, 'The header links are in the menu drawer on phones');
+    await page.goto('/ja/about');
+    await page.getByRole('banner').getByRole('link', { name: '拡張機能' }).click();
+    await expect(page).toHaveURL(/\/ja#extension$/);
+    await expect(page.getByRole('heading', { name: 'ブラウザ拡張機能' })).toBeInViewport();
   });
 });

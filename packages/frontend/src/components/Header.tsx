@@ -6,15 +6,23 @@ import { useDisclosure } from '@mantine/hooks';
 import { useTranslations, useLocale } from 'next-intl';
 import Image from 'next/image';
 import { Link, usePathname, useRouter } from '@/i18n/routing';
-import { Languages, Sun, Moon, Info, Compass, FileText, Shield, ChevronRight } from 'lucide-react';
+import { Languages, Sun, Moon, Info, Puzzle, Code, ChevronRight, type LucideIcon } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import classes from './Header.module.css';
 
-const links = [
-  { link: '/about', labelKey: 'about', contentOnly: true },
-  { link: '/directory', labelKey: 'directory' },
-  { link: '/terms', labelKey: 'terms', contentOnly: true },
-  { link: '/privacy', labelKey: 'privacy', contentOnly: true },
+// Terms, privacy and the verified domain list live in the footer; the header
+// is for what visitors come to do.
+const links: {
+  link: string;
+  hash?: string;
+  labelKey: 'about' | 'extension' | 'guide';
+  descKey: 'about_desc' | 'extension_desc' | 'guide_desc';
+  icon: LucideIcon;
+  contentOnly?: boolean;
+}[] = [
+  { link: '/about', labelKey: 'about', descKey: 'about_desc', icon: Info, contentOnly: true },
+  { link: '/', hash: 'extension', labelKey: 'extension', descKey: 'extension_desc', icon: Puzzle },
+  { link: '/developers/guide', labelKey: 'guide', descKey: 'guide_desc', icon: Code, contentOnly: true },
 ];
 
 const contentLocales = ['en', 'ja'];
@@ -127,13 +135,17 @@ export function Header() {
     </Menu>
   );
 
+  const isLinkActive = (link: (typeof links)[number]) => !link.hash && pathname === link.link;
+  const linkHref = (link: (typeof links)[number]) =>
+    link.hash ? { pathname: link.link, hash: link.hash } : link.link;
+
   const items = links.map((link) => {
-    const isActive = pathname === link.link;
+    const isActive = isLinkActive(link);
     const targetLocale = link.contentOnly && !isContentLocale(locale) ? 'en' : locale;
     return (
       <Link
         key={link.labelKey}
-        href={link.link}
+        href={linkHref(link)}
         locale={targetLocale}
         className={`${classes.link} ${isActive ? classes.linkActive : ''}`}
         onClick={close}
@@ -145,18 +157,14 @@ export function Header() {
   });
 
   const drawerItems = links.map((link) => {
-    const isActive = pathname === link.link;
+    const isActive = isLinkActive(link);
     const targetLocale = link.contentOnly && !isContentLocale(locale) ? 'en' : locale;
-    
-    let Icon = Info;
-    if (link.labelKey === 'directory') Icon = Compass;
-    if (link.labelKey === 'terms') Icon = FileText;
-    if (link.labelKey === 'privacy') Icon = Shield;
+    const Icon = link.icon;
 
     return (
       <Link
         key={link.labelKey}
-        href={link.link}
+        href={linkHref(link)}
         locale={targetLocale}
         className={`${classes.drawerLink} ${isActive ? classes.drawerLinkActive : ''}`}
         onClick={close}
@@ -169,12 +177,7 @@ export function Header() {
             </div>
             <Stack gap={2}>
               <span className={classes.drawerLinkLabel}>{tNav(link.labelKey)}</span>
-              <span className={classes.drawerLinkDesc}>
-                {link.labelKey === 'about' && (locale === 'ja' ? 'AtPassportについて知る' : 'Learn more about @passport')}
-                {link.labelKey === 'directory' && (locale === 'ja' ? '登録済みの公開ドメイン一覧' : 'Browse verified public domains')}
-                {link.labelKey === 'terms' && (locale === 'ja' ? 'サービス利用規約' : 'Read terms of service')}
-                {link.labelKey === 'privacy' && (locale === 'ja' ? '個人情報保護方針' : 'Read privacy policy')}
-              </span>
+              <span className={classes.drawerLinkDesc}>{tNav(link.descKey)}</span>
             </Stack>
           </Group>
           <ChevronRight size={16} className={classes.drawerArrow} />

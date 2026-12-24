@@ -27,8 +27,19 @@
     "share_title": "Mit anderen Geräten teilen",
     "share_description": "Synchronisieren Sie Ihre Handles mit anderen Geräten (PC oder smartphone) über einen QR-Code oder eine URL.",
     "handle_limit_reached": "Maximal 15 Handles erlaubt.",
-    "reset_notice": "Als Teil eines System-Updates zur Verbesserung der Sicherheit und zum Schutz der Privatsphäre haben wir die Liste der registrierten Handles am 1. Mai zurückgesetzt. Wir entschuldigen uns für die Unannehmlichkeiten und bitten Sie, Ihre Handles neu zu registrieren.",
-    "fedcm_ready": "FedCM-Eingabehilfe verfügbar"
+    "fedcm_ready": "FedCM-Eingabehilfe verfügbar",
+    "tagline": "Nie wieder bei jeder Anmeldung in einer atproto-App den Handle eintippen",
+    "intro": "Registriere deinen Handle hier einmal. Unterstützte Apps lassen dich ihn dann zur Anmeldung aus einer Liste wählen, und die Browsererweiterung füllt ihn auf anderen Websites aus. Gespeichert wird nur der Handle, nie dein Passwort.",
+    "steps_title": "So funktioniert es",
+    "step1_title": "Handle registrieren",
+    "step1_text": "Registriere deinen Handle über die Schaltfläche oben (zum Beispiel alice.bsky.social).",
+    "step2_title": "In einer App anmelden",
+    "step2_text": "Wähle in einer unterstützten App „Mit @passport anmelden“ oder nutze die Browsererweiterung.",
+    "step3_title": "Handle auswählen",
+    "step3_text": "Wähle einen Handle aus deiner Liste, um die Anmeldung bei der App fortzusetzen.",
+    "extension_title": "Browsererweiterung",
+    "extension_text": "Fülle deinen registrierten Handle auf Websites aus, die @passport noch nicht unterstützen.",
+    "learn_more": "Zur ausführlichen Anleitung"
   },
   "Auth": {
     "title": "Handle auswählen",
@@ -63,15 +74,19 @@
     "success": "@{handle} erfolgreich registriert"
   },
   "Nav": {
-    "about": "Über",
+    "about": "So funktioniert es",
     "terms": "Bedingungen",
     "privacy": "Datenschutz",
     "toggle_color_scheme": "Farbschema umschalten",
-    "directory": "Domains",
+    "directory": "Verifizierte Domains",
     "developers": "Entwicklerportal",
     "guide": "Entwickler-Guide",
     "change_language": "Sprache wechseln",
-    "toggle_navigation": "Menü öffnen"
+    "toggle_navigation": "Menü öffnen",
+    "extension": "Erweiterung",
+    "about_desc": "Von der Registrierung bis zum Gerätesync",
+    "extension_desc": "Handle auf jeder Website ausfüllen",
+    "guide_desc": "@passport in deine App einbauen"
   },
   "Share": {
     "title": "Mit anderen\nGeräten teilen",

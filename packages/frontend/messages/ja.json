@@ -27,8 +27,19 @@
     "share_title": "デバイス間で共有する",
     "share_description": "QRコードまたはURLを使用して、他のデバイス（PCやスマートフォン）にハンドル情報を同期できます。",
     "handle_limit_reached": "ハンドルの登録は15個までです",
-    "reset_notice": "セキュリティ強化およびプライバシー保護のためのシステム更新に伴い、5月1日にハンドル一覧をリセットいたしました。お手数ですが、再度登録をお願いいたします。",
-    "fedcm_ready": "FedCM 入力アシスト利用可能"
+    "fedcm_ready": "FedCM 入力アシスト利用可能",
+    "tagline": "atproto アプリのログインで、ハンドルを毎回入力しなくて済むようにします",
+    "intro": "ハンドルを一度ここに登録しておけば、対応アプリでは一覧から選ぶだけでログインに進めます。未対応のサイトでも、ブラウザ拡張機能で入力できます。保存するのはハンドルだけで、パスワードなどは保存しません。",
+    "steps_title": "使い方",
+    "step1_title": "ハンドルを登録する",
+    "step1_text": "上のボタンから、あなたのハンドル（例：alice.bsky.social）を登録します。",
+    "step2_title": "アプリでログインする",
+    "step2_text": "対応アプリで「@passport でログイン」を選ぶか、ブラウザ拡張機能を使います。",
+    "step3_title": "ハンドルを選ぶだけ",
+    "step3_text": "登録したハンドルの一覧から選ぶと、そのアプリのログインに進みます。",
+    "extension_title": "ブラウザ拡張機能",
+    "extension_text": "@passport に未対応のサイトでも、ハンドルの入力欄に登録済みのハンドルを入力できます。",
+    "learn_more": "詳しい使い方を見る"
   },
   "Auth": {
     "title": "ハンドルを選択してください",
@@ -63,15 +74,19 @@
     "success": "@{handle} を登録しました"
   },
   "Nav": {
-    "about": "@passportについて",
+    "about": "使い方",
     "terms": "利用規約",
     "privacy": "プライバシー",
-    "directory": "ドメイン",
+    "directory": "確認済みドメイン",
     "developers": "開発者ポータル",
     "guide": "開発者向けガイド",
     "toggle_color_scheme": "ダークモードの切り替え",
     "change_language": "言語を切り替える",
-    "toggle_navigation": "メニューを開く"
+    "toggle_navigation": "メニューを開く",
+    "extension": "拡張機能",
+    "about_desc": "登録から複数デバイスでの共有まで",
+    "extension_desc": "未対応のサイトでもハンドルを入力",
+    "guide_desc": "アプリに @passport を組み込む"
   },
   "Share": {
     "title": "デバイス間で共有",

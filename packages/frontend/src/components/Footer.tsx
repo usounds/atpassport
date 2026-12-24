@@ -18,8 +18,14 @@ export function Footer() {
       <Divider mb="sm" />
       <Stack align="center" gap="xs" pb="xl">
         <Group justify="center" align="center" gap="md" wrap="wrap">
-          <Anchor component={Link} size="xs" c="dimmed" href="/developers/guide" locale={contentLocale}>
-            {t('guide')}
+          <Anchor component={Link} size="xs" c="dimmed" href="/terms" locale={contentLocale}>
+            {t('terms')}
+          </Anchor>
+          <Anchor component={Link} size="xs" c="dimmed" href="/privacy" locale={contentLocale}>
+            {t('privacy')}
+          </Anchor>
+          <Anchor component={Link} size="xs" c="dimmed" href="/directory">
+            {t('directory')}
           </Anchor>
           {/* OAuth needs a fresh document with its route-specific connect-src. */}
           <Anchor size="xs" c="dimmed" href={`/${locale}/developers/verify`}>

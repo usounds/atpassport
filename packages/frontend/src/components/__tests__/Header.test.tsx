@@ -162,7 +162,7 @@ describe('Header', () => {
       expect(screen.getAllByText('about').length).toBeGreaterThan(1);
     });
 
-    const mobileLinks = screen.getAllByText('directory');
+    const mobileLinks = screen.getAllByText('extension');
     fireEvent.click(mobileLinks[mobileLinks.length - 1]);
   });
 });

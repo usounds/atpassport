@@ -31,13 +31,13 @@ test.describe('Mobile', () => {
   test('uses the menu drawer instead of the desktop navigation', async ({ page }) => {
     await open(page, '/ja');
     const header = page.getByRole('banner');
-    await expect(header.getByRole('link', { name: '@passportについて' })).toBeHidden();
+    await expect(header.getByRole('link', { name: '使い方' })).toBeHidden();
 
     await page.getByRole('button', { name: 'メニューを開く' }).tap();
     const drawer = page.getByRole('dialog', { name: '@passport' });
     await expect(drawer).toBeVisible();
 
-    await drawer.getByRole('link', { name: '@passportについて' }).tap();
+    await drawer.getByRole('link', { name: '使い方' }).tap();
     await expect(page).toHaveURL(/\/ja\/about$/);
     await expect(drawer).toBeHidden();
   });

@@ -27,8 +27,19 @@
     "share_title": "Partager avec d'autres appareils",
     "share_description": "Synchronisez vos handles with d'autres appareils (PC ou smartphone) à l'aide d'un code QR ou d'une URL.",
     "handle_limit_reached": "Maximum 15 handles autorisés.",
-    "reset_notice": "Dans le cadre d'une mise à jour du système visant à renforcer la sécurité et à protéger la confidentialité, nous avons réinitialisé la liste des pseudos enregistrés le 1er mai. Nous nous excusons pour la gêne occasionnée et vous demandons de bien vouloir enregistrer à nouveau vos pseudos.",
-    "fedcm_ready": "Assistance de saisie FedCM disponible"
+    "fedcm_ready": "Assistance de saisie FedCM disponible",
+    "tagline": "Ne tapez plus votre handle à chaque connexion à une app atproto",
+    "intro": "Enregistrez votre handle ici une seule fois. Les apps compatibles vous permettent ensuite de le choisir dans une liste pour vous connecter, et l'extension de navigateur le remplit sur les autres sites. Seul votre handle est conservé, jamais votre mot de passe.",
+    "steps_title": "Comment ça marche",
+    "step1_title": "Enregistrez votre handle",
+    "step1_text": "Utilisez le bouton ci-dessus pour enregistrer votre handle (par exemple alice.bsky.social).",
+    "step2_title": "Connectez-vous à une app",
+    "step2_text": "Choisissez « Se connecter avec @passport » dans une app compatible, ou utilisez l'extension de navigateur.",
+    "step3_title": "Choisissez votre handle",
+    "step3_text": "Choisissez un handle dans votre liste pour poursuivre la connexion à cette app.",
+    "extension_title": "Extension de navigateur",
+    "extension_text": "Remplissez votre handle enregistré sur les sites qui ne prennent pas encore en charge @passport.",
+    "learn_more": "Lire le guide complet"
   },
   "Auth": {
     "title": "Sélectionner un handle",
@@ -63,15 +74,19 @@
     "success": "@{handle} enregistré avec succès"
   },
   "Nav": {
-    "about": "À propos",
+    "about": "Comment ça marche",
     "terms": "Conditions",
     "privacy": "Confidentialité",
     "toggle_color_scheme": "Changer le mode de couleur",
-    "directory": "Domaines",
+    "directory": "Domaines vérifiés",
     "developers": "Portail dev",
     "guide": "Guide développeur",
     "change_language": "Changer de langue",
-    "toggle_navigation": "Ouvrir le menu"
+    "toggle_navigation": "Ouvrir le menu",
+    "extension": "Extension",
+    "about_desc": "De l'inscription à la synchronisation",
+    "extension_desc": "Saisir votre handle sur tout site",
+    "guide_desc": "Intégrer @passport à votre app"
   },
   "Share": {
     "title": "Partager avec\nd'autres appareils",

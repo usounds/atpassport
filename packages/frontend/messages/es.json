@@ -27,8 +27,19 @@
     "share_title": "Compartir con Otros Dispositivos",
     "share_description": "Sincroniza tus handles con otros dispositivos (PC o smartphone) mediante un código QR o URL.",
     "handle_limit_reached": "Se permite un máximo de 15 handles.",
-    "reset_notice": "Como parte de una actualización del sistema para mejorar la seguridad y proteger la privacidad, hemos restablecido la lista de identificadores registrados el 1 de mayo. Pedimos disculpas por las molestias y le solicitamos que vuelva a registrar sus identificadores.",
-    "fedcm_ready": "Asistencia de entrada FedCM disponible"
+    "fedcm_ready": "Asistencia de entrada FedCM disponible",
+    "tagline": "Deja de escribir tu handle cada vez que inicias sesión en una app atproto",
+    "intro": "Registra tu handle aquí una vez. Las apps compatibles te permiten elegirlo de una lista para iniciar sesión, y la extensión del navegador lo rellena en otros sitios. Solo guardamos tu handle, nunca tu contraseña.",
+    "steps_title": "Cómo funciona",
+    "step1_title": "Registra tu handle",
+    "step1_text": "Usa el botón de arriba para registrar tu handle (por ejemplo alice.bsky.social).",
+    "step2_title": "Inicia sesión en una app",
+    "step2_text": "Elige «Iniciar sesión con @passport» en una app compatible o usa la extensión del navegador.",
+    "step3_title": "Elige tu handle",
+    "step3_text": "Elige un handle de tu lista para continuar con el inicio de sesión en esa app.",
+    "extension_title": "Extensión del navegador",
+    "extension_text": "Rellena tu handle registrado en sitios que todavía no son compatibles con @passport.",
+    "learn_more": "Ver la guía completa"
   },
   "Auth": {
     "title": "Selecciona un handle",
@@ -63,15 +74,19 @@
     "success": "@{handle} registrado correctamente"
   },
   "Nav": {
-    "about": "Acerca de",
+    "about": "Cómo funciona",
     "terms": "Términos",
     "privacy": "Privacidad",
     "toggle_color_scheme": "Cambiar tema de colores",
-    "directory": "Dominios",
+    "directory": "Dominios verificados",
     "developers": "Portal dev",
     "guide": "Guía para devs",
     "change_language": "Cambiar idioma",
-    "toggle_navigation": "Abrir menú"
+    "toggle_navigation": "Abrir menú",
+    "extension": "Extensión",
+    "about_desc": "Del registro a la sincronización",
+    "extension_desc": "Rellena tu handle en cualquier sitio",
+    "guide_desc": "Añade @passport a tu app"
   },
   "Share": {
     "title": "Compartir con\nOtros Dispositivos",
