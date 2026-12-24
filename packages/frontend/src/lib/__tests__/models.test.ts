@@ -130,10 +130,12 @@ describe('Models Library (IdentityAssociation)', () => {
       const now = Math.floor(Date.now() / 1000);
       const year = 60 * 60 * 24 * 365;
       vi.mocked(db.send).mockResolvedValue({});
-      await touchSession(mockUuid, [
-        { uuid: mockUuid, did: 'did:fresh', handle: 'h1', expiresAt: now + year - 60 },
-        { uuid: mockUuid, did: 'did:stale', handle: 'h2', expiresAt: now + year - 60 * 60 * 48 },
-      ] as IdentityAssociation[]);
+      const base = { uuid: mockUuid, pdsUrl: 'https://pds.example', createdAt: '2026-01-01T00:00:00Z' };
+      const items: IdentityAssociation[] = [
+        { ...base, did: 'did:fresh', handle: 'h1.bsky.social', expiresAt: now + year - 60 },
+        { ...base, did: 'did:stale', handle: 'h2.bsky.social', expiresAt: now + year - 60 * 60 * 48 },
+      ];
+      await touchSession(mockUuid, items);
 
       expect(db.send).not.toHaveBeenCalledWith(expect.any(QueryCommand));
       const updateCalls = vi.mocked(db.send).mock.calls.filter(call => call[0] instanceof UpdateCommand);
