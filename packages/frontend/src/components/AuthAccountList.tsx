@@ -6,7 +6,7 @@ import { RegisterForm } from "./RegisterForm";
 import { CancelReturnLink } from "./CancelReturnLink";
 import { useTranslations } from "next-intl";
 import { useState, useEffect } from 'react';
-import { refreshAssociation, removeAssociation, moveAssociation } from '@/lib/actions';
+import { refreshAssociation, removeAssociation, moveAssociation, touchSessionAction } from '@/lib/actions';
 import { type AssociationWithProfile } from '@/lib/models';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import { useProfileStore } from '@/lib/profile-store';
@@ -44,6 +44,12 @@ export function AuthAccountList({
       };
     }));
   }
+
+  const hasItems = initialItems.length > 0;
+  // Signing in to an app counts as use (365-day retention)
+  useEffect(() => {
+    if (hasItems) touchSessionAction().catch(() => {});
+  }, [hasItems]);
 
   const [authenticating, setAuthenticating] = useState(false);
   const [selectedItem, setSelectedItem] = useState<AssociationWithProfile | null>(null);

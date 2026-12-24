@@ -5,6 +5,7 @@ import {
   updateAssociation, 
   deleteAssociation, 
   touchSession,
+  touchSessionSafely,
   type IdentityAssociation 
 } from '../models';
 import { db } from '../db';
@@ -123,6 +124,29 @@ describe('Models Library (IdentityAssociation)', () => {
       // Two updates should be called
       const updateCalls = vi.mocked(db.send).mock.calls.filter(call => call[0] instanceof UpdateCommand);
       expect(updateCalls).toHaveLength(2);
+    });
+
+    it('skips handles extended within the last day and uses preloaded items', async () => {
+      const now = Math.floor(Date.now() / 1000);
+      const year = 60 * 60 * 24 * 365;
+      vi.mocked(db.send).mockResolvedValue({});
+      await touchSession(mockUuid, [
+        { uuid: mockUuid, did: 'did:fresh', handle: 'h1', expiresAt: now + year - 60 },
+        { uuid: mockUuid, did: 'did:stale', handle: 'h2', expiresAt: now + year - 60 * 60 * 48 },
+      ] as IdentityAssociation[]);
+
+      expect(db.send).not.toHaveBeenCalledWith(expect.any(QueryCommand));
+      const updateCalls = vi.mocked(db.send).mock.calls.filter(call => call[0] instanceof UpdateCommand);
+      expect(updateCalls).toHaveLength(1);
+      expect((updateCalls[0][0] as UpdateCommand).input.Key).toEqual({ uuid: mockUuid, did: 'did:stale' });
+    });
+
+    it('touchSessionSafely swallows write errors', async () => {
+      vi.mocked(db.send).mockRejectedValue(new Error('dynamo down'));
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      await expect(touchSessionSafely(mockUuid)).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
     });
 
     it('should handle touchSession with no associations', async () => {

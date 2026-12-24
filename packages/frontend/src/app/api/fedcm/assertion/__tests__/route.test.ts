@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "../route";
 import { validateFedCmClient } from "@/lib/fedcm";
-import { getAssociations } from "@/lib/models";
+import { getAssociations, touchSessionSafely } from "@/lib/models";
 import { getFedCmSessionUuid } from "@/lib/session";
 
 vi.mock("@/lib/fedcm", async (importOriginal) => {
@@ -72,6 +72,7 @@ describe("FedCM assertion endpoint", () => {
     }));
     const data = await response.json();
     expect(response.status).toBe(200);
+    expect(touchSessionSafely).toHaveBeenCalledWith("uuid", expect.any(Array));
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe("https://rp.example");
     expect(response.headers.get("Access-Control-Allow-Credentials")).toBe("true");
     expect(JSON.parse(data.token)).toEqual({

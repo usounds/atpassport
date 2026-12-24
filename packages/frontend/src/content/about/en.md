@@ -113,7 +113,7 @@ A: Yes. @passport only stores your public handle (e.g., @alice.bsky.social). Sen
 A: You can register up to 15 handles per session.
 
 ### Q: What happens to my data if I don't use the service for a long time?
-A: Based on our Terms of Service, handle information that hasn't been used for 365 days may be deleted without prior notice.
+A: Based on our Terms of Service, handle information that hasn't been used for 365 days will be deleted without prior notice.
 
 ### Q: Can I sync my registered handles across multiple devices?
 A: Yes. By using the 'Device Sharing' feature, you can sync your handle list with other browsers or devices via QR code or URL.

@@ -8,7 +8,7 @@ vi.mock('@/lib/actions', () => ({
   moveAssociation: vi.fn(),
   removeAssociation: vi.fn(),
   refreshAssociation: vi.fn(),
-  touchSessionAction: vi.fn(),
+  touchSessionAction: vi.fn(() => Promise.resolve()),
 }));
 
 // Mock mantine core components to avoid transition issues
@@ -33,6 +33,11 @@ describe('AssociationListClient', () => {
   it('renders a list of items', () => {
     render(<AssociationListClient initialItems={mockItems} />);
     expect(screen.getAllByText(/user1\.bsky\.social/)).toHaveLength(2);
+  });
+
+  it('marks the session as used when the list is shown', () => {
+    render(<AssociationListClient initialItems={mockItems} />);
+    expect(actions.touchSessionAction).toHaveBeenCalledTimes(1);
   });
 
   it('handles item deletion', async () => {

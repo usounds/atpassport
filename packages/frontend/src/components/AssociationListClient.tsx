@@ -3,12 +3,17 @@
 import { useState, useEffect } from 'react';
 import { Stack } from '@mantine/core';
 import { AssociationItem } from './AssociationItem';
-import { moveAssociation, removeAssociation, refreshAssociation } from '@/lib/actions';
+import { moveAssociation, removeAssociation, refreshAssociation, touchSessionAction } from '@/lib/actions';
 import { type AssociationWithProfile } from '@/lib/models';
 import { useProfileStore } from '@/lib/profile-store';
 
 export function AssociationListClient({ initialItems }: { initialItems: AssociationWithProfile[] }) {
   const [items, setItems] = useState(initialItems);
+
+  // Opening the handle list counts as use (365-day retention)
+  useEffect(() => {
+    touchSessionAction().catch(() => {});
+  }, []);
 
   useEffect(() => {
     const fetchProfiles = async () => {

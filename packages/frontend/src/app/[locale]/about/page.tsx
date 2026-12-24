@@ -316,7 +316,7 @@ export default async function AboutPage({
                   "name": locale === 'ja' ? "長期間利用しないとデータはどうなりますか？" : "What happens to my data if I don't use the service for a long time?",
                   "acceptedAnswer": {
                     "@type": "Answer",
-                    "text": locale === 'ja' ? "利用規約に基づき、365日間一度も利用がないハンドル情報は、事前の通知なく削除される場合があります。" : "Based on our Terms of Service, handle information that hasn't been used for 365 days may be deleted without prior notice."
+                    "text": locale === 'ja' ? "利用規約に基づき、365日間一度も利用がないハンドル情報は、事前の通知なく削除されます。" : "Based on our Terms of Service, handle information that hasn't been used for 365 days will be deleted without prior notice."
                   }
                 },
                 {

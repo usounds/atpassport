@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { GET, OPTIONS } from '../route';
-import { getSessionUuid } from '@/lib/session';
-import { getAssociations } from '@/lib/models';
+import { getSessionUuid, refreshSession } from '@/lib/session';
+import { getAssociations, touchSessionSafely } from '@/lib/models';
 import { isRateLimited } from '@/lib/rate-limit';
 import { NextRequest } from 'next/server';
 
@@ -54,6 +54,9 @@ describe('API: user/handles', () => {
       const data = await response.json();
       expect(data.handles).toContain('user1.bsky.social');
       expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://atpassport.net');
+      // The extension using the handles extends their retention and the cookie
+      expect(touchSessionSafely).toHaveBeenCalledWith('uuid', [{ handle: 'user1.bsky.social' }]);
+      expect(refreshSession).toHaveBeenCalled();
     });
 
     it('should not set CORS for disallowed origin', async () => {

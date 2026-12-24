@@ -8,7 +8,7 @@ import {
   refreshSession,
   setFedCmSessionCookie,
 } from './session';
-import { getAssociations, updateAssociation, deleteAssociation, addAssociation } from './models';
+import { getAssociations, updateAssociation, deleteAssociation, addAssociation, touchSessionSafely } from './models';
 import { resolveIdentity, resolveDidDocument } from './atproto-server';
 import { getUuidByShareToken, deleteShareToken } from './share';
 import { cookies, headers } from 'next/headers';
@@ -18,10 +18,20 @@ import { didSchema, handleSchema, domainSchema } from './schemas';
 import { isActorIdentifier } from '@atcute/lexicons/syntax';
 
 /**
- * 手動でセッションの有効期限を延長します。
+ * Marks the session as used: extends the session cookie and the handles'
+ * retention (365 days from the last use). Called when the handle list or the
+ * sign-in screen is shown.
  */
 export async function touchSessionAction() {
+  const headerList = await headers();
+  const ip = getClientIp(headerList);
+  const limit = process.env.E2E_TEST === "true" ? 200 : 30;
+  if (await isRateLimited(`action:touch:ip:${ip}`, limit, 60000)) return;
+
+  const uuid = await getSessionUuid();
+  if (!uuid) return;
   await refreshSession();
+  await touchSessionSafely(uuid);
 }
 
 /**

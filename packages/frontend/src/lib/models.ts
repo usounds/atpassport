@@ -44,16 +44,32 @@ export async function addAssociation(uuid: string, did: string, handle: Handle, 
   return item;
 }
 
-export async function touchSession(uuid: string) {
-  const associations = await getAssociations(uuid);
-  const newExpiresAt = Math.floor(Date.now() / 1000) + TTL_DURATION;
+// Extending retention costs one write per handle, so do it at most once a day.
+const TOUCH_INTERVAL = 60 * 60 * 24;
 
-  // Parallelize updates for better performance
-  await Promise.all(
-    associations.map((assoc) => 
-      updateAssociation(uuid, assoc.did, { expiresAt: newExpiresAt })
-    )
+/**
+ * Pushes the handles' deletion date to 365 days from now. Called whenever the
+ * session is used, so only handles unused for 365 days expire (see the terms).
+ */
+export async function touchSession(uuid: string, preloaded?: IdentityAssociation[]) {
+  const associations = preloaded ?? (await getAssociations(uuid));
+  const newExpiresAt = Math.floor(Date.now() / 1000) + TTL_DURATION;
+  const stale = associations.filter(
+    (assoc) => (assoc.expiresAt ?? 0) < newExpiresAt - TOUCH_INTERVAL
   );
+
+  await Promise.all(
+    stale.map((assoc) => updateAssociation(uuid, assoc.did, { expiresAt: newExpiresAt }))
+  );
+}
+
+/** touchSession for request paths where a failed write must not break the request. */
+export async function touchSessionSafely(uuid: string, preloaded?: IdentityAssociation[]) {
+  try {
+    await touchSession(uuid, preloaded);
+  } catch (error) {
+    console.warn("[touchSession] failed to extend handle retention:", error);
+  }
 }
 
 export async function getAssociations(uuid: string): Promise<IdentityAssociation[]> {

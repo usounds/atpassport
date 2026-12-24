@@ -76,6 +76,7 @@ vi.mock('@/lib/actions', () => ({
   refreshAssociation: vi.fn(),
   removeAssociation: vi.fn(),
   moveAssociation: vi.fn(),
+  touchSessionAction: vi.fn(() => Promise.resolve()),
 }));
 
 describe('AuthAccountList', () => {
@@ -116,6 +117,16 @@ describe('AuthAccountList', () => {
     expect(screen.getByText('@user1.test')).toBeInTheDocument();
     expect(screen.getByText('User Two')).toBeInTheDocument();
     expect(screen.getByText('@user2.test')).toBeInTheDocument();
+  });
+
+  it('marks the session as used when the sign-in list is shown', () => {
+    render(<AuthAccountList initialItems={mockItems} domain="example.com" callback="https://callback.com" />);
+    expect(actions.touchSessionAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not touch the session when there are no handles', () => {
+    render(<AuthAccountList initialItems={[]} domain="example.com" callback="https://callback.com" />);
+    expect(actions.touchSessionAction).not.toHaveBeenCalled();
   });
 
   it('shows unverified alert when isVerified is false', () => {

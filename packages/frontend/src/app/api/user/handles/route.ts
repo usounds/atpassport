@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionUuid } from "@/lib/session";
-import { getAssociations } from "@/lib/models";
+import { getSessionUuid, refreshSession } from "@/lib/session";
+import { getAssociations, touchSessionSafely } from "@/lib/models";
 import { getClientIp, isRateLimited } from "@/lib/rate-limit";
 import { getProfiles } from "@/lib/atproto";
 
@@ -52,6 +52,13 @@ export async function GET(request: NextRequest) {
     }
 
     const associations = await getAssociations(uuid);
+    // The extension using the handles counts as use (365-day retention)
+    await touchSessionSafely(uuid, associations);
+    try {
+      await refreshSession();
+    } catch (error) {
+      console.warn("[Handles API] Failed to refresh the session cookie:", error);
+    }
     let profiles: Awaited<ReturnType<typeof getProfiles>> = {};
     try {
       profiles = await getProfiles(associations.map(({ did }) => did));
