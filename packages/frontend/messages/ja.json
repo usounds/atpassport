@@ -69,7 +69,9 @@
     "directory": "ドメイン",
     "developers": "開発者ポータル",
     "guide": "開発者向けガイド",
-    "toggle_color_scheme": "ダークモードの切り替え"
+    "toggle_color_scheme": "ダークモードの切り替え",
+    "change_language": "言語を切り替える",
+    "toggle_navigation": "メニューを開く"
   },
   "Share": {
     "title": "デバイス間で共有",

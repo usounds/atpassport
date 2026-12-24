@@ -22,7 +22,7 @@ test.describe('Basic UI Flow', () => {
     await page.waitForTimeout(2000);
 
     // Find and click language picker
-    const langBtn = page.getByRole('button', { name: 'change_language' }).filter({ visible: true }).first();
+    const langBtn = page.getByRole('button', { name: 'Change language' }).filter({ visible: true }).first();
     await expect(langBtn).toBeVisible();
     await langBtn.click();
 
@@ -61,7 +61,7 @@ test.describe('Basic UI Flow', () => {
     // Check if any About link is visible globally (Drawer content is in a Portal outside <header>)
     if (!(await page.getByRole('link', { name: 'About' }).filter({ visible: true }).isVisible())) {
       // If not, open the burger menu
-      await page.getByRole('button', { name: 'Toggle navigation' }).click();
+      await page.getByRole('button', { name: 'Open menu' }).click();
       // Wait for drawer animation
       await page.waitForTimeout(1000);
     }

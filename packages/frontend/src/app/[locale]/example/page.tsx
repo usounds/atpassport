@@ -2,6 +2,7 @@ import { ExampleAppClient } from './ExampleAppClient';
 import { AtPassport, AtPassportError, readAtpstateCookie } from '@atpassport/client/core';
 import { headers } from 'next/headers';
 import { atpstateCookieOptions } from '@/lib/atpstate-cookie';
+import { logCallbackError } from '@/lib/callback-log';
 
 export default async function ExamplePage({
   params,
@@ -45,9 +46,7 @@ export default async function ExamplePage({
       if (e instanceof AtPassportError) {
         initialError = e.code;
       }
-      if (!(e instanceof AtPassportError && e.code === 'access_denied')) {
-        console.error('Server-side parseCallback failed:', e);
-      }
+      logCallbackError('example', e);
     }
   }
 

@@ -85,11 +85,20 @@ jobs:
       - name: Install Playwright Browsers
         run: |
           pnpm --filter frontend exec playwright install chromium
+          pnpm --filter frontend exec playwright install --with-deps webkit
           pnpm --filter atpassport-extension exec playwright install chromium
 
       - name: Run E2E tests
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
         run: pnpm --filter frontend test:e2e --project=chromium
+        env:
+          SESSION_SECRET: "dummy_secret_for_testing_purposes_only"
+          NODE_ENV: development
+          E2E_TEST: "true"
+
+      - name: Run E2E tests on iPhone (Mobile Safari)
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+        run: pnpm --filter frontend test:e2e --project="Mobile Safari"
         env:
           SESSION_SECRET: "dummy_secret_for_testing_purposes_only"
           NODE_ENV: development

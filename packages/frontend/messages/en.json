@@ -69,7 +69,9 @@
     "directory": "Domains",
     "developers": "Developer portal",
     "guide": "Developer guide",
-    "toggle_color_scheme": "Toggle color scheme"
+    "toggle_color_scheme": "Toggle color scheme",
+    "change_language": "Change language",
+    "toggle_navigation": "Open menu"
   },
   "Share": {
     "title": "Share with Other Devices",

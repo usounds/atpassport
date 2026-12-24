@@ -3,7 +3,10 @@ import { test, expect } from './coverage';
 
 const callback = encodeURIComponent('http://localhost:3001/ja/example');
 
-/** Pages users land on, including the entry points opened from other apps. */
+/**
+ * Pages users land on, including the entry points opened from other apps.
+ * Phone layouts are covered by mobile.spec.ts.
+ */
 const PAGES = [
   { name: 'home', path: '/ja' },
   { name: 'home (en)', path: '/en' },
@@ -37,18 +40,5 @@ test.describe('Accessibility (WCAG 2.1 A/AA, axe-core)', () => {
         expect(summary).toEqual([]);
       });
     }
-  }
-});
-
-test.describe('Mobile layout', () => {
-  test.use({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
-
-  for (const { name, path } of PAGES.filter(p => ['authentication', 'add handle', 'home'].includes(p.name))) {
-    test(`${name} fits a 375px screen`, async ({ page }) => {
-      await page.goto(path);
-      await page.waitForLoadState('load');
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      expect(overflow).toBeLessThanOrEqual(0);
-    });
   }
 });

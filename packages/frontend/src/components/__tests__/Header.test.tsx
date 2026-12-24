@@ -156,7 +156,7 @@ describe('Header', () => {
 
   it('toggles mobile menu when burger is clicked', async () => {
     render(<Header />);
-    const burger = screen.getByLabelText(/toggle navigation/i);
+    const burger = screen.getByLabelText('toggle_navigation');
     fireEvent.click(burger);
     await waitFor(() => {
       expect(screen.getAllByText('about').length).toBeGreaterThan(1);

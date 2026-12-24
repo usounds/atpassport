@@ -69,7 +69,9 @@
     "toggle_color_scheme": "Farbschema umschalten",
     "directory": "Domains",
     "developers": "Entwicklerportal",
-    "guide": "Entwickler-Guide"
+    "guide": "Entwickler-Guide",
+    "change_language": "Sprache wechseln",
+    "toggle_navigation": "Menü öffnen"
   },
   "Share": {
     "title": "Mit anderen\nGeräten teilen",

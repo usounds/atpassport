@@ -75,7 +75,7 @@ export function Header() {
   const languagePicker = (
     <Menu shadow="md" width={140} position="bottom-end" transitionProps={{ transition: 'pop-top-right' }}>
       <Menu.Target>
-        <ActionIcon variant="light" color="gray" size="lg" radius="md" aria-label="change_language">
+        <ActionIcon variant="light" color="gray" size="lg" radius="md" aria-label={tNav('change_language')}>
           <Languages size={20} strokeWidth={1.5} />
         </ActionIcon>
       </Menu.Target>
@@ -209,7 +209,7 @@ export function Header() {
             opened={opened}
             onClick={toggle}
             size="sm"
-            aria-label="Toggle navigation"
+            aria-label={tNav('toggle_navigation')}
           />
         </Group>
 

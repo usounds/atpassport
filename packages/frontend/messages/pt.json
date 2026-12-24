@@ -69,7 +69,9 @@
     "toggle_color_scheme": "Alternar tema de cores",
     "directory": "Domínios",
     "developers": "Portal de devs",
-    "guide": "Guia para devs"
+    "guide": "Guia para devs",
+    "change_language": "Mudar idioma",
+    "toggle_navigation": "Abrir menu"
   },
   "Share": {
     "title": "Compartilhar com\nOutros Dispositivos",

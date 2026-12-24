@@ -69,7 +69,9 @@
     "toggle_color_scheme": "Changer le mode de couleur",
     "directory": "Domaines",
     "developers": "Portail dev",
-    "guide": "Guide développeur"
+    "guide": "Guide développeur",
+    "change_language": "Changer de langue",
+    "toggle_navigation": "Ouvrir le menu"
   },
   "Share": {
     "title": "Partager avec\nd'autres appareils",
