@@ -103,7 +103,7 @@
   letter-spacing: 0.12em;
   white-space: nowrap;
   overflow: hidden;
-  color: light-dark(#8a94a3, #7d8693);
+  color: light-dark(#596779, #b1bac7);
   border-top: 1px dashed light-dark(rgba(29, 63, 114, 0.2), rgba(255, 255, 255, 0.15));
 }
 

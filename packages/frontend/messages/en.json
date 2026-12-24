@@ -24,7 +24,6 @@
     "manage_handle": "Manage Handle",
     "agree_to_terms": "I agree to the <terms>Terms of Service</terms> and <privacy>Privacy Policy</privacy>",
     "handle_limit_reached": "Maximum 15 handles allowed.",
-    "fedcm_ready": "FedCM handle assist ready",
     "intro": "Tired of typing your handle every time you sign in to an atproto app? Register it with @passport once, then just pick it.",
     "steps_title": "How it works",
     "step1_title": "Register your handle",

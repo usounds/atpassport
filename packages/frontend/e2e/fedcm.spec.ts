@@ -3,7 +3,13 @@ import { expect, test } from "@playwright/test";
 test.describe("FedCM handle input assist", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "FedCM is tested in Chromium");
 
-  test("shows FedCM readiness on the handle list when the dedicated session exists", async ({ page }) => {
+  test("syncs FedCM login status without showing a badge on the handle list", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "login", {
+        configurable: true,
+        value: { setStatus: (status: string) => { document.body.dataset.loginStatus = status; } },
+      });
+    });
     await page.route("**/api/fedcm/migrate", async (route) => {
       await route.fulfill({
         status: 200,
@@ -21,7 +27,8 @@ test.describe("FedCM handle input assist", () => {
 
     await page.goto("/ja/handles");
 
-    await expect(page.getByText("FedCM 入力アシスト利用可能")).toBeVisible();
+    await expect(page.locator("body")).toHaveAttribute("data-login-status", "logged-in");
+    await expect(page.getByText(/FedCM/)).toHaveCount(0);
   });
 
   test("fills the handle selected by the browser without authenticating the RP", async ({ page }) => {

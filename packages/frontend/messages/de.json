@@ -24,7 +24,6 @@
     "manage_handle": "Handle verwalten",
     "agree_to_terms": "Ich stimme den <terms>Nutzungsbedingungen</terms> und der <privacy>Datenschutzerklärung</privacy> zu",
     "handle_limit_reached": "Maximal 15 Handles erlaubt.",
-    "fedcm_ready": "FedCM-Eingabehilfe verfügbar",
     "intro": "Keine Lust mehr, bei jeder Anmeldung in einer atproto-App deinen Handle zu tippen? Registriere ihn einmal bei @passport und wähle ihn danach einfach aus.",
     "steps_title": "So funktioniert es",
     "step1_title": "Handle registrieren",

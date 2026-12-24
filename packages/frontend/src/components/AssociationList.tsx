@@ -1,4 +1,4 @@
-import { Container, Group, Stack, Text, Title } from '@mantine/core';
+import { Container, Stack, Text, Title } from '@mantine/core';
 import { PassportBook } from './PassportBook';
 import { getTranslations } from 'next-intl/server';
 import { getAssociations } from '@/lib/models';
@@ -6,7 +6,6 @@ import { getSessionUuid } from '@/lib/session';
 import { AssociationListClient } from './AssociationListClient';
 import { RegisterForm } from './RegisterForm';
 import { ShareSection } from './ShareSection';
-import { FedCmStatusBadge } from './FedCmStatusBadge';
 import { PassportVisual } from './PassportVisual';
 import styles from './AssociationList.module.css';
 
@@ -37,7 +36,6 @@ export async function AssociationList() {
             <ShareSection />
           </Stack>
         )}
-        <Group justify="center" mt="md"><FedCmStatusBadge /></Group>
       </Container>
     </div>
   );

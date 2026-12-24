@@ -24,7 +24,6 @@
     "manage_handle": "ハンドルの管理",
     "agree_to_terms": "<terms>利用規約</terms>および<privacy>プライバシーポリシー</privacy>に同意します",
     "handle_limit_reached": "ハンドルの登録は15個までです",
-    "fedcm_ready": "FedCM 入力アシスト利用可能",
     "intro": "atproto のアプリにログインするたび、ハンドルを打ち込んでいませんか。@passport に一度登録しておけば、次からは選ぶだけです。",
     "steps_title": "使い方",
     "step1_title": "ハンドルを登録する",
@@ -56,7 +55,7 @@
   },
   "Auth": {
     "title": "ハンドルを選択",
-    "destination": "ログイン先",
+    "destination": "出発先",
     "departure": "{domain} へ出発",
     "authenticating_title": "ログインしています",
     "authenticating_message": "{domain} または {pds} で認証を続けます。",
