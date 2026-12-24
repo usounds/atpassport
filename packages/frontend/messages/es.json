@@ -29,17 +29,19 @@
     "handle_limit_reached": "Se permite un máximo de 15 handles.",
     "fedcm_ready": "Asistencia de entrada FedCM disponible",
     "tagline": "Deja de escribir tu handle cada vez que inicias sesión en una app atproto",
-    "intro": "Registra tu handle aquí una vez. Las apps compatibles te permiten elegirlo de una lista para iniciar sesión, y la extensión del navegador lo rellena en otros sitios. Solo guardamos tu handle, nunca tu contraseña.",
+    "intro": "Solo guardamos tu handle. Nunca guardamos tu contraseña ni otras credenciales.",
     "steps_title": "Cómo funciona",
     "step1_title": "Registra tu handle",
     "step1_text": "Usa el botón de arriba para registrar tu handle (por ejemplo alice.bsky.social).",
     "step2_title": "Inicia sesión en una app",
-    "step2_text": "Elige «Iniciar sesión con @passport» en una app compatible o usa la extensión del navegador.",
+    "step2_text": "Elige «Iniciar sesión con @passport» en una app compatible como chavatar.app, skyblur.uk o rito.blue. En otros sitios, usa la extensión del navegador.",
     "step3_title": "Elige tu handle",
     "step3_text": "Elige un handle de tu lista para continuar con el inicio de sesión en esa app.",
     "extension_title": "Extensión del navegador",
-    "extension_text": "Rellena tu handle registrado en sitios que todavía no son compatibles con @passport.",
-    "learn_more": "Ver la guía completa"
+    "extension_text": "En Chrome o Firefox de escritorio, rellena tu handle registrado en sitios que todavía no son compatibles con @passport.",
+    "learn_more": "Ver la guía completa",
+    "get_started": "Registra un handle para empezar",
+    "extension_desktop": "Escritorio"
   },
   "Auth": {
     "title": "Selecciona un handle",

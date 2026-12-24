@@ -157,7 +157,7 @@ export function RegisterForm({ handleCount = 0 }: { handleCount?: number }) {
               boxShadow: '0 4px 12px rgba(0, 133, 255, 0.2)',
             }}
           >
-            {t('add_handle')}
+            {needsConsent ? t('get_started') : t('add_handle')}
           </Button>
         )}
       </Box>

@@ -13,7 +13,7 @@ test.describe('Token Replay Attack Protection Flow', () => {
     await page.waitForTimeout(2000);
 
     // 2. Click "ハンドルを追加" (Add Handle) to establish a session and add a handle
-    const addBtn = page.getByRole('button', { name: 'ハンドルを追加' });
+    const addBtn = page.getByRole('button', { name: /ハンドルを(追加|登録して始める)/ });
     await expect(addBtn).toBeVisible();
     await addBtn.click();
 
@@ -104,7 +104,7 @@ test.describe('Token Replay Attack Protection Flow', () => {
     await page.goto('/ja');
     await page.waitForTimeout(2000);
 
-    const addBtn = page.getByRole('button', { name: 'ハンドルを追加' });
+    const addBtn = page.getByRole('button', { name: /ハンドルを(追加|登録して始める)/ });
     await expect(addBtn).toBeVisible();
     await addBtn.click();
 

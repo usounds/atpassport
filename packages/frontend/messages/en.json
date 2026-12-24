@@ -29,17 +29,19 @@
     "handle_limit_reached": "Maximum 15 handles allowed.",
     "fedcm_ready": "FedCM handle assist ready",
     "tagline": "Stop typing your handle every time you sign in to an atproto app",
-    "intro": "Register your handle here once. Supported apps then let you pick it from a list to sign in, and the browser extension fills it in on other sites. Only your handle is stored, never your password.",
+    "intro": "Only your handle is stored. We never hold your password or other credentials.",
     "steps_title": "How it works",
     "step1_title": "Register your handle",
     "step1_text": "Use the button above to register your handle (for example alice.bsky.social).",
     "step2_title": "Sign in to an app",
-    "step2_text": "Choose \"Sign in with @passport\" in a supported app, or use the browser extension.",
+    "step2_text": "Choose \"Sign in with @passport\" in a supported app such as chavatar.app, skyblur.uk or rito.blue. On other sites, use the browser extension.",
     "step3_title": "Pick your handle",
     "step3_text": "Choose a handle from your list to continue signing in to that app.",
     "extension_title": "Browser extension",
-    "extension_text": "Fill in your registered handle on sites that do not support @passport yet.",
-    "learn_more": "Read the full guide"
+    "extension_text": "In desktop Chrome or Firefox, fill in your registered handle on sites that do not support @passport yet.",
+    "learn_more": "Read the full guide",
+    "get_started": "Register a handle to get started",
+    "extension_desktop": "Desktop"
   },
   "Auth": {
     "title": "Select a handle",

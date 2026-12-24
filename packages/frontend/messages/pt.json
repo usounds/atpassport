@@ -29,17 +29,19 @@
     "handle_limit_reached": "Máximo de 15 handles permitido.",
     "fedcm_ready": "Assistência de entrada FedCM disponível",
     "tagline": "Pare de digitar seu handle toda vez que entrar em um app atproto",
-    "intro": "Cadastre seu handle aqui uma vez. Os apps compatíveis permitem escolhê-lo em uma lista para entrar, e a extensão do navegador o preenche em outros sites. Guardamos apenas o handle, nunca sua senha.",
+    "intro": "Guardamos apenas o seu handle. Nunca guardamos sua senha nem outras credenciais.",
     "steps_title": "Como funciona",
     "step1_title": "Cadastre seu handle",
     "step1_text": "Use o botão acima para cadastrar seu handle (por exemplo alice.bsky.social).",
     "step2_title": "Entre em um app",
-    "step2_text": "Escolha \"Entrar com @passport\" em um app compatível ou use a extensão do navegador.",
+    "step2_text": "Escolha \"Entrar com @passport\" em um app compatível, como chavatar.app, skyblur.uk ou rito.blue. Em outros sites, use a extensão do navegador.",
     "step3_title": "Escolha seu handle",
     "step3_text": "Escolha um handle da sua lista para continuar o login nesse app.",
     "extension_title": "Extensão do navegador",
-    "extension_text": "Preencha seu handle cadastrado em sites que ainda não são compatíveis com o @passport.",
-    "learn_more": "Ver o guia completo"
+    "extension_text": "No Chrome ou Firefox do computador, preencha seu handle cadastrado em sites que ainda não são compatíveis com o @passport.",
+    "learn_more": "Ver o guia completo",
+    "get_started": "Cadastre um handle para começar",
+    "extension_desktop": "Computador"
   },
   "Auth": {
     "title": "Selecione um handle",

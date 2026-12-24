@@ -1,4 +1,4 @@
-import { Paper, Stack, Group, Title, Text, Button } from '@mantine/core';
+import { Paper, Stack, Group, Title, Text, Button, Badge } from '@mantine/core';
 import { getTranslations } from 'next-intl/server';
 import { FaChrome, FaFirefoxBrowser } from 'react-icons/fa6';
 import { Puzzle } from 'lucide-react';
@@ -25,6 +25,8 @@ export async function ExtensionSection() {
           <Group gap="xs">
             <Puzzle size={20} color="var(--mantine-color-blue-6)" aria-hidden />
             <Title order={2} size="h5" fw={700}>{t('extension_title')}</Title>
+            {/* The extensions only run in desktop browsers */}
+            <Badge variant="light" color="gray" size="sm" radius="sm">{t('extension_desktop')}</Badge>
           </Group>
           <Text size="xs" c="dimmed" lh={1.5}>
             {t('extension_text')}

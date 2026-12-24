@@ -12,8 +12,8 @@ test.describe('Basic UI Flow', () => {
     const logo = header.getByText('@passport').first();
     await expect(logo).toBeVisible();
     
-    // Check that the Add Handle button is rendered
-    const addButton = page.getByRole('button', { name: 'Add Handle' });
+    // A first-time visitor sees the get-started button
+    const addButton = page.getByRole('button', { name: 'Register a handle to get started' });
     await expect(addButton).toBeVisible();
   });
 
@@ -81,7 +81,7 @@ test.describe('Basic UI Flow', () => {
     await page.waitForTimeout(2000);
 
     // 2. Click "ハンドルを追加" (Add Handle)
-    const addBtnJa = page.getByRole('button', { name: 'ハンドルを追加' });
+    const addBtnJa = page.getByRole('button', { name: /ハンドルを(追加|登録して始める)/ });
     await expect(addBtnJa).toBeVisible();
     await addBtnJa.click();
 
@@ -168,7 +168,7 @@ test.describe('Basic UI Flow', () => {
     await page.waitForTimeout(2000);
 
     // 2. Add first handle: jay.bsky.social
-    const addBtn = page.getByRole('button', { name: 'ハンドルを追加' });
+    const addBtn = page.getByRole('button', { name: /ハンドルを(追加|登録して始める)/ });
     await expect(addBtn).toBeVisible();
     await addBtn.click();
     
@@ -252,7 +252,9 @@ test.describe('Home page', () => {
     await page.goto('/ja');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('ハンドルを毎回入力しなくて済む');
     await expect(page.getByRole('heading', { name: '使い方', level: 2 })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'ハンドルを追加' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'ハンドルを登録して始める' })).toBeVisible();
+    await expect(page.getByText(/chavatar\.app、skyblur\.uk、rito\.blue/)).toBeVisible();
+    await expect(page.getByText('パソコン向け')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Chrome' })).toHaveAttribute('href', /chrome\.google\.com/);
     await expect(page.getByRole('link', { name: 'Firefox' })).toHaveAttribute('href', /addons\.mozilla\.org/);
     // The old reset notice is gone

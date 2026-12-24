@@ -59,14 +59,19 @@ describe('RegisterForm', () => {
     } as any);
   });
 
-  it('renders add handle button', () => {
+  it('labels the button for a first-time visitor', () => {
     render(<RegisterForm handleCount={0} />);
-    expect(screen.getByText(/add handle/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /get started/i })).toBeInTheDocument();
+  });
+
+  it('labels the button "Add Handle" once a handle is registered', () => {
+    render(<RegisterForm handleCount={1} />);
+    expect(screen.getByRole('button', { name: /add handle/i })).toBeInTheDocument();
   });
 
   it('opens modal and triggers search when typing', async () => {
     render(<RegisterForm handleCount={0} />);
-    fireEvent.click(screen.getByText(/add handle/i));
+    fireEvent.click(screen.getByText(/get started/i));
     
     const input = await screen.findByRole('combobox', { name: /handle/i });
     
@@ -141,7 +146,7 @@ describe('RegisterForm', () => {
 
   it('shows checkbox when no handles are registered', async () => {
     render(<RegisterForm handleCount={0} />);
-    fireEvent.click(screen.getByText(/add handle/i));
+    fireEvent.click(screen.getByText(/get started/i));
     
     const checkbox = await screen.findByRole('checkbox');
     expect(checkbox).toBeInTheDocument();
@@ -160,7 +165,7 @@ describe('RegisterForm', () => {
     vi.mocked(actions.registerHandle).mockResolvedValue({ success: true });
     
     render(<RegisterForm handleCount={0} />);
-    fireEvent.click(screen.getByText(/add handle/i));
+    fireEvent.click(screen.getByText(/get started/i));
     
     const input = await screen.findByRole('combobox', { name: /handle/i });
     fireEvent.change(input, { target: { value: 'test.bsky.social' } });
@@ -183,7 +188,7 @@ describe('RegisterForm', () => {
 
   it('does not call registerHandle if consent is required but not given', async () => {
     render(<RegisterForm handleCount={0} />);
-    fireEvent.click(screen.getByText(/add handle/i));
+    fireEvent.click(screen.getByText(/get started/i));
     
     const input = await screen.findByRole('combobox', { name: /handle/i });
     fireEvent.change(input, { target: { value: 'user.test' } });
@@ -204,7 +209,7 @@ describe('RegisterForm', () => {
 
   it('disables add button if not agreed', async () => {
     render(<RegisterForm handleCount={0} />);
-    fireEvent.click(screen.getByText(/add handle/i));
+    fireEvent.click(screen.getByText(/get started/i));
     
     const registerBtn = await screen.findByText(/^add$/i);
     fireEvent.click(registerBtn);
@@ -312,7 +317,7 @@ describe('RegisterForm', () => {
 
   it('updates agreed state when checkbox is clicked', async () => {
     render(<RegisterForm handleCount={0} />);
-    fireEvent.click(screen.getByText(/add handle/i));
+    fireEvent.click(screen.getByText(/get started/i));
     
     const checkbox = await screen.findByRole('checkbox');
     expect(checkbox).not.toBeChecked();

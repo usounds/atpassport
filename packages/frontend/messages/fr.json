@@ -29,17 +29,19 @@
     "handle_limit_reached": "Maximum 15 handles autorisés.",
     "fedcm_ready": "Assistance de saisie FedCM disponible",
     "tagline": "Ne tapez plus votre handle à chaque connexion à une app atproto",
-    "intro": "Enregistrez votre handle ici une seule fois. Les apps compatibles vous permettent ensuite de le choisir dans une liste pour vous connecter, et l'extension de navigateur le remplit sur les autres sites. Seul votre handle est conservé, jamais votre mot de passe.",
+    "intro": "Seul votre handle est conservé. Nous ne détenons jamais votre mot de passe ni d'autres identifiants.",
     "steps_title": "Comment ça marche",
     "step1_title": "Enregistrez votre handle",
     "step1_text": "Utilisez le bouton ci-dessus pour enregistrer votre handle (par exemple alice.bsky.social).",
     "step2_title": "Connectez-vous à une app",
-    "step2_text": "Choisissez « Se connecter avec @passport » dans une app compatible, ou utilisez l'extension de navigateur.",
+    "step2_text": "Choisissez « Se connecter avec @passport » dans une app compatible comme chavatar.app, skyblur.uk ou rito.blue. Sur les autres sites, utilisez l'extension de navigateur.",
     "step3_title": "Choisissez votre handle",
     "step3_text": "Choisissez un handle dans votre liste pour poursuivre la connexion à cette app.",
     "extension_title": "Extension de navigateur",
-    "extension_text": "Remplissez votre handle enregistré sur les sites qui ne prennent pas encore en charge @passport.",
-    "learn_more": "Lire le guide complet"
+    "extension_text": "Dans Chrome ou Firefox sur ordinateur, remplissez votre handle enregistré sur les sites qui ne prennent pas encore en charge @passport.",
+    "learn_more": "Lire le guide complet",
+    "get_started": "Enregistrer un handle pour commencer",
+    "extension_desktop": "Ordinateur"
   },
   "Auth": {
     "title": "Sélectionner un handle",

@@ -29,17 +29,19 @@
     "handle_limit_reached": "Maximal 15 Handles erlaubt.",
     "fedcm_ready": "FedCM-Eingabehilfe verfügbar",
     "tagline": "Nie wieder bei jeder Anmeldung in einer atproto-App den Handle eintippen",
-    "intro": "Registriere deinen Handle hier einmal. Unterstützte Apps lassen dich ihn dann zur Anmeldung aus einer Liste wählen, und die Browsererweiterung füllt ihn auf anderen Websites aus. Gespeichert wird nur der Handle, nie dein Passwort.",
+    "intro": "Gespeichert wird nur dein Handle. Dein Passwort und andere Zugangsdaten erhalten wir nie.",
     "steps_title": "So funktioniert es",
     "step1_title": "Handle registrieren",
     "step1_text": "Registriere deinen Handle über die Schaltfläche oben (zum Beispiel alice.bsky.social).",
     "step2_title": "In einer App anmelden",
-    "step2_text": "Wähle in einer unterstützten App „Mit @passport anmelden“ oder nutze die Browsererweiterung.",
+    "step2_text": "Wähle in einer unterstützten App wie chavatar.app, skyblur.uk oder rito.blue „Mit @passport anmelden“. Auf anderen Websites hilft die Browsererweiterung.",
     "step3_title": "Handle auswählen",
     "step3_text": "Wähle einen Handle aus deiner Liste, um die Anmeldung bei der App fortzusetzen.",
     "extension_title": "Browsererweiterung",
-    "extension_text": "Fülle deinen registrierten Handle auf Websites aus, die @passport noch nicht unterstützen.",
-    "learn_more": "Zur ausführlichen Anleitung"
+    "extension_text": "Fülle in Chrome oder Firefox auf dem Computer deinen registrierten Handle auf Websites aus, die @passport noch nicht unterstützen.",
+    "learn_more": "Zur ausführlichen Anleitung",
+    "get_started": "Handle registrieren und loslegen",
+    "extension_desktop": "Desktop"
   },
   "Auth": {
     "title": "Handle auswählen",

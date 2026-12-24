@@ -29,17 +29,19 @@
     "handle_limit_reached": "ハンドルの登録は15個までです",
     "fedcm_ready": "FedCM 入力アシスト利用可能",
     "tagline": "atproto アプリのログインで、ハンドルを毎回入力しなくて済むようにします",
-    "intro": "ハンドルを一度ここに登録しておけば、対応アプリでは一覧から選ぶだけでログインに進めます。未対応のサイトでも、ブラウザ拡張機能で入力できます。保存するのはハンドルだけで、パスワードなどは保存しません。",
+    "intro": "保存するのはハンドルだけです。パスワードなどの認証情報は預かりません。",
     "steps_title": "使い方",
     "step1_title": "ハンドルを登録する",
     "step1_text": "上のボタンから、あなたのハンドル（例：alice.bsky.social）を登録します。",
     "step2_title": "アプリでログインする",
-    "step2_text": "対応アプリで「@passport でログイン」を選ぶか、ブラウザ拡張機能を使います。",
+    "step2_text": "chavatar.app、skyblur.uk、rito.blue などの対応アプリで「@passport でログイン」を選びます。未対応のサイトでは、ブラウザ拡張機能が使えます。",
     "step3_title": "ハンドルを選ぶだけ",
     "step3_text": "登録したハンドルの一覧から選ぶと、そのアプリのログインに進みます。",
     "extension_title": "ブラウザ拡張機能",
-    "extension_text": "@passport に未対応のサイトでも、ハンドルの入力欄に登録済みのハンドルを入力できます。",
-    "learn_more": "詳しい使い方を見る"
+    "extension_text": "パソコンの Chrome・Firefox で、@passport に未対応のサイトでもハンドルの入力欄に登録済みのハンドルを入力できます。",
+    "learn_more": "詳しい使い方を見る",
+    "get_started": "ハンドルを登録して始める",
+    "extension_desktop": "パソコン向け"
   },
   "Auth": {
     "title": "ハンドルを選択してください",
