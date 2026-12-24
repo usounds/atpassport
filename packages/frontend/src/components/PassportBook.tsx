@@ -1,5 +1,6 @@
 import { Group, Text, Title } from '@mantine/core';
 import Image from 'next/image';
+import { PassportMark } from './PassportMark';
 import type { ReactNode } from 'react';
 import { MAX_HANDLES } from '@/lib/handle-limit';
 import styles from './AssociationList.module.css';
@@ -16,7 +17,7 @@ export function PassportBook({ title, destination, count, children }: {
         <Group gap={8}>
           <Image src="/icon128.svg" alt="" width={18} height={18} />
           <b className="lp-display">@passport</b>
-          <span className={styles.type}>MY PASSPORT</span>
+          <PassportMark />
         </Group>
         <Group justify="space-between" wrap="nowrap" mt="md">
           <Title order={1} size="h2" className="lp-display" style={{ overflowWrap: 'anywhere' }}>{title}</Title>

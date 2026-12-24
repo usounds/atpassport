@@ -16,13 +16,6 @@
   border-bottom: 2px solid #f3d27a;
 }
 
-.type {
-  margin-left: auto;
-  color: #f3d27a;
-  font-size: 11px;
-  letter-spacing: 0.18em;
-}
-
 .count {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
@@ -45,41 +38,41 @@
   padding: 10px 16px;
 }
 
-.add :global(.mantine-Button-section) {
+.addIcon {
+  display: flex;
   position: relative;
 }
 
-.add :global(.mantine-Button-section)::after {
-  content: '';
+.add .flyIn {
   position: absolute;
   inset: -2px;
-  background: url('/icon128.svg') center / contain no-repeat;
+  rotate: 24deg;
   pointer-events: none;
   opacity: 0;
 }
 
 @media (hover: hover) {
-  .add button:hover :global(.mantine-Button-section) svg {
+  .add button:hover .plus {
     opacity: 0;
   }
 
-  .add button:hover :global(.mantine-Button-section)::after {
+  .add button:hover .flyIn {
     opacity: 1;
     transform: translate(0, 0);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .add :global(.mantine-Button-section) svg {
+  .add .plus {
     transition: opacity 140ms ease;
   }
 
-  .add :global(.mantine-Button-section)::after {
+  .add .flyIn {
     transform: translate(-26px, 6px);
     transition: opacity 150ms ease-out, transform 240ms ease-in;
   }
 
-  .add button:hover :global(.mantine-Button-section)::after {
+  .add button:hover .flyIn {
     transition: opacity 240ms ease-out, transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
@@ -109,19 +102,16 @@
   overflow: hidden;
 }
 
-.flight::after {
-  content: '';
+.plane {
   position: absolute;
   top: 18px;
   left: calc(50% - 16px);
-  width: 32px;
-  height: 32px;
-  background: light-dark(#1d5fbf, #8cc4ff);
-  mask: url('/icon128.svg') center / contain no-repeat;
+  color: light-dark(#1d5fbf, #8cc4ff);
+  rotate: 40deg;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .flight::after {
+  .plane {
     animation: takeoff 460ms ease-in both;
   }
 }
@@ -130,5 +120,5 @@
   from { left: 8%; transform: translateY(13px); }
   40% { left: 32%; transform: translateY(10px) rotate(-5deg); }
   80% { opacity: 1; }
-  to { left: 94%; transform: translateY(-34px) rotate(-18deg); opacity: 0; }
+  to { left: 94%; transform: translateY(-34px) rotate(-29deg); opacity: 0; }
 }

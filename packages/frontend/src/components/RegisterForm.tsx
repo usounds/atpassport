@@ -1,10 +1,12 @@
 'use client';
 
+import { Plane } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { Autocomplete, Avatar, Group, Text, Button, Modal, Stack, Checkbox, Box, type ComboboxItem } from '@mantine/core';
 import { useLocale, useTranslations } from 'next-intl';
 import { useDebouncedCallback, useDisclosure } from '@mantine/hooks';
 import { registerHandle, initializeSession } from '@/lib/actions';
+import styles from './AssociationList.module.css';
 import { IconPlus } from '@tabler/icons-react';
 import { publicAgent } from '@/lib/atproto';
 import { Link } from '@/i18n/routing';
@@ -152,7 +154,12 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
             size={ledger ? 'md' : 'sm'}
             variant={ledger && !needsConsent ? 'transparent' : 'filled'}
             color="blue"
-            leftSection={<IconPlus size={16} />}
+            leftSection={ledger && !needsConsent ? (
+              <span className={styles.addIcon} aria-hidden>
+                <IconPlus size={16} className={styles.plus} />
+                <Plane size={20} className={styles.flyIn} />
+              </span>
+            ) : <IconPlus size={16} />}
             onClick={open}
             radius={ledger ? 'xl' : 'md'}
             style={ledger ? undefined : {

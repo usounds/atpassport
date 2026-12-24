@@ -149,6 +149,12 @@ describe('AuthAccountList', () => {
     });
 
     expect(screen.getByRole('heading', { name: 'Departing for example.com' })).toBeInTheDocument();
+    expect(screen.getByText('@user1.test')).toBeInTheDocument();
+    expect(screen.getByText('User One')).toBeInTheDocument();
+    expect(screen.getByText('DEPARTURE')).toBeVisible();
+    expect(screen.getByText('example.com')).toBeVisible();
+    expect(screen.getByText(/^\d{4}\.\d{2}\.\d{2}$/)).toBeVisible();
+    expect(screen.queryByTestId('auth-account-select')).not.toBeInTheDocument();
     expect(screen.getByText('Authenticating example.com via pds1.com')).toBeInTheDocument();
     
     // Should have called window.location.replace with combined search params

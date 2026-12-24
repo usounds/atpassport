@@ -184,3 +184,66 @@
   margin-left: 5px;
   width: 76%;
 }
+
+.departing {
+  max-width: 420px;
+  margin: 28px auto 8px;
+  padding-inline: 10px;
+}
+
+.departing .photo {
+  height: auto;
+  aspect-ratio: 76 / 92;
+}
+
+.departing .fields {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.departing dd {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.departing .passport {
+  transform: none;
+}
+
+.exitStamp {
+  display: grid;
+  justify-items: center;
+  width: fit-content;
+  min-width: 154px;
+  max-width: calc(100% - 48px);
+  margin: 4px 24px 18px auto;
+  padding: 5px 14px;
+  border: 2px solid currentColor;
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 10px;
+  color: light-dark(#ac4028, #ffa48e);
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.exitStamp time {
+  border-block: 1px solid currentColor;
+  padding: 2px 6px;
+  margin-block: 3px;
+  font: bold 16px/1.2 ui-monospace, monospace;
+  letter-spacing: 0.08em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .exitStamp {
+    animation: imprint 150ms ease-out;
+  }
+}
+
+@keyframes imprint {
+  from { opacity: 0; transform: scale(1.15); }
+  to { opacity: 1; transform: scale(1); }
+}

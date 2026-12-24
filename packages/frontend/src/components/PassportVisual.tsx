@@ -1,6 +1,5 @@
 import { getTranslations } from 'next-intl/server';
-import { UserRound } from 'lucide-react';
-import Image from 'next/image';
+import { PassportCard } from './PassportCard';
 import classes from './PassportVisual.module.css';
 
 /**
@@ -12,35 +11,9 @@ export async function PassportVisual({ apps = [], blank = false }: { apps?: read
 
   return (
     <div className={blank ? classes.blank : classes.wrap} role="img" aria-hidden={blank} aria-label={blank ? undefined : t('mock_label')}>
-      <div className={classes.passport}>
-        <div className={classes.cover}>
-          <Image src="/icon128.svg" alt="" width={18} height={18} />
-          <span className={classes.brand}>@passport</span>
-          <span className={classes.type}>PASSPORT</span>
-        </div>
-        <div className={classes.page}>
-          {blank ? (
-            <div className={classes.photo}>
-              <UserRound size={42} strokeWidth={1.4} />
-            </div>
-          ) : <AlicePortrait />}
-          <dl className={classes.fields}>
-            <div>
-              <dt>NAME</dt>
-              <dd>{blank ? <span className={classes.line} /> : 'Alice'}</dd>
-            </div>
-            <div>
-              <dt>HANDLE</dt>
-              <dd className={classes.handle}>
-                @{blank ? <span className={classes.line} /> : 'alice.bsky.social'}
-              </dd>
-            </div>
-          </dl>
-        </div>
-        <div className={classes.mrz}>
-          P&lt;ATPROTO&lt;&lt;{blank ? '<'.repeat(24) : 'ALICE<BSKY<SOCIAL<<<<<<<'}
-        </div>
-      </div>
+      {blank ? <PassportCard /> : (
+        <PassportCard name="Alice" handle="alice.bsky.social" portrait={<AlicePortrait />} />
+      )}
       {apps.slice(0, 3).map((app, index) => (
         <span key={app} className={`${classes.stamp} ${classes[`stamp${index + 1}`]}`}>
           <span className={classes.stampSmall}>SIGNED IN</span>

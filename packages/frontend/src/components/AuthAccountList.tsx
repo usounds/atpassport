@@ -1,6 +1,7 @@
 'use client';
 
-import { Text, Stack, Box, Alert, Center } from '@mantine/core';
+import { Plane } from 'lucide-react';
+import { Text, Stack, Box, Alert, Center, Avatar, Title } from '@mantine/core';
 import { AuthAccountItem } from "./AuthAccountItem";
 import { RegisterForm } from "./RegisterForm";
 import { CancelReturnLink } from "./CancelReturnLink";
@@ -8,6 +9,8 @@ import { useTranslations } from "next-intl";
 import { useState, useEffect } from 'react';
 import { refreshAssociation, removeAssociation, moveAssociation, touchSessionAction } from '@/lib/actions';
 import { type AssociationWithProfile } from '@/lib/models';
+import { PassportCard } from './PassportCard';
+import visual from './PassportVisual.module.css';
 import { PassportBook } from './PassportBook';
 import styles from './AssociationList.module.css';
 import { IconAlertTriangle, IconUser } from '@tabler/icons-react';
@@ -53,7 +56,7 @@ export function AuthAccountList({
     if (hasItems) touchSessionAction().catch(() => {});
   }, [hasItems]);
 
-  const [authenticating, setAuthenticating] = useState(false);
+  const [departureDate, setDepartureDate] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<AssociationWithProfile | null>(null);
 
   useEffect(() => {
@@ -97,7 +100,9 @@ export function AuthAccountList({
 
   const handleSelect = (item: AssociationWithProfile) => {
     setSelectedItem(item);
-    setAuthenticating(true);
+    setDepartureDate(new Intl.DateTimeFormat('sv-SE', {
+      year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(new Date()));
   };
 
   const handleDelete = async (did: string) => {
@@ -132,28 +137,30 @@ export function AuthAccountList({
     await moveAssociation(did, direction);
   };
 
-  if (authenticating && selectedItem) {
+  if (departureDate && selectedItem) {
     const pds = normalizePds(selectedItem.pdsUrl);
     return (
-      <PassportBook title={t('departure', { domain })}>
-        <Box className={styles.rows}>
-          <AuthAccountItem
-            item={selectedItem}
-            callback={callback}
-            atpstate={atpstate}
-            onSelect={() => {}}
-            disabled={true}
-            selected={true}
-            hideMenu={true}
+      <div>
+        <Title order={1} size="h2" ta="center" className="lp-display" style={{ overflowWrap: 'anywhere' }}>
+          {t('departure', { domain })}
+        </Title>
+        <div className={visual.departing}>
+          <PassportCard
+            name={selectedItem.profile?.displayName || selectedItem.handle}
+            handle={selectedItem.handle}
+            departure={{ domain, date: departureDate }}
+            portrait={<Avatar src={selectedItem.profile?.avatar} className={visual.photo} radius="md" />}
           />
-        </Box>
-        <div className={styles.flight} aria-hidden="true" />
+        </div>
+        <div className={styles.flight} aria-hidden="true">
+          <Plane size={32} className={styles.plane} />
+        </div>
         <Box px="lg" pb="lg" ta="center" role="status">
           <Text size="sm" c="dimmed" style={{ lineHeight: 1.6 }}>
             {t('authenticating_message', { domain, pds })}
           </Text>
         </Box>
-      </PassportBook>
+      </div>
     );
   }
 
@@ -194,7 +201,7 @@ export function AuthAccountList({
                 onMoveDown={() => handleMove(item.did, 'down')}
                 isFirst={index === 0}
                 isLast={index === items.length - 1}
-                disabled={authenticating}
+                disabled={!!departureDate}
                 index={index}
               />
             ))}
