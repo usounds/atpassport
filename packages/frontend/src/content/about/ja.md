@@ -1,6 +1,6 @@
 ---
 title: "@passport について"
-last_updated: "2026年12月25日"
+last_updated: "2026年12月27日"
 ---
 
 [ハンドル一覧](/handles)に atproto のハンドルを登録すると、skyblur.uk や rito.blue などの対応アプリで「@passport でログイン」を選んだときに、使いたいハンドルを一覧から選べます。

@@ -1,7 +1,7 @@
 'use client';
 
 import { Plane } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Autocomplete, Avatar, Group, Text, Button, Modal, Stack, Checkbox, Box, type ComboboxItem } from '@mantine/core';
 import { useLocale, useTranslations } from 'next-intl';
 import { useDebouncedCallback, useDisclosure } from '@mantine/hooks';
@@ -22,6 +22,7 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
   const [handle, setHandle] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const latestQuery = useRef('');
   const [suggestions, setSuggestions] = useState<SuggestionItem[]>([]);
   const [agreed, setAgreed] = useState(false);
   const [opened, { open, close }] = useDisclosure(false);
@@ -111,19 +112,25 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
         },
       }));
 
-      if (res.actors) {
-        setSuggestions(res.actors.map((a) => ({
-          value: a.handle,
-          label: a.handle,
-          avatar: a.avatar
-        })));
+      if (val !== latestQuery.current) return;
+      // An exact match would cover the submit button on small screens.
+      if (res.actors.some(actor => actor.handle.toLowerCase() === val.trim())) {
+        setSuggestions([]);
+        return;
       }
+      setSuggestions(res.actors.map((a) => ({
+        value: a.handle,
+        label: a.handle,
+        avatar: a.avatar
+      })));
     } catch {
       // console.error("searchActorsTypeahead error");
     }
   }, 300);
 
   const handleClose = () => {
+    latestQuery.current = '';
+    setSuggestions([]);
     setHandle('');
     setError(null);
     setAgreed(false);
@@ -208,6 +215,7 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
             onChange={(value) => {
               const val = value.replace(/@/g, '').toLowerCase();
               setHandle(val);
+              latestQuery.current = val;
               handleInput(val);
               setSuggestions([]);
               setError(null);

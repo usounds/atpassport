@@ -1,6 +1,6 @@
 ---
 title: Privacy Policy
-last_updated: "December 24, 2026"
+last_updated: "December 27, 2026"
 ---
 
 ## 1. Information We Collect

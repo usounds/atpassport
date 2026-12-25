@@ -1,6 +1,6 @@
 ---
 title: "Implement @passport in an atproto app"
-last_updated: "December 24, 2026"
+last_updated: "December 27, 2026"
 ---
 
 @passport provides two handle input methods for atproto apps: direct @passport integration and browser extension input assist.
@@ -22,7 +22,7 @@ If you perform the redirection directly in step 2, you will be able to provide a
 We provide an official client library written in TypeScript. It works in browsers, Node.js, and edge runtimes, and handles the CSRF state, cancel callbacks, and validation of the returned values for you.
 
 ```bash
-npm install @atpassport/client@beta   # 1.0 (beta)
+npm install @atpassport/client
 ```
 
 ```typescript

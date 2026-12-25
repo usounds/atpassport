@@ -1,6 +1,6 @@
 ---
 title: "@passportをatprotoアプリに実装する"
-last_updated: "2026年12月24日"
+last_updated: "2026年12月27日"
 ---
 
 @passportは、atprotoアプリ向けに「@passport連携」と「ブラウザ拡張機能による入力アシスト」の2つのハンドル入力方法を提供します。
@@ -22,7 +22,7 @@ last_updated: "2026年12月24日"
 TypeScriptで書かれた公式のクライアントライブラリを提供しています。ブラウザ・Node.js・エッジランタイムで動作し、CSRF対策のstate、キャンセル時のコールバック、返された値の検証を引き受けます。
 
 ```bash
-npm install @atpassport/client@beta   # 1.0（ベータ）
+npm install @atpassport/client
 ```
 
 ```typescript

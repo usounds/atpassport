@@ -163,9 +163,11 @@ test.describe('Basic UI Flow', () => {
   });
 
   test('should manage handles (move up/down, delete)', async ({ page }) => {
-    // 1. Go to Japanese home page
+    // Reproduce the mobile overlap even when the typeahead service is slow.
+    await page.route('**/xrpc/app.bsky.actor.searchActorsTypeahead*', route =>
+      route.fulfill({ json: { actors: [{ did: 'did:plc:paul', handle: 'paul.bsky.social' }] } })
+    );
     await page.goto('/ja/handles');
-    await page.waitForTimeout(2000);
 
     // 2. Add first handle: jay.bsky.social
     const addBtn = page.getByRole('button', { name: /ハンドルを(追加|登録して始める)/ });
@@ -187,7 +189,16 @@ test.describe('Basic UI Flow', () => {
     // 3. Add second handle: paul.bsky.social
     await addBtn.click();
     await expect(handleInput).toBeVisible({ timeout: 10000 });
-    await page.getByPlaceholder('example.bsky.social').fill('paul.bsky.social');
+    await handleInput.fill('paul.bsky');
+    const option = page.getByRole('option', { name: 'paul.bsky.social' });
+    await expect(option).toBeVisible();
+    const exactMatch = page.waitForResponse(response =>
+      response.url().includes('searchActorsTypeahead') &&
+      new URL(response.url()).searchParams.get('q') === 'paul.bsky.social'
+    );
+    await handleInput.fill('paul.bsky.social');
+    await exactMatch;
+    await expect(option).toBeHidden();
     if (await checkbox.isVisible()) {
       await checkbox.check();
     }
@@ -218,10 +229,8 @@ test.describe('Basic UI Flow', () => {
     await expect(items.nth(1)).toContainText('paul.bsky.social', { timeout: 15000 });
 
     // 9. Verify order persistence after reload
-    // Give a small delay to ensure revalidatePath and session refresh are completed
-    await page.waitForTimeout(1000);
+    await expect(items.nth(0).getByRole('button')).toBeEnabled();
     await page.reload();
-    await page.waitForTimeout(2000); // Wait for metadata fetch on client side
     await expect(items.nth(0)).toContainText('jay.bsky.social', { timeout: 15000 });
     await expect(items.nth(1)).toContainText('paul.bsky.social', { timeout: 15000 });
 
@@ -242,7 +251,7 @@ test.describe('Basic UI Flow', () => {
     await page.getByRole('button', { name: '削除', exact: true }).click();
 
     // 12. Verify "jay.bsky.social" is gone
-    await expect(page.getByText('jay.bsky.social', { exact: true })).not.toBeVisible({ timeout: 15000 });
+    await expect(items).toHaveCount(1);
     await expect(items.nth(0)).toContainText('paul.bsky.social');
   });
 });

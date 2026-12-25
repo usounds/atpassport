@@ -318,7 +318,7 @@ First find every place that uses the package, then apply each change below.
 Do not change unrelated code.
 Docs: https://github.com/usounds/atpassport/blob/main/packages/atpassport-client/README.md
 
-1. Install the new version: `npm install @atpassport/client@beta` (use the
+1. Install the new version: `npm install @atpassport/client` (use the
    project's package manager). Node.js 20 or later is required.
 
 2. CSRF state (most important). `parseCallback(url, expectedState)` now
