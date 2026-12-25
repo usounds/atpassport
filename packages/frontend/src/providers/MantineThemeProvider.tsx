@@ -1,9 +1,11 @@
 'use client';
 
 import { MantineProvider, createTheme, type CSSVariablesResolver } from '@mantine/core';
+import { passportNavy } from '@/brand';
 import { setNonce } from 'get-nonce';
 
 export const theme = createTheme({
+  primaryColor: 'blue',
   colors: {
     gray: [
       '#f8f9fa',
@@ -17,17 +19,18 @@ export const theme = createTheme({
       '#343a40',
       '#212529',
     ],
+    // Keep explicit blue components and Mantine defaults on the same scale.
     blue: [
-      '#e7f5ff',
-      '#d0ebff',
-      '#a5d8ff',
-      '#74c0fc',
-      '#4dabf7',
-      '#339af0',
-      '#1a73e8', // Overridden blue.6 to achieve contrast >= 4.5:1 with white text
-      '#1c7ed6',
-      '#1971c2',
-      '#1864ab',
+      '#edf5fd',
+      '#dbe9f9',
+      '#b8d6f6',
+      '#98bee9',
+      '#80abdd',
+      '#4977aa',
+      passportNavy,
+      '#142f54',
+      '#102746',
+      '#0b1e37',
     ],
     orange: [
       '#fff4e6',
@@ -69,9 +72,17 @@ export const theme = createTheme({
 
 /** Dark-mode dimmed text: Mantine's default (#828282) is 4.0:1 on dark.7, below WCAG AA. */
 export const cssVariablesResolver: CSSVariablesResolver = () => ({
-  variables: {},
-  light: {},
+  variables: {
+    '--passport-gold': '#f3d27a',
+  },
+  light: {
+    '--passport-ink': 'var(--mantine-color-blue-6)',
+  },
   dark: {
+    // Only override blue. Semantic colors keep Mantine's dark shades.
+    '--mantine-color-blue-filled': 'var(--mantine-color-blue-6)',
+    '--mantine-color-blue-filled-hover': 'var(--mantine-color-blue-7)',
+    '--passport-ink': 'var(--mantine-color-blue-2)',
     '--mantine-color-dimmed': '#9a9a9a',
   },
 });

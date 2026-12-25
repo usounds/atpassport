@@ -53,14 +53,12 @@ test.describe('Token Replay Attack Protection Flow', () => {
     
     const shareUrl = await urlTextElement.textContent();
     expect(shareUrl).not.toBeNull();
-    console.log('Generated Share URL:', shareUrl);
 
     // Extract the token from the URL path
     const urlObj = new URL(shareUrl!);
     const pathnameParts = urlObj.pathname.split('/');
     const token = pathnameParts[pathnameParts.length - 1];
     expect(token).toBeTruthy();
-    console.log('Extracted Share Token:', token);
 
     // Close the share modal
     await page.keyboard.press('Escape');
@@ -71,7 +69,7 @@ test.describe('Token Replay Attack Protection Flow', () => {
     await page.waitForTimeout(2000);
 
     // Verify the confirmation UI shows up with the safety badge and description
-    await expect(page.getByText('🛡️ セキュア同期（1回限り有効）')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('このリンクは1回だけ使えます')).toBeVisible({ timeout: 10000 });
     await expect(page.getByRole('heading', { name: 'ハンドル情報を同期しますか？' })).toBeVisible();
     await expect(page.getByText('複数のデバイスに同期を行う場合は、もう一度QRコードを再発行してください。')).toBeVisible();
 
@@ -91,8 +89,7 @@ test.describe('Token Replay Attack Protection Flow', () => {
     await page.goto(urlObj.pathname);
     await page.waitForTimeout(2000);
 
-    // Verify the invalid/used token screen is shown with secure deactivation badge & locked shield icon
-    await expect(page.getByText('安全のため無効化済み')).toBeVisible({ timeout: 10000 });
+    // A consumed token cannot be used again.
     await expect(page.getByRole('heading', { name: '無効または使用済みのリンク' })).toBeVisible();
     await expect(page.getByText('同期用のリンクは一度しか使用できない「使い捨て」の仕組みになっています。')).toBeVisible();
   });
@@ -145,7 +142,7 @@ test.describe('Token Replay Attack Protection Flow', () => {
     await page.goto(`/en/share/${token}`);
     await page.waitForTimeout(2000);
 
-    await expect(page.getByText('🛡️ Secure Sync (One-time only)')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Single-use link')).toBeVisible({ timeout: 10000 });
     await expect(page.getByRole('heading', { name: 'Sync your handles?' })).toBeVisible();
     await expect(page.getByText('Synchronizing will overwrite the handle information in this browser with the handles from the source device. For security, this link is for one-time use only. If you want to sync with multiple devices, please generate a new QR code.')).toBeVisible();
 
@@ -160,7 +157,6 @@ test.describe('Token Replay Attack Protection Flow', () => {
     await page.goto(`/en/share/${token}`);
     await page.waitForTimeout(2000);
 
-    await expect(page.getByText('Deactivated for security')).toBeVisible({ timeout: 10000 });
     await expect(page.getByRole('heading', { name: 'Invalid or Used Link' })).toBeVisible();
     await expect(page.getByText('This share link is expired or has already been used. For security, synchronization links are designed for single-use only. Please generate a new link from your main device.')).toBeVisible();
 
@@ -194,8 +190,8 @@ test.describe('Token Replay Attack Protection Flow', () => {
 
     await page.context().setOffline(true);
     await page.getByRole('button', { name: 'Sync with source device' }).click();
-    await expect(page.getByRole('heading', { name: 'Invalid or Used Link' })).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText('Deactivated for security')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
     await page.context().setOffline(false);
   });
 });

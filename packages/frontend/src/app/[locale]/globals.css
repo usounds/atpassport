@@ -2,7 +2,11 @@
   --at-indigo: #1A237E;
   --at-gold: #FFD700;
   --at-light-gray: #F5F5F5;
-  color-scheme: light dark;
+  color-scheme: light;
+}
+
+:root[data-mantine-color-scheme='dark'] {
+  color-scheme: dark;
 }
 
 body {
@@ -27,7 +31,7 @@ p, .text-pretty {
 
 /* 2. Brand-consistent Accent Color for form controls */
 input, select, textarea, [type="checkbox"], [type="radio"] {
-  accent-color: var(--mantine-color-blue-filled);
+  accent-color: var(--mantine-primary-color-filled);
 }
 
 /* 3. Modern Scrollbar Customization */
@@ -120,7 +124,7 @@ input:user-invalid, select:user-invalid, textarea:user-invalid {
 }
 
 .hover-action-card:hover {
-  border-color: var(--mantine-color-blue-filled) !important;
+  border-color: var(--passport-ink) !important;
   transform: translateY(-2px);
   background-color: light-dark(var(--mantine-color-blue-0), rgba(0, 133, 255, 0.05)) !important;
   box-shadow: var(--mantine-shadow-sm);

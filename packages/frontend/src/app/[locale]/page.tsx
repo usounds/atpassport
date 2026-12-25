@@ -55,14 +55,17 @@ export default async function HomePage({
     { q: t('faq3_q'), a: t('faq3_a') },
   ];
 
-  const cta = hasHandles ? (
-    <Button component="a" href={`/${locale}/handles`} size="md" radius="xl" rightSection={<ArrowRight size={18} aria-hidden />}>
-      {t('open_handles')}
-    </Button>
-  ) : (
-    // ?register=1 opens the registration dialog right away
-    <Button component="a" href={`/${locale}/handles?register=1`} size="md" radius="xl" leftSection={<Plus size={18} aria-hidden />}>
-      {t('get_started')}
+  const cta = (
+    <Button
+      component="a"
+      href={`/${locale}/handles${hasHandles ? '' : '?register=1'}`}
+      className={styles.cta}
+      size="md"
+      radius="xl"
+      leftSection={!hasHandles && <Plus size={18} aria-hidden />}
+      rightSection={hasHandles && <ArrowRight className={styles.arrow} size={18} aria-hidden />}
+    >
+      {hasHandles ? t('open_handles') : t('get_started')}
     </Button>
   );
 

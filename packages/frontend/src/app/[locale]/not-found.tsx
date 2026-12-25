@@ -1,4 +1,6 @@
-import { Button, Container, Stack, Text, Title } from '@mantine/core';
+import { PassportPage } from '@/components/PassportBook';
+import { Button, Stack, Text } from '@mantine/core';
+import styles from '@/components/AssociationList.module.css';
 import { getLocale, getTranslations } from 'next-intl/server';
 
 export default async function NotFound() {
@@ -7,15 +9,14 @@ export default async function NotFound() {
   const home = `/${await getLocale()}`;
 
   return (
-    <Container size="sm" py={80}>
+    <PassportPage title={t('not_found_title')}>
       <Stack align="center" gap="md" ta="center">
-        <Text fz={64} fw={800} c="dimmed" lh={1}>404</Text>
-        <Title order={1} fz="h2">{t('not_found_title')}</Title>
-        <Text c="dimmed">{t('not_found_message')}</Text>
-        <Button component="a" href={home} variant="light" mt="sm">
+        <span className={styles.stamp}>404</span>
+        <Text>{t('not_found_message')}</Text>
+        <Button radius="xl" component="a" href={home} variant="light" mt="sm">
           {t('back_home')}
         </Button>
       </Stack>
-    </Container>
+    </PassportPage>
   );
 }

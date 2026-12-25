@@ -300,7 +300,7 @@ export default async function AboutPage({
                   "name": locale === 'ja' ? "セキュリティやプライバシーは安全ですか？" : "Is it secure and private?",
                   "acceptedAnswer": {
                     "@type": "Answer",
-                    "text": locale === 'ja' ? "はい。@passportは公開情報であるハンドル（例: @alice.bsky.social）のみを保存します。パスワード、秘密鍵、JWTトークンなどの機密情報は一切サーバーに保存されないため、安心してご利用いただけます。" : "Yes. @passport only stores your public handle (e.g., @alice.bsky.social). Sensitive information such as passwords, private keys, or JWT tokens are never stored on our servers."
+                    "text": locale === 'ja' ? "@passport はハンドルと、それに紐づく DID・PDS の情報を保存します。パスワードは預かりません。" : "@passport stores your handle, DID and PDS address. Your password stays with your PDS."
                   }
                 },
                 {
@@ -324,7 +324,7 @@ export default async function AboutPage({
                   "name": locale === 'ja' ? "複数のデバイスで登録内容を同期できますか？" : "Can I sync my registered handles across multiple devices?",
                   "acceptedAnswer": {
                     "@type": "Answer",
-                    "text": locale === 'ja' ? "はい。「デバイス間の共有」機能を使用することで、QRコードまたはURLを通じて他のブラウザやデバイスとハンドル一覧を同期できます。" : "Yes. By using the 'Device Sharing' feature, you can sync your handle list with other browsers or devices via QR code or URL."
+                    "text": locale === 'ja' ? "はい。「デバイス間で共有」機能を使用することで、QRコードまたはURLを通じて他のブラウザやデバイスとハンドル一覧を同期できます。" : "Yes. By using the 'Share with Other Devices' feature, you can sync your handle list with other browsers or devices via QR code or URL."
                   }
                 },
                 {

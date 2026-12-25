@@ -8,13 +8,13 @@ import {
   refreshSession,
   setFedCmSessionCookie,
 } from './session';
-import { getAssociations, updateAssociation, deleteAssociation, addAssociation, touchSessionSafely } from './models';
+import { getAssociations, swapPositions, updateAssociation, deleteAssociation, addAssociation, touchSessionSafely } from './models';
 import { resolveIdentity, resolveDidDocument } from './atproto-server';
 import { getUuidByShareToken, deleteShareToken } from './share';
 import { cookies, headers } from 'next/headers';
 import { getClientIp, isRateLimited } from './rate-limit';
 import { getVerifiedDomainFromDb, getVerifiedDomainsByDid, VerifiedDomain } from './security';
-import { didSchema, handleSchema, domainSchema } from './schemas';
+import { didSchema, handleSchema } from './schemas';
 import { isActorIdentifier } from '@atcute/lexicons/syntax';
 
 /**
@@ -168,6 +168,7 @@ export async function registerHandle(handle: string): Promise<{ success: boolean
     
     revalidatePath('/[locale]', 'page');
     revalidatePath('/[locale]/handles', 'page');
+    revalidatePath('/[locale]/authentication', 'page');
     await refreshSession();
     return { success: true };
   } catch (error) {
@@ -201,11 +202,11 @@ export async function refreshAssociation(did: string) {
   const limit = process.env.E2E_TEST === "true" ? 100 : 15;
   if (await isRateLimited(`action:refresh:ip:${ip}`, limit, 60000)) {
     console.warn('[ServerAction:refreshAssociation] Rate limited for IP: %s', ip);
-    return;
+    return false;
   }
 
   const uuid = await getSessionUuid();
-  if (!uuid) return;
+  if (!uuid) return false;
 
   const result = await resolveIdentity(did);
   if (result && result.handle && result.pdsUrl) {
@@ -215,55 +216,47 @@ export async function refreshAssociation(did: string) {
     });
     revalidatePath('/[locale]', 'page');
     revalidatePath('/[locale]/handles', 'page');
+    revalidatePath('/[locale]/authentication', 'page');
     await refreshSession();
+    return true;
   }
+  return false;
 }
 
 export async function removeAssociation(did: string) {
   const validation = didSchema.safeParse(did);
   if (!validation.success) {
     console.error('[removeAssociation] Invalid DID format:', did);
-    return;
+    return false;
   }
 
   const uuid = await getSessionUuid();
-  if (!uuid) return;
+  if (!uuid) return false;
 
   await deleteAssociation(uuid, did);
   revalidatePath('/[locale]', 'page');
   revalidatePath('/[locale]/handles', 'page');
+  revalidatePath('/[locale]/authentication', 'page');
   await refreshSession();
+  return true;
 }
 
 export async function moveAssociation(did: string, direction: 'up' | 'down') {
   const uuid = await getSessionUuid();
-  if (!uuid) return;
+  if (!uuid) return false;
 
   const associations = await getAssociations(uuid);
   const index = associations.findIndex(a => a.did === did);
-  if (index === -1) return;
+  if (index === -1) return false;
 
-  if (direction === 'up' && index > 0) {
-    const prev = associations[index - 1];
-    const curr = associations[index];
-    const prevOrder = prev.sortOrder ?? index - 1;
-    const currOrder = curr.sortOrder ?? index;
-
-    await updateAssociation(uuid, curr.did, { sortOrder: prevOrder });
-    await updateAssociation(uuid, prev.did, { sortOrder: currOrder });
-  } else if (direction === 'down' && index < associations.length - 1) {
-    const next = associations[index + 1];
-    const curr = associations[index];
-    const nextOrder = next.sortOrder ?? index + 1;
-    const currOrder = curr.sortOrder ?? index;
-
-    await updateAssociation(uuid, curr.did, { sortOrder: nextOrder });
-    await updateAssociation(uuid, next.did, { sortOrder: currOrder });
-  }
-
+  const start = direction === 'up' ? index - 1 : index;
+  if (start < 0 || start + 1 >= associations.length) return false;
+  await swapPositions(uuid, associations[start], associations[start + 1], start);
   revalidatePath('/[locale]', 'page');
   revalidatePath('/[locale]/handles', 'page');
+  revalidatePath('/[locale]/authentication', 'page');
   await refreshSession();
+  return true;
 }
 
 export async function checkShareTokenValidity(token: string): Promise<boolean> {

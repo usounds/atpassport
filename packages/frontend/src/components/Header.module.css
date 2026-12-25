@@ -33,7 +33,7 @@
   }
 
   &[data-active] {
-    background-color: var(--mantine-color-blue-filled);
+    background-color: var(--mantine-primary-color-filled);
     color: var(--mantine-color-white);
   }
 }
@@ -80,8 +80,8 @@
   }
 
   &[data-active] {
-    background-color: light-dark(rgba(34, 139, 230, 0.08), rgba(34, 139, 230, 0.15)) !important;
-    color: var(--mantine-color-blue-filled) !important;
+    background-color: var(--mantine-primary-color-filled);
+    color: white;
   }
 }
 
@@ -102,8 +102,8 @@
   }
 
   .drawerLink[data-active] & {
-    background-color: var(--mantine-color-blue-filled);
-    color: var(--mantine-color-white);
+    background-color: #ffffff12;
+    color: var(--passport-gold);
   }
 }
 
@@ -118,6 +118,10 @@
   color: light-dark(var(--mantine-color-gray-5), var(--mantine-color-dark-3));
   display: block;
   font-weight: 400;
+
+  .drawerLink[data-active] & {
+    color: #d4e2f5;
+  }
 }
 
 .drawerArrow {
@@ -130,7 +134,7 @@
   }
 
   .drawerLink[data-active] & {
-    color: var(--mantine-color-blue-filled);
+    color: var(--passport-gold);
   }
 }
 

@@ -1,5 +1,6 @@
 {
   "Home": {
+    "update_failed": "Could not save your changes. Reload the list and try again.",
     "title": "@passport",
     "description": "@passport is a handle (user ID) management and authentication assistant for users of the decentralized social protocol 'atproto'. By registering your handle once, you can enjoy seamless logins across various supported applications in the atproto ecosystem.",
     "registered_handles": "Registered Handles",
@@ -40,7 +41,7 @@
     "open_handles": "Open my handles",
     "faq_title": "FAQ",
     "faq1_q": "Do I have to give you my password?",
-    "faq1_a": "No. @passport stores only your handle. Your password and authorization stay between the app you sign in to and your PDS.",
+    "faq1_a": "No. @passport stores your handle, DID and PDS address. Your password stays with your PDS.",
     "faq2_q": "Can I use it on my phone or on several devices?",
     "faq2_a": "Signing in to supported apps works on phones too. Use \"Share with Other Devices\" in My handles to sync the same list to your other devices.",
     "faq3_q": "What happens to handles I stop using?",
@@ -48,7 +49,7 @@
     "cta_title": "Get started",
     "handles_title": "My handles",
     "handles_description": "Check, reorder and delete your registered handles, and sync them to your other devices.",
-    "hero_note": "Only your handle is stored — never your password.",
+    "hero_note": "@passport never asks for your password.",
     "mock_label": "Illustration of a passport showing a handle, stamped by supported apps",
     "hero_title_1": "One passport",
     "hero_title_2": "for all your apps."
@@ -104,6 +105,7 @@
     "handles_desc": "Register, reorder and sync devices"
   },
   "Share": {
+    "generateFailed": "Could not create a sharing link.",
     "title": "Share with Other Devices",
     "description": "Scan the QR code on your target device or share the URL below.",
     "generate": "Generate Share Link",
@@ -120,10 +122,10 @@
     "confirmTitle": "Sync your handles?",
     "confirmDescription": "Synchronizing will overwrite the handle information in this browser with the handles from the source device. For security, this link is for one-time use only. If you want to sync with multiple devices, please generate a new QR code.",
     "syncButton": "Sync with source device",
-    "syncing": "Syncing securely...",
+    "synced": "Handles synced",
     "invalidTokenTitle": "Invalid or Used Link",
     "invalidTokenDescription": "This share link is expired or has already been used. For security, synchronization links are designed for single-use only. Please generate a new link from your main device.",
-    "backToHome": "Back to Home"
+    "singleUse": "Single-use link"
   },
   "Example": {
     "title": "Example App",
@@ -176,12 +178,12 @@
     "private": "Private",
     "infra_domain_warning": "Infrastructure domains cannot be verified.",
     "invalid_domain_format": "Invalid domain name format.",
-    "list_in_directory": "Show in domain list",
-    "list_in_directory_description": "If you do not wish to display your app in the domain list during development, please uncheck this box.",
+    "list_in_directory": "Show in Apps",
+    "list_in_directory_description": "Uncheck to hide this app from the public list during development.",
     "verify_domain": "Verify Domain",
     "verify_with_oauth": "Verify via @passport",
     "update_settings": "Update Settings",
-    "view_directory": "View Domains",
+    "view_directory": "View apps",
     "dashboard_tab": "My Domains",
     "new_domain_tab": "Add New Domain",
     "method_oauth": "Verify via handle domain",
@@ -191,6 +193,7 @@
     "step_method": "Choose Method",
     "step_verify": "Verify",
     "step_done": "Complete",
+    "domain_to_verify": "Domain to verify",
     "domain_input_label": "Registered Domain",
     "domain_placeholder": "example.com",
     "file_verify_instruction": "Create a text file with the following content and place it at `/.well-known/atpassport` on your domain.",
@@ -246,7 +249,7 @@
     "list_failed": "Failed to fetch domain list."
   },
   "Directory": {
-    "title": "Domains",
+    "title": "Apps",
     "description": "List of domains registered and verified for ownership.",
     "verified_by": "Verified by",
     "no_domains": "No domains yet."

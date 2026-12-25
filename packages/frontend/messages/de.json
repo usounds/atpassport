@@ -1,5 +1,6 @@
 {
   "Home": {
+    "update_failed": "Speichern fehlgeschlagen. Lade die Liste neu und versuche es erneut.",
     "title": "@passport",
     "description": "@passport ist ein Assistent für die Verwaltung von Handles (Benutzer-IDs) und die Authentifizierung für Benutzer des dezentralen sozialen Protokolls „atproto“. Wenn Sie Ihr Handle einmal registrieren, können Sie sich nahtlos bei verschiedenen unterstützten Anwendungen im atproto-Ökosystem anmelden.",
     "registered_handles": "Registrierte Handles",
@@ -40,7 +41,7 @@
     "open_handles": "Meine Handles öffnen",
     "faq_title": "Häufige Fragen",
     "faq1_q": "Muss ich mein Passwort angeben?",
-    "faq1_a": "Nein. @passport speichert nur deinen Handle. Passwort und Autorisierung bleiben zwischen der App und deinem PDS.",
+    "faq1_a": "Nein. @passport speichert deinen Handle, deine DID und die Adresse deines PDS. Dein Passwort bleibt bei deinem PDS.",
     "faq2_q": "Kann ich es auf dem Smartphone oder mehreren Geräten nutzen?",
     "faq2_a": "Die Anmeldung in unterstützten Apps funktioniert auch auf dem Smartphone. Mit „Mit anderen Geräten teilen“ unter Meine Handles synchronisierst du dieselbe Liste auf andere Geräte.",
     "faq3_q": "Was passiert mit Handles, die ich nicht mehr nutze?",
@@ -48,7 +49,7 @@
     "cta_title": "Jetzt loslegen",
     "handles_title": "Meine Handles",
     "handles_description": "Prüfe, sortiere und lösche deine registrierten Handles und synchronisiere sie mit anderen Geräten.",
-    "hero_note": "Gespeichert wird nur dein Handle – nie dein Passwort.",
+    "hero_note": "@passport fragt nie nach deinem Passwort.",
     "mock_label": "Illustration eines Reisepasses mit einem Handle, gestempelt von unterstützten Apps",
     "hero_title_1": "Ein Pass",
     "hero_title_2": "für all deine Apps."
@@ -104,6 +105,7 @@
     "handles_desc": "Registrieren, sortieren, Geräte syncen"
   },
   "Share": {
+    "generateFailed": "Link konnte nicht erstellt werden.",
     "title": "Mit anderen\nGeräten teilen",
     "description": "Scannen Sie den QR-Code auf dem Zielgerät oder teilen Sie die folgende URL.",
     "generate": "Freigabelink erstellen",
@@ -120,10 +122,10 @@
     "confirmTitle": "Handles synchronisieren?",
     "confirmDescription": "Dadurch werden die in diesem Browser gespeicherten Handle-Informationen durch die Handles vom Quellgerät überschrieben. Aus Sicherheitsgründen kann dieser Link nur einmal verwendet werden. Wenn Sie mehrere Geräte synchronisieren möchten, erstellen Sie bitte einen neuen QR-Code.",
     "syncButton": "Mit Quellgerät synchronisieren",
-    "syncing": "Sicher synchronisieren...",
+    "synced": "Handles synchronisiert",
     "invalidTokenTitle": "Ungültiger oder bereits verwendeter Link",
     "invalidTokenDescription": "Dieser Freigabelink ist abgelaufen oder wurde bereits verwendet. Aus Sicherheitsgründen sind Synchronisierungslinks nur zur einmaligen Verwendung gedacht. Bitte erstellen Sie einen neuen Link von Ihrem Hauptgerät.",
-    "backToHome": "Zurück zur Startseite"
+    "singleUse": "Einmaliger Link"
   },
   "Example": {
     "title": "Beispiel-App",
@@ -176,13 +178,13 @@
     "private": "Privat",
     "infra_domain_warning": "Infrastruktur-Domains können nicht verifiziert werden.",
     "invalid_domain_format": "Ungültiges Domain-Format.",
-    "list_in_directory": "Im Domain-Verzeichnis auflisten",
-    "list_in_directory_description": "Deaktivieren Sie dieses Kontrollkästchen, wenn Sie Ihre App während der Entwicklung nicht in der Domainliste anzeigen möchten.",
+    "list_in_directory": "Unter Apps anzeigen",
+    "list_in_directory_description": "Deaktiviere diese Option, um die App während der Entwicklung auszublenden.",
     "verify_domain": "Domain verifizieren",
     "verify_with_oauth": "Über @passport verifizieren",
     "cancel_verification": "Verifizierung abbrechen",
     "update_settings": "Einstellungen aktualisieren",
-    "view_directory": "Domains anzeigen",
+    "view_directory": "Apps anzeigen",
     "dashboard_tab": "Meine Domains",
     "new_domain_tab": "Neue Domain hinzufügen",
     "method_oauth": "Über Handle-Domain verifizieren",
@@ -192,6 +194,7 @@
     "step_method": "Methode wählen",
     "step_verify": "Verifizieren",
     "step_done": "Abgeschlossen",
+    "domain_to_verify": "Zu bestätigende Domain",
     "domain_input_label": "Registrierte Domain",
     "domain_placeholder": "beispiel.de",
     "file_verify_instruction": "Erstellen Sie eine textdatei mit folgendem Inhalt und legen Sie diese unter `/.well-known/atpassport` auf Ihrer Domain ab.",
@@ -246,7 +249,7 @@
     "list_failed": "Abruf der Domainliste fehlgeschlagen."
   },
   "Directory": {
-    "title": "Domains",
+    "title": "Apps",
     "description": "Liste der registrierten Domains mit bestätigter Inhaberschaft.",
     "verified_by": "Verifiziert von",
     "no_domains": "Noch keine verifizierten Domains."

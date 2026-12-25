@@ -1,19 +1,13 @@
 ---
 title: "About @passport"
-last_updated: "April 26, 2026"
+last_updated: "December 25, 2026"
 ---
 
-@passport is a handle management and authentication assistant for the [atproto](https://atproto.com) ecosystem.
+Save your atproto handles in [My handles](/handles). When you choose “Sign in with @passport” in a supported app such as skyblur.uk or rito.blue, you can pick a handle from your list.
 
-This page is an overview for people who are new to @passport. If you want to integrate @passport into an app, start with the [developer guide](/developers/guide).
+The app and your PDS handle sign-in and authorization. You never enter your password into @passport.
 
-Because atproto is decentralized, one-button authentication like "Login with Bluesky" is not available, and you have to enter your handle each time you authenticate with a new service. Bluesky handle strings are often long and, unfortunately, prone to input errors. Furthermore, general password managers store credentials per URL. In atproto, where users often use multiple applications, adding each service's URL to a password manager one by one becomes a hassle.
-
-To solve this problem, we launched @passport as a mechanism that allows you to register your handle once and eliminate the need for manual handle entry across multiple atproto services.
-
-On skyblur.uk and rito.blue, choose “Sign in with @passport” and select a saved handle to continue.
-
-Only your "handle (e.g., @alice.bsky.social)" is stored on this server. Authentication information, including passwords and JWT tokens, is never stored on this server, so you can use it with peace of mind.
+[Apps](/directory) lists verified domains whose owners chose to be listed. To integrate @passport, see the [developer guide](/developers/guide).
 
 # Two Ways to Use @passport
 
@@ -51,15 +45,15 @@ If you have multiple handles, please repeat the above steps. Once registration i
 
 Please note that the maximum number of registered handles is 15; you cannot register more than that.
 
-## Multi-device Support
-@passport provides a feature to share your handle list across multiple devices and browsers. This is called "Device Sharing." Once you perform this synchronization, any handle added in one browser will be reflected in others.
+## Share with Other Devices
 
-Please note that this operation will overwrite the content stored in the destination browser.
+After syncing, both browsers use the same list. This replaces the destination browser’s list without merging it. Adding or deleting a handle affects both devices.
 
-1. Go to [My handles](/handles) on the source browser.
-2. Tap the "Device Sharing" button.
-3. Copy the URL and access it on the destination browser.
-4. Tap the "Sync with original device content" button on the destination browser.
+1. Open [My handles](/handles) on the source device and select “Share with Other Devices”.
+2. Scan the QR code or open the sharing link on your other device.
+3. Review the prompt and select “Sync with source device”.
+
+Each link works once and expires after five minutes. Only share it with your own devices.
 
 ## Installing the Browser Extension
 
@@ -96,7 +90,7 @@ For implementation details, callback parameters, client library usage, domain ve
 A: Yes, @passport is completely free to use. There are no ads or additional charges.
 
 ### Q: Is it secure and private?
-A: Yes. @passport only stores your public handle (e.g., @alice.bsky.social). Sensitive information such as passwords, private keys, or JWT tokens are never stored on our servers.
+A: @passport stores your handle, DID and PDS address. Your password stays with your PDS.
 
 ### Q: Is there a limit to the number of handles I can register?
 A: You can register up to 15 handles per session.
@@ -105,7 +99,7 @@ A: You can register up to 15 handles per session.
 A: Based on our Terms of Service, handle information that hasn't been used for 365 days will be deleted without prior notice.
 
 ### Q: Can I sync my registered handles across multiple devices?
-A: Yes. By using the 'Device Sharing' feature, you can sync your handle list with other browsers or devices via QR code or URL.
+A: Yes. By using the 'Share with Other Devices' feature, you can sync your handle list with other browsers or devices via QR code or URL.
 
 ### Q: What are the benefits of registering a domain in the Developer Portal?
 A: By verifying domain ownership through the Developer Portal, you can remove warnings for that specific domain.

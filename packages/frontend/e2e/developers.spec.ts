@@ -55,9 +55,24 @@ test.describe('Developer Portal E2E', () => {
     });
   });
 
+  for (const theme of ['light', 'dark'] as const) {
+    test(`uses the portal's ${theme} theme for verification cards when the OS differs`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme === 'light' ? 'dark' : 'light' });
+      await page.addInitScript(value => localStorage.setItem('mantine-color-scheme-value', value), theme);
+      await page.goto('/ja/developers/verify');
+      await page.getByRole('button', { name: 'ハンドルを直接入力する' }).click();
+      await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
+      await page.getByRole('tab', { name: '新規ドメイン確認' }).click();
+      const card = page.getByRole('button', { name: /ハンドルのドメインで検証/ });
+      await expect(card).toBeDisabled();
+      await expect(card).toHaveCSS('color-scheme', theme);
+      await expect(card).toHaveCSS('background-color', theme === 'light' ? 'rgb(248, 249, 250)' : 'rgb(46, 46, 46)');
+    });
+  }
+
   test('should login via Skip Auth mock and show dashboard', async ({ page }) => {
     await page.goto('/ja/developers/verify');
-    await page.getByRole('button', { name: /別のハンドルを手動で入力する/ }).click();
+    await page.getByRole('button', { name: /ハンドルを直接入力する/ }).click();
     await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
 
     await expect(page.getByText('test.bsky.social', { exact: true })).toBeVisible({ timeout: 10000 });
@@ -66,7 +81,7 @@ test.describe('Developer Portal E2E', () => {
 
   test('should allow navigating between tabs', async ({ page }) => {
     await page.goto('/ja/developers/verify');
-    await page.getByRole('button', { name: /別のハンドルを手動で入力する/ }).click();
+    await page.getByRole('button', { name: /ハンドルを直接入力する/ }).click();
     await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
 
     await page.getByRole('tab', { name: /^新規ドメイン確認$/ }).click();
@@ -78,7 +93,7 @@ test.describe('Developer Portal E2E', () => {
 
   test('should handle file verification process and show in list', async ({ page }) => {
     await page.goto('/ja/developers/verify');
-    await page.getByRole('button', { name: /別のハンドルを手動で入力する/ }).click();
+    await page.getByRole('button', { name: /ハンドルを直接入力する/ }).click();
     await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
 
     await page.getByRole('tab', { name: /^新規ドメイン確認$/ }).click();

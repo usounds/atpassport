@@ -22,6 +22,7 @@ export function AssociationItem({
   onRefresh,
   isFirst,
   isLast,
+  disabled,
   index = 0
 }: {
   item: AssociationWithProfile;
@@ -31,6 +32,7 @@ export function AssociationItem({
   onRefresh?: () => void;
   isFirst?: boolean;
   isLast?: boolean;
+  disabled?: boolean;
   index?: number;
 }) {
   const t = useTranslations('Home');
@@ -135,7 +137,7 @@ export function AssociationItem({
                     radius="md"
                   >
                     <Menu.Target>
-                      <ActionIcon aria-label={`${t('manage_handle')} @${item.handle}`} variant="subtle" color="gray" size="lg" radius="md" loading={isUpdating}>
+                      <ActionIcon disabled={disabled} aria-label={`${t('manage_handle')} @${item.handle}`} variant="subtle" color="gray" size="lg" radius="md" loading={isUpdating}>
                         <IconDotsVertical size={20} />
                       </ActionIcon>
                     </Menu.Target>

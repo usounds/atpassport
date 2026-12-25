@@ -46,7 +46,7 @@ function AlicePortrait() {
         <ellipse cx="52" cy="48" rx="4" ry="2" />
       </g>
       <path d="M34 52Q38 56 42 52" stroke="#a64d42" strokeWidth="2" strokeLinecap="round" fill="none" />
-      <path d="M17 28L25 22M20 32L28 26" stroke="#f3d27a" strokeWidth="3" strokeLinecap="round" />
+      <path d="M17 28L25 22M20 32L28 26" stroke="var(--passport-gold)" strokeWidth="3" strokeLinecap="round" />
     </svg>
   );
 }

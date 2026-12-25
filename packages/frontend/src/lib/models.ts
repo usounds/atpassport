@@ -1,5 +1,5 @@
 import { db, SESSION_TABLE_NAME } from "./db";
-import { PutCommand, QueryCommand, DeleteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { PutCommand, QueryCommand, DeleteCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { type AppBskyActorDefs } from "@atcute/bluesky";
 import type { Handle } from "@atcute/lexicons/syntax";
 
@@ -130,4 +130,28 @@ export async function deleteAssociation(uuid: string, did: string) {
       Key: { uuid, did },
     })
   );
+}
+
+// Commit both positions together. Reject stale positions or deleted rows.
+export async function swapPositions(uuid: string, first: IdentityAssociation, second: IdentityAssociation, index: number) {
+  const update = (item: IdentityAssociation, position: number) => ({
+    Update: {
+      TableName: SESSION_TABLE_NAME,
+      Key: { uuid, did: item.did },
+      UpdateExpression: 'SET sortOrder = :next',
+      ConditionExpression: item.sortOrder == null
+        ? 'attribute_exists(did) AND attribute_not_exists(sortOrder)'
+        : 'sortOrder = :current',
+      ExpressionAttributeValues: {
+        ':next': position,
+        ...(item.sortOrder == null ? {} : { ':current': item.sortOrder }),
+      },
+    },
+  });
+  await db.send(new TransactWriteCommand({
+    TransactItems: [
+      update(first, second.sortOrder ?? index + 1),
+      update(second, first.sortOrder ?? index),
+    ],
+  }));
 }

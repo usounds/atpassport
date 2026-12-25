@@ -21,7 +21,7 @@
   align-items: center;
   gap: 8px;
   padding: 12px 18px;
-  background: #1d3f72;
+  background: var(--mantine-primary-color-filled);
   color: #fff;
 }
 
@@ -35,7 +35,7 @@
   margin-left: auto;
   font-size: 11px;
   letter-spacing: 0.28em;
-  color: #f3d27a;
+  color: var(--passport-gold);
 }
 
 .page {
@@ -81,7 +81,7 @@
 
 .fields .handle {
   font-size: clamp(13px, 4.3vw, 17px);
-  color: light-dark(#1d5fbf, #8cc4ff);
+  color: var(--passport-ink);
 }
 
 @media (max-width: 380px) {

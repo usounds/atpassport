@@ -95,7 +95,7 @@ export function AuthSuggestedAccountItem({
             radius="md"
             className="picker-item-hoverable"
             style={{
-              border: '2px solid var(--mantine-color-blue-filled)',
+              border: '2px solid var(--passport-ink)',
               backgroundColor: 'var(--mantine-color-blue-light)',
             }}
           >

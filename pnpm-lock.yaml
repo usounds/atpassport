@@ -187,29 +187,29 @@ importers:
   packages/frontend:
     dependencies:
       '@atcute/bluesky':
-        specifier: ^5.0.3
-        version: 5.0.3(@atcute/lexicons@3.0.1)
+        specifier: ^5.0.4
+        version: 5.0.4(@atcute/lexicons@3.0.2)
       '@atcute/client':
         specifier: ^6.0.0
-        version: 6.0.0(@atcute/lexicons@3.0.1)(typescript@6.0.3)
+        version: 6.0.0(@atcute/lexicons@3.0.2)(typescript@6.0.3)
       '@atcute/identity-resolver-node':
-        specifier: ^3.0.0
-        version: 3.0.0(@atcute/identity-resolver@3.0.1(@atcute/identity@3.0.1(@atcute/lexicons@3.0.1)(typescript@6.0.3))(@atcute/lexicons@3.0.1)(typescript@6.0.3))(@atcute/identity@3.0.1(@atcute/lexicons@3.0.1)(typescript@6.0.3))(@atcute/lexicons@3.0.1)
-      '@atcute/lexicons':
         specifier: ^3.0.1
-        version: 3.0.1
+        version: 3.0.1(@atcute/identity-resolver@3.0.2(@atcute/identity@3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/identity@3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)
+      '@atcute/lexicons':
+        specifier: ^3.0.2
+        version: 3.0.2
       '@atcute/oauth-browser-client':
-        specifier: ^7.0.1
-        version: 7.0.1(@atcute/identity-resolver@3.0.1(@atcute/identity@3.0.1(@atcute/lexicons@3.0.1)(typescript@6.0.3))(@atcute/lexicons@3.0.1)(typescript@6.0.3))(@atcute/lexicons@3.0.1)(typescript@6.0.3)
+        specifier: ^7.0.3
+        version: 7.0.3(@atcute/identity-resolver@3.0.2(@atcute/identity@3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)(typescript@6.0.3)
       '@atpassport/client':
         specifier: workspace:*
         version: link:../atpassport-client
       '@aws-sdk/client-dynamodb':
-        specifier: ^3.1196.0
-        version: 3.1196.0
+        specifier: ^3.1197.0
+        version: 3.1197.0
       '@aws-sdk/lib-dynamodb':
-        specifier: ^3.1196.0
-        version: 3.1196.0
+        specifier: ^3.1197.0
+        version: 3.1197.0
       '@emotion/react':
         specifier: ^11.14.0
         version: 11.14.0(@types/react@19.2.14)(react@19.2.5)
@@ -217,14 +217,14 @@ importers:
         specifier: ^11.14.1
         version: 11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.5))(@types/react@19.2.14)(react@19.2.5)
       '@mantine/core':
-        specifier: ^9.9.1
-        version: 9.9.1(@mantine/hooks@9.9.1(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
+        specifier: ^9.9.2
+        version: 9.9.2(@mantine/hooks@9.9.2(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
       '@mantine/hooks':
-        specifier: ^9.9.1
-        version: 9.9.1(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
+        specifier: ^9.9.2
+        version: 9.9.2(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
       '@mantine/notifications':
-        specifier: ^9.9.1
-        version: 9.9.1(@mantine/core@9.9.1(@mantine/hooks@9.9.1(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(@mantine/hooks@9.9.1(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
+        specifier: ^9.9.2
+        version: 9.9.2(@mantine/core@9.9.2(@mantine/hooks@9.9.2(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(@mantine/hooks@9.9.2(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
       '@tabler/icons-react':
         specifier: ^3.61.0
         version: 3.61.0(react@19.2.5)
@@ -284,14 +284,14 @@ importers:
         version: 5.1.1(@types/react@19.2.14)(react@19.2.5)
     devDependencies:
       '@atcute/crypto':
-        specifier: ^3.1.0
-        version: 3.1.0
+        specifier: ^3.1.1
+        version: 3.1.1
       '@atcute/identity':
-        specifier: ^3.0.1
-        version: 3.0.1(@atcute/lexicons@3.0.1)(typescript@6.0.3)
+        specifier: ^3.0.2
+        version: 3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3)
       '@atcute/identity-resolver':
-        specifier: ^3.0.1
-        version: 3.0.1(@atcute/identity@3.0.1(@atcute/lexicons@3.0.1)(typescript@6.0.3))(@atcute/lexicons@3.0.1)(typescript@6.0.3)
+        specifier: ^3.0.2
+        version: 3.0.2(@atcute/identity@3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)(typescript@6.0.3)
       '@atcute/uint8array':
         specifier: ^1.2.2
         version: 1.2.2
@@ -388,8 +388,8 @@ packages:
     peerDependencies:
       '@atcute/lexicons': ^3.0.0
 
-  '@atcute/bluesky@5.0.3':
-    resolution: {integrity: sha512-Ap1xi9lGhKZh0IHfrpQK/a6HOGgmtLEPxjsnyVHmDxCnr/M2zv58SmIWG2cjyY1HrKzmR3fPxPU1WAb3oAZtdQ==}
+  '@atcute/bluesky@5.0.4':
+    resolution: {integrity: sha512-2bQLtsTFsIp0tBLgQBDX6X+azFSJQ1hkAbYhzGcO2l7DNRqFvUcg/Nex3Lp86hthS0uymzVhOCo7VaRVBGZwWA==}
     peerDependencies:
       '@atcute/lexicons': ^3.0.0
 
@@ -415,11 +415,11 @@ packages:
   '@atcute/crypto@2.4.4':
     resolution: {integrity: sha512-Yc7lXz4ndDjbs+/WrKeGS+sVEr+sx8xi5zSVInKNl0FAEY6KbvcT+bjaU9A3erUVviFp9yEcu/1aSg/f+GPpBg==}
 
-  '@atcute/crypto@3.1.0':
-    resolution: {integrity: sha512-PxSn4sK884199K61wYwrTls3w1Z6NC4LswO4QYbGsqIF+eOfUzJCB56HhRwQf8ZPVJveJcnjFwFz3msW/VSNMA==}
+  '@atcute/crypto@3.1.1':
+    resolution: {integrity: sha512-KKabQXCuctnXeAwJynQuy2q9p3Y57f4+p8oxyOlxgb4TpIy3AWNcLjTd+wtZynEYB7DStwJ5rZ3sEd/KqdpLmg==}
 
-  '@atcute/identity-resolver-node@3.0.0':
-    resolution: {integrity: sha512-bJk5nincQXCF7FkWZOpAjuPoMyYYsDNldzTtIuITSAdVEn2e1bAbcwSWxTDRKWMiPSn8R7VyQotkOLRBPu4WkA==}
+  '@atcute/identity-resolver-node@3.0.1':
+    resolution: {integrity: sha512-/xGRyna9oNIZWhItV/6QHgiMpjOucyGwvr2ZUOEETynAMWYwRDab4vgrmD3MfBxZkWU5amR6y3k/FLE2E2A9dg==}
     peerDependencies:
       '@atcute/identity': ^3.0.0
       '@atcute/identity-resolver': ^3.0.0
@@ -431,8 +431,8 @@ packages:
       '@atcute/identity': ^1.0.0
       '@atcute/lexicons': ^1.0.0
 
-  '@atcute/identity-resolver@3.0.1':
-    resolution: {integrity: sha512-9omWCVxeG4Ur6DVn7NxFSZ/Zjl3xzPeG6E/AoCovTuKv09lSVdWX+ClADmGDfjV1iq/GTUXRvkRXI0CmMbp+iQ==}
+  '@atcute/identity-resolver@3.0.2':
+    resolution: {integrity: sha512-kaNeMYyMfO50v/NquUchljs2Vb//YQruPwPeF9d0l8V/v3zyLQBiXiTlkFCoUADwZsfruaWteWYveqjWHLnGMQ==}
     peerDependencies:
       '@atcute/identity': ^3.0.0
       '@atcute/lexicons': ^3.0.0
@@ -442,8 +442,8 @@ packages:
     peerDependencies:
       '@atcute/lexicons': ^1.0.0
 
-  '@atcute/identity@3.0.1':
-    resolution: {integrity: sha512-N2JYSRRFs0jbou92B00QuUPmYBT0S4zBWVuJvXzBuGw429wsNSuTfJtfEthE/9cjjecJYnswrSNRBORvzrTlgA==}
+  '@atcute/identity@3.0.2':
+    resolution: {integrity: sha512-5b+ZSiZd8FK9bbZPGFeYU9Zn2x+9lEZvhrI5M3A5FIZnhtDjyIp/fa8az5M1A1aQC4hk4usmdbQ//EiWiqQ+gg==}
     peerDependencies:
       '@atcute/lexicons': ^3.0.0
 
@@ -467,8 +467,8 @@ packages:
   '@atcute/lexicons@1.3.1':
     resolution: {integrity: sha512-2JVxDmHt+QwsUoPyVYWIN7ZLRLfLx4GeJxKFjA9ofStuby9hCMv7Q4GAPIXuJD8wPv8vrnhr1yRNQhiJX+bthw==}
 
-  '@atcute/lexicons@3.0.1':
-    resolution: {integrity: sha512-cpf+WQk1vSSJe/HK7wKZbxex9asyAUkLYhaSIsbJRVx4XVe42HF+POnLxoEM4C6IoKdMU+BtBiy8TCnlRp5O5g==}
+  '@atcute/lexicons@3.0.2':
+    resolution: {integrity: sha512-1XVdGQOko3XlfbV51NhV54z08E3F2nY2HCdVFFWMrnRoa0P9jUvplV4RGciqdAVXbrrIYQIDdk+atoDjyDxWYg==}
 
   '@atcute/mst@1.1.1':
     resolution: {integrity: sha512-QWoW69Pg5RWrc0B98Cp5K4UjeXI+2vzBrWmoBUW4nSR51LsamOnG9HsWovcOoCRhnj1ZYAMlnAc5Eh8+gJFoSA==}
@@ -479,8 +479,11 @@ packages:
   '@atcute/multibase@1.2.5':
     resolution: {integrity: sha512-cReTONgYpQo/VHD3ZmzPNoyBKJgSk1J4h//cvvdVVJBMar+SjlQ/sUXeTjQfuyfmDKv+TLKhmutLcvbMcQ9Rvw==}
 
-  '@atcute/oauth-browser-client@7.0.1':
-    resolution: {integrity: sha512-hDg6gGqSPFRpmMKyMCwI7ErIoUnTNUgalTUd4z7xmFtCIbTQ+23XxHfTt0olwff2hhF1xDGjNE6Qy3MvqF55uw==}
+  '@atcute/multibase@1.2.6':
+    resolution: {integrity: sha512-Lm56To8GpvLAQE1gJfrLUulRPvfVMvcjso2dJeMDPD8MQ+L5tvJLS7/NgjUhyBRo1OnXx8dzE9RGyA91e9iyAg==}
+
+  '@atcute/oauth-browser-client@7.0.3':
+    resolution: {integrity: sha512-Z+iqQ56v+e0Udj4ipgV+lDjRZuaa7shdXh/B3wHXJRlhRyD4uWIbm0q5PApsV5P6h2desnyolApjclos5zgRlg==}
     peerDependencies:
       '@atcute/identity-resolver': ^3.0.0
       '@atcute/lexicons': ^3.0.0
@@ -498,8 +501,8 @@ packages:
   '@atcute/util-fetch@1.0.5':
     resolution: {integrity: sha512-qjHj01BGxjSjIFdPiAjSARnodJIIyKxnCMMEcXMESo9TAyND6XZQqrie5fia+LlYWVXdpsTds8uFQwc9jdKTig==}
 
-  '@atcute/util-fetch@2.1.1':
-    resolution: {integrity: sha512-x9IftJjDUGXP8u8ITDFKHweM3FQymRemATo15DEKiDmspzIIutoEG6If0fvG6+x0HMMnWXiO9D7sQh2+/MYEqA==}
+  '@atcute/util-fetch@2.2.0':
+    resolution: {integrity: sha512-V7+AJUg+P23IkAEBlE2IMpeH76K0SYarhtbYxLXYTxpDtP7L4ss0mPoJqbAcYvh7VIitV6lOyCYWLuhJxtP+Pw==}
 
   '@atcute/util-text@1.3.5':
     resolution: {integrity: sha512-FomXB8I4MqWCOiQTzn3ITuuhwl+ZhZZOm14VJAevSAvnkswwlo0w1jHCrDCQpMRlEvuJ4y/LBikLxj8mdalABg==}
@@ -507,8 +510,8 @@ packages:
   '@atcute/varint@2.0.3':
     resolution: {integrity: sha512-z+tnyZvNvdDLzfXP2ufY40stWeYBh5U7xs5LKWljSDtL2XenJHDXOBk1suQ8PTibW3Sk0yAejt14YY6VDP8PhA==}
 
-  '@aws-sdk/client-dynamodb@3.1196.0':
-    resolution: {integrity: sha512-2Aws/umbC0p6yqt+f+1UNIk1VgX3P27k3u3ePJoYxYDjgmfioIICxD6UWA4YXDFIR57k6z69cRfqQaNiUq+lag==}
+  '@aws-sdk/client-dynamodb@3.1197.0':
+    resolution: {integrity: sha512-IYsuA6EhVWOm2L6xPiYnsvCvHGjoORR1z/bLzw4ezdiL/Ldxg7Jcj4qoaDsJPy2hh2bsbB4BISkRlkji44/eLA==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-lambda@3.1194.0':
@@ -559,8 +562,8 @@ packages:
     resolution: {integrity: sha512-8q1ICxcDjHId3bBryuu/j+1L9y5/3uQnwzLDt5j2ElcjZSoWmFtymdJy7OjLrluSMe0Z4mq5bcH4fxBXvlEHfw==}
     engines: {node: '>=20.0.0'}
 
-  '@aws-sdk/lib-dynamodb@3.1196.0':
-    resolution: {integrity: sha512-tPxlYSPktrD99SknKJ+HIgS/H7pNYDijZfQVUbWzRa8JqzKIIeMvkelLpihyBkfSXvisdKPJB310Z3jSvwQ3Gw==}
+  '@aws-sdk/lib-dynamodb@3.1197.0':
+    resolution: {integrity: sha512-KPFQSRJUyxEk2BXcg1b+zE87/2qf3BbIrqA6GVGyrKr4vfQH1n0UfXjppk1AcfDDQoCzaosuUarZ2Bxg/iBeBw==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/middleware-endpoint-discovery@3.972.43':
@@ -575,8 +578,8 @@ packages:
     resolution: {integrity: sha512-Qsy2NibCVCoacZk3thQzWJ9OIsec64cCRhH+6vO/ugqty71Km/w+vnqX4dcJzj6ExaTmE4C1t6qei8Xg6I0W7w==}
     engines: {node: '>=20.0.0'}
 
-  '@aws-sdk/token-providers@3.1196.0':
-    resolution: {integrity: sha512-Bywq3pfLSua+iSWROLZ4Xc4ZoMyNAg5xmWrjhRU/M3FG9/MQCys8+p11u8yd0r2GL6w0uysTTvSjBrbpfsOtVg==}
+  '@aws-sdk/token-providers@3.1197.0':
+    resolution: {integrity: sha512-EpY4tCwWVPuP5f+w25TsKDt6UvewB/1PBbhb3KJp2+euNXkbW6OvcpBvwZfO5KYJnp5nYX4yc7u6oMCg+LsoZA==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/types@3.975.2':
@@ -1235,29 +1238,29 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@mantine/core@9.9.1':
-    resolution: {integrity: sha512-lYIznzrcdky/bdUKU4ThX7ixaMioqwNIVkSr11SAQZF6OSbHJO2N3IFttT4b+7RI4tAFAKF4AAQFt9rnvl35bw==}
+  '@mantine/core@9.9.2':
+    resolution: {integrity: sha512-DhzRQO9TJDHTAyfhWcMKufWrjl9hfGUibD7rVKSAezHzz65UZn/m0ZniFogYhMtRarQiGYK+WU1xTvBYM9XrWA==}
     peerDependencies:
-      '@mantine/hooks': 9.9.1
+      '@mantine/hooks': 9.9.2
       react: 19.2.5
       react-dom: 19.2.5
 
-  '@mantine/hooks@9.9.1':
-    resolution: {integrity: sha512-kugNec0Gd0Q5o0sRAQjPRHX+ItbYf42KkjaWS4b8WzQB9BCznpWaZvBjenOF6eTgwjnId0rjiI8GmSVE04yMMw==}
+  '@mantine/hooks@9.9.2':
+    resolution: {integrity: sha512-1CC1enLKlQ8n9x5lAV/ejhL+Wq8ie6Jtu8oSRiHuVJ0wjKRo+5I5y5ApRbuFVDImCkZBRsmKAMmcHw1d2Itg2w==}
     peerDependencies:
       react: 19.2.5
       react-dom: 19.2.5
 
-  '@mantine/notifications@9.9.1':
-    resolution: {integrity: sha512-nEzq7fzAeqhiwQ38bfZe2jt83FKeUoshbhX/3e3ic5lzrmunmkDyGB64lPe1I5Gll2Qy7Vw1bSsz9ncPeMzCCQ==}
+  '@mantine/notifications@9.9.2':
+    resolution: {integrity: sha512-qe7UZxSLrL9+dUAy+hK5NNBNfRdayMq+0v7Ez3A9f9VMqbEOup5pDn8Qhgi+w7Y2zuQnLRaMUwpAG3H3jixLHA==}
     peerDependencies:
-      '@mantine/core': 9.9.1
-      '@mantine/hooks': 9.9.1
+      '@mantine/core': 9.9.2
+      '@mantine/hooks': 9.9.2
       react: 19.2.5
       react-dom: 19.2.5
 
-  '@mantine/store@9.9.1':
-    resolution: {integrity: sha512-noGmLp+t7TGoYGsOBYgdmpf319OnQSZoAmTVGIn2cFZICQwlmBujO7J3xsuKa6k+9nsI0tiFQwF/YecqF4ISow==}
+  '@mantine/store@9.9.2':
+    resolution: {integrity: sha512-yhFdvL6deH/gMYWsFmIc4gMFLi62Y+9EjjxelWro0jKRRbu3jdadddozK7YEhN+87kZLQVrdz5Tzc/NkOqeQsg==}
     peerDependencies:
       react: 19.2.5
 
@@ -2155,8 +2158,8 @@ packages:
     resolution: {integrity: sha512-e9PamQeZQ8a69fJwJ4jX18GIGFUgnax2uKBVWJlXznN7wJI8crevWDo3hKIDE5Yw9MAwlb7ICG/uV3DAq4EfsQ==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
-  '@ungap/structured-clone@1.4.0':
-    resolution: {integrity: sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ==}
+  '@ungap/structured-clone@1.4.1':
+    resolution: {integrity: sha512-Xbfi8Fb8nlnv2fxnjYiTB2lBaeXxMK6v7n+mQsSAZ6F1I8GA8Bv5j01/rjIPswXU2tRL34ZdWBqMYDpGxPpNcA==}
 
   '@unrs/resolver-binding-android-arm-eabi@1.13.0':
     resolution: {integrity: sha512-60E5mvmIiW+i1E/HYeSX4iE4A8s9NJSGYPu7UM0DJght1c2tTkWwuyDyAwzsEXhKM/XbbndfnTiXdfrf27d2hw==}
@@ -4358,8 +4361,8 @@ packages:
     resolution: {integrity: sha512-kXs9Go0cah0qHVV2v389IXQLdLCeE1xfFtjOAF+iobu0OIoG1pje8At2vMHyaPMiPMnG/LWP50twML21eMcAag==}
     engines: {node: '>= 0.4'}
 
-  node-releases@2.0.70:
-    resolution: {integrity: sha512-y/7KPRPlbPTIQqq+nXYiP3FPcnKP/9jGrMDENgjy72T2S6XhtnSjry0wbQhi7h/CR5BuR5Q4gN7zURnq9BEWIA==}
+  node-releases@2.0.71:
+    resolution: {integrity: sha512-cStaBkGexA4a3nKGgUOEwSMTmRkRtj6KQGFAPpa/erYWTA72Hkc63mAP1pAC+TA96cdXdGbX5mKDojzdqRR1Kg==}
     engines: {node: '>=18'}
 
   npm-check-updates@23.1.1:
@@ -5472,8 +5475,8 @@ packages:
     resolution: {integrity: sha512-YAsrLMIlhfSCm9rga5TZsJ1mXgahs7N0qOTokzU8mFz35hUrYMvVkaEPefI3rEb/vkAWAOj1Km/qdije9RC1kQ==}
     engines: {node: '>=20'}
 
-  update-browserslist-db@1.4.0:
-    resolution: {integrity: sha512-WPJuOnjI9FWDct4fB+ej4Mz8opLaw5CDcZ2t44tFZ0vIQVYWzBhWR3mkixuUj/A7+vY4V9+ApOZ2YYLwdgq46w==}
+  update-browserslist-db@1.4.1:
+    resolution: {integrity: sha512-6wmRjs6dnDMdO/Lez70VsBVHFnnKnhH2klppmVds65i3Pf4U93jaxLp789FgG0lJcAdED7bvxPSK5HFDvbMlzQ==}
     hasBin: true
     peerDependencies:
       browserslist: '>= 4.21.0'
@@ -5839,14 +5842,14 @@ snapshots:
 
   '@aklinker1/zero-zip@1.0.1': {}
 
-  '@atcute/atproto@5.0.0(@atcute/lexicons@3.0.1)':
+  '@atcute/atproto@5.0.0(@atcute/lexicons@3.0.2)':
     dependencies:
-      '@atcute/lexicons': 3.0.1
+      '@atcute/lexicons': 3.0.2
 
-  '@atcute/bluesky@5.0.3(@atcute/lexicons@3.0.1)':
+  '@atcute/bluesky@5.0.4(@atcute/lexicons@3.0.2)':
     dependencies:
-      '@atcute/atproto': 5.0.0(@atcute/lexicons@3.0.1)
-      '@atcute/lexicons': 3.0.1
+      '@atcute/atproto': 5.0.0(@atcute/lexicons@3.0.2)
+      '@atcute/lexicons': 3.0.2
 
   '@atcute/car@5.1.2(@atcute/cbor@2.3.7(@atcute/cid@2.5.0))(@atcute/cid@2.5.0)':
     dependencies:
@@ -5858,7 +5861,7 @@ snapshots:
   '@atcute/cbor@2.3.7(@atcute/cid@2.5.0)':
     dependencies:
       '@atcute/cid': 2.5.0
-      '@atcute/multibase': 1.2.5
+      '@atcute/multibase': 1.2.6
       '@atcute/uint8array': 1.2.2
 
   '@atcute/cid@2.5.0':
@@ -5866,30 +5869,30 @@ snapshots:
       '@atcute/multibase': 1.2.5
       '@atcute/uint8array': 1.2.2
 
-  '@atcute/client@6.0.0(@atcute/lexicons@3.0.1)(typescript@6.0.3)':
+  '@atcute/client@6.0.0(@atcute/lexicons@3.0.2)(typescript@6.0.3)':
     dependencies:
-      '@atcute/identity': 3.0.1(@atcute/lexicons@3.0.1)(typescript@6.0.3)
-      '@atcute/lexicons': 3.0.1
+      '@atcute/identity': 3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3)
+      '@atcute/lexicons': 3.0.2
     transitivePeerDependencies:
       - typescript
 
   '@atcute/crypto@2.4.4':
     dependencies:
-      '@atcute/multibase': 1.2.5
+      '@atcute/multibase': 1.2.6
       '@atcute/uint8array': 1.2.2
       '@noble/secp256k1': 3.3.0
 
-  '@atcute/crypto@3.1.0':
+  '@atcute/crypto@3.1.1':
     dependencies:
-      '@atcute/multibase': 1.2.5
+      '@atcute/multibase': 1.2.6
       '@atcute/uint8array': 1.2.2
       '@noble/secp256k1': 3.3.0
 
-  '@atcute/identity-resolver-node@3.0.0(@atcute/identity-resolver@3.0.1(@atcute/identity@3.0.1(@atcute/lexicons@3.0.1)(typescript@6.0.3))(@atcute/lexicons@3.0.1)(typescript@6.0.3))(@atcute/identity@3.0.1(@atcute/lexicons@3.0.1)(typescript@6.0.3))(@atcute/lexicons@3.0.1)':
+  '@atcute/identity-resolver-node@3.0.1(@atcute/identity-resolver@3.0.2(@atcute/identity@3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/identity@3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)':
     dependencies:
-      '@atcute/identity': 3.0.1(@atcute/lexicons@3.0.1)(typescript@6.0.3)
-      '@atcute/identity-resolver': 3.0.1(@atcute/identity@3.0.1(@atcute/lexicons@3.0.1)(typescript@6.0.3))(@atcute/lexicons@3.0.1)(typescript@6.0.3)
-      '@atcute/lexicons': 3.0.1
+      '@atcute/identity': 3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3)
+      '@atcute/identity-resolver': 3.0.2(@atcute/identity@3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)(typescript@6.0.3)
+      '@atcute/lexicons': 3.0.2
 
   '@atcute/identity-resolver@1.2.3(@atcute/identity@1.1.5(@atcute/lexicons@1.3.1))(@atcute/lexicons@1.3.1)':
     dependencies:
@@ -5898,11 +5901,11 @@ snapshots:
       '@atcute/util-fetch': 1.0.5
       '@badrap/valita': 0.4.6
 
-  '@atcute/identity-resolver@3.0.1(@atcute/identity@3.0.1(@atcute/lexicons@3.0.1)(typescript@6.0.3))(@atcute/lexicons@3.0.1)(typescript@6.0.3)':
+  '@atcute/identity-resolver@3.0.2(@atcute/identity@3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)(typescript@6.0.3)':
     dependencies:
-      '@atcute/identity': 3.0.1(@atcute/lexicons@3.0.1)(typescript@6.0.3)
-      '@atcute/lexicons': 3.0.1
-      '@atcute/util-fetch': 2.1.1(typescript@6.0.3)
+      '@atcute/identity': 3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3)
+      '@atcute/lexicons': 3.0.2
+      '@atcute/util-fetch': 2.2.0(typescript@6.0.3)
       valibot: 1.6.0(typescript@6.0.3)
     transitivePeerDependencies:
       - typescript
@@ -5912,9 +5915,9 @@ snapshots:
       '@atcute/lexicons': 1.3.1
       '@badrap/valita': 0.4.6
 
-  '@atcute/identity@3.0.1(@atcute/lexicons@3.0.1)(typescript@6.0.3)':
+  '@atcute/identity@3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3)':
     dependencies:
-      '@atcute/lexicons': 3.0.1
+      '@atcute/lexicons': 3.0.2
       valibot: 1.6.0(typescript@6.0.3)
     transitivePeerDependencies:
       - typescript
@@ -5964,7 +5967,7 @@ snapshots:
       '@standard-schema/spec': 1.1.0
       esm-env: 1.2.2
 
-  '@atcute/lexicons@3.0.1':
+  '@atcute/lexicons@3.0.2':
     dependencies:
       '@atcute/uint8array': 1.2.2
       '@atcute/util-text': 1.3.5
@@ -5982,12 +5985,16 @@ snapshots:
     dependencies:
       '@atcute/uint8array': 1.2.2
 
-  '@atcute/oauth-browser-client@7.0.1(@atcute/identity-resolver@3.0.1(@atcute/identity@3.0.1(@atcute/lexicons@3.0.1)(typescript@6.0.3))(@atcute/lexicons@3.0.1)(typescript@6.0.3))(@atcute/lexicons@3.0.1)(typescript@6.0.3)':
+  '@atcute/multibase@1.2.6':
     dependencies:
-      '@atcute/client': 6.0.0(@atcute/lexicons@3.0.1)(typescript@6.0.3)
-      '@atcute/identity-resolver': 3.0.1(@atcute/identity@3.0.1(@atcute/lexicons@3.0.1)(typescript@6.0.3))(@atcute/lexicons@3.0.1)(typescript@6.0.3)
-      '@atcute/lexicons': 3.0.1
-      '@atcute/multibase': 1.2.5
+      '@atcute/uint8array': 1.2.2
+
+  '@atcute/oauth-browser-client@7.0.3(@atcute/identity-resolver@3.0.2(@atcute/identity@3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)(typescript@6.0.3)':
+    dependencies:
+      '@atcute/client': 6.0.0(@atcute/lexicons@3.0.2)(typescript@6.0.3)
+      '@atcute/identity-resolver': 3.0.2(@atcute/identity@3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)(typescript@6.0.3)
+      '@atcute/lexicons': 3.0.2
+      '@atcute/multibase': 1.2.6
       '@atcute/uint8array': 1.2.2
     transitivePeerDependencies:
       - typescript
@@ -6008,7 +6015,7 @@ snapshots:
     dependencies:
       '@badrap/valita': 0.4.6
 
-  '@atcute/util-fetch@2.1.1(typescript@6.0.3)':
+  '@atcute/util-fetch@2.2.0(typescript@6.0.3)':
     dependencies:
       valibot: 1.6.0(typescript@6.0.3)
     transitivePeerDependencies:
@@ -6020,7 +6027,7 @@ snapshots:
 
   '@atcute/varint@2.0.3': {}
 
-  '@aws-sdk/client-dynamodb@3.1196.0':
+  '@aws-sdk/client-dynamodb@3.1197.0':
     dependencies:
       '@aws-sdk/core': 3.982.2
       '@aws-sdk/credential-provider-node': 3.973.2
@@ -6125,7 +6132,7 @@ snapshots:
     dependencies:
       '@aws-sdk/core': 3.982.2
       '@aws-sdk/nested-clients': 3.998.10
-      '@aws-sdk/token-providers': 3.1196.0
+      '@aws-sdk/token-providers': 3.1197.0
       '@aws-sdk/types': 3.975.2
       '@smithy/core': 3.43.3
       '@smithy/types': 4.21.0
@@ -6152,11 +6159,11 @@ snapshots:
       mnemonist: 0.38.3
       tslib: 2.9.1
 
-  '@aws-sdk/lib-dynamodb@3.1196.0':
+  '@aws-sdk/lib-dynamodb@3.1197.0':
     dependencies:
-      '@aws-sdk/client-dynamodb': 3.1196.0
+      '@aws-sdk/client-dynamodb': 3.1197.0
       '@aws-sdk/core': 3.982.2
-      '@aws-sdk/util-dynamodb': 3.996.11(@aws-sdk/client-dynamodb@3.1196.0)
+      '@aws-sdk/util-dynamodb': 3.996.11(@aws-sdk/client-dynamodb@3.1197.0)
       '@smithy/core': 3.43.3
       '@smithy/types': 4.21.0
       tslib: 2.9.1
@@ -6187,7 +6194,7 @@ snapshots:
       '@smithy/types': 4.21.0
       tslib: 2.9.1
 
-  '@aws-sdk/token-providers@3.1196.0':
+  '@aws-sdk/token-providers@3.1197.0':
     dependencies:
       '@aws-sdk/core': 3.982.2
       '@aws-sdk/nested-clients': 3.998.10
@@ -6201,9 +6208,9 @@ snapshots:
       '@smithy/types': 4.21.0
       tslib: 2.9.1
 
-  '@aws-sdk/util-dynamodb@3.996.11(@aws-sdk/client-dynamodb@3.1196.0)':
+  '@aws-sdk/util-dynamodb@3.996.11(@aws-sdk/client-dynamodb@3.1197.0)':
     dependencies:
-      '@aws-sdk/client-dynamodb': 3.1196.0
+      '@aws-sdk/client-dynamodb': 3.1197.0
       tslib: 2.9.1
 
   '@aws-sdk/xml-builder@3.972.45':
@@ -6776,10 +6783,10 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@mantine/core@9.9.1(@mantine/hooks@9.9.1(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)':
+  '@mantine/core@9.9.2(@mantine/hooks@9.9.2(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)':
     dependencies:
       '@floating-ui/react': 0.27.20(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
-      '@mantine/hooks': 9.9.1(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
+      '@mantine/hooks': 9.9.2(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
       clsx: 2.1.1
       react: 19.2.5
       react-dom: 19.2.5(react@19.2.5)
@@ -6789,21 +6796,21 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react'
 
-  '@mantine/hooks@9.9.1(react-dom@19.2.5(react@19.2.5))(react@19.2.5)':
+  '@mantine/hooks@9.9.2(react-dom@19.2.5(react@19.2.5))(react@19.2.5)':
     dependencies:
       react: 19.2.5
       react-dom: 19.2.5(react@19.2.5)
 
-  '@mantine/notifications@9.9.1(@mantine/core@9.9.1(@mantine/hooks@9.9.1(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(@mantine/hooks@9.9.1(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(react-dom@19.2.5(react@19.2.5))(react@19.2.5)':
+  '@mantine/notifications@9.9.2(@mantine/core@9.9.2(@mantine/hooks@9.9.2(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(@mantine/hooks@9.9.2(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(react-dom@19.2.5(react@19.2.5))(react@19.2.5)':
     dependencies:
-      '@mantine/core': 9.9.1(@mantine/hooks@9.9.1(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
-      '@mantine/hooks': 9.9.1(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
-      '@mantine/store': 9.9.1(react@19.2.5)
+      '@mantine/core': 9.9.2(@mantine/hooks@9.9.2(react-dom@19.2.5(react@19.2.5))(react@19.2.5))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
+      '@mantine/hooks': 9.9.2(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
+      '@mantine/store': 9.9.2(react@19.2.5)
       react: 19.2.5
       react-dom: 19.2.5(react@19.2.5)
       react-transition-group: 4.4.5(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
 
-  '@mantine/store@9.9.1(react@19.2.5)':
+  '@mantine/store@9.9.2(react@19.2.5)':
     dependencies:
       react: 19.2.5
 
@@ -7549,7 +7556,7 @@ snapshots:
       '@typescript-eslint/types': 8.77.0
       eslint-visitor-keys: 5.0.1
 
-  '@ungap/structured-clone@1.4.0': {}
+  '@ungap/structured-clone@1.4.1': {}
 
   '@unrs/resolver-binding-android-arm-eabi@1.13.0':
     optional: true
@@ -7978,8 +7985,8 @@ snapshots:
       baseline-browser-mapping: 2.11.46
       caniuse-lite: 1.0.30001835
       electron-to-chromium: 1.5.514
-      node-releases: 2.0.70
-      update-browserslist-db: 1.4.0(browserslist@4.30.0)
+      node-releases: 2.0.71
+      update-browserslist-db: 1.4.1(browserslist@4.30.0)
 
   buffer-crc32@1.0.0: {}
 
@@ -9773,7 +9780,7 @@ snapshots:
     dependencies:
       '@types/hast': 3.0.5
       '@types/mdast': 4.0.4
-      '@ungap/structured-clone': 1.4.0
+      '@ungap/structured-clone': 1.4.1
       devlop: 1.1.0
       micromark-util-sanitize-uri: 2.0.1
       trim-lines: 3.0.1
@@ -10126,7 +10133,7 @@ snapshots:
       object.entries: 1.1.9
       semver: 6.3.2
 
-  node-releases@2.0.70: {}
+  node-releases@2.0.71: {}
 
   npm-check-updates@23.1.1: {}
 
@@ -11405,7 +11412,7 @@ snapshots:
 
   upath@3.0.8: {}
 
-  update-browserslist-db@1.4.0(browserslist@4.30.0):
+  update-browserslist-db@1.4.1(browserslist@4.30.0):
     dependencies:
       browserslist: 4.30.0
       escalade: 3.2.0

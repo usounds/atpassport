@@ -85,7 +85,8 @@ export const viewport: Viewport = {
   themeColor: '#000000',
 };
 
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
+import { SESSION_COOKIE_NAME } from '@/lib/session';
 import { MantineThemeProvider } from '@/providers/MantineThemeProvider';
 
 export default async function RootLayout({
@@ -97,7 +98,7 @@ export default async function RootLayout({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const headersList = await headers();
+  const [headersList, cookieStore] = await Promise.all([headers(), cookies()]);
   const nonce = headersList.get('x-nonce') ?? undefined;
   const messages = await getMessages();
   const colorScheme = 'light';
@@ -135,7 +136,7 @@ export default async function RootLayout({
       <body className={`${geistSans.variable} ${geistMono.variable} ${displayFont.variable}`}>
         <NextIntlClientProvider messages={messages}>
           <MantineThemeProvider defaultColorScheme={colorScheme} nonce={nonce}>
-            <FedCmSessionMigration />
+            {cookieStore.has(SESSION_COOKIE_NAME) && <FedCmSessionMigration />}
             <NextTopLoader color="#58A7F6" showSpinner={false} height={3} nonce={nonce} />
             <Notifications position="top-right" zIndex={1000} />
             <Stack gap={0} style={{ minHeight: '100vh' }}>

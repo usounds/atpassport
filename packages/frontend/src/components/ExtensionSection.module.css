@@ -7,7 +7,7 @@
   padding: clamp(20px, 4vw, 48px);
   border-radius: 18px;
   color: white;
-  background: repeating-radial-gradient(circle at 85% 20%, #ffffff0d 0 1px, transparent 1px 10px), #1d3f72;
+  background: repeating-radial-gradient(circle at 85% 20%, #ffffff0d 0 1px, transparent 1px 10px), var(--mantine-primary-color-filled);
 }
 
 @media (max-width: 48em) {

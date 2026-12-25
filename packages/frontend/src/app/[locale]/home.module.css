@@ -1,3 +1,30 @@
+.cta {
+  padding-inline: 24px;
+  letter-spacing: 0.025em;
+  border: 1px solid light-dark(var(--mantine-color-blue-7), #6581a5);
+  box-shadow: 0 3px 8px #102f581a;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.cta svg {
+  color: var(--passport-gold);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cta .arrow {
+    transition: transform 240ms cubic-bezier(0.2, 0.75, 0.3, 1);
+  }
+
+  .cta:is(:hover, :focus-visible) .arrow {
+    transform: translateX(4px);
+  }
+}
+
+.cta:hover {
+  background-color: var(--mantine-primary-color-filled-hover);
+  border-color: light-dark(var(--mantine-primary-color-filled-hover), #9cb0cb);
+}
+
 .content {
   display: grid;
   gap: clamp(48px, 6vw, 80px);

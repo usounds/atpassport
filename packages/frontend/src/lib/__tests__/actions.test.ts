@@ -19,7 +19,7 @@ import {
   SESSION_COOKIE_NAME,
   setFedCmSessionCookie,
 } from '../session';
-import { getAssociations, addAssociation, updateAssociation, deleteAssociation, type AssociationWithProfile } from '../models';
+import { getAssociations, swapPositions, addAssociation, updateAssociation, deleteAssociation, type AssociationWithProfile } from '../models';
 import { resolveIdentity, resolveDidDocument } from '../atproto-server';
 import { getUuidByShareToken, deleteShareToken } from '../share';
 import { cookies, headers } from 'next/headers';
@@ -172,8 +172,8 @@ describe('Actions Library', () => {
 
       await moveAssociation('did:plc:2', 'up');
 
-      expect(updateAssociation).toHaveBeenCalledWith(mockUuid, 'did:plc:2', { sortOrder: 0 });
-      expect(updateAssociation).toHaveBeenCalledWith(mockUuid, 'did:plc:1', { sortOrder: 1 });
+      expect(swapPositions).toHaveBeenCalledWith(mockUuid,
+        { did: 'did:plc:1', sortOrder: 0 }, { did: 'did:plc:2', sortOrder: 1 }, 0);
     });
 
     it('should swap sort orders when moving down', async () => {
@@ -185,15 +185,15 @@ describe('Actions Library', () => {
 
       await moveAssociation('did:plc:1', 'down');
 
-      expect(updateAssociation).toHaveBeenCalledWith(mockUuid, 'did:plc:1', { sortOrder: 1 });
-      expect(updateAssociation).toHaveBeenCalledWith(mockUuid, 'did:plc:2', { sortOrder: 0 });
+      expect(swapPositions).toHaveBeenCalledWith(mockUuid,
+        { did: 'did:plc:1', sortOrder: 0 }, { did: 'did:plc:2', sortOrder: 1 }, 0);
     });
 
     it('should do nothing if DID not found', async () => {
       vi.mocked(getSessionUuid).mockResolvedValue(mockUuid);
       vi.mocked(getAssociations).mockResolvedValue([]);
       await moveAssociation('nonexistent' as any, 'up');
-      expect(updateAssociation).not.toHaveBeenCalled();
+      expect(swapPositions).not.toHaveBeenCalled();
     });
 
     it('should do nothing if moving up from index 0', async () => {
@@ -202,7 +202,7 @@ describe('Actions Library', () => {
         { did: 'did:plc:1', sortOrder: 0 } as unknown as AssociationWithProfile,
       ]);
       await moveAssociation('did:plc:1', 'up');
-      expect(updateAssociation).not.toHaveBeenCalled();
+      expect(swapPositions).not.toHaveBeenCalled();
     });
 
     it('should do nothing if moving down from last index', async () => {
@@ -211,7 +211,7 @@ describe('Actions Library', () => {
         { did: 'did:plc:1', sortOrder: 0 } as unknown as AssociationWithProfile,
       ]);
       await moveAssociation('did:plc:1', 'down');
-      expect(updateAssociation).not.toHaveBeenCalled();
+      expect(swapPositions).not.toHaveBeenCalled();
     });
   });
 

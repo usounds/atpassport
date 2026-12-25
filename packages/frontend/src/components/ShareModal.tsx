@@ -18,25 +18,26 @@ export function ShareModal({ opened, onClose }: ShareModalProps) {
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number>(0);
-  const [rateError, setRateError] = useState(false);
+  const [failure, setFailure] = useState<'rateLimitExceeded' | 'generateFailed' | null>(null);
 
   const generateToken = useCallback(async () => {
     setLoading(true);
-    setRateError(false);
+    setFailure(null);
     try {
       const response = await fetch('/api/share/create', { method: 'POST' });
       
       if (response.status === 429) {
-        setRateError(true);
+        setFailure('rateLimitExceeded');
         return;
       }
 
+      if (response.status !== 200) throw new Error(String(response.status));
       const data = await response.json();
-      if (data.token) {
-        setToken(data.token);
-        setTimeLeft(300); // 5 minutes
-      }
+      if (!data.token) throw new Error('Missing share token');
+      setToken(data.token);
+      setTimeLeft(300);
     } catch (error) {
+      setFailure('generateFailed');
       console.error('Failed to generate sharing token', error);
     } finally {
       setLoading(false);
@@ -49,18 +50,18 @@ export function ShareModal({ opened, onClose }: ShareModalProps) {
       const timer = setTimeout(() => {
         setToken(null);
         setTimeLeft(0);
-        setRateError(false);
+        setFailure(null);
       }, 0);
       return () => clearTimeout(timer);
     }
   }, [opened]);
 
   useEffect(() => {
-    if (opened && !token && !loading) {
+    if (opened && !token && !loading && !failure) {
       const timer = setTimeout(() => generateToken(), 0);
       return () => clearTimeout(timer);
     }
-  }, [opened, token, loading, generateToken]);
+  }, [opened, token, loading, failure, generateToken]);
 
   useEffect(() => {
     if (timeLeft > 0) {
@@ -144,21 +145,28 @@ export function ShareModal({ opened, onClose }: ShareModalProps) {
       onClose={onClose} 
       title={t('title')} 
       size="sm"
+      radius="lg"
+      styles={{
+        header: { background: 'var(--mantine-primary-color-filled)', color: 'white', borderBottom: '2px solid var(--passport-gold)' },
+        title: { fontSize: '1.2rem', fontWeight: 700, fontFamily: 'var(--font-display)' },
+        close: { color: 'white', background: '#ffffff18' },
+        body: { background: 'light-dark(#fffdf7, #282d36)' },
+      }}
       closeOnClickOutside={false}
     >
       <Stack align="center" py="md">
         {loading ? (
           <Stack align="center" py="xl">
-            <Loader size="lg" variant="dots" color="blue.6" />
+            <Loader size="lg" variant="dots" color="var(--passport-ink)" />
             <Text size="sm" c="dimmed" fw={500}>{t('generate')}...</Text>
           </Stack>
         ) : token ? (
-          <Stack gap="xl" align="center" w="100%" className="animate-slide-in">
+          <Stack gap="md" align="center" w="100%" className="animate-slide-in">
             <Paper 
               p="lg" 
               radius="lg" 
               withBorder 
-              shadow="md"
+              shadow="sm"
               style={{ 
                 backgroundColor: 'white',
                 display: 'flex',
@@ -181,7 +189,7 @@ export function ShareModal({ opened, onClose }: ShareModalProps) {
             </Paper>
             
             <Stack gap={4} align="center">
-              <Text size="sm" fw={600} c="blue.7">
+              <Text size="sm" fw={600} c="var(--mantine-color-anchor)">
                 {t('scanInstruction')}
               </Text>
               <Text size="xs" c="dimmed" ta="center" px="md">
@@ -225,19 +233,19 @@ export function ShareModal({ opened, onClose }: ShareModalProps) {
               <Center mt="xs">
                 <Group gap={6} align="center">
                   <IconDeviceMobile size={14} style={{ color: 'var(--mantine-color-orange-6)' }} />
-                  <Text size="xs" fw={500} c="orange.8" title={t('expiryNotice')}>
+                  <Text size="xs" fw={500} c="light-dark(#95400f, #ffbf80)" title={t('expiryNotice')}>
                     {t('expiryNotice')} ({formatTime(timeLeft)})
                   </Text>
                 </Group>
               </Center>
             </Stack>
           </Stack>
-        ) : rateError ? (
+        ) : failure ? (
           <Stack align="center" py="md">
             <Text size="sm" c="red" ta="center" fw={500}>
-              {t('rateLimitExceeded')}
+              {t(failure)}
             </Text>
-            <Button variant="outline" onClick={generateToken} radius="md">
+            <Button variant="outline" onClick={generateToken} radius="xl">
               {t('generate')}
             </Button>
           </Stack>

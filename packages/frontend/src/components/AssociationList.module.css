@@ -5,15 +5,15 @@
 .book {
   overflow: hidden;
   border-radius: 20px;
-  background: repeating-radial-gradient(circle at 98% 0%, light-dark(#1d3f7209, #ffffff08) 0 1px, transparent 1px 11px), light-dark(#fffdf7, #282d36);
+  background: repeating-radial-gradient(circle at 98% 0%, light-dark(color-mix(in srgb, var(--mantine-primary-color-filled) 4%, transparent), #ffffff08) 0 1px, transparent 1px 11px), light-dark(#fffdf7, #282d36);
   box-shadow: 0 20px 48px -21px #102f5855, 0 2px 5px #102f5814;
 }
 
 .cover {
   padding: 20px clamp(16px, 4vw, 28px);
   color: white;
-  background: #1d3f72;
-  border-bottom: 2px solid #f3d27a;
+  background: var(--mantine-primary-color-filled);
+  border-bottom: 2px solid var(--passport-gold);
 }
 
 .count {
@@ -106,7 +106,7 @@
   position: absolute;
   top: 18px;
   left: calc(50% - 16px);
-  color: light-dark(#1d5fbf, #8cc4ff);
+  color: var(--passport-ink);
   rotate: 40deg;
 }
 
@@ -121,4 +121,22 @@
   40% { left: 32%; transform: translateY(10px) rotate(-5deg); }
   80% { opacity: 1; }
   to { left: 94%; transform: translateY(-34px) rotate(-29deg); opacity: 0; }
+}
+
+.body {
+  padding: clamp(18px, 4vw, 28px);
+  overflow-wrap: anywhere;
+}
+
+.body :global(.mantine-Text-root[data-c="dimmed"]) {
+  color: light-dark(#536273, #c0cbd9);
+}
+
+.stamp {
+  padding: 3px 16px;
+  border: 3px double currentColor;
+  border-radius: 8px;
+  font: bold 2rem monospace;
+  letter-spacing: 0.12em;
+  color: light-dark(#ac4028, #ffa48e);
 }

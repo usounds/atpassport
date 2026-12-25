@@ -181,6 +181,7 @@ export function AuthAccountItem({
                     size="lg" 
                     radius="md" 
                     aria-label={t('manage_account')}
+                    disabled={disabled}
                     loading={isUpdating}
                     onClick={(e) => e.stopPropagation()}
                   >

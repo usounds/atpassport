@@ -7,7 +7,8 @@ import { RegisterForm } from "./RegisterForm";
 import { CancelReturnLink } from "./CancelReturnLink";
 import { useTranslations } from "next-intl";
 import { useState, useEffect } from 'react';
-import { refreshAssociation, removeAssociation, moveAssociation, touchSessionAction } from '@/lib/actions';
+import { touchSessionAction } from '@/lib/actions';
+import { useHandleActions } from './useHandleActions';
 import { type AssociationWithProfile } from '@/lib/models';
 import { PassportCard } from './PassportCard';
 import visual from './PassportVisual.module.css';
@@ -35,20 +36,11 @@ export function AuthAccountList({
   cancelUrl?: string | null;
 }) {
   const t = useTranslations('Auth');
-  const [items, setItems] = useState(initialItems);
-  const [prevInitialItems, setPrevInitialItems] = useState(initialItems);
-
-  // Sync state with prop if initialItems changes during render
-  if (initialItems !== prevInitialItems) {
-    setPrevInitialItems(initialItems);
-    setItems(initialItems.map(initialItem => {
-      const existing = items.find(p => p.did === initialItem.did);
-      return {
-        ...initialItem,
-        profile: existing?.profile || initialItem.profile
-      };
-    }));
-  }
+  const profiles = useProfileStore(state => state.profiles);
+  const items = initialItems.map(item => ({
+    ...item,
+    profile: item.profile ?? profiles[item.did] ?? null,
+  }));
 
   const hasItems = initialItems.length > 0;
   // Signing in to an app counts as use (365-day retention)
@@ -60,27 +52,11 @@ export function AuthAccountList({
   const [selectedItem, setSelectedItem] = useState<AssociationWithProfile | null>(null);
 
   useEffect(() => {
-    const fetchProfiles = async () => {
-      // Find DIDs that don't have a profile in the current items
-      const didsToFetch = items
-        .filter(item => !item.profile)
-        .map(item => item.did);
-
-      if (didsToFetch.length === 0) return;
-
-      const profilesMap = await useProfileStore.getState().fetchProfiles(didsToFetch);
-
-      setItems(prev => prev.map(item => {
-        const fetchedProfile = profilesMap[item.did];
-        if (fetchedProfile) {
-          return { ...item, profile: fetchedProfile };
-        }
-        return item;
-      }));
-    };
-
-    fetchProfiles();
-  }, [items]); // Run whenever items change to catch missing profiles
+    const missing = initialItems.filter(item => !item.profile).map(item => item.did);
+    if (missing.length) {
+      void useProfileStore.getState().fetchProfiles(missing).catch(() => {});
+    }
+  }, [initialItems]);
 
   const normalizePds = (url: string) => {
     try {
@@ -94,47 +70,13 @@ export function AuthAccountList({
     }
   };
 
-  const handleRefresh = async (did: string) => {
-    await refreshAssociation(did);
-  };
+  const { pending, handleMove, handleRefresh, handleDelete } = useHandleActions();
 
   const handleSelect = (item: AssociationWithProfile) => {
     setSelectedItem(item);
     setDepartureDate(new Intl.DateTimeFormat('sv-SE', {
       year: 'numeric', month: '2-digit', day: '2-digit',
     }).format(new Date()));
-  };
-
-  const handleDelete = async (did: string) => {
-    const hasRemainingAccount = items.some(item => item.did !== did);
-    setItems(prev => prev.filter(item => item.did !== did));
-    await removeAssociation(did);
-    if (!hasRemainingAccount) {
-      try {
-        await (navigator as Navigator & {
-          login?: { setStatus: (status: 'logged-in' | 'logged-out') => Promise<void> };
-        }).login?.setStatus('logged-out');
-      } catch {
-        // Login Status API is optional and does not affect removal success.
-      }
-    }
-  };
-
-  const handleMove = async (did: string, direction: 'up' | 'down') => {
-    const index = items.findIndex(item => item.did === did);
-    if (index === -1) return;
-
-    const newItems = [...items];
-    if (direction === 'up' && index > 0) {
-      [newItems[index - 1], newItems[index]] = [newItems[index], newItems[index - 1]];
-    } else if (direction === 'down' && index < items.length - 1) {
-      [newItems[index + 1], newItems[index]] = [newItems[index], newItems[index + 1]];
-    } else {
-      return;
-    }
-
-    setItems(newItems);
-    await moveAssociation(did, direction);
   };
 
   if (departureDate && selectedItem) {
@@ -196,12 +138,12 @@ export function AuthAccountList({
                 atpstate={atpstate}
                 onSelect={handleSelect}
                 onRefresh={() => handleRefresh(item.did)}
-                onDelete={() => handleDelete(item.did)}
+                onDelete={() => handleDelete(item.did, items.length === 1)}
                 onMoveUp={() => handleMove(item.did, 'up')}
                 onMoveDown={() => handleMove(item.did, 'down')}
                 isFirst={index === 0}
                 isLast={index === items.length - 1}
-                disabled={!!departureDate}
+                disabled={pending || !!departureDate}
                 index={index}
               />
             ))}

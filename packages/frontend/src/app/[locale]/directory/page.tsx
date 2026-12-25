@@ -1,7 +1,8 @@
-import { Container, Title, Text, Stack } from '@mantine/core';
+import { Text, Title } from '@mantine/core';
 import { getTranslations } from 'next-intl/server';
 import { getPublicVerifiedDomains } from '@/lib/security';
 import { createPageMetadata } from '@/lib/seo';
+import styles from './Directory.module.css';
 import DirectoryClient from './DirectoryClient';
 
 export async function generateMetadata({
@@ -30,22 +31,17 @@ export default async function DirectoryPage({
   const domains = await getPublicVerifiedDomains();
 
   return (
-    <Container size="sm" py="xl">
-      <Stack gap="xl">
-        <header>
-          <Title order={2}>{t('title')}</Title>
-          <Text c="dimmed" size="sm" mt="xs">
-            {t('description')}
-          </Text>
+    <div className="lp-hero">
+      <div className={styles.catalog}>
+        <header className={styles.heading}>
+          <Title order={1} size="h2" className="lp-display">{t('title')}</Title>
+          <Text size="sm" mt={6}>{t('description')}</Text>
         </header>
-
-        <DirectoryClient 
-          initialDomains={domains} 
-          translations={{
-            no_domains: t('no_domains')
-          }} 
-        />
-      </Stack>
-    </Container>
+        <DirectoryClient initialDomains={domains} translations={{
+          no_domains: t('no_domains'),
+          verified_by: t('verified_by'),
+        }} />
+      </div>
+    </div>
   );
 }

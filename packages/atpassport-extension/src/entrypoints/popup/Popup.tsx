@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Loader2, AlertCircle, Copy, User, CheckCircle, RefreshCw } from 'lucide-react';
+import { Loader2, AlertCircle, Copy, User, CheckCircle, RefreshCw, Plane, Plus } from 'lucide-react';
 import { HandleManager, type AccountItem } from '@/lib/HandleManager';
 import './popup.css';
 
@@ -13,12 +13,9 @@ export const Popup = () => {
   const [accounts, setAccounts] = useState<AccountItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorState, setErrorState] = useState<ErrorState | null>(null);
-  const [copyStatus, setCopyStatus] = useState<string | null>(null);
-  const [toastExiting, setToastExiting] = useState(false);
-  const [toastKey, setToastKey] = useState(0);
+  const [notice, setNotice] = useState<{ message: string; failed: boolean; copied?: boolean } | null>(null);
   const [reloadTrigger, setReloadTrigger] = useState(0);
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const exitTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const applying = useRef(false);
 
   const formatError = (err: unknown): ErrorState => {
     if (!(err instanceof Error)) {
@@ -60,183 +57,132 @@ export const Popup = () => {
     return { message: localized || code, isLogin: false };
   };
 
-  // Fetch handles from AtPassport API
   useEffect(() => {
-    const fetchHandles = async () => {
-      const startTime = Date.now();
-      try {
-        setLoading(true);
-        setErrorState(null);
-        const result = await manager.fetchAccounts();
-        setAccounts(result);
-      } catch (err) {
-        setErrorState(formatError(err));
-      } finally {
-        const elapsed = Date.now() - startTime;
-        if (elapsed < 500) {
-          await new Promise(resolve => setTimeout(resolve, 500 - elapsed));
-        }
-        setLoading(false);
-      }
-    };
-
-    fetchHandles();
-
-    // Cleanup timeouts on unmount
-    return () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-      if (exitTimeoutRef.current) clearTimeout(exitTimeoutRef.current);
-    };
+    let active = true;
+    manager.fetchAccounts()
+      .then(result => { if (active) setAccounts(result); })
+      .catch(err => { if (active) setErrorState(formatError(err)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [manager, reloadTrigger]);
 
+  useEffect(() => {
+    if (!notice) return;
+    const timer = notice.copied
+      ? setTimeout(() => window.close(), 500)
+      : setTimeout(() => setNotice(null), notice.failed ? 5000 : 2700);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
   const handleSelect = async (handle: string) => {
-    // Clear existing timeouts to prevent animation conflicts
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    if (exitTimeoutRef.current) clearTimeout(exitTimeoutRef.current);
-
+    if (applying.current || notice?.copied) return;
+    applying.current = true;
+    setNotice(null);
     try {
-      const statusKey = await manager.applyHandle(handle);
-      setCopyStatus(chrome.i18n.getMessage(statusKey));
-      setToastExiting(false);
-      setToastKey(prev => prev + 1);
-
-      // Auto-clear success status with animation
-      timeoutRef.current = setTimeout(() => {
-        setToastExiting(true);
-        exitTimeoutRef.current = setTimeout(() => {
-          setCopyStatus(null);
-          setToastExiting(false);
-          timeoutRef.current = null;
-          exitTimeoutRef.current = null;
-        }, 300); // match animation duration
-      }, 2700);
+      const key = await manager.applyHandle(handle);
+      setNotice({
+        message: chrome.i18n.getMessage(key),
+        failed: false,
+        copied: key === 'copiedFallback' || key === 'copiedIncompatible',
+      });
     } catch {
-      setCopyStatus(chrome.i18n.getMessage('copiedIncompatible'));
+      setNotice({ message: chrome.i18n.getMessage('copyFailed'), failed: true });
+    } finally {
+      applying.current = false;
     }
   };
 
-  const openAtPassport = () => {
-    chrome.tabs.create({ url: 'https://atpassport.net' });
-  };
+  const empty = !loading && (errorState?.isLogin || (!errorState && !accounts.length));
+  const openSite = (path = '') => chrome.tabs.create({ url: 'https://atpassport.net' + path });
 
   return (
-    <div className="popup-container">
-      <div 
-        className="header"
-        onClick={openAtPassport}
-        title="Go to atpassport.net"
-      >
-        <img src="/icons/icon48.png" alt="icon" />
-        <h2>@passport</h2>
-      </div>
+    <main className="popup-container">
+      <header className="header">
+        <button type="button" className="brand" onClick={() => openSite()} title="Go to atpassport.net">
+          <img src="/icons/passport.svg" width="20" height="20" alt="" />
+          @passport
+        </button>
+        <span className="protocol">ATPROTO</span>
+      </header>
 
-      {loading && !errorState && (
-        <div className="loading-container">
-          <Loader2 className="spinner" size={32} />
-          <div className="loading-text">
-            {chrome.i18n.getMessage('processing')}
-          </div>
+      {loading && (
+        <div className="loading-container" role="status">
+          <Loader2 className="spinner" size={22} aria-hidden />
+          {chrome.i18n.getMessage('processing')}
         </div>
       )}
 
-      {errorState && (
-        <div 
-          className={`error-box ${errorState.isLogin ? 'clickable' : ''}`}
-          onClick={() => errorState.isLogin ? openAtPassport() : null}
-        >
-          <AlertCircle size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
-          <div className="error-content">
-            <span className="error-message">{errorState.message}</span>
-            {!errorState.isLogin && (
-              <button
-                type="button"
-                className="retry-button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setReloadTrigger(prev => prev + 1);
-                }}
-              >
-                <RefreshCw size={13} />
-                <span>{chrome.i18n.getMessage('retry') || 'Retry'}</span>
-              </button>
-            )}
-          </div>
+      {!loading && errorState && !errorState.isLogin && (
+        <div className="error-box">
+          <AlertCircle size={26} aria-hidden />
+          <span role="alert">{errorState.message}</span>
+          <button type="button" className="retry-button" onClick={() => {
+            setLoading(true);
+            setErrorState(null);
+            setReloadTrigger(prev => prev + 1);
+          }}>
+            <RefreshCw size={15} aria-hidden />
+            {chrome.i18n.getMessage('retry')}
+          </button>
         </div>
       )}
 
-      {!loading && !errorState && accounts.length === 0 && (
+      {empty && (
         <div className="empty-state">
-          {chrome.i18n.getMessage('noHandles')}
+          <div className="blank-passport" aria-hidden="true">
+            <div className="mini-cover"><Plane size={14} /> PASSPORT</div>
+            <div className="mini-page">
+              <User size={40} />
+              <div>NAME<i />HANDLE<i /></div>
+            </div>
+          </div>
+          <strong>{chrome.i18n.getMessage('noHandles')}</strong>
+          <button type="button" className="register" onClick={() => openSite('/handles?register=1')}>
+            <Plus size={16} aria-hidden />
+            {chrome.i18n.getMessage('loginRequired')}
+          </button>
         </div>
       )}
 
       {!loading && !errorState && accounts.length > 0 && (
-        <div className="handle-list" onWheel={(e) => e.stopPropagation()}>
-          {accounts.map((account, index) => {
-            const formattedHandle = account.handle.startsWith('@')
-              ? account.handle
-              : `@${account.handle}`;
-
-            return (
-              <button
-                key={account.handle}
-                className={`handle-item stagger-${Math.min(index + 1, 5)}`}
-                onClick={() => handleSelect(account.handle.replace(/^@/, ''))}
-              >
-                <div className="handle-content">
-                  {account.avatar ? (
-                    <img
-                      src={account.avatar}
-                      alt=""
-                      className="handle-avatar"
-                      onError={(e) => {
-                        (e.currentTarget as HTMLElement).style.display = 'none';
-                        const fallback = e.currentTarget.nextElementSibling as HTMLElement;
-                        if (fallback) fallback.style.display = 'flex';
-                      }}
-                    />
-                  ) : null}
-                  <div
-                    className="handle-avatar-fallback"
-                    style={{ display: account.avatar ? 'none' : 'flex' }}
-                  >
-                    <User className="handle-icon" size={18} />
-                  </div>
-                  <div className="handle-text-group">
-                    {account.displayName ? (
-                      <span className="handle-display-name">{account.displayName}</span>
-                    ) : null}
-                    <span
-                      className={`handle-text ${!account.displayName ? 'no-display-name' : ''}`}
-                    >
-                      {formattedHandle}
-                    </span>
-                  </div>
-                </div>
-                <Copy className="copy-icon" size={16} />
-              </button>
-            );
-          })}
+        <>
+          <div className="handle-list">
+            {accounts.map(account => {
+              const handle = account.handle.replace(/^@/, '');
+              return (
+                <button key={handle} type="button" className="handle-item"
+                  title={'@' + handle} onClick={() => handleSelect(handle)}>
+                  <span className="avatar">
+                    {account.avatar && (
+                      <img key={account.avatar} src={account.avatar} alt="" onError={e => { e.currentTarget.hidden = true; }} />
+                    )}
+                    <User size={20} aria-hidden />
+                  </span>
+                  <span className="identity">
+                    {account.displayName && <strong>{account.displayName}</strong>}
+                    <span>@{handle}</span>
+                  </span>
+                  <Copy className="copy-icon" size={16} aria-hidden />
+                </button>
+              );
+            })}
+          </div>
+          <footer className="footer">
+            <button type="button" className="footer-link" onClick={() => openSite('/handles')}>
+              <Plane size={17} aria-hidden />
+              {chrome.i18n.getMessage('footerNote')}
+            </button>
+          </footer>
+        </>
+      )}
+      {notice && (
+        <div className="toast" role={notice.failed ? 'alert' : 'status'}>
+          {notice.failed ? <AlertCircle size={17} aria-hidden /> : <CheckCircle size={17} aria-hidden />}
+          {notice.message}
         </div>
       )}
-
-      {!loading && !errorState && (
-        <div className="footer">
-          <span className="footer-link" onClick={openAtPassport}>
-            {chrome.i18n.getMessage('footerNote')}
-          </span>
-        </div>
-      )}
-
-      {copyStatus && (
-        <div key={toastKey} className={`toast ${toastExiting ? 'exiting' : ''}`}>
-          <CheckCircle size={16} />
-          {copyStatus}
-        </div>
-      )}
-    </div>
+    </main>
   );
 };
 
 export default Popup;
-

@@ -1,5 +1,6 @@
 {
   "Home": {
+    "update_failed": "Échec de l’enregistrement. Rechargez la liste et réessayez.",
     "title": "@passport",
     "description": "@passport est un assistant de gestion d'identifiants (ID utilisateur) et d'authentification pour les utilisateurs du protocole social décentralisé « atproto ». En enregistrant votre identifiant une seule fois, vous pouvez profiter de connexions fluides sur diverses applications prises en charge dans l'écosystème atproto.",
     "registered_handles": "Handles enregistrés",
@@ -40,7 +41,7 @@
     "open_handles": "Ouvrir mes handles",
     "faq_title": "Questions fréquentes",
     "faq1_q": "Dois-je vous confier mon mot de passe ?",
-    "faq1_a": "Non. @passport ne conserve que votre handle. Le mot de passe et l'autorisation restent entre l'app à laquelle vous vous connectez et votre PDS.",
+    "faq1_a": "Non. @passport enregistre votre handle, votre DID et l’adresse de votre PDS. Votre mot de passe reste chez votre PDS.",
     "faq2_q": "Puis-je l’utiliser sur mon téléphone ou sur plusieurs appareils ?",
     "faq2_a": "La connexion aux apps compatibles fonctionne aussi sur téléphone. Utilisez « Partager avec d'autres appareils » dans Mes handles pour synchroniser la même liste sur vos autres appareils.",
     "faq3_q": "Que deviennent les handles que je n'utilise plus ?",
@@ -48,7 +49,7 @@
     "cta_title": "Commencer",
     "handles_title": "Mes handles",
     "handles_description": "Consultez, réordonnez et supprimez vos handles enregistrés, et synchronisez-les avec vos autres appareils.",
-    "hero_note": "Seul votre handle est conservé — jamais votre mot de passe.",
+    "hero_note": "@passport ne demande jamais votre mot de passe.",
     "mock_label": "Illustration d'un passeport affichant un handle, tamponné par des apps compatibles",
     "hero_title_1": "Un seul passeport",
     "hero_title_2": "pour toutes vos apps."
@@ -104,6 +105,7 @@
     "handles_desc": "Enregistrer, réordonner, synchroniser"
   },
   "Share": {
+    "generateFailed": "Impossible de créer le lien.",
     "title": "Partager avec\nd'autres appareils",
     "description": "Scannez le code QR sur l'appareil cible ou partagez l'URL ci-dessous.",
     "generate": "Générer un lien de partage",
@@ -120,10 +122,10 @@
     "confirmTitle": "Synchroniser vos handles ?",
     "confirmDescription": "La synchronisation écrasera les informations de handle dans ce navigateur par les handles de l'appareil source. Par sécurité, ce lien est à usage unique. Si vous souhaitez synchroniser plusieurs appareils, veuillez générer un nouveau code QR.",
     "syncButton": "Synchroniser avec l'appareil source",
-    "syncing": "Synchronisation sécurisée...",
+    "synced": "Handles synchronisés",
     "invalidTokenTitle": "Lien invalide ou déjà utilisé",
     "invalidTokenDescription": "Ce lien de partage a expiré ou a déjà été utilisé. Par sécurité, les liens de synchronisation sont conçus pour un usage unique. Veuillez générer un nouveau lien depuis votre appareil principal.",
-    "backToHome": "Retour à l'accueil"
+    "singleUse": "Lien à usage unique"
   },
   "Example": {
     "title": "Application d'exemple",
@@ -176,13 +178,13 @@
     "private": "Privé",
     "infra_domain_warning": "Les domaines d'infrastructure ne peuvent pas être vérifiés.",
     "invalid_domain_format": "Format de nom de domaine non valide.",
-    "list_in_directory": "Afficher dans la liste des domaines",
-    "list_in_directory_description": "Si vous ne souhaitez pas afficher votre application dans la liste des domaines pendant le développement, veuillez décocher cette case.",
+    "list_in_directory": "Afficher dans Applications",
+    "list_in_directory_description": "Décochez cette case pour masquer l’application pendant son développement.",
     "verify_domain": "Vérifier le domaine",
     "verify_with_oauth": "Vérifier via @passport",
     "cancel_verification": "Annuler la vérification",
     "update_settings": "Mettre à jour les paramètres",
-    "view_directory": "Voir les domaines",
+    "view_directory": "Voir les applications",
     "dashboard_tab": "Mes domaines",
     "new_domain_tab": "Ajouter un nouveau domaine",
     "method_oauth": "Vérifier via le domaine du handle",
@@ -192,6 +194,7 @@
     "step_method": "Choisir la méthode",
     "step_verify": "Vérifier",
     "step_done": "Terminé",
+    "domain_to_verify": "Domaine à vérifier",
     "domain_input_label": "Domaine enregistré",
     "domain_placeholder": "exemple.com",
     "file_verify_instruction": "Créez un fichier texte avec le contenu suivant et placez-le dans `/.well-known/atpassport` sur votre domaine.",
@@ -246,7 +249,7 @@
     "list_failed": "Échec lors de la récupération de la liste des domaines."
   },
   "Directory": {
-    "title": "Domaines",
+    "title": "Applications",
     "description": "Liste des domaines enregistrés avec propriété vérifiée.",
     "verified_by": "Vérifié par",
     "no_domains": "Aucun domaine vérifié pour le moment."

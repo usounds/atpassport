@@ -1,5 +1,6 @@
 {
   "Home": {
+    "update_failed": "変更を保存できませんでした。一覧を再読み込みしてから、もう一度お試しください。",
     "title": "@passport",
     "description": "@passportは、分散型SNSプロトコル「atproto」を利用するユーザーのための、ハンドル（ユーザーID）管理・認証アシスタントです。一度ハンドルを登録するだけで、対応する様々なatprotoエコシステムのアプリへのログインがスムーズになります。",
     "registered_handles": "登録済みハンドル",
@@ -40,15 +41,15 @@
     "open_handles": "ハンドル一覧を開く",
     "faq_title": "よくある質問",
     "faq1_q": "パスワードを預ける必要はありますか？",
-    "faq1_a": "いいえ。@passport が保存するのはハンドルだけです。パスワードの入力や認可は、ログイン先のアプリと、あなたの PDS の間で行われます。",
+    "faq1_a": "いいえ。@passport はハンドルと、それに紐づく DID・PDS の情報を保存します。パスワードは預かりません。",
     "faq2_q": "スマートフォンや複数の端末で使えますか？",
-    "faq2_a": "対応アプリでのログインは、スマートフォンでも使えます。ハンドル一覧の「デバイス間で共有する」を使えば、ほかの端末にも同じ一覧を同期できます。",
+    "faq2_a": "対応アプリでのログインは、スマートフォンでも使えます。ハンドル一覧の「デバイス間で共有」を使えば、ほかの端末にも同じ一覧を同期できます。",
     "faq3_q": "使わなくなったハンドルはどうなりますか？",
     "faq3_a": "365日間一度も利用がないハンドルは、自動的に削除されます。いつでも自分で削除することもできます。",
     "cta_title": "さっそく始めましょう",
     "handles_title": "ハンドル一覧",
     "handles_description": "登録したハンドルの確認・並べ替え・削除と、ほかの端末との共有ができます。",
-    "hero_note": "保存するのはハンドルだけ。パスワードは預かりません。",
+    "hero_note": "パスワードは @passport に預けずに使えます。",
     "mock_label": "ハンドルが書かれたパスポートに、対応アプリのスタンプが押されているイラスト",
     "hero_title_1": "いろんなアプリへ、",
     "hero_title_2": "パスポートひとつで。"
@@ -104,6 +105,7 @@
     "handles_desc": "登録・並べ替え・端末間の共有"
   },
   "Share": {
+    "generateFailed": "共有リンクを発行できませんでした。",
     "title": "デバイス間で共有",
     "description": "対象のデバイスでQRコードをスキャンするか、下記のURLを共有してください。",
     "generate": "共有リンクを発行",
@@ -120,10 +122,10 @@
     "confirmTitle": "ハンドル情報を同期しますか？",
     "confirmDescription": "同期を実行すると、現在のブラウザのハンドル情報は破棄され、共有元の内容で上書きされます。安全のため、この同期リンクは1度しか使用できません。複数のデバイスに同期を行う場合は、もう一度QRコードを再発行してください。",
     "syncButton": "元のデバイスの内容と同期する",
-    "syncing": "安全に同期中...",
+    "synced": "同期しました",
     "invalidTokenTitle": "無効または使用済みのリンク",
     "invalidTokenDescription": "この共有リンクは期限切れか、すでに使用されています。安全のため、同期用のリンクは一度しか使用できない「使い捨て」の仕組みになっています。お手数ですが、もう一度メインデバイスから新しいリンクを発行してください。",
-    "backToHome": "ホームに戻る"
+    "singleUse": "このリンクは1回だけ使えます"
   },
   "Example": {
     "title": "お試しアプリ",
@@ -163,7 +165,7 @@
   },
   "Developers": {
     "title": "開発者ポータル",
-    "description": "あなたのドメインの所有権を証明し、@passport 認証時の警告を解除します。",
+    "description": "ドメインの所有権を確認し、アプリ一覧への掲載を管理できます。",
     "verification_info": "ハンドルと一致するドメイン 例: skyblur.uk の所有権を証明できます。確認が完了すると、そのドメインおよびすべてのサブドメインに対する警告が表示されなくなります。",
     "auth_required": "認証が必要です",
     "auth_required_description": "開発者ポータルを利用するには、ログインが必要です。",
@@ -176,13 +178,13 @@
     "private": "非公開",
     "infra_domain_warning": "インフラドメインは確認できません。",
     "invalid_domain_format": "ドメインの形式が正しくありません。",
-    "list_in_directory": "ドメイン一覧に表示する",
-    "list_in_directory_description": "開発中のアプリでドメイン一覧への表示を希望されない場合は、このチェックを外してください。",
+    "list_in_directory": "アプリ一覧に表示する",
+    "list_in_directory_description": "開発中のアプリを一覧に表示しない場合は、チェックを外してください。",
     "verify_domain": "ドメインの所有権を確認する",
     "verify_with_oauth": "@passportで確認",
     "cancel_verification": "申請を取り消す",
     "update_settings": "設定を更新",
-    "view_directory": "ドメイン一覧を見る",
+    "view_directory": "アプリ一覧を見る",
     "dashboard_tab": "ドメイン",
     "new_domain_tab": "新規ドメイン確認",
     "method_oauth": "ハンドルのドメインで検証",
@@ -192,10 +194,11 @@
     "step_method": "方法を選択",
     "step_verify": "検証実行",
     "step_done": "完了",
+    "domain_to_verify": "確認するドメイン",
     "domain_input_label": "登録済みドメイン",
     "domain_placeholder": "example.com",
     "file_verify_instruction": "以下の内容のファイルをテキスト形式で作成し、対象ドキュメントルートの `/.well-known/atpassport` に配置してください。",
-    "file_content_label": "ファイルの内容 atpassport",
+    "file_content_label": "ファイルの内容",
     "verify_now": "今すぐ検証する",
     "success_title": "完了",
     "success_message": "ドメイン {domain} の所有権を確認しました。",
@@ -205,7 +208,7 @@
     "last_verified": "最終確認日",
     "method_label": "確認方法",
     "passport_login": "@passportでログイン",
-    "manual_handle_input": "別のハンドルを手動で入力する...",
+    "manual_handle_input": "ハンドルを直接入力する",
     "login_button": "ログイン",
     "go_back": "戻る",
     "logout": "ログアウト",
@@ -246,7 +249,7 @@
     "list_failed": "ドメイン一覧の取得に失敗しました。"
   },
   "Directory": {
-    "title": "ドメイン一覧",
+    "title": "アプリ一覧",
     "description": "所有権の確認が完了し、@passport に登録されているドメインのリストです。",
     "verified_by": "確認者",
     "no_domains": "ドメインはまだありません。"

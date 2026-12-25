@@ -4,7 +4,7 @@ import { Button, Checkbox, Stack, Box, Text } from '@mantine/core';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { initializeSession, registerHandle } from '@/lib/actions';
-import { Link } from '@/i18n/routing';
+import { Link, useRouter } from '@/i18n/routing';
 import { notifications } from '@mantine/notifications';
 import { buildSuccessCallbackUrl, isAllowedCallbackUrl } from '@/lib/callback-url';
 import { CancelReturnLink } from '@/components/CancelReturnLink';
@@ -33,6 +33,7 @@ export function AddHandleClient({
   const tHome = useTranslations('Home');
   const tAuth = useTranslations('Auth');
   const locale = useLocale();
+  const router = useRouter();
   const legalLocale = locale === 'ja' ? 'ja' : 'en';
   const [agreed, setAgreed] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -70,7 +71,7 @@ export function AddHandleClient({
           message: t('success', { handle }),
           color: 'green',
         });
-        window.location.href = '/';
+        router.replace('/handles');
       }
     } catch (e) {
       console.error('Registration failed:', e);
@@ -88,8 +89,8 @@ export function AddHandleClient({
         <Text c="dimmed" ta="center" size="sm">
           {t('already_registered')}
         </Text>
-        <Button component={Link} href="/" variant="light" fullWidth radius="md">
-          {tHome('manage_handle')}
+        <Button component={Link} href="/handles" variant="light" fullWidth radius="xl">
+          {tHome('open_handles')}
         </Button>
       </Stack>
     );
@@ -124,7 +125,7 @@ export function AddHandleClient({
         loading={loading}
         disabled={needsConsent && !agreed}
         fullWidth
-        radius="md"
+        radius="xl"
       >
         {callback ? t('register_and_continue') : t('register_only')}
       </Button>

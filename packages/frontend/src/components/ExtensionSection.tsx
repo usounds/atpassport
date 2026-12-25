@@ -17,7 +17,7 @@ export async function ExtensionSection() {
       <div>
         <Group gap="sm">
           <Title order={2} className="lp-display">{t('extension_title')}</Title>
-          <Badge variant="outline" color="#f3d27a" radius="sm">{t('extension_desktop')}</Badge>
+          <Badge variant="outline" color="var(--passport-gold)" radius="sm">{t('extension_desktop')}</Badge>
         </Group>
         <Text size="sm" mt="sm" lh={1.8}>{t('extension_text')}</Text>
       </div>
@@ -33,7 +33,6 @@ export async function ExtensionSection() {
             target="_blank"
             rel="noopener noreferrer"
             variant="white"
-            color="#1d3f72"
             radius="xl"
             h={44}
             px="xs"

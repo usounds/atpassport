@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect } from 'react';
-import { Button, Container, Group, Stack, Text, Title } from '@mantine/core';
+import { PassportPage } from '@/components/PassportBook';
+import { Button, Group, Stack, Text } from '@mantine/core';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/routing';
 
@@ -19,18 +20,17 @@ export default function ErrorPage({
   }, [error]);
 
   return (
-    <Container size="sm" py={80}>
+    <PassportPage title={t('error_title')}>
       <Stack align="center" gap="md" ta="center">
-        <Title order={1} fz="h2">{t('error_title')}</Title>
-        <Text c="dimmed">{t('error_message')}</Text>
+        <Text>{t('error_message')}</Text>
         {error.digest && (
-          <Text size="xs" c="dimmed" ff="monospace">ID: {error.digest}</Text>
+          <Text size="xs" ff="monospace">ID: {error.digest}</Text>
         )}
         <Group mt="sm">
-          <Button onClick={() => retry()}>{t('retry')}</Button>
-          <Button component={Link} href="/" variant="light">{t('back_home')}</Button>
+          <Button radius="xl" onClick={() => retry()}>{t('retry')}</Button>
+          <Button radius="xl" component={Link} href="/" variant="light">{t('back_home')}</Button>
         </Group>
       </Stack>
-    </Container>
+    </PassportPage>
   );
 }

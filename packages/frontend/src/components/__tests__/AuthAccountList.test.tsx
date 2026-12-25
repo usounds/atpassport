@@ -74,9 +74,9 @@ vi.mock('next-intl', async (importOriginal) => {
 
 // Mock lib/actions
 vi.mock('@/lib/actions', () => ({
-  refreshAssociation: vi.fn(),
-  removeAssociation: vi.fn(),
-  moveAssociation: vi.fn(),
+  refreshAssociation: vi.fn(async () => true),
+  removeAssociation: vi.fn(async () => true),
+  moveAssociation: vi.fn(async () => true),
   touchSessionAction: vi.fn(() => Promise.resolve()),
 }));
 

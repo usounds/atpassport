@@ -27,10 +27,12 @@ export default async function DeveloperVerifyPage({
   const { locale } = await params;
 
   return (
-    <Container size="sm" py="xl">
-      <Suspense fallback={<Center><Loader type="dots" /></Center>}>
-        <DeveloperPortal locale={locale} />
-      </Suspense>
-    </Container>
+    <div className="lp-hero">
+      <Container size={1000} py={{ base: 32, sm: 56 }}>
+        <Suspense fallback={<Center><Loader type="dots" /></Center>}>
+          <DeveloperPortal locale={locale} />
+        </Suspense>
+      </Container>
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import { Group, Text, Title } from '@mantine/core';
+import { Container, Group, Text, Title } from '@mantine/core';
 import Image from 'next/image';
 import { PassportMark } from './PassportMark';
 import type { ReactNode } from 'react';
@@ -25,12 +25,24 @@ export function PassportBook({ title, destination, count, children }: {
         </Group>
         {destination && (
           <Group gap={10} mt="xs" wrap="nowrap" className={styles.destination}>
-            <Text size="xs" fw={600} c="#f3d27a" style={{ flexShrink: 0 }}>{destination.label}</Text>
+            <Text size="xs" fw={600} c="var(--passport-gold)" style={{ flexShrink: 0 }}>{destination.label}</Text>
             <Text size="md" fw={600} dir="ltr">{destination.domain}</Text>
           </Group>
         )}
       </header>
       {children}
+    </div>
+  );
+}
+
+export function PassportPage({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="lp-hero">
+      <Container size={568} className={styles.container}>
+        <PassportBook title={title}>
+          <div className={styles.body}>{children}</div>
+        </PassportBook>
+      </Container>
     </div>
   );
 }

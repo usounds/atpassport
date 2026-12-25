@@ -5,9 +5,9 @@ import { AssociationListClient } from '../AssociationListClient';
 import * as actions from '@/lib/actions';
 
 vi.mock('@/lib/actions', () => ({
-  moveAssociation: vi.fn(),
-  removeAssociation: vi.fn(),
-  refreshAssociation: vi.fn(),
+  moveAssociation: vi.fn(async () => true),
+  removeAssociation: vi.fn(async () => true),
+  refreshAssociation: vi.fn(async () => true),
   touchSessionAction: vi.fn(() => Promise.resolve()),
 }));
 
