@@ -243,8 +243,17 @@
   height: 3px;
   border-radius: 999px;
   overflow: hidden;
-  transform: translateY(-50%) scaleX(1);
+  transform: translateY(-50%);
+}
+
+.routeTrail::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform: scaleX(0);
   transform-origin: left center;
+  opacity: 0;
   background: linear-gradient(90deg, rgba(88, 167, 246, 0.14), rgba(88, 167, 246, 0.42) 60%, rgba(88, 167, 246, 0.7));
 }
 
@@ -270,7 +279,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .routeTrail {
+  .routeTrail::before {
     animation: routeTrailSweep 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
 
@@ -284,6 +293,7 @@
 }
 
 .routeTrack[data-waiting="true"] .routeTrail,
+.routeTrack[data-waiting="true"] .routeTrail::before,
 .routeTrack[data-waiting="true"] .routeTrail::after {
   animation: none;
   opacity: 0;
@@ -296,8 +306,9 @@
 }
 
 @keyframes routeTrailSweep {
-  from { transform: translateY(-50%) scaleX(0); opacity: 0.4; }
-  to { transform: translateY(-50%) scaleX(1); opacity: 1; }
+  0% { transform: scaleX(0); opacity: 0.45; }
+  75% { transform: scaleX(1); opacity: 0.75; }
+  100% { transform: scaleX(1); opacity: 0; }
 }
 
 @keyframes routeTrailFlow {
