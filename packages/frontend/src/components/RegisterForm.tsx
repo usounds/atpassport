@@ -39,13 +39,16 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
 
   useEffect(() => {
     // ?fedcm=1 (FedCM sign-up) and ?register=1 (landing page CTA) focus the registration input
-    const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-    if (query && (query.get('fedcm') === '1' || query.get('register') === '1')) {
+    const query = new URLSearchParams(window.location.search);
+    if (query.get('fedcm') !== '1' && query.get('register') !== '1') return;
+
+    const timer = setTimeout(() => {
       if (!needsConsent && !isLimitReached) {
         setExpanded(true);
       }
       requestAnimationFrame(() => inputRef.current?.focus());
-    }
+    }, 0);
+    return () => clearTimeout(timer);
   }, [needsConsent, isLimitReached]);
 
   const normalize = (v: string) => {
