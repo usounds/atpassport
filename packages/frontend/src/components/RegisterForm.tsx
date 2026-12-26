@@ -30,6 +30,7 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
   const inputRef = useRef<HTMLInputElement>(null);
   const initPromiseRef = useRef<Promise<void> | null>(null);
   const latestQuery = useRef('');
+  const isFocusedRef = useRef(true);
   const t = useTranslations('Home');
   const locale = useLocale();
   const legalLocale = locale === 'ja' ? 'ja' : 'en';
@@ -75,9 +76,9 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
         },
       }));
 
-      if (val !== latestQuery.current) return;
+      if (!isFocusedRef.current || val !== latestQuery.current) return;
       const actors = res.actors ?? [];
-      if (actors.length === 1 && actors[0].handle.toLowerCase() === trimmed) {
+      if (actors.some((actor) => actor.handle.toLowerCase() === trimmed)) {
         setSuggestions([]);
         setActiveIndex(-1);
         return;
@@ -238,8 +239,12 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
           spellCheck={false}
           value={handle}
           leftSection={<Text size="sm" c="dimmed">@</Text>}
+          onFocus={() => {
+            isFocusedRef.current = true;
+          }}
           onChange={(event) => {
             const val = event.currentTarget.value.replace(/@/g, '').toLowerCase();
+            isFocusedRef.current = true;
             setHandle(val);
             latestQuery.current = val;
             setError(null);
@@ -250,6 +255,9 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
             fetchSuggestions(val);
           }}
           onBlur={() => {
+            isFocusedRef.current = false;
+            setSuggestions([]);
+            setActiveIndex(-1);
             setHandle(prev => normalize(prev));
           }}
           error={error}
@@ -300,6 +308,7 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
                 data-active={idx === activeIndex ? 'true' : undefined}
                 className={styles.suggestionItem}
                 onMouseDown={(e) => e.preventDefault()}
+                onPointerDown={(e) => e.preventDefault()}
                 onClick={() => selectSuggestion(item)}
               >
                 <Group gap="sm" wrap="nowrap">

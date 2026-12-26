@@ -153,11 +153,13 @@ test.describe('Basic UI Flow', () => {
 
   test('should manage handles (move up/down, delete)', async ({ page }) => {
     await page.goto('/ja/handles');
+    await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
 
     // 2. Register first handle inline: jay.bsky.social
     const handleInput = page.getByPlaceholder('example.bsky.social');
     await expect(handleInput).toBeVisible({ timeout: 10000 });
     await handleInput.fill('jay.bsky.social');
+    await expect(handleInput).toHaveValue('jay.bsky.social');
     await page.getByRole('checkbox').check();
     await page.getByRole('button', { name: 'ハンドルを登録して始める' }).click();
     await expect(page.locator('.picker-item').getByText('@jay.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });

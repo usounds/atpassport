@@ -19,7 +19,7 @@ overrides:
   fast-xml-parser: ^5.7.0
   glob: ^14.0.6
   image-size: 2.0.4
-  js-yaml: ^4.3.3
+  'js-yaml@<5': ^4.3.3
   launch-editor: ^2.14.2
   minimatch: ^11.0.8
   'multimatch@6.0.0': 8.0.0
