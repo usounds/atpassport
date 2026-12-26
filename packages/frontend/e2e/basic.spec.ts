@@ -75,38 +75,27 @@ test.describe('Basic UI Flow', () => {
     await expect(page.getByRole('heading').filter({ hasText: /About/i }).first()).toBeVisible();
   });
 
-  test('should register a new handle via modal and show it in the list', async ({ page }) => {
-    // 1. Go to Japanese home page
+  test('should register a new handle and show it in the list', async ({ page }) => {
+    // 1. Go to Japanese handles page
     await page.goto('/ja/handles');
     await page.waitForTimeout(2000);
 
-    // 2. Click "ハンドルを追加" (Add Handle)
-    const addBtnJa = page.getByRole('button', { name: /ハンドルを(追加|登録して始める)/ });
-    await expect(addBtnJa).toBeVisible();
-    await addBtnJa.click();
-
-    // 3. Input handle and press Enter
+    // 2. Register first handle inline
     const handleInput = page.getByPlaceholder('example.bsky.social');
     await expect(handleInput).toBeVisible({ timeout: 10000 });
     await handleInput.fill('bsky.app');
 
-    // 4. Check the consent checkbox if it exists
-    const checkbox = page.getByRole('dialog', { name: 'ハンドルを追加' }).getByRole('checkbox');
-    if (await checkbox.isVisible()) {
-      await checkbox.check();
-    }
+    // 3. Check the consent checkbox
+    const checkbox = page.getByRole('checkbox');
+    await checkbox.check();
 
-    // 5. Submit the form
-    await page.getByRole('button', { name: '追加する' }).click();
+    // 4. Submit the form
+    await page.getByRole('button', { name: 'ハンドルを登録して始める' }).click();
 
-    // Wait for the modal and backdrop to completely disappear
-    await expect(page.getByRole('dialog', { name: 'ハンドルを追加' })).not.toBeVisible({ timeout: 15000 });
-    // Force a reload to ensure the list is refreshed from the server
-    await page.reload();
-
-    // 6. Verify the handle appears in the list on the main page
-    // Use a more specific locator to ensure we find it in the list
+    // 5. Verify the handle appears in the list, then reload to verify persistence
     const listElement = page.locator('.picker-item').getByText('@bsky.app', { exact: true }).first();
+    await expect(listElement).toBeVisible({ timeout: 20000 });
+    await page.reload();
     await expect(listElement).toBeVisible({ timeout: 20000 });
 
     // --- NEW: Example App Login Flow ---
@@ -163,47 +152,25 @@ test.describe('Basic UI Flow', () => {
   });
 
   test('should manage handles (move up/down, delete)', async ({ page }) => {
-    // Reproduce the mobile overlap even when the typeahead service is slow.
-    await page.route('**/xrpc/app.bsky.actor.searchActorsTypeahead*', route =>
-      route.fulfill({ json: { actors: [{ did: 'did:plc:paul', handle: 'paul.bsky.social' }] } })
-    );
     await page.goto('/ja/handles');
 
-    // 2. Add first handle: jay.bsky.social
-    const addBtn = page.getByRole('button', { name: /ハンドルを(追加|登録して始める)/ });
-    await expect(addBtn).toBeVisible();
-    await addBtn.click();
-    
+    // 2. Register first handle inline: jay.bsky.social
     const handleInput = page.getByPlaceholder('example.bsky.social');
     await expect(handleInput).toBeVisible({ timeout: 10000 });
     await handleInput.fill('jay.bsky.social');
-    const checkbox = page.getByRole('dialog', { name: 'ハンドルを追加' }).getByRole('checkbox');
-    if (await checkbox.isVisible()) {
-      await checkbox.check();
-    }
-    await page.getByRole('button', { name: '追加する' }).click();
-    await expect(page.getByRole('dialog', { name: 'ハンドルを追加' })).not.toBeVisible({ timeout: 15000 });
+    await page.getByRole('checkbox').check();
+    await page.getByRole('button', { name: 'ハンドルを登録して始める' }).click();
+    await expect(page.locator('.picker-item').getByText('@jay.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
     await page.reload();
     await expect(page.locator('.picker-item').getByText('@jay.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
 
-    // 3. Add second handle: paul.bsky.social
+    // 3. Expand inline add form and add second handle: paul.bsky.social
+    const addBtn = page.getByRole('button', { name: 'ハンドルを追加' });
     await addBtn.click();
     await expect(handleInput).toBeVisible({ timeout: 10000 });
-    await handleInput.fill('paul.bsky');
-    const option = page.getByRole('option', { name: 'paul.bsky.social' });
-    await expect(option).toBeVisible();
-    const exactMatch = page.waitForResponse(response =>
-      response.url().includes('searchActorsTypeahead') &&
-      new URL(response.url()).searchParams.get('q') === 'paul.bsky.social'
-    );
     await handleInput.fill('paul.bsky.social');
-    await exactMatch;
-    await expect(option).toBeHidden();
-    if (await checkbox.isVisible()) {
-      await checkbox.check();
-    }
     await page.getByRole('button', { name: '追加する' }).click();
-    await expect(page.getByRole('dialog', { name: 'ハンドルを追加' })).not.toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.picker-item').getByText('@paul.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
     await page.reload();
     await expect(page.locator('.picker-item').getByText('@paul.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
 
@@ -295,11 +262,13 @@ test.describe('Home page', () => {
     await expect(page.getByRole('heading', { name: 'ブラウザ拡張機能' })).toBeInViewport();
   });
 
-  test('opens the registration dialog from the landing page button', async ({ page }) => {
+  test('focuses the registration form from the landing page button', async ({ page }) => {
     await page.goto('/ja');
     await page.getByRole('link', { name: 'ハンドルを登録して始める' }).first().click();
     await expect(page).toHaveURL(/\/ja\/handles\?register=1$/);
-    await expect(page.getByRole('dialog', { name: 'ハンドルを追加' })).toBeVisible({ timeout: 15000 });
+    const input = page.getByRole('textbox', { name: 'ハンドル' });
+    await expect(input).toBeVisible({ timeout: 15000 });
+    await expect(input).toBeFocused({ timeout: 15000 });
   });
 
   test('links to the handle list from the header', async ({ page, isMobile }) => {

@@ -1,6 +1,6 @@
 'use client';
 
-import { MantineProvider, createTheme, type CSSVariablesResolver } from '@mantine/core';
+import { Button, MantineProvider, createTheme, type CSSVariablesResolver } from '@mantine/core';
 import { passportNavy } from '@/brand';
 import { setNonce } from 'get-nonce';
 
@@ -46,6 +46,19 @@ export const theme = createTheme({
     ],
   },
   components: {
+    Button: Button.extend({
+      vars: (_theme, props) => {
+        const isPrimaryFilled =
+          (!props.variant || props.variant === 'filled') &&
+          (!props.color || props.color === 'blue');
+        if (!isPrimaryFilled) return { root: {} };
+        return {
+          root: {
+            '--button-bd': '1px solid light-dark(var(--mantine-color-blue-7), #6581a5)',
+          },
+        };
+      },
+    }),
     Badge: {
       styles: {
         root: {

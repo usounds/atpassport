@@ -142,3 +142,33 @@
   letter-spacing: 0.12em;
   color: light-dark(#ac4028, #ffa48e);
 }
+
+.suggestions {
+  border: 1px solid light-dark(#bdcadb, #5d6879);
+  border-radius: 16px;
+  background: light-dark(#ffffff, #1f242c);
+  overflow: hidden;
+}
+
+.suggestionItem {
+  display: block;
+  width: 100%;
+  padding: 8px 14px;
+  text-align: left;
+  transition: background-color 120ms ease;
+}
+
+.suggestionItem + .suggestionItem {
+  border-top: 1px dashed light-dark(#bdcadb, #5d6879);
+}
+
+.suggestionItem[data-active='true'],
+.suggestionItem:focus-visible {
+  background: light-dark(#eef5ff, #ffffff12);
+}
+
+@media (hover: hover) {
+  .suggestionItem:hover {
+    background: light-dark(#eef5ff, #ffffff12);
+  }
+}

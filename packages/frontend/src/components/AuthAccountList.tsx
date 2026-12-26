@@ -16,7 +16,7 @@ import { PassportCard } from './PassportCard';
 import visual from './PassportVisual.module.css';
 import { PassportBook } from './PassportBook';
 import styles from './AssociationList.module.css';
-import { IconAlertTriangle, IconUser } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowLeft, IconUser } from '@tabler/icons-react';
 import { useProfileStore } from '@/lib/profile-store';
 
 function formatDepartureDate(): string {
@@ -156,14 +156,17 @@ export function AuthAccountList({
             {t('authenticating_message', { domain, pds })}
           </Text>
           {isAutoSelected && (
-            <Button
-              variant="subtle"
-              size="sm"
-              mt="sm"
-              onClick={handleCancelAutoSelect}
-            >
-              {t('choose_manually')}
-            </Button>
+            <Box mt="md">
+              <Button
+                variant="default"
+                radius="xl"
+                size="sm"
+                leftSection={<IconArrowLeft size={15} aria-hidden />}
+                onClick={handleCancelAutoSelect}
+              >
+                {t('choose_manually')}
+              </Button>
+            </Box>
           )}
         </Box>
       </div>
@@ -213,7 +216,7 @@ export function AuthAccountList({
             ))}
           </Stack>
         )}
-        <Box className={items.length ? styles.add : undefined} p={items.length ? undefined : "lg"} ta="center">
+        <Box className={items.length ? styles.add : undefined} p={items.length ? undefined : "lg"}>
           <RegisterForm handleCount={items.length} ledger />
         </Box>
       </PassportBook>

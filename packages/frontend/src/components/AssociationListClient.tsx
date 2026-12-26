@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { Stack } from '@mantine/core';
 import styles from './AssociationList.module.css';
 import { AssociationItem } from './AssociationItem';
@@ -10,35 +10,23 @@ import { type AssociationWithProfile } from '@/lib/models';
 import { useProfileStore } from '@/lib/profile-store';
 
 export function AssociationListClient({ initialItems }: { initialItems: AssociationWithProfile[] }) {
-  const [items, setItems] = useState(initialItems);
+  const profiles = useProfileStore(state => state.profiles);
+  const items = initialItems.map(item => ({
+    ...item,
+    profile: item.profile ?? profiles[item.did] ?? null,
+  }));
 
   // Opening the handle list counts as use (365-day retention)
   useEffect(() => {
     touchSessionAction().catch(() => {});
   }, []);
 
+  const didKey = initialItems.filter(item => !item.profile).map(item => item.did).join(',');
+
   useEffect(() => {
-    const fetchProfiles = async () => {
-      const dids = initialItems.map(item => item.did);
-      if (dids.length === 0) return;
-
-      const profilesMap = await useProfileStore.getState().fetchProfiles(dids);
-      
-      setItems(prev => prev.map(item => ({
-        ...item,
-        profile: profilesMap[item.did] || item.profile
-      })));
-    };
-
-    fetchProfiles();
-  }, [initialItems]);
-
-  // Props sync with render-phase state update
-  const [prevInitialItems, setPrevInitialItems] = useState(initialItems);
-  if (initialItems !== prevInitialItems) {
-    setItems(initialItems);
-    setPrevInitialItems(initialItems);
-  }
+    if (!didKey) return;
+    void useProfileStore.getState().fetchProfiles(didKey.split(',')).catch(() => {});
+  }, [didKey]);
 
   const { pending, handleMove, handleRefresh, handleDelete } = useHandleActions();
 

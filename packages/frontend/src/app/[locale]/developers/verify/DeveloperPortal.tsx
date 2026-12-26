@@ -1,7 +1,7 @@
 'use client';
 
 import { Stack, Title, Text, Button, Group, Box, Paper, Avatar, Loader, Tabs, TextInput, Center } from '@mantine/core';
-import { IconPlus, IconLayoutDashboard, IconLogin, IconCode, IconExternalLink, IconLogout, IconShieldCheck } from '@tabler/icons-react';
+import { IconPlus, IconLayoutDashboard, IconLogin, IconCode, IconExternalLink, IconLogout, IconShieldCheck, IconArrowLeft } from '@tabler/icons-react';
 import styles from './Portal.module.css';
 import { useState, useEffect, useCallback, ChangeEvent, useRef } from 'react';
 import { useTranslations } from 'next-intl';
@@ -662,7 +662,7 @@ export function DeveloperPortal({
             <Text size="sm" className={styles.muted}>{t('description')}</Text>
           </Stack>
           {!showManualInput ? (
-            <Stack gap="xs">
+            <Stack gap="sm">
               <Button
                 onClick={handlePassportLogin}
                 loading={actionLoading}
@@ -676,9 +676,10 @@ export function DeveloperPortal({
               </Button>
 
               <Button
-                variant="subtle"
-                color="gray"
+                variant="default"
+                radius="xl"
                 size="sm"
+                fullWidth
                 onClick={() => setShowManualInput(true)}
               >
                 {t('manual_handle_input')}
@@ -733,9 +734,11 @@ export function DeveloperPortal({
               )}
 
               <Button
-                variant="subtle"
-                color="gray"
+                variant="default"
+                radius="xl"
                 size="sm"
+                fullWidth
+                leftSection={<IconArrowLeft size={15} aria-hidden />}
                 onClick={() => setShowManualInput(false)}
               >
                 {t('go_back')}

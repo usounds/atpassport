@@ -1,4 +1,4 @@
-import { Container, Stack, Text, Title } from '@mantine/core';
+import { Container, Stack, Text } from '@mantine/core';
 import { PassportBook } from './PassportBook';
 import { getTranslations } from 'next-intl/server';
 import { getSessionAssociationsAndSettings } from '@/lib/models';
@@ -7,7 +7,6 @@ import { AssociationListClient } from './AssociationListClient';
 import { ExpressLoginSetting } from './ExpressLoginSetting';
 import { RegisterForm } from './RegisterForm';
 import { ShareSection } from './ShareSection';
-import { PassportVisual } from './PassportVisual';
 import styles from './AssociationList.module.css';
 
 export async function AssociationList() {
@@ -22,12 +21,14 @@ export async function AssociationList() {
     <div className="lp-hero">
       <Container size={568} className={styles.container}>
         {count === 0 ? (
-          <Stack align="center" gap="md" ta="center">
-            <Title order={1} size="h2" className="lp-display">{t('handles_title')}</Title>
-            <PassportVisual blank />
-            <Text fw={600} size="lg">{t('first_handle')}</Text>
-            <RegisterForm ledger />
-          </Stack>
+          <PassportBook title={t('handles_title')} count={0}>
+            <div className={styles.body}>
+              <Stack gap="md">
+                <Text fw={600} size="md">{t('first_handle')}</Text>
+                <RegisterForm handleCount={0} ledger />
+              </Stack>
+            </div>
+          </PassportBook>
         ) : (
           <Stack gap="md">
             <PassportBook title={t('handles_title')} count={count}>

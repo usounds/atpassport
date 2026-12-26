@@ -5,6 +5,7 @@ import { Modal, Button, Stack, Text, Group, ActionIcon, Tooltip, Center, Box, Lo
 import { QRCodeSVG } from 'qrcode.react';
 import { IconShare, IconCheck, IconDeviceMobile } from '@tabler/icons-react';
 import { useTranslations, useLocale } from 'next-intl';
+import { passportModalStyles } from './PassportBook';
 
 export interface ShareModalProps {
   opened: boolean;
@@ -144,17 +145,13 @@ export function ShareModal({ opened, onClose }: ShareModalProps) {
       opened={opened} 
       onClose={onClose} 
       title={t('title')} 
-      size="sm"
+      centered
+      size={400}
       radius="lg"
-      styles={{
-        header: { background: 'var(--mantine-primary-color-filled)', color: 'white', borderBottom: '2px solid var(--passport-gold)' },
-        title: { fontSize: '1.2rem', fontWeight: 700, fontFamily: 'var(--font-display)' },
-        close: { color: 'white', background: '#ffffff18' },
-        body: { background: 'light-dark(#fffdf7, #282d36)' },
-      }}
+      styles={passportModalStyles}
       closeOnClickOutside={false}
     >
-      <Stack align="center" py="md">
+      <Stack align="center" py="xs">
         {loading ? (
           <Stack align="center" py="xl">
             <Loader size="lg" variant="dots" color="var(--passport-ink)" />
@@ -163,16 +160,14 @@ export function ShareModal({ opened, onClose }: ShareModalProps) {
         ) : token ? (
           <Stack gap="md" align="center" w="100%" className="animate-slide-in">
             <Paper 
-              p="lg" 
+              p="md" 
               radius="lg" 
-              withBorder 
-              shadow="sm"
               style={{ 
                 backgroundColor: 'white',
                 display: 'flex',
                 justifyContent: 'center',
                 alignItems: 'center',
-                border: '4px solid var(--mantine-color-blue-0)'
+                border: '1px solid light-dark(#bdcadb, #5d6879)',
               }}
             >
                 <QRCodeSVG 
@@ -199,10 +194,10 @@ export function ShareModal({ opened, onClose }: ShareModalProps) {
 
             <Stack gap="xs" w="100%">
               <Group gap={0} wrap="nowrap" style={{ 
-                borderRadius: '12px', 
+                borderRadius: '9999px', 
                 overflow: 'hidden',
-                border: '1px solid var(--mantine-color-default-border)',
-                backgroundColor: 'var(--mantine-color-default-hover)' 
+                border: '1px solid light-dark(#bdcadb, #5d6879)',
+                backgroundColor: 'light-dark(#ffffff, #1f242c)',
               }}>
                 <Box px="md" py="xs" style={{ flex: 1, overflow: 'hidden' }}>
                   <Text

@@ -5,6 +5,36 @@ import type { ReactNode } from 'react';
 import { MAX_HANDLES } from '@/lib/handle-limit';
 import styles from './AssociationList.module.css';
 
+export const passportModalStyles = {
+  content: {
+    background: 'transparent',
+    overflow: 'hidden',
+    boxShadow: '0 20px 48px -21px #102f5855, 0 2px 5px #102f5814',
+  },
+  header: {
+    background: 'var(--mantine-primary-color-filled)',
+    color: 'white',
+    borderBottom: '2px solid var(--passport-gold)',
+    padding: '16px 20px',
+  },
+  title: {
+    fontSize: '1.15rem',
+    fontWeight: 700,
+    fontFamily: 'var(--font-display)',
+  },
+  close: {
+    color: 'white',
+    background: '#ffffff18',
+    border: '1px solid #ffffff33',
+  },
+  body: {
+    background: 'light-dark(#fffdf7, #282d36)',
+    padding: '20px',
+    maxHeight: 'calc(90dvh - 72px)',
+    overflowY: 'auto',
+  },
+} as const;
+
 export function PassportBook({ title, destination, count, children }: {
   title: string;
   destination?: { label: string; domain: string };

@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@/test/utils';
 import { AssociationListClient } from '../AssociationListClient';
 import * as actions from '@/lib/actions';
+import { useProfileStore } from '@/lib/profile-store';
 
 vi.mock('@/lib/actions', () => ({
   moveAssociation: vi.fn(async () => true),
@@ -33,6 +34,37 @@ describe('AssociationListClient', () => {
   it('renders a list of items', () => {
     render(<AssociationListClient initialItems={mockItems} />);
     expect(screen.getAllByText(/user1\.bsky\.social/)).toHaveLength(2);
+  });
+
+  it('preserves cached profile across server revalidation without re-fetching unchanged DIDs', async () => {
+    useProfileStore.setState({
+      profiles: {
+        'did:1': { did: 'did:1', handle: 'user1.bsky.social', displayName: 'User One' } as any,
+      },
+      timestamps: { 'did:1': Date.now() },
+      _hasHydrated: true,
+    });
+    const fetchSpy = vi.spyOn(useProfileStore.getState(), 'fetchProfiles').mockResolvedValue({
+      'did:1': { did: 'did:1', handle: 'user1.bsky.social', displayName: 'User One' } as any,
+    });
+
+    const firstRenderItems = [
+      { uuid: 'u1', did: 'did:1', handle: 'user1.bsky.social' as any, pdsUrl: 'http://pds1', createdAt: '2024-01-01T00:00:00Z', profile: null },
+    ];
+    const { rerender } = render(<AssociationListClient initialItems={firstRenderItems} />);
+    expect(screen.getByText('User One')).toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    // Simulate RSC revalidation (e.g. after toggling Express Login) passing a fresh array with profile: null
+    const secondRenderItems = [
+      { uuid: 'u1', did: 'did:1', handle: 'user1.bsky.social' as any, pdsUrl: 'http://pds1', createdAt: '2024-01-01T00:00:00Z', profile: null },
+    ];
+    rerender(<AssociationListClient initialItems={secondRenderItems} />);
+
+    expect(screen.getByText('User One')).toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    fetchSpy.mockRestore();
   });
 
   it('marks the session as used when the list is shown', () => {

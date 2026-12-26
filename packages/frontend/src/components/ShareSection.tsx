@@ -12,7 +12,7 @@ export function ShareSection() {
 
   return (
     <Group justify="center">
-      <Button variant="subtle" radius="xl" onClick={open} leftSection={<IconShare size={18} aria-hidden />}>
+      <Button variant="default" size="sm" radius="xl" onClick={open} leftSection={<IconShare size={16} aria-hidden />}>
         {t('title')}
       </Button>
       <ShareModal opened={opened} onClose={close} />

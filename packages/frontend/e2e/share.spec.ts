@@ -12,30 +12,19 @@ test.describe('Token Replay Attack Protection Flow', () => {
     await page.goto('/ja/handles');
     await page.waitForTimeout(2000);
 
-    // 2. Click "ハンドルを追加" (Add Handle) to establish a session and add a handle
-    const addBtn = page.getByRole('button', { name: /ハンドルを(追加|登録して始める)/ });
-    await expect(addBtn).toBeVisible();
-    await addBtn.click();
-
-    // 3. Input handle and press Enter
+    // 2. Register first handle inline to establish a session
     const handleInput = page.getByPlaceholder('example.bsky.social');
     await expect(handleInput).toBeVisible({ timeout: 10000 });
     await handleInput.fill('e2e-sync.bsky.social');
 
-    const checkbox = page.getByRole('dialog', { name: 'ハンドルを追加' }).getByRole('checkbox');
-    if (await checkbox.isVisible()) {
-      await checkbox.check();
-    }
+    await page.getByRole('checkbox').check();
 
-    // 4. Submit the form
-    await page.getByRole('button', { name: '追加する' }).click();
+    // 3. Submit the form
+    await page.getByRole('button', { name: 'ハンドルを登録して始める' }).click();
 
-    // Wait for the modal to completely disappear
-    await expect(page.getByRole('dialog', { name: 'ハンドルを追加' })).not.toBeVisible({ timeout: 15000 });
-    await page.reload();
-
-    // Verify the handle appears in the list on the main page
     const listElement = page.locator('.picker-item').getByText('@e2e-sync.bsky.social', { exact: true }).first();
+    await expect(listElement).toBeVisible({ timeout: 20000 });
+    await page.reload();
     await expect(listElement).toBeVisible({ timeout: 20000 });
 
     // 5. Click "デバイス間で共有" button to open the share modal
@@ -101,21 +90,14 @@ test.describe('Token Replay Attack Protection Flow', () => {
     await page.goto('/ja/handles');
     await page.waitForTimeout(2000);
 
-    const addBtn = page.getByRole('button', { name: /ハンドルを(追加|登録して始める)/ });
-    await expect(addBtn).toBeVisible();
-    await addBtn.click();
-
     const handleInput = page.getByPlaceholder('example.bsky.social');
     await expect(handleInput).toBeVisible({ timeout: 10000 });
     await handleInput.fill('e2e-sync.bsky.social');
 
-    const checkbox = page.getByRole('dialog', { name: 'ハンドルを追加' }).getByRole('checkbox');
-    if (await checkbox.isVisible()) {
-      await checkbox.check();
-    }
+    await page.getByRole('checkbox').check();
 
-    await page.getByRole('button', { name: '追加する' }).click();
-    await expect(page.getByRole('dialog', { name: 'ハンドルを追加' })).not.toBeVisible({ timeout: 15000 });
+    await page.getByRole('button', { name: 'ハンドルを登録して始める' }).click();
+    await expect(page.locator('.picker-item').getByText('@e2e-sync.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
     await page.reload();
     await expect(page.locator('.picker-item').getByText('@e2e-sync.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
 
