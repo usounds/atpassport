@@ -84,6 +84,7 @@
     "loopback_warning_message": "Diese Anfrage wurde von localhost gesendet. Sie fungiert als Loopback-Client für Entwicklungszwecke. Bitte stellen Sie sicher, dass dies eine vertrauenswürdige Entwicklungsumgebung ist.",
     "cancel_and_return": "Abbrechen und zurück",
     "choose_manually": "Express-Pass abbrechen",
+    "express_departing_to": "Automatischer Abflug nach {domain}",
     "express_paused": "Automatische Weiterleitung pausiert"
   },
   "Add": {

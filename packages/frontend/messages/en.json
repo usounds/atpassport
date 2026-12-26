@@ -84,6 +84,7 @@
     "loopback_warning_message": "This request was sent from localhost. It is acting as a loopback client for development purposes. Please ensure this is a trusted development environment.",
     "cancel_and_return": "Cancel and go back",
     "choose_manually": "Cancel Express Pass",
+    "express_departing_to": "Auto-departing for {domain}",
     "express_paused": "Auto-redirect paused"
   },
   "Add": {

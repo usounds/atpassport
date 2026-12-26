@@ -247,26 +247,24 @@ export function AuthAccountList({
                     <>
                       {routeNode(true)}
                       <div className={styles.expressCancelBox}>
-                        <div className={styles.expressCancelInner}>
-                          <Button
-                            variant="default"
-                            radius="xl"
-                            size="sm"
-                            className={styles.expressCancelButton}
-                            data-paused={paused || undefined}
-                            leftSection={<IconArrowLeft size={15} aria-hidden />}
-                            onMouseEnter={() => setPaused(true)}
-                            onMouseLeave={() => setPaused(false)}
-                            onFocus={() => setPaused(true)}
-                            onBlur={() => setPaused(false)}
-                            onClick={handleCancelAutoSelect}
-                          >
-                            {t('choose_manually')}
-                          </Button>
-                          <Text size="xs" c="dimmed" className={styles.expressPausedText} aria-live="polite">
-                            {paused ? t('express_paused') : ''}
-                          </Text>
-                        </div>
+                        <Text size="xs" className={styles.expressStatusText} aria-live="polite">
+                          {paused ? t('express_paused') : t('express_departing_to', { domain })}
+                        </Text>
+                        <Button
+                          variant="default"
+                          radius="xl"
+                          size="sm"
+                          className={styles.expressCancelButton}
+                          data-paused={paused || undefined}
+                          leftSection={<IconArrowLeft size={15} aria-hidden />}
+                          onMouseEnter={() => setPaused(true)}
+                          onMouseLeave={() => setPaused(false)}
+                          onFocus={() => setPaused(true)}
+                          onBlur={() => setPaused(false)}
+                          onClick={handleCancelAutoSelect}
+                        >
+                          {t('choose_manually')}
+                        </Button>
                       </div>
                     </>
                   )}

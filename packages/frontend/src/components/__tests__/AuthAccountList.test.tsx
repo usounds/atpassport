@@ -59,6 +59,7 @@ vi.mock('next-intl', async (importOriginal) => {
             'unverified_domain_message': 'Domain {domain} is not verified',
             'cancel_and_return': 'Cancel and go back',
             'choose_manually': 'Choose manually',
+            'express_departing_to': 'Auto-departing for {domain}',
             'express_paused': 'Auto-redirect paused',
           };
           let msg = messages[key] || key;
@@ -333,6 +334,7 @@ describe('AuthAccountList', () => {
         );
 
         expect(screen.getByRole('heading', { name: 'Departing for example.com' })).toBeInTheDocument();
+        expect(screen.getByText('Auto-departing for example.com')).toBeInTheDocument();
         expect(screen.getByTestId('express-countdown')).toBeInTheDocument();
         expect(screen.queryByText('DEPARTURE')).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Choose manually' })).toBeInTheDocument();

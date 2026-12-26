@@ -84,6 +84,7 @@
     "loopback_warning_message": "このリクエストは localhost から送信されています。開発目的のループバッククライアントとして動作します。信頼できる開発環境であることを確認してください。",
     "cancel_and_return": "キャンセルして戻る",
     "choose_manually": "エクスプレスパスをキャンセル",
+    "express_departing_to": "{domain} へ自動で出発します",
     "express_paused": "自動移動を一時停止中"
   },
   "Add": {

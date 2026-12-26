@@ -84,6 +84,7 @@
     "loopback_warning_message": "Cette requête a été envoyée depuis localhost. Elle agit en tant que client de bouclage (loopback) à des fins de développement. Veuillez vous assurer qu'il s'agit d'un environnement de développement de confiance.",
     "cancel_and_return": "Annuler et revenir",
     "choose_manually": "Annuler le Passe express",
+    "express_departing_to": "Départ automatique pour {domain}",
     "express_paused": "Redirection automatique en pause"
   },
   "Add": {
