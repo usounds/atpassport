@@ -1,7 +1,7 @@
 'use client';
 
 import { Plane } from 'lucide-react';
-import { Text, Stack, Box, Alert, Center, Avatar, Title } from '@mantine/core';
+import { Text, Stack, Box, Alert, Center, Avatar, Title, Button } from '@mantine/core';
 import { AuthAccountItem } from "./AuthAccountItem";
 import { RegisterForm } from "./RegisterForm";
 import { CancelReturnLink } from "./CancelReturnLink";
@@ -11,7 +11,7 @@ import { useTopLoader } from 'nextjs-toploader';
 import { touchSessionAction } from '@/lib/actions';
 import { useHandleActions } from './useHandleActions';
 import { type AssociationWithProfile } from '@/lib/models';
-import { scheduleCallbackRedirect } from '@/lib/callback-redirect';
+import { EXPRESS_DEPARTURE_DELAY_MS, scheduleCallbackRedirect } from '@/lib/callback-redirect';
 import { PassportCard } from './PassportCard';
 import visual from './PassportVisual.module.css';
 import { PassportBook } from './PassportBook';
@@ -64,8 +64,11 @@ export function AuthAccountList({
     if (hasItems) touchSessionAction().catch(() => {});
   }, [hasItems]);
 
+  const [autoCancelled, setAutoCancelled] = useState(false);
+
   // Only skip selection for a single handle on verified non-loopback apps.
-  const shouldAutoSelect = expressLogin && initialItems.length === 1 && isVerified && !isLoopback;
+  const shouldAutoSelect =
+    expressLogin && !autoCancelled && initialItems.length === 1 && isVerified && !isLoopback;
   const autoItem = shouldAutoSelect ? initialItems[0] : null;
   const autoDid = autoItem?.did;
   const autoHandle = autoItem?.handle;
@@ -75,6 +78,7 @@ export function AuthAccountList({
     shouldAutoSelect ? formatDepartureDate() : null
   );
   const [selectedItem, setSelectedItem] = useState<AssociationWithProfile | null>(autoItem);
+  const [isAutoSelected, setIsAutoSelected] = useState(shouldAutoSelect);
 
   useEffect(() => {
     if (!shouldAutoSelect || !autoDid || !autoHandle || !autoPdsUrl) return;
@@ -82,7 +86,8 @@ export function AuthAccountList({
     return scheduleCallbackRedirect(
       callback,
       { did: autoDid, handle: autoHandle, pdsUrl: autoPdsUrl },
-      atpstate
+      atpstate,
+      { delayMs: EXPRESS_DEPARTURE_DELAY_MS, alwaysWait: true },
     );
   }, [shouldAutoSelect, autoDid, autoHandle, autoPdsUrl, callback, atpstate]);
 
@@ -108,8 +113,17 @@ export function AuthAccountList({
   const { pending, handleMove, handleRefresh, handleDelete } = useHandleActions();
 
   const handleSelect = (item: AssociationWithProfile) => {
+    setIsAutoSelected(false);
     setSelectedItem(item);
     setDepartureDate(formatDepartureDate());
+  };
+
+  const handleCancelAutoSelect = () => {
+    setAutoCancelled(true);
+    setIsAutoSelected(false);
+    setSelectedItem(null);
+    setDepartureDate(null);
+    topLoaderRef.current.done?.();
   };
 
   const activeSelectedItem = selectedItem
@@ -141,6 +155,16 @@ export function AuthAccountList({
           <Text size="sm" c="dimmed" style={{ lineHeight: 1.6 }}>
             {t('authenticating_message', { domain, pds })}
           </Text>
+          {isAutoSelected && (
+            <Button
+              variant="subtle"
+              size="sm"
+              mt="sm"
+              onClick={handleCancelAutoSelect}
+            >
+              {t('choose_manually')}
+            </Button>
+          )}
         </Box>
       </div>
     );

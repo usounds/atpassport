@@ -78,7 +78,8 @@
     "unverified_domain_message": "This domain ({domain}) is not verified by @passport. Make sure you trust this site.",
     "loopback_warning_title": "Development Client (localhost)",
     "loopback_warning_message": "This request was sent from localhost. It is acting as a loopback client for development purposes. Please ensure this is a trusted development environment.",
-    "cancel_and_return": "Cancel and go back"
+    "cancel_and_return": "Cancel and go back",
+    "choose_manually": "Choose manually"
   },
   "Add": {
     "title": "Add Handle",

@@ -91,7 +91,7 @@ test.describe('Basic UI Flow', () => {
     await handleInput.fill('bsky.app');
 
     // 4. Check the consent checkbox if it exists
-    const checkbox = page.locator('input[type="checkbox"]');
+    const checkbox = page.getByRole('dialog', { name: 'ハンドルを追加' }).getByRole('checkbox');
     if (await checkbox.isVisible()) {
       await checkbox.check();
     }
@@ -177,7 +177,7 @@ test.describe('Basic UI Flow', () => {
     const handleInput = page.getByPlaceholder('example.bsky.social');
     await expect(handleInput).toBeVisible({ timeout: 10000 });
     await handleInput.fill('jay.bsky.social');
-    const checkbox = page.locator('input[type="checkbox"]');
+    const checkbox = page.getByRole('dialog', { name: 'ハンドルを追加' }).getByRole('checkbox');
     if (await checkbox.isVisible()) {
       await checkbox.check();
     }

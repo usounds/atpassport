@@ -1,28 +1,40 @@
 import { buildSuccessCallbackUrl, type CallbackIdentity } from './callback-url';
 
 const DEPARTURE_DELAY_MS = 460;
+export const EXPRESS_DEPARTURE_DELAY_MS = 1500;
+
+export interface RedirectScheduleOptions {
+  delayMs?: number;
+  alwaysWait?: boolean;
+}
 
 /**
  * Schedules a replacement redirect to the verified app callback URL after the
- * departure animation (or immediately when reduced motion is preferred).
+ * departure delay (or immediately when reduced motion is preferred unless
+ * `alwaysWait` is set to preserve an interactive grace period).
  * Returns a cleanup callback to cancel pending navigation on unmount.
  */
 export function scheduleCallbackRedirect(
   callback: string,
   identity: CallbackIdentity,
   atpstate: string | null | undefined,
+  options: RedirectScheduleOptions = {},
 ): () => void {
+  const { delayMs = DEPARTURE_DELAY_MS, alwaysWait = false } = options;
   let cancelled = false;
   let timer: number | undefined;
 
   try {
     const url = buildSuccessCallbackUrl(callback, identity, atpstate);
-    if (window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
+    const shouldDelay =
+      alwaysWait || Boolean(window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches);
+
+    if (shouldDelay && delayMs > 0) {
       timer = window.setTimeout(() => {
         if (!cancelled) {
           window.location.replace(url);
         }
-      }, DEPARTURE_DELAY_MS);
+      }, delayMs);
     } else {
       window.location.replace(url);
     }

@@ -22,7 +22,7 @@ test.describe('Token Replay Attack Protection Flow', () => {
     await expect(handleInput).toBeVisible({ timeout: 10000 });
     await handleInput.fill('e2e-sync.bsky.social');
 
-    const checkbox = page.locator('input[type="checkbox"]');
+    const checkbox = page.getByRole('dialog', { name: 'ハンドルを追加' }).getByRole('checkbox');
     if (await checkbox.isVisible()) {
       await checkbox.check();
     }
@@ -109,7 +109,7 @@ test.describe('Token Replay Attack Protection Flow', () => {
     await expect(handleInput).toBeVisible({ timeout: 10000 });
     await handleInput.fill('e2e-sync.bsky.social');
 
-    const checkbox = page.locator('input[type="checkbox"]');
+    const checkbox = page.getByRole('dialog', { name: 'ハンドルを追加' }).getByRole('checkbox');
     if (await checkbox.isVisible()) {
       await checkbox.check();
     }
