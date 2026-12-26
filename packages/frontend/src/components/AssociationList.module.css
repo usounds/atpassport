@@ -117,9 +117,27 @@
 
 .expressCancelBox {
   grid-area: 1 / 1;
-  display: grid;
-  justify-items: center;
-  gap: 4px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.expressCancelInner {
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+}
+
+.expressPausedText {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(320px, 75vw);
+  text-align: center;
+  line-height: 1.25;
+  pointer-events: none;
 }
 
 .routeNode {
