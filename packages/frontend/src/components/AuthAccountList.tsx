@@ -157,8 +157,7 @@ export function AuthAccountList({
               <div className={styles.departureStub}>
                 <div className={styles.route} aria-hidden="true">
                   <div className={styles.routeNode}>
-                    <BrandIcon size={26} />
-                    <span>@passport</span>
+                    <BrandIcon size={28} />
                   </div>
                   <div className={styles.routeTrack}>
                     <span className={styles.routeTrail} />
