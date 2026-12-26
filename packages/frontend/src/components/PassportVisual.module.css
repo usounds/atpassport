@@ -262,15 +262,16 @@
 
 .pendingStamp {
   display: grid;
-  place-items: center;
-  width: fit-content;
-  min-width: 154px;
-  max-width: calc(100% - 48px);
-  margin: 4px 24px 18px auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  margin: 4px 24px 18px;
 }
 
 .stampSizer {
-  grid-area: 1 / 1;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  justify-self: end;
   max-width: 100%;
   margin: 0;
   visibility: hidden;
@@ -278,8 +279,22 @@
   animation: none !important;
 }
 
+.pendingStatus {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: end;
+  margin: 0;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+  color: light-dark(#4e5e73, #b8c4d4);
+}
+
 .pendingRingWrap {
-  grid-area: 1 / 1;
+  grid-column: 2;
+  grid-row: 1;
   position: relative;
   width: 60px;
   height: 60px;

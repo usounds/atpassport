@@ -236,7 +236,16 @@ export function AuthAccountList({
             handle={activeSelectedItem.handle}
             pds={pdsHostname}
             departure={showDepartureStamp ? { domain, date: departureDate } : undefined}
-            pendingDeparture={showDepartureStamp ? undefined : { durationMs: expressDelayMs, paused, domain }}
+            pendingDeparture={
+              showDepartureStamp
+                ? undefined
+                : {
+                    durationMs: expressDelayMs,
+                    paused,
+                    domain,
+                    statusText: paused ? t('express_paused') : t('express_departing_to', { domain }),
+                  }
+            }
             portrait={<Avatar src={activeSelectedItem.profile?.avatar} className={visual.photo} radius="md" />}
             footer={
               <div className={styles.departureStub}>
@@ -247,9 +256,6 @@ export function AuthAccountList({
                     <>
                       {routeNode(true)}
                       <div className={styles.expressCancelBox}>
-                        <Text size="xs" className={styles.expressStatusText} aria-live="polite">
-                          {paused ? t('express_paused') : t('express_departing_to', { domain })}
-                        </Text>
                         <Button
                           variant="default"
                           radius="xl"
