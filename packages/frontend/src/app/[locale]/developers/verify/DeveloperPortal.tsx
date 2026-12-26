@@ -239,7 +239,7 @@ export function DeveloperPortal({
       handle: 'test.bsky.social',
       did: 'did:plc:mock',
       displayName: 'Test User',
-      avatar: 'https://placehold.jp/150x150.png',
+      avatar: '/icon128.svg',
       pdsUrl: 'http://localhost:3001'
     });
 

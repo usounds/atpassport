@@ -17,18 +17,18 @@ We have also prepared a sharing feature to help you share your list of handles a
 
 | | @passport Integration | Browser Extension |
 | :--- | :--- | :--- |
-| Overview | Developers integrate features into their site | Users install into their browser |
-| Availability | Only on supported sites | Works even without @passport integration |
+| Overview | Developers integrate features into their app | Users install into their browser |
+| Availability | Only on supported apps | Works even without @passport integration |
 | Benefits | Seamless login experience | 1-tap handle input anywhere |
-| Main Method | Site-side development | [Chrome Web Store](https://chrome.google.com/webstore/detail/ollhnghmplgpoebaceomdaigpkihpfkn) / [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/atpassport/) |
+| Main Method | App-side development | [Chrome Web Store](https://chrome.google.com/webstore/detail/ollhnghmplgpoebaceomdaigpkihpfkn) / [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/atpassport/) |
 
 1. @passport Integration
 
-   Allows for a "@passport Login" button. While this site only provides the functionality to return the handle back to each site, depending on the site's implementation, a seamless OAuth authentication flow can be achieved.
+   Allows for a "@passport Login" button. While this site only provides the functionality to return the handle back to each app, depending on the app's implementation, a seamless OAuth authentication flow can be achieved.
 
 2. Browser Extension
 
-   Chrome and Firefox versions of the extension are available on the [Chrome Web Store](https://chrome.google.com/webstore/detail/ollhnghmplgpoebaceomdaigpkihpfkn) and [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/atpassport/) so that it can be used even on sites that do not yet support @passport. This extension assists only with handle input, much like a password manager app.
+   Chrome and Firefox versions of the extension are available on the [Chrome Web Store](https://chrome.google.com/webstore/detail/ollhnghmplgpoebaceomdaigpkihpfkn) and [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/atpassport/) so that it can be used even in apps that do not yet support @passport. This extension assists only with handle input, much like a password manager app.
 
 # How to Use
 
@@ -104,8 +104,8 @@ A: Yes. By using the 'Share with Other Devices' feature, you can sync your handl
 ### Q: What are the benefits of registering a domain in the Developer Portal?
 A: By verifying domain ownership through the Developer Portal, you can remove warnings for that specific domain.
 
-### Q: How do the browser extension and integrated sites work together?
-A: @passport is designed as an ecosystem. Once you register your handles on this site, you can log in with a single button on supported sites. On unsupported sites, the browser extension allows you to input those same handles with one tap. In both cases, your registration connects your experience seamlessly across multiple sites.
+### Q: How do the browser extension and integrated apps work together?
+A: @passport is designed as an ecosystem. Once you register your handles on this site, you can log in with a single button in supported apps. In unsupported apps, the browser extension allows you to input those same handles with one tap. In both cases, your registration connects your experience seamlessly across multiple apps.
 
 ### Q: What should I do if I change my handle or move to a different PDS?
 A: If your handle string changes or you move to a different PDS (server), you need to perform a 'Metadata Update.' Open the menu next to the handle in My handles and tap 'Update Metadata.' This will reflect the new information in @passport and ensure you can continue to log in correctly.

@@ -35,7 +35,7 @@ test.describe('Developer Portal E2E', () => {
                 did: 'did:plc:mock',
                 handle: 'test.bsky.social',
                 displayName: 'Test User',
-                avatar: 'https://placehold.jp/150x150.png'
+                avatar: '/icon128.svg'
               }
             ]
           }),
@@ -48,7 +48,7 @@ test.describe('Developer Portal E2E', () => {
             did: 'did:plc:mock',
             handle: 'test.bsky.social',
             displayName: 'Test User',
-            avatar: 'https://placehold.jp/150x150.png'
+            avatar: '/icon128.svg'
           }),
         });
       }
