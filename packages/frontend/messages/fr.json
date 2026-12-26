@@ -79,7 +79,8 @@
     "loopback_warning_title": "Client de Développement (localhost)",
     "loopback_warning_message": "Cette requête a été envoyée depuis localhost. Elle agit en tant que client de bouclage (loopback) à des fins de développement. Veuillez vous assurer qu'il s'agit d'un environnement de développement de confiance.",
     "cancel_and_return": "Annuler et revenir",
-    "choose_manually": "Choisir manuellement"
+    "choose_manually": "Utiliser ou ajouter un autre handle",
+    "express_paused": "Redirection automatique en pause"
   },
   "Add": {
     "title": "Ajouter un handle",

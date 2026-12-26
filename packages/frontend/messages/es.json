@@ -79,7 +79,8 @@
     "loopback_warning_title": "Cliente de Desarrollo (localhost)",
     "loopback_warning_message": "Esta solicitud se envió desde localhost. Actúa como un cliente de bucle diferido (loopback) para fines de desarrollo. Asegúrese de que este sea un entorno de desarrollo confiable.",
     "cancel_and_return": "Cancelar y volver",
-    "choose_manually": "Elegir manualmente"
+    "choose_manually": "Usar o añadir otro handle",
+    "express_paused": "Redirección automática en pausa"
   },
   "Add": {
     "title": "Añadir Handle",

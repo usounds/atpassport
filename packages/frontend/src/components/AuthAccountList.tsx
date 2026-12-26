@@ -6,7 +6,7 @@ import { AuthAccountItem } from "./AuthAccountItem";
 import { RegisterForm } from "./RegisterForm";
 import { CancelReturnLink } from "./CancelReturnLink";
 import { useTranslations } from "next-intl";
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useTopLoader } from 'nextjs-toploader';
 import { touchSessionAction } from '@/lib/actions';
 import { useHandleActions } from './useHandleActions';
@@ -19,6 +19,14 @@ import { BrandIcon } from './BrandIcon';
 import styles from './AssociationList.module.css';
 import { IconAlertTriangle, IconArrowLeft } from '@tabler/icons-react';
 import { useProfileStore } from '@/lib/profile-store';
+
+function isBackForwardNavigation(): boolean {
+  if (typeof performance === 'undefined' || typeof performance.getEntriesByType !== 'function') {
+    return false;
+  }
+  const entry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+  return entry?.type === 'back_forward';
+}
 
 function formatDepartureDate(): string {
   return new Intl.DateTimeFormat('sv-SE', {
@@ -66,6 +74,8 @@ export function AuthAccountList({
   }, [hasItems]);
 
   const [autoCancelled, setAutoCancelled] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const remainingMsRef = useRef(EXPRESS_DEPARTURE_DELAY_MS);
 
   // Only skip selection for a single handle on verified non-loopback apps.
   const shouldAutoSelect =
@@ -81,16 +91,55 @@ export function AuthAccountList({
   const [selectedItem, setSelectedItem] = useState<AssociationWithProfile | null>(autoItem);
   const [isAutoSelected, setIsAutoSelected] = useState(shouldAutoSelect);
 
+  const handleCancelAutoSelect = useCallback(() => {
+    setPaused(false);
+    remainingMsRef.current = EXPRESS_DEPARTURE_DELAY_MS;
+    setAutoCancelled(true);
+    setIsAutoSelected(false);
+    setSelectedItem(null);
+    setDepartureDate(null);
+    topLoaderRef.current.done?.();
+  }, []);
+
   useEffect(() => {
     if (!shouldAutoSelect || !autoDid || !autoHandle || !autoPdsUrl) return;
+    if (isBackForwardNavigation()) {
+      const id = window.setTimeout(handleCancelAutoSelect, 0);
+      return () => window.clearTimeout(id);
+    }
+
+    if (paused) {
+      topLoaderRef.current.done?.();
+      return;
+    }
+
     topLoaderRef.current.start();
-    return scheduleCallbackRedirect(
+    const startedAt = Date.now();
+    const delayMs = remainingMsRef.current;
+    const cancelRedirect = scheduleCallbackRedirect(
       callback,
       { did: autoDid, handle: autoHandle, pdsUrl: autoPdsUrl },
       atpstate,
-      { delayMs: EXPRESS_DEPARTURE_DELAY_MS, alwaysWait: true },
+      { delayMs, alwaysWait: true },
     );
-  }, [shouldAutoSelect, autoDid, autoHandle, autoPdsUrl, callback, atpstate]);
+
+    return () => {
+      cancelRedirect();
+      const elapsed = Date.now() - startedAt;
+      remainingMsRef.current = Math.max(500, delayMs - elapsed);
+    };
+  }, [shouldAutoSelect, autoDid, autoHandle, autoPdsUrl, callback, atpstate, paused, handleCancelAutoSelect]);
+
+  useEffect(() => {
+    if (!shouldAutoSelect) return;
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        handleCancelAutoSelect();
+      }
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, [shouldAutoSelect, handleCancelAutoSelect]);
 
   useEffect(() => {
     const missing = initialItems.filter(item => !item.profile).map(item => item.did);
@@ -117,14 +166,6 @@ export function AuthAccountList({
     setIsAutoSelected(false);
     setSelectedItem(item);
     setDepartureDate(formatDepartureDate());
-  };
-
-  const handleCancelAutoSelect = () => {
-    setAutoCancelled(true);
-    setIsAutoSelected(false);
-    setSelectedItem(null);
-    setDepartureDate(null);
-    topLoaderRef.current.done?.();
   };
 
   const activeSelectedItem = selectedItem
@@ -181,11 +222,25 @@ export function AuthAccountList({
               variant="default"
               radius="xl"
               size="sm"
+              className={styles.expressCancelButton}
+              data-paused={paused || undefined}
               leftSection={<IconArrowLeft size={15} aria-hidden />}
+              onMouseEnter={() => setPaused(true)}
+              onMouseLeave={() => setPaused(false)}
+              onFocus={() => setPaused(true)}
+              onBlur={() => setPaused(false)}
               onClick={handleCancelAutoSelect}
             >
-              {t('choose_manually')}
+              <span>{t('choose_manually')}</span>
+              <span
+                aria-hidden="true"
+                className={styles.expressCancelProgress}
+                style={{ animationDuration: `${EXPRESS_DEPARTURE_DELAY_MS}ms` }}
+              />
             </Button>
+            <Text size="xs" c="dimmed" mt={6} style={{ minHeight: 18 }} aria-live="polite">
+              {paused ? t('express_paused') : ''}
+            </Text>
           </Box>
         )}
       </div>

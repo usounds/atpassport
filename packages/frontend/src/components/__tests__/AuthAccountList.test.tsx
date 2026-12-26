@@ -59,6 +59,7 @@ vi.mock('next-intl', async (importOriginal) => {
             'unverified_domain_message': 'Domain {domain} is not verified',
             'cancel_and_return': 'Cancel and go back',
             'choose_manually': 'Choose manually',
+            'express_paused': 'Auto-redirect paused',
           };
           let msg = messages[key] || key;
           if (values) {
@@ -316,7 +317,7 @@ describe('AuthAccountList', () => {
   });
 
   describe('Express Login', () => {
-    it('shows departure screen with manual fallback and redirects after the 1500ms grace period', () => {
+    it('shows departure screen with manual fallback and redirects after the 2000ms grace period', () => {
       vi.useFakeTimers();
       try {
         render(
@@ -336,12 +337,110 @@ describe('AuthAccountList', () => {
         expect(screen.queryByTestId('auth-account-select')).not.toBeInTheDocument();
         expect(window.location.replace).not.toHaveBeenCalled();
 
-        vi.advanceTimersByTime(1499);
+        vi.advanceTimersByTime(1999);
         expect(window.location.replace).not.toHaveBeenCalled();
 
         vi.advanceTimersByTime(1);
         expect(window.location.replace).toHaveBeenCalledWith(expect.stringContaining('username=user1.test'));
         expect(window.location.replace).toHaveBeenCalledWith(expect.stringContaining('atpstate=state-1'));
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('pauses the express countdown while hovering the fallback button and resumes on leave', () => {
+      vi.useFakeTimers();
+      try {
+        render(
+          <AuthAccountList
+            initialItems={[mockItems[0]]}
+            domain="example.com"
+            callback="https://example.com/cb"
+            atpstate="state-1"
+            isVerified={true}
+            isLoopback={false}
+            expressLogin={true}
+          />,
+        );
+
+        const button = screen.getByRole('button', { name: 'Choose manually' });
+        vi.advanceTimersByTime(800);
+        fireEvent.mouseEnter(button);
+        expect(screen.getByText('Auto-redirect paused')).toBeInTheDocument();
+
+        vi.advanceTimersByTime(5000);
+        expect(window.location.replace).not.toHaveBeenCalled();
+
+        fireEvent.mouseLeave(button);
+        expect(screen.queryByText('Auto-redirect paused')).not.toBeInTheDocument();
+
+        vi.advanceTimersByTime(1199);
+        expect(window.location.replace).not.toHaveBeenCalled();
+
+        vi.advanceTimersByTime(1);
+        expect(window.location.replace).toHaveBeenCalledWith(expect.stringContaining('username=user1.test'));
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('cancels express redirect when returning via back_forward navigation', () => {
+      vi.useFakeTimers();
+      const getEntriesSpy = vi
+        .spyOn(performance, 'getEntriesByType')
+        .mockReturnValue([{ type: 'back_forward' } as PerformanceNavigationTiming]);
+      try {
+        render(
+          <AuthAccountList
+            initialItems={[mockItems[0]]}
+            domain="example.com"
+            callback="https://example.com/cb"
+            atpstate="state-1"
+            isVerified={true}
+            isLoopback={false}
+            expressLogin={true}
+          />,
+        );
+
+        act(() => {
+          vi.advanceTimersByTime(0);
+        });
+
+        expect(screen.getByText('Authentication')).toBeInTheDocument();
+        expect(screen.getByTestId('auth-account-select')).toBeInTheDocument();
+
+        vi.advanceTimersByTime(3000);
+        expect(window.location.replace).not.toHaveBeenCalled();
+      } finally {
+        getEntriesSpy.mockRestore();
+        vi.useRealTimers();
+      }
+    });
+
+    it('cancels express redirect when restored from bfcache (pageshow persisted)', () => {
+      vi.useFakeTimers();
+      try {
+        render(
+          <AuthAccountList
+            initialItems={[mockItems[0]]}
+            domain="example.com"
+            callback="https://example.com/cb"
+            atpstate="state-1"
+            isVerified={true}
+            isLoopback={false}
+            expressLogin={true}
+          />,
+        );
+
+        act(() => {
+          const event = new Event('pageshow') as PageTransitionEvent;
+          Object.defineProperty(event, 'persisted', { value: true });
+          window.dispatchEvent(event);
+        });
+
+        expect(screen.getByText('Authentication')).toBeInTheDocument();
+        vi.advanceTimersByTime(3000);
+        expect(window.location.replace).not.toHaveBeenCalled();
       } finally {
         vi.useRealTimers();
       }
