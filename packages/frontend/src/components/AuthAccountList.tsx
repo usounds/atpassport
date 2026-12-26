@@ -205,7 +205,7 @@ export function AuthAccountList({
             handle={activeSelectedItem.handle}
             pds={pdsHostname}
             departure={showDepartureStamp ? { domain, date: departureDate } : undefined}
-            pendingDeparture={showDepartureStamp ? undefined : { durationMs: EXPRESS_DEPARTURE_DELAY_MS, paused }}
+            pendingDeparture={showDepartureStamp ? undefined : { durationMs: EXPRESS_DEPARTURE_DELAY_MS, paused, domain }}
             portrait={<Avatar src={activeSelectedItem.profile?.avatar} className={visual.photo} radius="md" />}
             footer={
               <div className={styles.departureStub}>

@@ -10,7 +10,7 @@ export function PassportCard({ name, handle, pds, portrait, departure, pendingDe
   pds?: string;
   portrait?: ReactNode;
   departure?: { domain: string; date: string };
-  pendingDeparture?: { durationMs: number; paused?: boolean };
+  pendingDeparture?: { durationMs: number; paused?: boolean; domain?: string };
   footer?: ReactNode;
 }) {
   const toMrz = (value?: string) => (value ?? '').toUpperCase().replace(/[^A-Z0-9.]/g, '<');
@@ -25,59 +25,66 @@ export function PassportCard({ name, handle, pds, portrait, departure, pendingDe
         <span className={classes.brand}>@passport</span>
         <PassportMark />
       </div>
-      <div className={classes.page}>
-        {portrait ?? (
-          <div className={classes.photo}>
-            <UserRound size={42} strokeWidth={1.4} />
+      <div className={classes.sheet}>
+        <div className={classes.page}>
+          {portrait ?? (
+            <div className={classes.photo}>
+              <UserRound size={42} strokeWidth={1.4} />
+            </div>
+          )}
+          <dl className={classes.fields}>
+            <div>
+              <dt>NAME</dt>
+              <dd>{name || <span className={classes.line} />}</dd>
+            </div>
+            <div>
+              <dt>HANDLE</dt>
+              <dd className={classes.handle}>
+                @{handle || <span className={classes.line} />}
+              </dd>
+            </div>
+          </dl>
+        </div>
+        {departure ? (
+          <div className={classes.exitStamp}>
+            <span className={classes.stampSmall}>DEPARTURE</span>
+            <time dateTime={departure.date}>{departure.date.replaceAll('-', '.')}</time>
+            <bdi dir="ltr">{departure.domain}</bdi>
           </div>
-        )}
-        <dl className={classes.fields}>
-          <div>
-            <dt>NAME</dt>
-            <dd>{name || <span className={classes.line} />}</dd>
+        ) : pendingDeparture ? (
+          <div
+            className={classes.pendingStamp}
+            data-testid="express-countdown"
+            data-paused={pendingDeparture.paused || undefined}
+            aria-hidden="true"
+          >
+            <div className={`${classes.exitStamp} ${classes.stampSizer}`}>
+              <span className={classes.stampSmall}>&nbsp;</span>
+              <time>0000.00.00</time>
+              <bdi dir="ltr">{pendingDeparture.domain || '\u00A0'}</bdi>
+            </div>
+            <div className={classes.pendingRingWrap}>
+              <svg viewBox="0 0 60 60" width={60} height={60} className={classes.pendingRingSvg}>
+                <circle cx="30" cy="30" r="24" className={classes.pendingRingTrack} />
+                <circle
+                  cx="30"
+                  cy="30"
+                  r="24"
+                  className={classes.pendingRingProgress}
+                  style={{ animationDuration: `${pendingDeparture.durationMs}ms` }}
+                />
+              </svg>
+              <span className={classes.pendingRingCenter}>
+                {pendingDeparture.paused ? (
+                  <Pause size={18} strokeWidth={2.2} />
+                ) : (
+                  <Plane size={18} strokeWidth={2} className={classes.pendingRingPlane} />
+                )}
+              </span>
+            </div>
           </div>
-          <div>
-            <dt>HANDLE</dt>
-            <dd className={classes.handle}>
-              @{handle || <span className={classes.line} />}
-            </dd>
-          </div>
-        </dl>
+        ) : null}
       </div>
-      {departure ? (
-        <div className={classes.exitStamp}>
-          <span className={classes.stampSmall}>DEPARTURE</span>
-          <time dateTime={departure.date}>{departure.date.replaceAll('-', '.')}</time>
-          <bdi dir="ltr">{departure.domain}</bdi>
-        </div>
-      ) : pendingDeparture ? (
-        <div
-          className={classes.pendingStamp}
-          data-testid="express-countdown"
-          data-paused={pendingDeparture.paused || undefined}
-          aria-hidden="true"
-        >
-          <div className={classes.pendingRingWrap}>
-            <svg viewBox="0 0 60 60" width={60} height={60} className={classes.pendingRingSvg}>
-              <circle cx="30" cy="30" r="24" className={classes.pendingRingTrack} />
-              <circle
-                cx="30"
-                cy="30"
-                r="24"
-                className={classes.pendingRingProgress}
-                style={{ animationDuration: `${pendingDeparture.durationMs}ms` }}
-              />
-            </svg>
-            <span className={classes.pendingRingCenter}>
-              {pendingDeparture.paused ? (
-                <Pause size={18} strokeWidth={2.2} />
-              ) : (
-                <Plane size={18} strokeWidth={2} className={classes.pendingRingPlane} />
-              )}
-            </span>
-          </div>
-        </div>
-      ) : null}
       <div className={classes.mrz} aria-hidden="true">
         <div>{mrzLine1Raw.padEnd(mrzWidth, '<')}</div>
         <div>{mrzLine2Raw.padEnd(mrzWidth, '<')}</div>
