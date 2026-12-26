@@ -1,6 +1,6 @@
 import { buildSuccessCallbackUrl, type CallbackIdentity } from './callback-url';
 
-const DEPARTURE_DELAY_MS = 460;
+export const DEPARTURE_DELAY_MS = 460;
 export const EXPRESS_DEPARTURE_DELAY_MS = 2000;
 
 export interface RedirectScheduleOptions {

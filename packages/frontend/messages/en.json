@@ -79,7 +79,7 @@
     "loopback_warning_title": "Development Client (localhost)",
     "loopback_warning_message": "This request was sent from localhost. It is acting as a loopback client for development purposes. Please ensure this is a trusted development environment.",
     "cancel_and_return": "Cancel and go back",
-    "choose_manually": "Use or add another handle",
+    "choose_manually": "Cancel Express Pass",
     "express_paused": "Auto-redirect paused"
   },
   "Add": {

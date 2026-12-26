@@ -79,7 +79,7 @@
     "loopback_warning_title": "Cliente de Desenvolvimento (localhost)",
     "loopback_warning_message": "Esta solicitação foi enviada do localhost. Está agindo como um cliente de loopback para fins de desenvolvimento. Certifique-se de que este seja um ambiente de desenvolvimento confiável.",
     "cancel_and_return": "Cancelar e voltar",
-    "choose_manually": "Usar ou adicionar outro handle",
+    "choose_manually": "Cancelar Passe expresso",
     "express_paused": "Redirecionamento automático pausado"
   },
   "Add": {

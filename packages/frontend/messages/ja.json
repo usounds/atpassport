@@ -79,7 +79,7 @@
     "loopback_warning_title": "開発用クライアント (localhost)",
     "loopback_warning_message": "このリクエストは localhost から送信されています。開発目的のループバッククライアントとして動作します。信頼できる開発環境であることを確認してください。",
     "cancel_and_return": "キャンセルして戻る",
-    "choose_manually": "別のハンドルを使う・追加",
+    "choose_manually": "エクスプレスパスをキャンセル",
     "express_paused": "自動移動を一時停止中"
   },
   "Add": {

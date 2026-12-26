@@ -11,7 +11,7 @@ import { useTopLoader } from 'nextjs-toploader';
 import { touchSessionAction } from '@/lib/actions';
 import { useHandleActions } from './useHandleActions';
 import { type AssociationWithProfile } from '@/lib/models';
-import { EXPRESS_DEPARTURE_DELAY_MS, scheduleCallbackRedirect } from '@/lib/callback-redirect';
+import { DEPARTURE_DELAY_MS, EXPRESS_DEPARTURE_DELAY_MS, scheduleCallbackRedirect } from '@/lib/callback-redirect';
 import { PassportCard } from './PassportCard';
 import visual from './PassportVisual.module.css';
 import { PassportBook } from './PassportBook';
@@ -75,6 +75,7 @@ export function AuthAccountList({
 
   const [autoCancelled, setAutoCancelled] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [expressStamped, setExpressStamped] = useState(false);
   const remainingMsRef = useRef(EXPRESS_DEPARTURE_DELAY_MS);
 
   // Only skip selection for a single handle on verified non-loopback apps.
@@ -93,6 +94,7 @@ export function AuthAccountList({
 
   const handleCancelAutoSelect = useCallback(() => {
     setPaused(false);
+    setExpressStamped(false);
     remainingMsRef.current = EXPRESS_DEPARTURE_DELAY_MS;
     setAutoCancelled(true);
     setIsAutoSelected(false);
@@ -102,7 +104,7 @@ export function AuthAccountList({
   }, []);
 
   useEffect(() => {
-    if (!shouldAutoSelect || !autoDid || !autoHandle || !autoPdsUrl) return;
+    if (!shouldAutoSelect || expressStamped || !autoDid || !autoHandle || !autoPdsUrl) return;
     if (isBackForwardNavigation()) {
       const id = window.setTimeout(handleCancelAutoSelect, 0);
       return () => window.clearTimeout(id);
@@ -116,19 +118,28 @@ export function AuthAccountList({
     topLoaderRef.current.start();
     const startedAt = Date.now();
     const delayMs = remainingMsRef.current;
-    const cancelRedirect = scheduleCallbackRedirect(
-      callback,
-      { did: autoDid, handle: autoHandle, pdsUrl: autoPdsUrl },
-      atpstate,
-      { delayMs, alwaysWait: true },
-    );
+    const timer = window.setTimeout(() => {
+      setDepartureDate(formatDepartureDate());
+      setExpressStamped(true);
+    }, delayMs);
 
     return () => {
-      cancelRedirect();
+      window.clearTimeout(timer);
       const elapsed = Date.now() - startedAt;
       remainingMsRef.current = Math.max(500, delayMs - elapsed);
     };
-  }, [shouldAutoSelect, autoDid, autoHandle, autoPdsUrl, callback, atpstate, paused, handleCancelAutoSelect]);
+  }, [shouldAutoSelect, expressStamped, autoDid, autoHandle, autoPdsUrl, paused, handleCancelAutoSelect]);
+
+  useEffect(() => {
+    if (!shouldAutoSelect || !expressStamped || !autoDid || !autoHandle || !autoPdsUrl) return;
+    topLoaderRef.current.start();
+    return scheduleCallbackRedirect(
+      callback,
+      { did: autoDid, handle: autoHandle, pdsUrl: autoPdsUrl },
+      atpstate,
+      { delayMs: DEPARTURE_DELAY_MS, alwaysWait: true },
+    );
+  }, [shouldAutoSelect, expressStamped, autoDid, autoHandle, autoPdsUrl, callback, atpstate]);
 
   useEffect(() => {
     if (!shouldAutoSelect) return;
@@ -184,6 +195,7 @@ export function AuthAccountList({
         return activeSelectedItem.pdsUrl;
       }
     })();
+    const showDepartureStamp = !isAutoSelected || expressStamped;
     return (
       <div>
         <VisuallyHidden component="h1">{t('departure', { domain })}</VisuallyHidden>
@@ -192,7 +204,8 @@ export function AuthAccountList({
             name={activeSelectedItem.profile?.displayName || activeSelectedItem.handle}
             handle={activeSelectedItem.handle}
             pds={pdsHostname}
-            departure={{ domain, date: departureDate }}
+            departure={showDepartureStamp ? { domain, date: departureDate } : undefined}
+            pendingDeparture={showDepartureStamp ? undefined : { durationMs: EXPRESS_DEPARTURE_DELAY_MS, paused }}
             portrait={<Avatar src={activeSelectedItem.profile?.avatar} className={visual.photo} radius="md" />}
             footer={
               <div className={styles.departureStub}>
@@ -200,7 +213,7 @@ export function AuthAccountList({
                   <div className={styles.routeNode}>
                     <BrandIcon size={28} />
                   </div>
-                  <div className={styles.routeTrack}>
+                  <div className={styles.routeTrack} data-waiting={!showDepartureStamp || undefined}>
                     <span className={styles.routeTrail} />
                     <Plane size={20} className={styles.routePlane} />
                   </div>
@@ -216,7 +229,7 @@ export function AuthAccountList({
             }
           />
         </div>
-        {isAutoSelected && (
+        {isAutoSelected && !expressStamped && (
           <Box mt="md" ta="center">
             <Button
               variant="default"
@@ -231,12 +244,7 @@ export function AuthAccountList({
               onBlur={() => setPaused(false)}
               onClick={handleCancelAutoSelect}
             >
-              <span>{t('choose_manually')}</span>
-              <span
-                aria-hidden="true"
-                className={styles.expressCancelProgress}
-                style={{ animationDuration: `${EXPRESS_DEPARTURE_DELAY_MS}ms` }}
-              />
+              {t('choose_manually')}
             </Button>
             <Text size="xs" c="dimmed" mt={6} style={{ minHeight: 18 }} aria-live="polite">
               {paused ? t('express_paused') : ''}

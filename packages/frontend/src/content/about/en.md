@@ -55,7 +55,7 @@ Express Pass **only skips choosing which handle to use**. Signing in and grantin
 
 * It only runs for apps whose domain ownership is verified. Unverified domains and `localhost` still show the handle chooser.
 * If you register two or more handles, Express Pass is automatically turned off and hidden.
-* Selecting "Use or add another handle" on the brief departure screen cancels auto-selection and returns you to your handle list (hovering over the button pauses the countdown).
+* Selecting "Cancel Express Pass" on the brief departure screen cancels auto-selection and returns you to your handle list (hovering over the button pauses the countdown).
 
 ## Share with Other Devices
 

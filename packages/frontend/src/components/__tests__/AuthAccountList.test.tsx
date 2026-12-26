@@ -317,7 +317,7 @@ describe('AuthAccountList', () => {
   });
 
   describe('Express Login', () => {
-    it('shows departure screen with manual fallback and redirects after the 2000ms grace period', () => {
+    it('shows circular indicator first, stamps DEPARTURE after 2000ms, and redirects after departure delay', () => {
       vi.useFakeTimers();
       try {
         render(
@@ -333,14 +333,34 @@ describe('AuthAccountList', () => {
         );
 
         expect(screen.getByRole('heading', { name: 'Departing for example.com' })).toBeInTheDocument();
+        expect(screen.getByTestId('express-countdown')).toBeInTheDocument();
+        expect(screen.queryByText('DEPARTURE')).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Choose manually' })).toBeInTheDocument();
         expect(screen.queryByTestId('auth-account-select')).not.toBeInTheDocument();
         expect(window.location.replace).not.toHaveBeenCalled();
 
-        vi.advanceTimersByTime(1999);
+        act(() => {
+          vi.advanceTimersByTime(1999);
+        });
+        expect(screen.queryByText('DEPARTURE')).not.toBeInTheDocument();
         expect(window.location.replace).not.toHaveBeenCalled();
 
-        vi.advanceTimersByTime(1);
+        act(() => {
+          vi.advanceTimersByTime(1);
+        });
+        expect(screen.getByText('DEPARTURE')).toBeVisible();
+        expect(screen.queryByTestId('express-countdown')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Choose manually' })).not.toBeInTheDocument();
+        expect(window.location.replace).not.toHaveBeenCalled();
+
+        act(() => {
+          vi.advanceTimersByTime(459);
+        });
+        expect(window.location.replace).not.toHaveBeenCalled();
+
+        act(() => {
+          vi.advanceTimersByTime(1);
+        });
         expect(window.location.replace).toHaveBeenCalledWith(expect.stringContaining('username=user1.test'));
         expect(window.location.replace).toHaveBeenCalledWith(expect.stringContaining('atpstate=state-1'));
       } finally {
@@ -364,20 +384,34 @@ describe('AuthAccountList', () => {
         );
 
         const button = screen.getByRole('button', { name: 'Choose manually' });
-        vi.advanceTimersByTime(800);
+        act(() => {
+          vi.advanceTimersByTime(800);
+        });
         fireEvent.mouseEnter(button);
         expect(screen.getByText('Auto-redirect paused')).toBeInTheDocument();
 
-        vi.advanceTimersByTime(5000);
+        act(() => {
+          vi.advanceTimersByTime(5000);
+        });
+        expect(screen.queryByText('DEPARTURE')).not.toBeInTheDocument();
         expect(window.location.replace).not.toHaveBeenCalled();
 
         fireEvent.mouseLeave(button);
         expect(screen.queryByText('Auto-redirect paused')).not.toBeInTheDocument();
 
-        vi.advanceTimersByTime(1199);
-        expect(window.location.replace).not.toHaveBeenCalled();
+        act(() => {
+          vi.advanceTimersByTime(1199);
+        });
+        expect(screen.queryByText('DEPARTURE')).not.toBeInTheDocument();
 
-        vi.advanceTimersByTime(1);
+        act(() => {
+          vi.advanceTimersByTime(1);
+        });
+        expect(screen.getByText('DEPARTURE')).toBeVisible();
+
+        act(() => {
+          vi.advanceTimersByTime(460);
+        });
         expect(window.location.replace).toHaveBeenCalledWith(expect.stringContaining('username=user1.test'));
       } finally {
         vi.useRealTimers();

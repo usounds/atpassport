@@ -213,6 +213,18 @@
   }
 }
 
+.routeTrack[data-waiting="true"] .routeTrail,
+.routeTrack[data-waiting="true"] .routeTrail::after {
+  animation: none;
+  opacity: 0;
+}
+
+.routeTrack[data-waiting="true"] .routePlane {
+  animation: none;
+  left: 0;
+  opacity: 0;
+}
+
 @keyframes routeTrailSweep {
   from { transform: translateY(-50%) scaleX(0); opacity: 0.4; }
   to { transform: translateY(-50%) scaleX(1); opacity: 1; }
@@ -253,40 +265,8 @@
   overflow: hidden;
 }
 
-.expressCancelButton {
-  position: relative;
-  overflow: hidden;
-}
-
 .expressCancelButton[data-paused="true"] {
   border-color: var(--mantine-primary-color-filled);
-}
-
-.expressCancelProgress {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2.5px;
-  background: #58a7f6;
-  transform-origin: left center;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .expressCancelProgress {
-    animation-name: expressCountdown;
-    animation-timing-function: linear;
-    animation-fill-mode: forwards;
-  }
-
-  .expressCancelButton[data-paused="true"] .expressCancelProgress {
-    animation-play-state: paused;
-  }
-}
-
-@keyframes expressCountdown {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
 }
 
 .suggestionItem {

@@ -1,15 +1,16 @@
 import type { ReactNode } from 'react';
-import { UserRound } from 'lucide-react';
+import { Pause, Plane, UserRound } from 'lucide-react';
 import { BrandIcon } from './BrandIcon';
 import { PassportMark } from './PassportMark';
 import classes from './PassportVisual.module.css';
 
-export function PassportCard({ name, handle, pds, portrait, departure, footer }: {
+export function PassportCard({ name, handle, pds, portrait, departure, pendingDeparture, footer }: {
   name?: string;
   handle?: string;
   pds?: string;
   portrait?: ReactNode;
   departure?: { domain: string; date: string };
+  pendingDeparture?: { durationMs: number; paused?: boolean };
   footer?: ReactNode;
 }) {
   const toMrz = (value?: string) => (value ?? '').toUpperCase().replace(/[^A-Z0-9.]/g, '<');
@@ -43,13 +44,40 @@ export function PassportCard({ name, handle, pds, portrait, departure, footer }:
           </div>
         </dl>
       </div>
-      {departure && (
+      {departure ? (
         <div className={classes.exitStamp}>
           <span className={classes.stampSmall}>DEPARTURE</span>
           <time dateTime={departure.date}>{departure.date.replaceAll('-', '.')}</time>
           <bdi dir="ltr">{departure.domain}</bdi>
         </div>
-      )}
+      ) : pendingDeparture ? (
+        <div
+          className={classes.pendingStamp}
+          data-testid="express-countdown"
+          data-paused={pendingDeparture.paused || undefined}
+          aria-hidden="true"
+        >
+          <div className={classes.pendingRingWrap}>
+            <svg viewBox="0 0 60 60" width={60} height={60} className={classes.pendingRingSvg}>
+              <circle cx="30" cy="30" r="24" className={classes.pendingRingTrack} />
+              <circle
+                cx="30"
+                cy="30"
+                r="24"
+                className={classes.pendingRingProgress}
+                style={{ animationDuration: `${pendingDeparture.durationMs}ms` }}
+              />
+            </svg>
+            <span className={classes.pendingRingCenter}>
+              {pendingDeparture.paused ? (
+                <Pause size={18} strokeWidth={2.2} />
+              ) : (
+                <Plane size={18} strokeWidth={2} className={classes.pendingRingPlane} />
+              )}
+            </span>
+          </div>
+        </div>
+      ) : null}
       <div className={classes.mrz} aria-hidden="true">
         <div>{mrzLine1Raw.padEnd(mrzWidth, '<')}</div>
         <div>{mrzLine2Raw.padEnd(mrzWidth, '<')}</div>

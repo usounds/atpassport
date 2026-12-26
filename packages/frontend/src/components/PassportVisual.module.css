@@ -255,3 +255,69 @@
   from { opacity: 0; transform: scale(1.15); }
   to { opacity: 1; transform: scale(1); }
 }
+
+.pendingStamp {
+  display: grid;
+  place-items: center;
+  width: fit-content;
+  min-width: 154px;
+  min-height: 78px;
+  margin: 4px 24px 18px auto;
+}
+
+.pendingRingWrap {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  display: grid;
+  place-items: center;
+  color: #58a7f6;
+}
+
+.pendingRingSvg {
+  display: block;
+  transform: rotate(-90deg);
+}
+
+.pendingRingTrack {
+  fill: none;
+  stroke: light-dark(rgba(29, 63, 114, 0.14), rgba(255, 255, 255, 0.16));
+  stroke-width: 3.5;
+}
+
+.pendingRingProgress {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-dasharray: 150.8;
+  stroke-dashoffset: 150.8;
+}
+
+.pendingRingCenter {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.pendingRingPlane {
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pendingRingProgress {
+    animation-name: pendingRingSweep;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+  }
+
+  .pendingStamp[data-paused="true"] .pendingRingProgress {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes pendingRingSweep {
+  from { stroke-dashoffset: 150.8; }
+  to { stroke-dashoffset: 0; }
+}
