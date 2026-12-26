@@ -62,7 +62,7 @@
     "departure": "{domain} へ出発",
     "authenticating_title": "ログインしています",
     "authenticating_message": "{domain} または {pds} で認証を続けます。",
-    "no_accounts": "登録されたハンドルはありません",
+    "no_accounts": "最初のハンドルを登録しましょう",
     "missing_callback": "リクエストが正しくありません (callbackUrl)",
     "register_and_auth": "@{handle} を登録して進む",
     "confirm_registration": "このハンドルはまだ@passportに登録されていません。",

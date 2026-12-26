@@ -154,7 +154,7 @@ describe('AuthAccountList', () => {
     expect(screen.getByText('@user1.test')).toBeInTheDocument();
     expect(screen.getByText('User One')).toBeInTheDocument();
     expect(screen.getByText('DEPARTURE')).toBeVisible();
-    expect(screen.getByText('example.com')).toBeVisible();
+    expect(screen.getAllByText('example.com')[0]).toBeVisible();
     expect(screen.getByText(/^\d{4}\.\d{2}\.\d{2}$/)).toBeVisible();
     expect(screen.queryByTestId('auth-account-select')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Choose manually' })).not.toBeInTheDocument();

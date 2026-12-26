@@ -137,6 +137,19 @@ export default async function RootLayout({
         <NextIntlClientProvider messages={messages}>
           <MantineThemeProvider defaultColorScheme={colorScheme} nonce={nonce}>
             {cookieStore.has(SESSION_COOKIE_NAME) && <FedCmSessionMigration />}
+            <span
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                width: 0,
+                height: 0,
+                overflow: 'hidden',
+                pointerEvents: 'none',
+                fontFamily: 'var(--font-geist-mono), monospace',
+              }}
+            >
+              0
+            </span>
             <NextTopLoader color="#58A7F6" showSpinner={false} height={3} nonce={nonce} />
             <Notifications position="top-right" zIndex={1000} />
             <Stack gap={0} style={{ minHeight: '100vh' }}>

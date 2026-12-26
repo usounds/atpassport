@@ -1,19 +1,26 @@
 import type { ReactNode } from 'react';
 import { UserRound } from 'lucide-react';
-import Image from 'next/image';
+import { BrandIcon } from './BrandIcon';
 import { PassportMark } from './PassportMark';
 import classes from './PassportVisual.module.css';
 
-export function PassportCard({ name, handle, portrait, departure }: {
+export function PassportCard({ name, handle, pds, portrait, departure, footer }: {
   name?: string;
   handle?: string;
+  pds?: string;
   portrait?: ReactNode;
   departure?: { domain: string; date: string };
+  footer?: ReactNode;
 }) {
+  const toMrz = (value?: string) => (value ?? '').toUpperCase().replace(/[^A-Z0-9.]/g, '<');
+  const mrzLine1Raw = `P<ATPROTO<<${toMrz(handle)}`;
+  const mrzLine2Raw = toMrz(pds);
+  const mrzWidth = Math.max(72, mrzLine1Raw.length, mrzLine2Raw.length);
+
   return (
     <div className={classes.passport}>
       <div className={classes.cover}>
-        <Image src="/icon128.svg" alt="" width={18} height={18} />
+        <BrandIcon size={18} />
         <span className={classes.brand}>@passport</span>
         <PassportMark />
       </div>
@@ -44,8 +51,10 @@ export function PassportCard({ name, handle, portrait, departure }: {
         </div>
       )}
       <div className={classes.mrz} aria-hidden="true">
-        P&lt;ATPROTO&lt;&lt;{(handle ?? '').toUpperCase().replaceAll('.', '<').padEnd(24, '<')}
+        <div>{mrzLine1Raw.padEnd(mrzWidth, '<')}</div>
+        <div>{mrzLine2Raw.padEnd(mrzWidth, '<')}</div>
       </div>
+      {footer}
     </div>
   );
 }

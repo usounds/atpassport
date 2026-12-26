@@ -1,5 +1,5 @@
 import { Container, Group, Text, Title } from '@mantine/core';
-import Image from 'next/image';
+import { BrandIcon } from './BrandIcon';
 import { PassportMark } from './PassportMark';
 import type { ReactNode } from 'react';
 import { MAX_HANDLES } from '@/lib/handle-limit';
@@ -45,7 +45,7 @@ export function PassportBook({ title, destination, count, children }: {
     <div className={styles.book}>
       <header className={styles.cover}>
         <Group gap={8}>
-          <Image src="/icon128.svg" alt="" width={18} height={18} />
+          <BrandIcon size={18} />
           <b className="lp-display">@passport</b>
           <PassportMark />
         </Group>

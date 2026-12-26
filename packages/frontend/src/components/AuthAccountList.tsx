@@ -1,7 +1,7 @@
 'use client';
 
-import { Plane } from 'lucide-react';
-import { Text, Stack, Box, Alert, Center, Avatar, Title, Button } from '@mantine/core';
+import { Globe, Plane } from 'lucide-react';
+import { Text, Stack, Box, Alert, Avatar, Button, VisuallyHidden } from '@mantine/core';
 import { AuthAccountItem } from "./AuthAccountItem";
 import { RegisterForm } from "./RegisterForm";
 import { CancelReturnLink } from "./CancelReturnLink";
@@ -15,8 +15,9 @@ import { EXPRESS_DEPARTURE_DELAY_MS, scheduleCallbackRedirect } from '@/lib/call
 import { PassportCard } from './PassportCard';
 import visual from './PassportVisual.module.css';
 import { PassportBook } from './PassportBook';
+import { BrandIcon } from './BrandIcon';
 import styles from './AssociationList.module.css';
-import { IconAlertTriangle, IconArrowLeft, IconUser } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowLeft } from '@tabler/icons-react';
 import { useProfileStore } from '@/lib/profile-store';
 
 function formatDepartureDate(): string {
@@ -135,40 +136,59 @@ export function AuthAccountList({
 
   if (departureDate && activeSelectedItem) {
     const pds = normalizePds(activeSelectedItem.pdsUrl);
+    const pdsHostname = (() => {
+      try {
+        return new URL(activeSelectedItem.pdsUrl).hostname;
+      } catch {
+        return activeSelectedItem.pdsUrl;
+      }
+    })();
     return (
       <div>
-        <Title order={1} size="h2" ta="center" className="lp-display" style={{ overflowWrap: 'anywhere' }}>
-          {t('departure', { domain })}
-        </Title>
+        <VisuallyHidden component="h1">{t('departure', { domain })}</VisuallyHidden>
         <div className={visual.departing}>
           <PassportCard
             name={activeSelectedItem.profile?.displayName || activeSelectedItem.handle}
             handle={activeSelectedItem.handle}
+            pds={pdsHostname}
             departure={{ domain, date: departureDate }}
             portrait={<Avatar src={activeSelectedItem.profile?.avatar} className={visual.photo} radius="md" />}
+            footer={
+              <div className={styles.departureStub}>
+                <div className={styles.route} aria-hidden="true">
+                  <div className={styles.routeNode}>
+                    <BrandIcon size={26} />
+                    <span>@passport</span>
+                  </div>
+                  <div className={styles.routeTrack}>
+                    <span className={styles.routeTrail} />
+                    <Plane size={20} className={styles.routePlane} />
+                  </div>
+                  <div className={styles.routeDest}>
+                    <Globe size={26} strokeWidth={1.6} className={styles.routeDestIcon} />
+                    <bdi dir="ltr" className={styles.routeDestText}>{domain}</bdi>
+                  </div>
+                </div>
+                <VisuallyHidden role="status">
+                  {t('authenticating_message', { domain, pds })}
+                </VisuallyHidden>
+              </div>
+            }
           />
         </div>
-        <div className={styles.flight} aria-hidden="true">
-          <Plane size={32} className={styles.plane} />
-        </div>
-        <Box px="lg" pb="lg" ta="center" role="status">
-          <Text size="sm" c="dimmed" style={{ lineHeight: 1.6 }}>
-            {t('authenticating_message', { domain, pds })}
-          </Text>
-          {isAutoSelected && (
-            <Box mt="md">
-              <Button
-                variant="default"
-                radius="xl"
-                size="sm"
-                leftSection={<IconArrowLeft size={15} aria-hidden />}
-                onClick={handleCancelAutoSelect}
-              >
-                {t('choose_manually')}
-              </Button>
-            </Box>
-          )}
-        </Box>
+        {isAutoSelected && (
+          <Box mt="md" ta="center">
+            <Button
+              variant="default"
+              radius="xl"
+              size="sm"
+              leftSection={<IconArrowLeft size={15} aria-hidden />}
+              onClick={handleCancelAutoSelect}
+            >
+              {t('choose_manually')}
+            </Button>
+          </Box>
+        )}
       </div>
     );
   }
@@ -191,34 +211,38 @@ export function AuthAccountList({
         )}
 
         {items.length === 0 ? (
-          <Stack align="center" pt="xl" gap="sm">
-            <Center className={styles.placeholder}><IconUser size={36} stroke={1.4} aria-hidden /></Center>
-            <Text size="sm" ta="center">{t('no_accounts')}</Text>
-          </Stack>
+          <div className={styles.body}>
+            <Stack gap="md">
+              <Text fw={600} size="md">{t('no_accounts')}</Text>
+              <RegisterForm handleCount={0} ledger />
+            </Stack>
+          </div>
         ) : (
-          <Stack gap={0} className={styles.rows}>
-            {items.map((item, index) => (
-              <AuthAccountItem
-                key={`${item.did}-${index}`}
-                item={item}
-                callback={callback}
-                atpstate={atpstate}
-                onSelect={handleSelect}
-                onRefresh={() => handleRefresh(item.did)}
-                onDelete={() => handleDelete(item.did, items.length === 1)}
-                onMoveUp={() => handleMove(item.did, 'up')}
-                onMoveDown={() => handleMove(item.did, 'down')}
-                isFirst={index === 0}
-                isLast={index === items.length - 1}
-                disabled={pending || !!departureDate}
-                index={index}
-              />
-            ))}
-          </Stack>
+          <>
+            <Stack gap={0} className={styles.rows}>
+              {items.map((item, index) => (
+                <AuthAccountItem
+                  key={`${item.did}-${index}`}
+                  item={item}
+                  callback={callback}
+                  atpstate={atpstate}
+                  onSelect={handleSelect}
+                  onRefresh={() => handleRefresh(item.did)}
+                  onDelete={() => handleDelete(item.did, items.length === 1)}
+                  onMoveUp={() => handleMove(item.did, 'up')}
+                  onMoveDown={() => handleMove(item.did, 'down')}
+                  isFirst={index === 0}
+                  isLast={index === items.length - 1}
+                  disabled={pending || !!departureDate}
+                  index={index}
+                />
+              ))}
+            </Stack>
+            <Box className={styles.add}>
+              <RegisterForm handleCount={items.length} ledger />
+            </Box>
+          </>
         )}
-        <Box className={items.length ? styles.add : undefined} p={items.length ? undefined : "lg"}>
-          <RegisterForm handleCount={items.length} ledger />
-        </Box>
       </PassportBook>
 
       {cancelUrl && (

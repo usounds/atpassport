@@ -62,7 +62,7 @@
     "departure": "Départ pour {domain}",
     "authenticating_title": "Connexion en cours",
     "authenticating_message": "Connexion avec ce compte. Passage à {domain} ou {pds} pour l'authentification",
-    "no_accounts": "Aucun handle enregistré trouvé",
+    "no_accounts": "Ajoutez votre premier handle",
     "missing_callback": "Requête invalide (callbackUrl manquant)",
     "register_and_auth": "Enregistrer @{handle} et continuer",
     "confirm_registration": "Ce handle n'est pas encore enregistré sur @passport.",

@@ -97,14 +97,21 @@
 }
 
 .mrz {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
   padding: 10px 18px 14px;
   font-family: var(--font-geist-mono), ui-monospace, monospace;
   font-size: 11px;
-  letter-spacing: 0.12em;
-  white-space: nowrap;
-  overflow: hidden;
+  letter-spacing: 0.09em;
   color: light-dark(#596779, #b1bac7);
   border-top: 1px dashed light-dark(rgba(29, 63, 114, 0.2), rgba(255, 255, 255, 0.15));
+}
+
+.mrz > div {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 /* Entry stamps: one per supported app */
@@ -186,9 +193,7 @@
 }
 
 .departing {
-  max-width: 420px;
-  margin: 28px auto 8px;
-  padding-inline: 10px;
+  margin: 0;
 }
 
 .departing .photo {
@@ -208,6 +213,9 @@
 
 .departing .passport {
   transform: none;
+  border-radius: 20px;
+  background: light-dark(#fffdf7, #282d36);
+  box-shadow: 0 20px 48px -21px #102f5855, 0 2px 5px #102f5814;
 }
 
 .exitStamp {
@@ -233,7 +241,7 @@
   border-block: 1px solid currentColor;
   padding: 2px 6px;
   margin-block: 3px;
-  font: bold 16px/1.2 ui-monospace, monospace;
+  font: bold 16px/1.2 var(--font-geist-mono), ui-monospace, monospace;
   letter-spacing: 0.08em;
 }
 

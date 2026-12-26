@@ -62,7 +62,7 @@
     "departure": "Departing for {domain}",
     "authenticating_title": "Logging in",
     "authenticating_message": "Logging in with this account. Transitioning to {domain} or {pds} for authentication",
-    "no_accounts": "No registered handles found",
+    "no_accounts": "Register your first handle",
     "missing_callback": "Invalid request (missing callbackUrl)",
     "register_and_auth": "Register @{handle} and continue",
     "confirm_registration": "This handle is not registered in @passport yet.",

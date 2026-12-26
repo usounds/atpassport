@@ -12,7 +12,7 @@ export async function PassportVisual({ apps = [], blank = false }: { apps?: read
   return (
     <div className={blank ? classes.blank : classes.wrap} role="img" aria-hidden={blank} aria-label={blank ? undefined : t('mock_label')}>
       {blank ? <PassportCard /> : (
-        <PassportCard name="Alice" handle="alice.bsky.social" portrait={<AlicePortrait />} />
+        <PassportCard name="Alice" handle="alice.bsky.social" pds="bsky.social" portrait={<AlicePortrait />} />
       )}
       {apps.slice(0, 3).map((app, index) => (
         <span key={app} className={`${classes.stamp} ${classes[`stamp${index + 1}`]}`}>

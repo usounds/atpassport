@@ -62,7 +62,7 @@
     "departure": "Rumbo a {domain}",
     "authenticating_title": "Iniciando sesión",
     "authenticating_message": "Iniciando sesión con esta cuenta. Pasando a {domain} o {pds} para la autenticación",
-    "no_accounts": "No se encontraron handles registrados",
+    "no_accounts": "Registra tu primer handle",
     "missing_callback": "Solicitud inválida (falta callbackUrl)",
     "register_and_auth": "Registrar @{handle} y continuar",
     "confirm_registration": "Este handle aún no está registrado en @passport.",

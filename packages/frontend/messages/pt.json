@@ -62,7 +62,7 @@
     "departure": "Partida para {domain}",
     "authenticating_title": "Entrando",
     "authenticating_message": "Entrando com esta conta. Mudando para {domain} ou {pds} para autenticação",
-    "no_accounts": "Nenhum handle registrado encontrado",
+    "no_accounts": "Registre seu primeiro handle",
     "missing_callback": "Solicitação inválida (sem callbackUrl)",
     "register_and_auth": "Registrar @{handle} e continuar",
     "confirm_registration": "Este handle ainda não está registrado no @passport.",

@@ -62,7 +62,7 @@
     "departure": "Abflug nach {domain}",
     "authenticating_title": "Wird angemeldet",
     "authenticating_message": "Anmeldung mit diesem Konto. Wechsel zu {domain} oder {pds} zur Authentifizierung",
-    "no_accounts": "Keine registrierten Handles gefunden",
+    "no_accounts": "Registriere deinen ersten Handle",
     "missing_callback": "Ungültige Anfrage (callbackUrl fehlt)",
     "register_and_auth": "@{handle} registrieren und fortfahren",
     "confirm_registration": "Dieser Handle ist noch nicht bei @passport registriert.",
