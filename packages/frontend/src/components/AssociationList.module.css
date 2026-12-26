@@ -95,12 +95,31 @@
   background: light-dark(#f6f1e6, #22262e);
 }
 
+.departureStubGrid {
+  display: grid;
+  align-items: center;
+}
+
 .route {
+  grid-area: 1 / 1;
+  min-height: 58px;
   display: flex;
   align-items: center;
   gap: 14px;
   font-size: 13px;
   font-weight: 700;
+}
+
+.routeSizer {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.expressCancelBox {
+  grid-area: 1 / 1;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
 }
 
 .routeNode {

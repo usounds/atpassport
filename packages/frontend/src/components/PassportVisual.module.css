@@ -271,6 +271,7 @@
 
 .stampSizer {
   grid-area: 1 / 1;
+  max-width: 100%;
   margin: 0;
   visibility: hidden;
   pointer-events: none;

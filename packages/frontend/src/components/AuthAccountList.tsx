@@ -196,6 +196,21 @@ export function AuthAccountList({
       }
     })();
     const showDepartureStamp = !isAutoSelected || expressStamped;
+    const routeNode = (hidden = false) => (
+      <div className={hidden ? `${styles.route} ${styles.routeSizer}` : styles.route} aria-hidden="true">
+        <div className={styles.routeNode}>
+          <BrandIcon size={28} />
+        </div>
+        <div className={styles.routeTrack} data-waiting={hidden || undefined}>
+          <span className={styles.routeTrail} />
+          <Plane size={20} className={styles.routePlane} />
+        </div>
+        <div className={styles.routeDest}>
+          <Globe size={26} strokeWidth={1.6} className={styles.routeDestIcon} />
+          <bdi dir="ltr" className={styles.routeDestText}>{domain}</bdi>
+        </div>
+      </div>
+    );
     return (
       <div>
         <VisuallyHidden component="h1">{t('departure', { domain })}</VisuallyHidden>
@@ -209,18 +224,34 @@ export function AuthAccountList({
             portrait={<Avatar src={activeSelectedItem.profile?.avatar} className={visual.photo} radius="md" />}
             footer={
               <div className={styles.departureStub}>
-                <div className={styles.route} aria-hidden="true">
-                  <div className={styles.routeNode}>
-                    <BrandIcon size={28} />
-                  </div>
-                  <div className={styles.routeTrack} data-waiting={!showDepartureStamp || undefined}>
-                    <span className={styles.routeTrail} />
-                    <Plane size={20} className={styles.routePlane} />
-                  </div>
-                  <div className={styles.routeDest}>
-                    <Globe size={26} strokeWidth={1.6} className={styles.routeDestIcon} />
-                    <bdi dir="ltr" className={styles.routeDestText}>{domain}</bdi>
-                  </div>
+                <div className={styles.departureStubGrid}>
+                  {showDepartureStamp ? (
+                    routeNode(false)
+                  ) : (
+                    <>
+                      {routeNode(true)}
+                      <div className={styles.expressCancelBox}>
+                        <Button
+                          variant="default"
+                          radius="xl"
+                          size="sm"
+                          className={styles.expressCancelButton}
+                          data-paused={paused || undefined}
+                          leftSection={<IconArrowLeft size={15} aria-hidden />}
+                          onMouseEnter={() => setPaused(true)}
+                          onMouseLeave={() => setPaused(false)}
+                          onFocus={() => setPaused(true)}
+                          onBlur={() => setPaused(false)}
+                          onClick={handleCancelAutoSelect}
+                        >
+                          {t('choose_manually')}
+                        </Button>
+                        <Text size="xs" c="dimmed" style={{ minHeight: 18 }} aria-live="polite">
+                          {paused ? t('express_paused') : ''}
+                        </Text>
+                      </div>
+                    </>
+                  )}
                 </div>
                 <VisuallyHidden role="status">
                   {t('authenticating_message', { domain, pds })}
@@ -229,28 +260,6 @@ export function AuthAccountList({
             }
           />
         </div>
-        {isAutoSelected && !expressStamped && (
-          <Box mt="md" ta="center">
-            <Button
-              variant="default"
-              radius="xl"
-              size="sm"
-              className={styles.expressCancelButton}
-              data-paused={paused || undefined}
-              leftSection={<IconArrowLeft size={15} aria-hidden />}
-              onMouseEnter={() => setPaused(true)}
-              onMouseLeave={() => setPaused(false)}
-              onFocus={() => setPaused(true)}
-              onBlur={() => setPaused(false)}
-              onClick={handleCancelAutoSelect}
-            >
-              {t('choose_manually')}
-            </Button>
-            <Text size="xs" c="dimmed" mt={6} style={{ minHeight: 18 }} aria-live="polite">
-              {paused ? t('express_paused') : ''}
-            </Text>
-          </Box>
-        )}
       </div>
     );
   }

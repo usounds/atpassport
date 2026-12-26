@@ -59,7 +59,7 @@ export function PassportCard({ name, handle, pds, portrait, departure, pendingDe
             aria-hidden="true"
           >
             <div className={`${classes.exitStamp} ${classes.stampSizer}`}>
-              <span className={classes.stampSmall}>&nbsp;</span>
+              <span className={classes.stampSmall}>000000000</span>
               <time>0000.00.00</time>
               <bdi dir="ltr">{pendingDeparture.domain || '\u00A0'}</bdi>
             </div>
