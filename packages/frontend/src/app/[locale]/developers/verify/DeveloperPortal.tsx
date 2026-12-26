@@ -742,7 +742,7 @@ export function DeveloperPortal({
               </Button>
             </Stack>
           )}
-          <Link className={styles.guide} href={`/${locale}/developers/guide`}>
+          <Link className={styles.guide} href={`/${locale}/developers/guide`} prefetch={false}>
             {nav('guide')} <IconExternalLink size={15} />
           </Link>
         </Stack>
@@ -758,8 +758,8 @@ export function DeveloperPortal({
           <Title order={1} size="h2">{t('title')}</Title>
         </Group>
         <Group gap="lg">
-          <Link className={styles.link} href={`/${locale}/developers/guide`}>{nav('guide')}</Link>
-          <Link className={styles.link} href={`/${locale}/directory`}>
+          <Link className={styles.link} href={`/${locale}/developers/guide`} prefetch={false}>{nav('guide')}</Link>
+          <Link className={styles.link} href={`/${locale}/directory`} prefetch={false}>
             {t('view_directory')} <IconExternalLink size={15} />
           </Link>
         </Group>

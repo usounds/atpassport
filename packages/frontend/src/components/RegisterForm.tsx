@@ -258,12 +258,12 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
               aria-required="true"
               label={t.rich('agree_to_terms', {
                 terms: (chunks: React.ReactNode) => (
-                  <Link href="/terms" locale={legalLocale} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-anchor)' }}>
+                  <Link href="/terms" locale={legalLocale} prefetch={false} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-anchor)' }}>
                     {chunks}
                   </Link>
                 ),
                 privacy: (chunks: React.ReactNode) => (
-                  <Link href="/privacy" locale={legalLocale} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-anchor)' }}>
+                  <Link href="/privacy" locale={legalLocale} prefetch={false} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-anchor)' }}>
                     {chunks}
                   </Link>
                 ),

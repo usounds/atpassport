@@ -141,6 +141,7 @@ export function Header() {
         key={link.labelKey}
         href={link.link}
         locale={targetLocale}
+        prefetch={false}
         className={`${classes.link} ${isActive ? classes.linkActive : ''}`}
         onClick={close}
         data-active={isActive || undefined}
@@ -160,6 +161,7 @@ export function Header() {
         key={link.labelKey}
         href={link.link}
         locale={targetLocale}
+        prefetch={false}
         className={`${classes.drawerLink} ${isActive ? classes.drawerLinkActive : ''}`}
         onClick={close}
         data-active={isActive || undefined}
@@ -184,7 +186,7 @@ export function Header() {
     <header className={classes.header}>
       {/* 以前は size="sm" 定義でしたが、項目が増えたため wider な "lg" に変更 */}
       <Container size="lg" className={classes.inner}>
-        <Link href="/" className={classes.logo}>
+        <Link href="/" prefetch={false} className={classes.logo}>
           <Image src="/icon128.svg" alt="logo" width={24} height={24} style={{ position: 'relative', top: '2px' }} priority />
           <Title order={3} fw={700} m={0} style={{ lineHeight: 1 }}>{t('title')}</Title>
         </Link>
