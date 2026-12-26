@@ -101,7 +101,7 @@ const nextConfig: NextConfig = {
         headers: commonHeaders,
       },
       {
-        source: "/:path*",
+        source: "/((?!_next/static|_next/image|icon128\\.png|icon128\\.svg|fedcm-icon128\\.png|atpassportOgp\\.png|llms\\.txt|\\.well-known/|fedcm/config\\.json|oauth-client-metadata\\.json).*)",
         headers: noCacheHeaders,
       },
       {

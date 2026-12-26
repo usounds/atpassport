@@ -52,7 +52,7 @@ function MockPDSContent() {
       <Paper withBorder p="xl" radius="md" shadow="sm">
         <Stack gap="md">
           <Group justify="center" gap="xs">
-            <IconShieldCheck size={32} color="var(--mantine-color-blue-filled)" />
+            <IconShieldCheck size={32} color="var(--passport-ink)" />
             <Title order={3}>Mock PDS (E2E Test)</Title>
           </Group>
           

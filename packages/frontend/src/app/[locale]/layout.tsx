@@ -1,7 +1,7 @@
 import type { Viewport } from 'next';
 import { Suspense } from 'react';
 
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Zen_Maru_Gothic } from "next/font/google";
 import { Stack } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import NextTopLoader from 'nextjs-toploader';
@@ -23,6 +23,14 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+});
+
+// Rounded display face for landing page headings (covers Japanese and Latin)
+const displayFont = Zen_Maru_Gothic({
+  variable: "--font-display",
+  weight: ["700"],
+  subsets: ["latin"],
+  preload: false,
 });
 
 export async function generateMetadata(props: {
@@ -77,7 +85,8 @@ export const viewport: Viewport = {
   themeColor: '#000000',
 };
 
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
+import { SESSION_COOKIE_NAME } from '@/lib/session';
 import { MantineThemeProvider } from '@/providers/MantineThemeProvider';
 
 export default async function RootLayout({
@@ -89,7 +98,7 @@ export default async function RootLayout({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const headersList = await headers();
+  const [headersList, cookieStore] = await Promise.all([headers(), cookies()]);
   const nonce = headersList.get('x-nonce') ?? undefined;
   const messages = await getMessages();
   const colorScheme = 'light';
@@ -124,10 +133,23 @@ export default async function RootLayout({
           }}
         />
       </head>
-      <body className={`${geistSans.variable} ${geistMono.variable}`}>
+      <body className={`${geistSans.variable} ${geistMono.variable} ${displayFont.variable}`}>
         <NextIntlClientProvider messages={messages}>
           <MantineThemeProvider defaultColorScheme={colorScheme} nonce={nonce}>
-            <FedCmSessionMigration />
+            {cookieStore.has(SESSION_COOKIE_NAME) && <FedCmSessionMigration />}
+            <span
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                width: 0,
+                height: 0,
+                overflow: 'hidden',
+                pointerEvents: 'none',
+                fontFamily: 'var(--font-geist-mono), monospace',
+              }}
+            >
+              0
+            </span>
             <NextTopLoader color="#58A7F6" showSpinner={false} height={3} nonce={nonce} />
             <Notifications position="top-right" zIndex={1000} />
             <Stack gap={0} style={{ minHeight: '100vh' }}>

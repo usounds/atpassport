@@ -1,10 +1,10 @@
 {
   "Home": {
+    "update_failed": "Não foi possível salvar. Recarregue a lista e tente novamente.",
     "title": "@passport",
     "description": "@passport é um assistente de gestão de handles (ID de usuário) e autenticação para usuarios do protocolo social descentralizado 'atproto'. Ao registar o seu handle uma vez, poderá desfrutar de inícios de sessão integrados em várias aplicações suportadas no ecossistema atproto.",
     "registered_handles": "Handles Registrados",
-    "no_session": "Nenhum handle registrado ainda",
-    "no_handles": "Nenhum handle registrado",
+    "first_handle": "Registre seu primeiro handle",
     "add_handle": "Adicionar Handle",
     "placeholder_handle": "exemplo.bsky.social",
     "handle": "Handle",
@@ -24,18 +24,48 @@
     "cancel": "Cancelar",
     "manage_handle": "Gerenciar Handle",
     "agree_to_terms": "Eu concordo com os <terms>Termos de Serviço</terms> e a <privacy>Política de Privacidade</privacy>",
-    "share_title": "Compartilhar com Outros Dispositivos",
-    "share_description": "Sincronize seus handles com outros dispositivos (PC o smartphone) usando um código QR ou URL.",
     "handle_limit_reached": "Máximo de 15 handles permitido.",
-    "reset_notice": "Como parte de eine atualização do sistema para melhorar a segurança e proteger a privacidade, redefinimos a lista de handles registrados em 1 de maio. Pedimos desculpas pelo inconveniente e solicitamos que você registre seus handles novamente.",
-    "fedcm_ready": "Assistência de entrada FedCM disponível"
+    "intro": "Cansado de digitar seu handle toda vez que entra em um app atproto? Cadastre-o uma vez no @passport e depois é só escolher.",
+    "steps_title": "Como funciona",
+    "step1_title": "Cadastre seu handle",
+    "step1_text": "Escolha \"Cadastre um handle para começar\" e informe seu handle (por exemplo alice.bsky.social).",
+    "step2_title": "Entre em um app",
+    "step2_text": "Escolha \"Entrar com @passport\" em um app compatível, como skyblur.uk ou rito.blue. Em outros apps, use a extensão do navegador.",
+    "step3_title": "Escolha seu handle",
+    "step3_text": "Escolha um handle da sua lista para continuar o login nesse app.",
+    "extension_title": "Extensão do navegador",
+    "extension_text": "No Chrome ou Firefox do computador, preencha seu handle cadastrado em apps que ainda não são compatíveis com o @passport.",
+    "learn_more": "Ver o guia completo",
+    "get_started": "Cadastre um handle para começar",
+    "extension_desktop": "Computador",
+    "open_handles": "Abrir meus handles",
+    "faq_title": "Perguntas frequentes",
+    "faq1_q": "Preciso informar minha senha?",
+    "faq1_a": "Não. O @passport salva seu handle, seu DID e o endereço do seu PDS. Sua senha fica no seu PDS.",
+    "faq2_q": "Posso usar no celular ou em vários dispositivos?",
+    "faq2_a": "O login em apps compatíveis também funciona no celular. Use \"Compartilhar com Outros Dispositivos\" em Meus handles para sincronizar a mesma lista com outros dispositivos.",
+    "faq3_q": "O que acontece com handles que deixo de usar?",
+    "faq3_a": "Handles sem uso por 365 dias são excluídos automaticamente. Você também pode excluí-los quando quiser.",
+    "cta_title": "Comece agora",
+    "handles_title": "Meus handles",
+    "handles_description": "Confira, reordene e exclua seus handles cadastrados e sincronize-os com outros dispositivos.",
+    "mock_label": "Ilustração de um passaporte com um handle, carimbado por apps compatíveis",
+    "hero_title_1": "Um passaporte",
+    "hero_title_2": "para todos os seus apps.",
+    "express_login_label": "Passe expresso",
+    "express_login_description": "Pular a seleção de handle ao continuar para um app verificado.",
+    "express_target_label": "Handle de destino",
+    "express_delay_label": "Tempo de espera",
+    "express_delay_normal": "Normal (2 s)",
+    "express_delay_long": "Longo (4 s)"
   },
   "Auth": {
     "title": "Selecione um handle",
-    "moving_to": "Indo para {domain}",
+    "destination": "Entrar em",
+    "departure": "Partida para {domain}",
     "authenticating_title": "Entrando",
     "authenticating_message": "Entrando com esta conta. Mudando para {domain} ou {pds} para autenticação",
-    "no_accounts": "Nenhum handle registrado encontrado",
+    "no_accounts": "Registre seu primeiro handle",
     "missing_callback": "Solicitação inválida (sem callbackUrl)",
     "register_and_auth": "Registrar @{handle} e continuar",
     "confirm_registration": "Este handle ainda não está registrado no @passport.",
@@ -51,7 +81,10 @@
     "unverified_domain_message": "Este domínio ({domain}) não é verificado pelo @passport. Certifique-se de que você confia neste site.",
     "loopback_warning_title": "Cliente de Desenvolvimento (localhost)",
     "loopback_warning_message": "Esta solicitação foi enviada do localhost. Está agindo como um cliente de loopback para fins de desenvolvimento. Certifique-se de que este seja um ambiente de desenvolvimento confiável.",
-    "cancel_and_return": "Cancelar e voltar"
+    "cancel_and_return": "Cancelar e voltar",
+    "choose_manually": "Cancelar Passe expresso",
+    "express_departing_to": "Partida automática para {domain}",
+    "express_paused": "Redirecionamento automático pausado"
   },
   "Add": {
     "title": "Adicionar Handle",
@@ -63,15 +96,24 @@
     "success": "@{handle} registrado com sucesso"
   },
   "Nav": {
-    "about": "Sobre",
+    "about": "Como funciona",
     "terms": "Termos",
     "privacy": "Privacidade",
     "toggle_color_scheme": "Alternar tema de cores",
-    "directory": "Domínios",
+    "directory": "Aplicativos",
     "developers": "Portal de devs",
-    "guide": "Guia para devs"
+    "guide": "Guia para devs",
+    "change_language": "Mudar idioma",
+    "toggle_navigation": "Abrir menu",
+    "extension": "Extensão",
+    "about_desc": "Do cadastro à sincronização de dispositivos",
+    "directory_desc": "Domínios verificados",
+    "guide_desc": "Adicione o @passport ao seu app",
+    "handles": "Meus handles",
+    "handles_desc": "Cadastrar, reordenar e sincronizar"
   },
   "Share": {
+    "generateFailed": "Não foi possível criar o link.",
     "title": "Compartilhar com\nOutros Dispositivos",
     "description": "Escaneie o código QR no dispositivo de destino ou compartilhe a URL abaixo.",
     "generate": "Gerar Link de Compartilhamento",
@@ -88,10 +130,10 @@
     "confirmTitle": "Sincronizar seus handles?",
     "confirmDescription": "A sincronização substituirá os dados atuais do seu navegador pelos handles do dispositivo de origem. Por segurança, este link é de uso único. Se você deseja sincronizar múltiplos dispositivos, gere um novo código QR.",
     "syncButton": "Sincronizar com dispositivo de origem",
-    "syncing": "Sincronizando de forma segura...",
+    "synced": "Handles sincronizados",
     "invalidTokenTitle": "Link inválido ou já usado",
     "invalidTokenDescription": "Este link de compartilhamento expirou ou já foi usado. Por segurança, os links de sincronização são projetados para uso único. Gere um novo link no seu dispositivo principal.",
-    "backToHome": "Voltar para Início"
+    "singleUse": "Link de uso único"
   },
   "Example": {
     "title": "App de Exemplo",
@@ -126,7 +168,8 @@
     "cancelled_title": "Cancelado",
     "cancelled_message": "O usuário cancelou no @passport, então ninguém entrou. Um app real voltaria à tela de login aqui.",
     "callback_error_title": "Falha na verificação do callback",
-    "callback_error_message": "Tente entrar novamente."
+    "callback_error_message": "Tente entrar novamente.",
+    "remove_param": "Remover parâmetro"
   },
   "Developers": {
     "title": "Portal do Desenvolvedor",
@@ -143,13 +186,13 @@
     "private": "Privado",
     "infra_domain_warning": "Domínios de infraestrutura não podem ser verificados.",
     "invalid_domain_format": "Formato de nome de domínio inválido.",
-    "list_in_directory": "Mostrar na lista de domínios",
-    "list_in_directory_description": "Se você não deseja exibir seu aplicativo na lista de domínios durante o desenvolvimento, desmarque esta caixa.",
+    "list_in_directory": "Mostrar em Aplicativos",
+    "list_in_directory_description": "Desmarque para ocultar o aplicativo durante o desenvolvimento.",
     "verify_domain": "Verificar domínio",
     "verify_with_oauth": "Verificar via @passport",
     "cancel_verification": "Cancelar verificação",
     "update_settings": "Atualizar Configurações",
-    "view_directory": "Ver domínios",
+    "view_directory": "Ver aplicativos",
     "dashboard_tab": "Meus Domínios",
     "new_domain_tab": "Adicionar Novo Domínio",
     "method_oauth": "Verificar via domínio do handle",
@@ -159,6 +202,7 @@
     "step_method": "Escolher Método",
     "step_verify": "Verificar",
     "step_done": "Concluído",
+    "domain_to_verify": "Domínio a verificar",
     "domain_input_label": "Domínio registrado",
     "domain_placeholder": "exemplo.com",
     "file_verify_instruction": "Crie un arquivo de texto com o seguinte conteúdo e coloque-o em `/.well-known/atpassport` no seu domínio.",
@@ -213,9 +257,17 @@
     "list_failed": "Falha ao obter a lista de domínios."
   },
   "Directory": {
-    "title": "Domínios",
+    "title": "Aplicativos",
     "description": "Lista de domínios registrados com propriedade verificada.",
     "verified_by": "Verificado por",
     "no_domains": "Nenhum domínio verificado ainda."
+  },
+  "Errors": {
+    "not_found_title": "Página não encontrada",
+    "not_found_message": "A página que você procura não existe ou foi movida.",
+    "error_title": "Algo deu errado",
+    "error_message": "Ocorreu um erro inesperado. Tente novamente em instantes.",
+    "retry": "Tentar novamente",
+    "back_home": "Voltar ao início"
   }
 }

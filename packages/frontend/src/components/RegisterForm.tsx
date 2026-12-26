@@ -1,40 +1,56 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Autocomplete, Avatar, Group, Text, Button, Modal, Stack, Checkbox, Box, type ComboboxItem } from '@mantine/core';
+import { Plane } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { TextInput, Text, Button, Stack, Checkbox, Box, Group, Avatar, UnstyledButton } from '@mantine/core';
 import { useLocale, useTranslations } from 'next-intl';
-import { useDebouncedCallback, useDisclosure } from '@mantine/hooks';
+import { useDebouncedCallback } from '@mantine/hooks';
 import { registerHandle, initializeSession } from '@/lib/actions';
-import { IconPlus } from '@tabler/icons-react';
 import { publicAgent } from '@/lib/atproto';
-import { Link } from '@/i18n/routing';
-import { IconAlertCircle } from '@tabler/icons-react';
 import { ok } from '@atcute/client';
+import styles from './AssociationList.module.css';
+import { IconPlus, IconAlertCircle } from '@tabler/icons-react';
+import { Link } from '@/i18n/routing';
+import { MAX_HANDLES } from '@/lib/handle-limit';
 
-const MAX_HANDLES = 15;
-
-interface SuggestionItem extends ComboboxItem {
+interface HandleSuggestion {
+  handle: string;
+  displayName?: string;
   avatar?: string;
 }
 
-export function RegisterForm({ handleCount = 0 }: { handleCount?: number }) {
+export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?: number; ledger?: boolean }) {
   const [handle, setHandle] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [suggestions, setSuggestions] = useState<SuggestionItem[]>([]);
+  const [suggestions, setSuggestions] = useState<HandleSuggestion[]>([]);
+  const [activeIndex, setActiveIndex] = useState(-1);
   const [agreed, setAgreed] = useState(false);
-  const [opened, { open, close }] = useDisclosure(false);
+  const [expanded, setExpanded] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const initPromiseRef = useRef<Promise<void> | null>(null);
+  const latestQuery = useRef('');
+  const isFocusedRef = useRef(true);
   const t = useTranslations('Home');
   const locale = useLocale();
   const legalLocale = locale === 'ja' ? 'ja' : 'en';
   const isLimitReached = handleCount >= MAX_HANDLES;
   const needsConsent = handleCount === 0;
+  const showForm = !isLimitReached && (needsConsent || expanded);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('fedcm') === '1') {
-      open();
-    }
-  }, [open]);
+    // ?fedcm=1 (FedCM sign-up) and ?register=1 (landing page CTA) focus the registration input
+    const query = new URLSearchParams(window.location.search);
+    if (query.get('fedcm') !== '1' && query.get('register') !== '1') return;
+
+    const timer = setTimeout(() => {
+      if (!needsConsent && !isLimitReached) {
+        setExpanded(true);
+      }
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [needsConsent, isLimitReached]);
 
   const normalize = (v: string) => {
     const f = v.trim().replace(/@/g, '').toLowerCase();
@@ -44,19 +60,71 @@ export function RegisterForm({ handleCount = 0 }: { handleCount?: number }) {
     return f;
   };
 
+  const fetchSuggestions = useDebouncedCallback(async (val: string) => {
+    const trimmed = val.trim();
+    if (!trimmed) {
+      setSuggestions([]);
+      setActiveIndex(-1);
+      return;
+    }
+
+    try {
+      const res = await ok(publicAgent.get('app.bsky.actor.searchActorsTypeahead', {
+        params: {
+          q: trimmed,
+          limit: 5,
+        },
+      }));
+
+      if (!isFocusedRef.current || val !== latestQuery.current) return;
+      const actors = res.actors ?? [];
+      if (actors.some((actor) => actor.handle.toLowerCase() === trimmed)) {
+        setSuggestions([]);
+        setActiveIndex(-1);
+        return;
+      }
+      setSuggestions(actors.map((actor) => ({
+        handle: actor.handle,
+        displayName: actor.displayName,
+        avatar: actor.avatar,
+      })));
+      setActiveIndex(-1);
+    } catch {
+      // Typeahead suggestions are best-effort; direct entry remains usable.
+      if (val === latestQuery.current) {
+        setSuggestions([]);
+        setActiveIndex(-1);
+      }
+    }
+  }, 250);
+
+  const selectSuggestion = (suggestion: HandleSuggestion) => {
+    const nextHandle = suggestion.handle.toLowerCase();
+    latestQuery.current = nextHandle;
+    setHandle(nextHandle);
+    setSuggestions([]);
+    setActiveIndex(-1);
+    setError(null);
+  };
+
   const handleRegister = async () => {
     if (isLimitReached) return;
     const currentHandle = normalize(handle);
     if (!currentHandle) return;
 
-    // UI表示を同期させる（ユーザーの要望通り、即時に反映する）
     setHandle(currentHandle);
+    latestQuery.current = currentHandle;
+    setSuggestions([]);
+    setActiveIndex(-1);
 
     if (needsConsent && !agreed) return;
     setLoading(true);
     setError(null);
 
     try {
+      if (initPromiseRef.current) {
+        await initPromiseRef.current;
+      }
       const res = await registerHandle(currentHandle);
       if (res && !res.success) {
         if (res.error === "Handle not found or missing PDS") {
@@ -75,9 +143,12 @@ export function RegisterForm({ handleCount = 0 }: { handleCount?: number }) {
       } catch {
         // Login Status API is optional and does not affect registration success.
       }
+      latestQuery.current = '';
       setHandle('');
+      setSuggestions([]);
+      setActiveIndex(-1);
       setAgreed(false);
-      close();
+      setExpanded(false);
 
       if (typeof window !== 'undefined' && 'IdentityProvider' in window) {
         try {
@@ -94,176 +165,237 @@ export function RegisterForm({ handleCount = 0 }: { handleCount?: number }) {
     }
   };
 
-  const handleInput = useDebouncedCallback(async (val: string) => {
-    if (!val) {
-      setSuggestions([]);
-      return;
-    }
-
-    try {
-      const res = await ok(publicAgent.get("app.bsky.actor.searchActorsTypeahead", {
-        params: {
-          q: val,
-          limit: 5,
-        },
-      }));
-
-      if (res.actors) {
-        setSuggestions(res.actors.map((a) => ({
-          value: a.handle,
-          label: a.handle,
-          avatar: a.avatar
-        })));
-      }
-    } catch {
-      // console.error("searchActorsTypeahead error");
-    }
-  }, 300);
-
-  const handleClose = () => {
+  const handleCancel = () => {
+    latestQuery.current = '';
     setHandle('');
+    setSuggestions([]);
+    setActiveIndex(-1);
     setError(null);
-    setAgreed(false);
-    close();
+    setExpanded(false);
   };
 
-  return (
-    <>
-      <Box>
-        {isLimitReached ? (
-          <Group
-            gap="xs"
-            p="sm"
-            style={{
-              borderRadius: 'var(--mantine-radius-md)',
-              background: 'light-dark(var(--mantine-color-orange-light), rgba(255, 145, 0, 0.05))',
-              border: '1px solid light-dark(var(--mantine-color-orange-light-hover), rgba(255, 145, 0, 0.2))'
-            }}
-          >
-            <IconAlertCircle size={18} color="var(--mantine-color-orange-filled)" />
-            <Text size="xs" fw={700} c="light-dark(orange.9, orange.4)">
-              {t('handle_limit_reached')}
-            </Text>
-          </Group>
-        ) : (
-          <Button
-            fullWidth
-            variant="filled"
-            color="blue"
-            leftSection={<IconPlus size={16} />}
-            onClick={open}
-            radius="md"
-            style={{
-              boxShadow: '0 4px 12px rgba(0, 133, 255, 0.2)',
-            }}
-          >
-            {t('add_handle')}
-          </Button>
-        )}
-      </Box>
-
-      <Modal
-        opened={opened}
-        onClose={handleClose}
-        title={t('add_handle')}
-        radius="lg"
-        closeOnClickOutside={false}
+  if (isLimitReached) {
+    return (
+      <Group
+        gap="xs"
+        p="sm"
+        style={{
+          borderRadius: 'var(--mantine-radius-md)',
+          background: 'light-dark(var(--mantine-color-orange-light), rgba(255, 145, 0, 0.05))',
+          border: '1px solid light-dark(var(--mantine-color-orange-light-hover), rgba(255, 145, 0, 0.2))'
+        }}
       >
-        <Stack gap="md">
-          <Autocomplete
-            label={t('handle')}
-            name="handle"
-            placeholder={t('placeholder_handle')}
-            required
-            aria-required="true"
-            aria-invalid={!!error}
-            radius="md"
-            autoCapitalize={"none"}
-            autoCorrect={"off"}
-            autoComplete={"off"}
-            spellCheck={false}
-            value={handle}
-            data={suggestions}
-            leftSection={
-              <Text size="sm">@</Text>
-            }
-            renderOption={({ option }) => {
-              const item = option as SuggestionItem;
-              return (
-                <Group gap="sm">
-                  <Avatar src={item.avatar} size={24} radius="xl" />
-                  <Text size="sm">{item.value}</Text>
-                </Group>
-              );
-            }}
-            onChange={(value) => {
-              const val = value.replace(/@/g, '').toLowerCase();
-              setHandle(val);
-              handleInput(val);
+        <IconAlertCircle size={18} color="var(--mantine-color-orange-filled)" />
+        <Text size="xs" fw={700} c="light-dark(orange.9, orange.4)">
+          {t('handle_limit_reached')}
+        </Text>
+      </Group>
+    );
+  }
+
+  if (!showForm) {
+    return (
+      <Box>
+        <Button
+          fullWidth
+          size={ledger ? 'md' : 'sm'}
+          variant={ledger ? 'transparent' : 'filled'}
+          color="blue"
+          leftSection={ledger ? (
+            <span className={styles.addIcon} aria-hidden>
+              <IconPlus size={16} className={styles.plus} />
+              <Plane size={20} className={styles.flyIn} />
+            </span>
+          ) : <IconPlus size={16} />}
+          onClick={() => setExpanded(true)}
+          radius={ledger ? 'xl' : 'md'}
+          style={ledger ? undefined : {
+            boxShadow: '0 4px 12px rgba(0, 133, 255, 0.2)',
+          }}
+        >
+          {t('add_handle')}
+        </Button>
+      </Box>
+    );
+  }
+
+  return (
+    <Stack gap={needsConsent ? 'md' : 'sm'} p={needsConsent ? undefined : 'xs'} ta="left">
+      <Stack gap="xs">
+        <TextInput
+          ref={inputRef}
+          label={t('handle')}
+          name="handle"
+          placeholder={t('placeholder_handle')}
+          required
+          aria-required="true"
+          aria-invalid={!!error}
+          size="md"
+          radius="xl"
+          autoFocus={!needsConsent}
+          autoCapitalize="none"
+          autoCorrect="off"
+          autoComplete="off"
+          spellCheck={false}
+          value={handle}
+          leftSection={<Text size="sm" c="dimmed">@</Text>}
+          onFocus={() => {
+            isFocusedRef.current = true;
+          }}
+          onChange={(event) => {
+            const val = event.currentTarget.value.replace(/@/g, '').toLowerCase();
+            isFocusedRef.current = true;
+            setHandle(val);
+            latestQuery.current = val;
+            setError(null);
+            if (!val.trim()) {
               setSuggestions([]);
-              setError(null);
-            }}
-            onBlur={() => {
-              setHandle(prev => normalize(prev));
-            }}
-            error={error}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                e.stopPropagation();
+              setActiveIndex(-1);
+            }
+            fetchSuggestions(val);
+          }}
+          onBlur={() => {
+            isFocusedRef.current = false;
+            setSuggestions([]);
+            setActiveIndex(-1);
+            setHandle(prev => normalize(prev));
+          }}
+          error={error}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' && suggestions.length > 0) {
+              e.preventDefault();
+              setActiveIndex((prev) => (prev + 1) % suggestions.length);
+            } else if (e.key === 'ArrowUp' && suggestions.length > 0) {
+              e.preventDefault();
+              setActiveIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
+            } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              e.stopPropagation();
+              if (activeIndex >= 0 && suggestions[activeIndex]) {
+                selectSuggestion(suggestions[activeIndex]);
+              } else {
                 handleRegister();
               }
-            }}
-            styles={{
-              input: {
-                fontSize: 16,
-              },
-            }}
-          />
-          {needsConsent && (
-            <Checkbox
-              checked={agreed}
-              onChange={async (e) => {
-                const isChecked = e.currentTarget.checked;
-                setAgreed(isChecked);
-                if (isChecked) {
-                  setLoading(true);
-                  try {
-                    await initializeSession();
-                  } catch (error) {
-                    console.error('Failed to initialize session:', error);
-                  } finally {
-                    setLoading(false);
-                  }
-                }
-              }}
-              required
-              aria-required="true"
-              label={t.rich('agree_to_terms', {
-                terms: (chunks: React.ReactNode) => (
-                  <Link href="/terms" locale={legalLocale} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-blue-6)' }}>
-                    {chunks}
-                  </Link>
-                ),
-                privacy: (chunks: React.ReactNode) => (
-                  <Link href="/privacy" locale={legalLocale} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-blue-6)' }}>
-                    {chunks}
-                  </Link>
-                ),
-              })}
-              size="sm"
-            />
-          )}
+            } else if (e.key === 'Escape') {
+              if (suggestions.length > 0) {
+                e.preventDefault();
+                setSuggestions([]);
+                setActiveIndex(-1);
+              } else if (!needsConsent) {
+                e.preventDefault();
+                handleCancel();
+              }
+            }
+          }}
+          styles={{
+            input: {
+              fontSize: 16,
+            },
+          }}
+        />
+        {suggestions.length > 0 && (
+          <Box
+            role="listbox"
+            aria-label={t('handle')}
+            className={styles.suggestions}
+          >
+            {suggestions.map((item, idx) => (
+              <UnstyledButton
+                key={item.handle}
+                type="button"
+                role="option"
+                aria-selected={idx === activeIndex}
+                data-active={idx === activeIndex ? 'true' : undefined}
+                className={styles.suggestionItem}
+                onMouseDown={(e) => e.preventDefault()}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => selectSuggestion(item)}
+              >
+                <Group gap="sm" wrap="nowrap">
+                  <Avatar src={item.avatar} size={28} radius="xl" />
+                  <Box style={{ minWidth: 0, flex: 1 }}>
+                    {item.displayName ? (
+                      <>
+                        <Text size="sm" fw={600} lh={1.25} truncate>{item.displayName}</Text>
+                        <Text size="xs" c="dimmed" lh={1.25} truncate dir="ltr">@{item.handle}</Text>
+                      </>
+                    ) : (
+                      <Text size="sm" fw={600} truncate dir="ltr">@{item.handle}</Text>
+                    )}
+                  </Box>
+                </Group>
+              </UnstyledButton>
+            ))}
+          </Box>
+        )}
+      </Stack>
+      {needsConsent && (
+        <Checkbox
+          checked={agreed}
+          onChange={(e) => {
+            const isChecked = e.currentTarget.checked;
+            setAgreed(isChecked);
+            if (isChecked) {
+              // Run session initialization quietly without flashing a spinner on the submit button,
+              // while letting handleRegister await it if the user submits immediately.
+              initPromiseRef.current = Promise.resolve(initializeSession())
+                .catch((error) => {
+                  console.error('Failed to initialize session:', error);
+                })
+                .finally(() => {
+                  initPromiseRef.current = null;
+                });
+            }
+          }}
+          required
+          aria-required="true"
+          label={t.rich('agree_to_terms', {
+            terms: (chunks: React.ReactNode) => (
+              <Link href="/terms" locale={legalLocale} prefetch={false} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-anchor)' }}>
+                {chunks}
+              </Link>
+            ),
+            privacy: (chunks: React.ReactNode) => (
+              <Link href="/privacy" locale={legalLocale} prefetch={false} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-anchor)' }}>
+                {chunks}
+              </Link>
+            ),
+          })}
+          size="sm"
+        />
+      )}
+      {needsConsent ? (
+        <Button
+          onClick={handleRegister}
+          loading={loading}
+          fullWidth
+          size="md"
+          radius="xl"
+          disabled={!agreed}
+        >
+          {t('get_started')}
+        </Button>
+      ) : (
+        <Group justify="flex-end" gap="xs">
+          <Button
+            variant="default"
+            size="sm"
+            radius="xl"
+            onClick={handleCancel}
+            disabled={loading}
+          >
+            {t('cancel')}
+          </Button>
           <Button
             onClick={handleRegister}
             loading={loading}
-            fullWidth
-            disabled={(needsConsent && !agreed) || isLimitReached}
+            size="sm"
+            radius="xl"
           >
             {t('register')}
           </Button>
-        </Stack>
-      </Modal>
-    </>
+        </Group>
+      )}
+    </Stack>
   );
 }

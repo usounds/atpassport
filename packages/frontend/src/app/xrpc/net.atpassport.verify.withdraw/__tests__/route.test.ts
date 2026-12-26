@@ -23,7 +23,7 @@ describe('XRPC: net.atpassport.verify.withdraw', () => {
 
   it('should return 429 if rate limited', async () => {
     vi.mocked(verifyServiceAuth).mockResolvedValue('did:plc:123');
-    vi.mocked(isRateLimited).mockReturnValue(true);
+    vi.mocked(isRateLimited).mockResolvedValue(true);
     const request = new Request('http://localhost', { method: 'POST' });
     const response = await POST(request);
     expect(response.status).toBe(429);
@@ -32,7 +32,7 @@ describe('XRPC: net.atpassport.verify.withdraw', () => {
 
   it('should return 400 if domain missing', async () => {
     vi.mocked(verifyServiceAuth).mockResolvedValue('did:plc:123');
-    vi.mocked(isRateLimited).mockReturnValue(false);
+    vi.mocked(isRateLimited).mockResolvedValue(false);
     const request = new Request('http://localhost', { method: 'POST', body: JSON.stringify({}) });
     const response = await POST(request);
     expect(response.status).toBe(400);
@@ -41,7 +41,7 @@ describe('XRPC: net.atpassport.verify.withdraw', () => {
 
   it('should return 403 if unauthorized or not found', async () => {
     vi.mocked(verifyServiceAuth).mockResolvedValue('did:plc:123');
-    vi.mocked(isRateLimited).mockReturnValue(false);
+    vi.mocked(isRateLimited).mockResolvedValue(false);
     vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(null);
     
     const request = new Request('http://localhost', { method: 'POST', body: JSON.stringify({ domain: 'test.com' }) });
@@ -52,7 +52,7 @@ describe('XRPC: net.atpassport.verify.withdraw', () => {
 
   it('should withdraw successfully', async () => {
     vi.mocked(verifyServiceAuth).mockResolvedValue('did:plc:123');
-    vi.mocked(isRateLimited).mockReturnValue(false);
+    vi.mocked(isRateLimited).mockResolvedValue(false);
     vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({ domain: 'test.com', verifiedByDid: 'did:plc:123' } as any);
     
     const request = new Request('http://localhost', { method: 'POST', body: JSON.stringify({ domain: 'test.com' }) });

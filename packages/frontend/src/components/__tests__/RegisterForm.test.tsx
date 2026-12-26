@@ -51,35 +51,43 @@ describe('RegisterForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(publicAgent.get).mockResolvedValue({
-      success: true,
-      actors: [
-        { handle: 'suggestion1.bsky.social', avatar: 'http://avatar1' },
-        { handle: 'suggestion2.bsky.social' },
-      ],
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      data: {
+        actors: [
+          { handle: 'alice.bsky.social', displayName: 'Alice', avatar: 'http://avatar1' },
+          { handle: 'alice.example.com' },
+        ],
+      },
     } as any);
   });
 
-  it('renders add handle button', () => {
+  it('renders the inline registration form directly for a first-time visitor', () => {
     render(<RegisterForm handleCount={0} />);
-    expect(screen.getByText(/add handle/i)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /handle/i })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /get started/i })).toBeInTheDocument();
   });
 
-  it('opens modal and triggers search when typing', async () => {
-    render(<RegisterForm handleCount={0} />);
+  it('labels the button "Add Handle" once a handle is registered and keeps form collapsed', () => {
+    render(<RegisterForm handleCount={1} />);
+    expect(screen.getByRole('button', { name: /add handle/i })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /handle/i })).not.toBeInTheDocument();
+  });
+
+  it('strips leading @ and lowercases input while typing, and normalizes on blur', async () => {
+    render(<RegisterForm handleCount={1} />);
     fireEvent.click(screen.getByText(/add handle/i));
-    
-    const input = await screen.findByRole('combobox', { name: /handle/i });
-    
-    await act(async () => {
-      fireEvent.change(input, { target: { value: 'test' } });
-    });
-    
-    await waitFor(() => {
-      expect(publicAgent.get).toHaveBeenCalledWith(
-        "app.bsky.actor.searchActorsTypeahead",
-        expect.objectContaining({ params: expect.objectContaining({ q: 'test' }) })
-      );
-    });
+
+    const input = await screen.findByRole('textbox', { name: /handle/i });
+    fireEvent.change(input, { target: { value: '@Alice.TEST' } });
+    expect(input).toHaveValue('alice.test');
+
+    fireEvent.change(input, { target: { value: '@Alice' } });
+    expect(input).toHaveValue('alice');
+    fireEvent.blur(input);
+    expect(input).toHaveValue('alice.bsky.social');
   });
 
   it('handles Enter key to register', async () => {
@@ -87,7 +95,7 @@ describe('RegisterForm', () => {
     render(<RegisterForm handleCount={1} />);
     
     fireEvent.click(screen.getByText(/add handle/i));
-    const input = await screen.findByRole('combobox', { name: /handle/i });
+    const input = await screen.findByRole('textbox', { name: /handle/i });
     
     await act(async () => {
       fireEvent.change(input, { target: { value: 'user.test' } });
@@ -99,26 +107,88 @@ describe('RegisterForm', () => {
     });
   });
 
-  it('closes modal and resets state', async () => {
+  it('renders inline handle suggestions, selects on click, and clears on empty/escape', async () => {
     render(<RegisterForm handleCount={1} />);
     fireEvent.click(screen.getByText(/add handle/i));
-    
-    const input = await screen.findByRole('combobox', { name: /handle/i });
-    fireEvent.change(input, { target: { value: 'something' } });
-    
-    // Use container selector or class name to find the close button if aria-label is missing
-    const closeBtn = document.querySelector('.mantine-Modal-close');
-    if (closeBtn) {
-      fireEvent.click(closeBtn);
-    }
-    
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    const input = await screen.findByRole('textbox', { name: /handle/i });
+    await act(async () => {
+      fireEvent.change(input, { target: { value: 'ali' } });
     });
+
+    await waitFor(() => {
+      expect(publicAgent.get).toHaveBeenCalledWith(
+        'app.bsky.actor.searchActorsTypeahead',
+        expect.objectContaining({ params: expect.objectContaining({ q: 'ali', limit: 5 }) })
+      );
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+    });
+
+    expect(screen.getByText('Alice')).toBeInTheDocument();
+    expect(screen.getByText('@alice.bsky.social')).toBeInTheDocument();
+    expect(screen.getByText('@alice.example.com')).toBeInTheDocument();
+
+    // Selecting a suggestion fills the handle and hides the list
+    fireEvent.click(screen.getByRole('option', { name: /alice\.bsky\.social/i }));
+    expect(input).toHaveValue('alice.bsky.social');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    // Keyboard navigation: ArrowDown + Enter selects, Escape dismisses
+    await act(async () => {
+      fireEvent.change(input, { target: { value: 'alice' } });
+    });
+    await screen.findByRole('listbox');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(input).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.change(input, { target: { value: 'ali2' } });
+    });
+    await screen.findByRole('listbox');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(input).toHaveValue('alice.bsky.social');
+    expect(actions.registerHandle).not.toHaveBeenCalled();
+  });
+
+  it('handles suggestion lookup errors gracefully and clears when input is empty', async () => {
+    vi.mocked(publicAgent.get).mockRejectedValueOnce(new Error('API Error'));
+    render(<RegisterForm handleCount={1} />);
+    fireEvent.click(screen.getByText(/add handle/i));
+
+    const input = await screen.findByRole('textbox', { name: /handle/i });
+    await act(async () => {
+      fireEvent.change(input, { target: { value: 'err' } });
+    });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.change(input, { target: { value: 'ali' } });
+    });
+    await screen.findByRole('listbox');
+
+    await act(async () => {
+      fireEvent.change(input, { target: { value: '' } });
+    });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('collapses inline form and resets state when Cancel is clicked', async () => {
+    render(<RegisterForm handleCount={1} />);
+    fireEvent.click(screen.getByText(/add handle/i));
+
+    const input = await screen.findByRole('textbox', { name: /handle/i });
+    fireEvent.change(input, { target: { value: 'something' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
+
+    expect(screen.queryByRole('textbox', { name: /handle/i })).not.toBeInTheDocument();
 
     // Re-open to check if state was reset
     fireEvent.click(screen.getByText(/add handle/i));
-    const newInput = await screen.findByRole('combobox', { name: /handle/i });
+    const newInput = await screen.findByRole('textbox', { name: /handle/i });
     expect(newInput).toHaveValue('');
   });
 
@@ -127,7 +197,7 @@ describe('RegisterForm', () => {
     render(<RegisterForm handleCount={1} />);
     
     fireEvent.click(screen.getByText(/add handle/i));
-    const input = await screen.findByRole('combobox', { name: /handle/i });
+    const input = await screen.findByRole('textbox', { name: /handle/i });
     
     fireEvent.change(input, { target: { value: 'user' } });
     
@@ -141,8 +211,7 @@ describe('RegisterForm', () => {
 
   it('shows checkbox when no handles are registered', async () => {
     render(<RegisterForm handleCount={0} />);
-    fireEvent.click(screen.getByText(/add handle/i));
-    
+
     const checkbox = await screen.findByRole('checkbox');
     expect(checkbox).toBeInTheDocument();
     expect(screen.getByText(/terms/i)).toBeInTheDocument();
@@ -151,31 +220,63 @@ describe('RegisterForm', () => {
   it('hides checkbox when handles are already registered', async () => {
     render(<RegisterForm handleCount={1} />);
     fireEvent.click(screen.getByText(/add handle/i));
-    
-    await screen.findByRole('combobox', { name: /handle/i });
+
+    await screen.findByRole('textbox', { name: /handle/i });
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
   it('calls registerHandle when add button is clicked and agreed', async () => {
     vi.mocked(actions.registerHandle).mockResolvedValue({ success: true });
-    
+
     render(<RegisterForm handleCount={0} />);
-    fireEvent.click(screen.getByText(/add handle/i));
-    
-    const input = await screen.findByRole('combobox', { name: /handle/i });
+
+    const input = await screen.findByRole('textbox', { name: /handle/i });
     fireEvent.change(input, { target: { value: 'test.bsky.social' } });
-    
+
     const checkbox = await screen.findByRole('checkbox');
     fireEvent.click(checkbox);
-    
-    // Wait for the async session initialization (and loading state) to finish
+
+    // Wait for async session initialization call
     await waitFor(() => {
       expect(actions.initializeSession).toHaveBeenCalled();
     });
-    
-    const registerBtn = screen.getByText(/^add$/i);
+
+    const registerBtn = screen.getByRole('button', { name: /get started/i });
     fireEvent.click(registerBtn);
-    
+
+    await waitFor(() => {
+      expect(actions.registerHandle).toHaveBeenCalledWith('test.bsky.social');
+    });
+  });
+
+  it('does not show loading spinner when checking terms and still awaits session init on submit', async () => {
+    let resolveInit!: () => void;
+    vi.mocked(actions.initializeSession).mockImplementation(
+      () => new Promise<void>((resolve) => {
+        resolveInit = resolve;
+      })
+    );
+    vi.mocked(actions.registerHandle).mockResolvedValue({ success: true });
+
+    render(<RegisterForm handleCount={0} />);
+
+    const input = await screen.findByRole('textbox', { name: /handle/i });
+    fireEvent.change(input, { target: { value: 'test.bsky.social' } });
+
+    const checkbox = await screen.findByRole('checkbox');
+    fireEvent.click(checkbox);
+
+    const registerBtn = screen.getByRole('button', { name: /get started/i });
+    expect(registerBtn).not.toHaveAttribute('data-loading');
+    expect(registerBtn).toBeEnabled();
+
+    fireEvent.click(registerBtn);
+    expect(actions.registerHandle).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveInit();
+    });
+
     await waitFor(() => {
       expect(actions.registerHandle).toHaveBeenCalledWith('test.bsky.social');
     });
@@ -183,16 +284,15 @@ describe('RegisterForm', () => {
 
   it('does not call registerHandle if consent is required but not given', async () => {
     render(<RegisterForm handleCount={0} />);
-    fireEvent.click(screen.getByText(/add handle/i));
-    
-    const input = await screen.findByRole('combobox', { name: /handle/i });
+
+    const input = await screen.findByRole('textbox', { name: /handle/i });
     fireEvent.change(input, { target: { value: 'user.test' } });
-    
+
     // Do NOT click checkbox
-    
-    const registerBtn = screen.getByText(/^add$/i);
+
+    const registerBtn = screen.getByRole('button', { name: /get started/i });
     fireEvent.click(registerBtn);
-    
+
     expect(actions.registerHandle).not.toHaveBeenCalled();
   });
 
@@ -204,26 +304,12 @@ describe('RegisterForm', () => {
 
   it('disables add button if not agreed', async () => {
     render(<RegisterForm handleCount={0} />);
-    fireEvent.click(screen.getByText(/add handle/i));
-    
-    const registerBtn = await screen.findByText(/^add$/i);
+
+    const registerBtn = await screen.findByRole('button', { name: /get started/i });
+    expect(registerBtn).toBeDisabled();
     fireEvent.click(registerBtn);
-    
+
     expect(actions.registerHandle).not.toHaveBeenCalled();
-  });
-
-  it('handles suggest failure gracefully', async () => {
-    vi.mocked(publicAgent.get).mockRejectedValue(new Error('API Error'));
-    
-    render(<RegisterForm handleCount={1} />);
-    fireEvent.click(screen.getByText(/add handle/i));
-    
-    const input = await screen.findByRole('combobox', { name: /handle/i });
-    fireEvent.change(input, { target: { value: 'err' } });
-
-    await waitFor(() => {
-      expect(screen.queryByText('suggestion1.bsky.social')).not.toBeInTheDocument();
-    });
   });
 
   it('shows error if registration throws an unexpected error', async () => {
@@ -232,7 +318,7 @@ describe('RegisterForm', () => {
     render(<RegisterForm handleCount={1} />);
     fireEvent.click(screen.getByText(/add handle/i));
     
-    const input = await screen.findByRole('combobox', { name: /handle/i });
+    const input = await screen.findByRole('textbox', { name: /handle/i });
     fireEvent.change(input, { target: { value: 'fatal.error' } });
     
     const registerBtn = screen.getByText(/^add$/i);
@@ -252,7 +338,7 @@ describe('RegisterForm', () => {
     render(<RegisterForm handleCount={1} />);
     fireEvent.click(screen.getByText(/add handle/i));
     
-    const input = await screen.findByRole('combobox', { name: /handle/i });
+    const input = await screen.findByRole('textbox', { name: /handle/i });
     fireEvent.change(input, { target: { value: 'existing' } });
     
     const registerBtn = screen.getByText(/^add$/i);
@@ -272,7 +358,7 @@ describe('RegisterForm', () => {
     render(<RegisterForm handleCount={1} />);
     fireEvent.click(screen.getByText(/add handle/i));
     
-    const input = await screen.findByRole('combobox', { name: /handle/i });
+    const input = await screen.findByRole('textbox', { name: /handle/i });
     fireEvent.change(input, { target: { value: 'error' } });
     
     const registerBtn = screen.getByText(/^add$/i);
@@ -283,25 +369,11 @@ describe('RegisterForm', () => {
     });
   });
 
-  it('clears suggestions when input is empty', async () => {
-    render(<RegisterForm handleCount={1} />);
-    fireEvent.click(screen.getByText(/add handle/i));
-    
-    const input = await screen.findByRole('combobox', { name: /handle/i });
-    
-    fireEvent.change(input, { target: { value: 'sug' } });
-    fireEvent.change(input, { target: { value: '' } });
-    
-    await waitFor(() => {
-      expect(screen.queryByText('suggestion1.bsky.social')).not.toBeInTheDocument();
-    });
-  });
-
   it('does nothing if normalized handle is empty', async () => {
     render(<RegisterForm handleCount={1} />);
     fireEvent.click(screen.getByText(/add handle/i));
     
-    const input = await screen.findByRole('combobox', { name: /handle/i });
+    const input = await screen.findByRole('textbox', { name: /handle/i });
     fireEvent.change(input, { target: { value: '   ' } });
     
     const registerBtn = screen.getByText(/^add$/i);
@@ -312,11 +384,10 @@ describe('RegisterForm', () => {
 
   it('updates agreed state when checkbox is clicked', async () => {
     render(<RegisterForm handleCount={0} />);
-    fireEvent.click(screen.getByText(/add handle/i));
-    
+
     const checkbox = await screen.findByRole('checkbox');
     expect(checkbox).not.toBeChecked();
-    
+
     fireEvent.click(checkbox);
     expect(checkbox).toBeChecked();
   });
@@ -326,7 +397,7 @@ describe('RegisterForm', () => {
     render(<RegisterForm handleCount={1} />);
     fireEvent.click(screen.getByText(/add handle/i));
     
-    const input = await screen.findByRole('combobox', { name: /handle/i });
+    const input = await screen.findByRole('textbox', { name: /handle/i });
     fireEvent.change(input, { target: { value: 'err' } });
     const registerBtn = screen.getByText(/^add$/i);
     fireEvent.click(registerBtn);

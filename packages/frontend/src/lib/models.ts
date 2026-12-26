@@ -1,7 +1,12 @@
 import { db, SESSION_TABLE_NAME } from "./db";
-import { PutCommand, QueryCommand, DeleteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { PutCommand, QueryCommand, DeleteCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { type AppBskyActorDefs } from "@atcute/bluesky";
 import type { Handle } from "@atcute/lexicons/syntax";
+import type { ExpressDelay } from "./callback-redirect";
+
+export type { ExpressDelay };
+
+export const SESSION_SETTINGS_SORT_KEY = "__settings__";
 
 export interface IdentityAssociation {
   uuid: string;
@@ -14,11 +19,57 @@ export interface IdentityAssociation {
   sortOrder?: number;
 }
 
+export interface SessionSettings {
+  uuid: string;
+  did: typeof SESSION_SETTINGS_SORT_KEY;
+  expressLogin: boolean;
+  expressTargetDid?: string;
+  expressDelay?: ExpressDelay;
+  expiresAt?: number;
+}
+
+export interface SessionAssociationsAndSettings {
+  associations: IdentityAssociation[];
+  expressLogin: boolean;
+  expressTargetDid: string | null;
+  expressDelay: ExpressDelay;
+}
+
 export type AssociationWithProfile = IdentityAssociation & {
   profile?: AppBskyActorDefs.ProfileViewDetailed | null;
 };
 
 const TTL_DURATION = 60 * 60 * 24 * 365; // 365 days
+
+function isAssociationRecord(item: Record<string, unknown>): item is Record<string, unknown> & IdentityAssociation {
+  return item.did !== SESSION_SETTINGS_SORT_KEY;
+}
+
+function sortAssociations(items: IdentityAssociation[]): IdentityAssociation[] {
+  return items.sort((a, b) => {
+    if ((a.sortOrder ?? Infinity) !== (b.sortOrder ?? Infinity)) {
+      return (a.sortOrder ?? Infinity) - (b.sortOrder ?? Infinity);
+    }
+    return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+  });
+}
+
+async function querySessionRecords(uuid: string): Promise<Record<string, unknown>[]> {
+  const result = (await db.send(
+    new QueryCommand({
+      TableName: SESSION_TABLE_NAME,
+      KeyConditionExpression: "#uuid = :uuid",
+      ExpressionAttributeNames: {
+        "#uuid": "uuid",
+      },
+      ExpressionAttributeValues: {
+        ":uuid": uuid,
+      },
+    })
+  )) as { Items?: Record<string, unknown>[] };
+
+  return result.Items || [];
+}
 
 export async function addAssociation(uuid: string, did: string, handle: Handle, pdsUrl: string) {
   const associations = await getAssociations(uuid);
@@ -44,40 +95,92 @@ export async function addAssociation(uuid: string, did: string, handle: Handle, 
   return item;
 }
 
-export async function touchSession(uuid: string) {
-  const associations = await getAssociations(uuid);
-  const newExpiresAt = Math.floor(Date.now() / 1000) + TTL_DURATION;
+// Extending retention costs one write per handle, so do it at most once a day.
+const TOUCH_INTERVAL = 60 * 60 * 24;
 
-  // Parallelize updates for better performance
+/**
+ * Pushes the handles' deletion date to 365 days from now. Called whenever the
+ * session is used, so only handles unused for 365 days expire (see the terms).
+ */
+export async function touchSession(uuid: string, preloaded?: IdentityAssociation[]) {
+  const records = preloaded ?? (await querySessionRecords(uuid));
+  const newExpiresAt = Math.floor(Date.now() / 1000) + TTL_DURATION;
+  const stale = records.filter(
+    (record) => ((record.expiresAt as number | undefined) ?? 0) < newExpiresAt - TOUCH_INTERVAL
+  );
+
   await Promise.all(
-    associations.map((assoc) => 
-      updateAssociation(uuid, assoc.did, { expiresAt: newExpiresAt })
-    )
+    stale.map((record) => updateAssociation(uuid, record.did as string, { expiresAt: newExpiresAt }))
   );
 }
 
-export async function getAssociations(uuid: string): Promise<IdentityAssociation[]> {
-  const result = (await db.send(
-    new QueryCommand({
-      TableName: SESSION_TABLE_NAME,
-      KeyConditionExpression: "#uuid = :uuid",
-      ExpressionAttributeNames: {
-        "#uuid": "uuid",
-      },
-      ExpressionAttributeValues: {
-        ":uuid": uuid,
-      },
-    })
-  )) as { Items: IdentityAssociation[] };
+/** touchSession for request paths where a failed write must not break the request. */
+export async function touchSessionSafely(uuid: string, preloaded?: IdentityAssociation[]) {
+  try {
+    await touchSession(uuid, preloaded);
+  } catch (error) {
+    console.warn("[touchSession] failed to extend handle retention:", error);
+  }
+}
 
-  const items = result.Items || [];
-  // Sort by sortOrder then createdAt
-  return items.sort((a, b) => {
-    if ((a.sortOrder ?? Infinity) !== (b.sortOrder ?? Infinity)) {
-      return (a.sortOrder ?? Infinity) - (b.sortOrder ?? Infinity);
-    }
-    return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-  });
+export async function getAssociations(uuid: string): Promise<IdentityAssociation[]> {
+  const records = await querySessionRecords(uuid);
+  const associations = records.filter(isAssociationRecord);
+  return sortAssociations(associations);
+}
+
+/**
+ * Fetches both the registered handles and session settings in a single DynamoDB query.
+ */
+export async function getSessionAssociationsAndSettings(
+  uuid: string
+): Promise<SessionAssociationsAndSettings> {
+  const records = await querySessionRecords(uuid);
+  const settings = records.find((record) => record.did === SESSION_SETTINGS_SORT_KEY);
+  const associations = sortAssociations(records.filter(isAssociationRecord));
+  const rawTargetDid = typeof settings?.expressTargetDid === "string" ? settings.expressTargetDid : null;
+  const expressTargetDid =
+    rawTargetDid && associations.some((assoc) => assoc.did === rawTargetDid)
+      ? rawTargetDid
+      : null;
+  const expressDelay: ExpressDelay = settings?.expressDelay === "long" ? "long" : "normal";
+
+  return {
+    associations,
+    expressLogin: settings?.expressLogin === true,
+    expressTargetDid,
+    expressDelay,
+  };
+}
+
+export interface ExpressLoginSettingOptions {
+  expressTargetDid?: string | null;
+  expressDelay?: ExpressDelay;
+}
+
+/**
+ * Persists the session's express-login preference in the existing session table.
+ */
+export async function updateExpressLoginSetting(
+  uuid: string,
+  expressLogin: boolean,
+  options: ExpressLoginSettingOptions = {}
+) {
+  const item: SessionSettings = {
+    uuid,
+    did: SESSION_SETTINGS_SORT_KEY,
+    expressLogin,
+    ...(options.expressTargetDid ? { expressTargetDid: options.expressTargetDid } : {}),
+    ...(options.expressDelay ? { expressDelay: options.expressDelay } : {}),
+    expiresAt: Math.floor(Date.now() / 1000) + TTL_DURATION,
+  };
+
+  await db.send(
+    new PutCommand({
+      TableName: SESSION_TABLE_NAME,
+      Item: item,
+    })
+  );
 }
 
 export async function updateAssociation(uuid: string, did: string, updates: Partial<IdentityAssociation>) {
@@ -114,4 +217,28 @@ export async function deleteAssociation(uuid: string, did: string) {
       Key: { uuid, did },
     })
   );
+}
+
+// Commit both positions together. Reject stale positions or deleted rows.
+export async function swapPositions(uuid: string, first: IdentityAssociation, second: IdentityAssociation, index: number) {
+  const update = (item: IdentityAssociation, position: number) => ({
+    Update: {
+      TableName: SESSION_TABLE_NAME,
+      Key: { uuid, did: item.did },
+      UpdateExpression: 'SET sortOrder = :next',
+      ConditionExpression: item.sortOrder == null
+        ? 'attribute_exists(did) AND attribute_not_exists(sortOrder)'
+        : 'sortOrder = :current',
+      ExpressionAttributeValues: {
+        ':next': position,
+        ...(item.sortOrder == null ? {} : { ':current': item.sortOrder }),
+      },
+    },
+  });
+  await db.send(new TransactWriteCommand({
+    TransactItems: [
+      update(first, second.sortOrder ?? index + 1),
+      update(second, first.sortOrder ?? index),
+    ],
+  }));
 }

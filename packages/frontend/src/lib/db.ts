@@ -6,6 +6,7 @@ import {
   DeleteCommand, 
   QueryCommand, 
   UpdateCommand,
+  TransactWriteCommand,
   PutCommandInput,
   GetCommandInput,
   DeleteCommandInput,
@@ -53,9 +54,25 @@ const memoryTables = globalForDb.memoryTables;
  * DynamoDB Client Stub
  * AWS に接続できない場合にインメモリで動作をシミュレートします
  */
-type StubCommand = PutCommand | GetCommand | DeleteCommand | QueryCommand | UpdateCommand;
+type StubCommand = PutCommand | GetCommand | DeleteCommand | QueryCommand | UpdateCommand | TransactWriteCommand;
 
 async function handleStubCommand(command: StubCommand) {
+  if (command instanceof TransactWriteCommand) {
+    // Mirror the position swap: validate every row before changing any of them.
+    const changes = command.input.TransactItems?.map(({ Update }) => {
+      const values = Update?.ExpressionAttributeValues;
+      if (Update?.TableName !== SESSION_TABLE_NAME || !Update.Key || !values || !(':next' in values)) {
+        throw new Error('Unsupported transaction');
+      }
+      const key = Update.Key;
+      const row = memoryTables[SESSION_TABLE_NAME].find(item => item.uuid === key.uuid && item.did === key.did);
+      if (!row || row.sortOrder !== values[':current']) throw new Error('Handle order changed');
+      return { row, position: values[':next'] };
+    });
+    changes?.forEach(({ row, position }) => { row.sortOrder = position; });
+    return {};
+  }
+
   const tableName = (command.input as { TableName?: string }).TableName;
   if (!tableName) return { Items: [], Item: null };
 

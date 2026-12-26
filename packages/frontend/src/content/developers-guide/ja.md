@@ -1,6 +1,6 @@
 ---
 title: "@passportをatprotoアプリに実装する"
-last_updated: "2026年5月30日"
+last_updated: "2026年12月27日"
 ---
 
 @passportは、atprotoアプリ向けに「@passport連携」と「ブラウザ拡張機能による入力アシスト」の2つのハンドル入力方法を提供します。
@@ -19,23 +19,80 @@ last_updated: "2026年5月30日"
 
 ## 1-1. ライブラリを使う場合
 
-TypeScriptで書かれた公式のクライアントライブラリを提供しています。
+TypeScriptで書かれた公式のクライアントライブラリを提供しています。ブラウザ・Node.js・エッジランタイムで動作し、CSRF対策のstate、キャンセル時のコールバック、返された値の検証を引き受けます。
 
 ```bash
 npm install @atpassport/client
 ```
 
-Reactコンポーネントや連携用のヘルパークラスが含まれており、アプリケーションに直接組み込むことができます。詳細は [@atpassport/client (npm)](https://www.npmjs.com/package/@atpassport/client) および [GitHub リポジトリ](https://github.com/usounds/atpassport) をご確認ください。
+1. **@passport へ遷移する（「@passportでログイン」ボタン側）**
 
-### FedCMによるハンドル入力支援
+   `generateAuthUrl()` で `@passport` の認証ページ URL と使い捨ての `atpstate` を生成し、cookie に保存してから遷移します。
 
-ChromeおよびChromium 141以降では、`requestHandleAssist` を使ってブラウザ標準のアカウント選択UIを表示できます。返されたハンドルは入力候補であり、本人確認の証明として扱ってはいけません。ログインやPDSアクセスを行う場合は、このハンドルからatproto OAuthの完全なフローを開始してください。
+   ```typescript
+   import { AtPassport, setAtpstateCookie } from '@atpassport/client';
+
+   const passport = new AtPassport({
+     callbackUrl: `${window.location.origin}/callback`,
+   });
+
+   const { url, atpstate } = passport.generateAuthUrl();
+   setAtpstateCookie(atpstate);
+   window.location.assign(url);
+   ```
+
+2. **コールバックを受け取る（`/callback` ページ側）**
+
+   戻ってきたユーザーを `/callback` ページで検証し、返された `username` をヒントとして atproto OAuth フローを開始します。
+
+   ```typescript
+   import {
+     AtPassport,
+     AtPassportError,
+     readAtpstateCookie,
+     clearAtpstateCookie,
+   } from '@atpassport/client';
+
+   const passport = new AtPassport({
+     callbackUrl: `${window.location.origin}/callback`,
+   });
+
+   const expectedState = readAtpstateCookie(document.cookie);
+   document.cookie = clearAtpstateCookie({ httpOnly: false }); // state は使い捨て
+
+   try {
+     const { username } = passport.parseCallback(window.location.href, expectedState);
+     await startAtprotoOAuth(username); // username はヒント。OAuth の結果だけを信頼する
+   } catch (err) {
+     if (err instanceof AtPassportError && err.code === 'access_denied') {
+       // @passport で「キャンセル」が押された
+     }
+   }
+   ```
+
+コールバックは**認証ではありません**。`did` や `username` からセッションを作らず、`pdsurl` にサーバーからアクセスしないでください。サーバー側（`HttpOnly` の cookie）の例、エラーコード、0.2.x からの移行ガイドは [README](https://github.com/usounds/atpassport/blob/main/packages/atpassport-client/README_ja.md) にあります。[@atpassport/client (npm)](https://www.npmjs.com/package/@atpassport/client) も参照してください。
+
+### FedCMによるハンドル入力支援（通常リダイレクトとの統合）
+
+ChromeおよびChromium 141以降では、`AtPassport` に `fedcm: true` を指定して `passport.requestHandleAssist()` を呼び出すことで、ブラウザ標準のアカウント選択UIを表示できます。`fallback` に通常のリダイレクト連携を渡しておくと、Safari や Firefox などの非対応ブラウザ、あるいは FedCM が利用できない環境では自動で通常版（`generateAuthUrl()` → `/callback`）へフォールバックします。
 
 ```typescript
-import { requestHandleAssist } from '@atpassport/client/core';
+import { AtPassport, setAtpstateCookie } from '@atpassport/client';
 
-const result = await requestHandleAssist({
+const passport = new AtPassport({
+  callbackUrl: `${window.location.origin}/callback`,
+  fedcm: true,
+});
+
+const result = await passport.requestHandleAssist({
   targetInput: document.querySelector<HTMLInputElement>('[name="handle"]') ?? undefined,
+  fallback: () => {
+    // 非対応ブラウザや FedCM エラー時: 通常のリダイレクト連携へフォールバック
+    const { url, atpstate } = passport.generateAuthUrl();
+    setAtpstateCookie(atpstate);
+    window.location.assign(url);
+    return null;
+  },
 });
 
 if (result) {
@@ -43,45 +100,56 @@ if (result) {
 }
 ```
 
-返される`username`、`did`、`token`はハンドル選択を補助する情報であり、認証情報ではありません。これらを使ってセッションを確立したり、APIリクエストを認可したりしないでください。`token`はBearerトークンやアクセストークンではありません。atproto OAuthを完了し、その検証済み結果を使用してください。
+利用者がブラウザのアカウント選択ダイアログを閉じた場合は `fallback` は呼ばれず、`null` が返ります。また、リダイレクトへフォールバックした場合は、前述の「2. コールバックを受け取る（`/callback` ページ側）」と同じ処理でハンドルを受け取ります。
 
-RPのOriginがclient IDになります。事前に@passportのドメイン確認を完了してください。確認済みドメインの設定では、任意のプライバシーポリシーと利用規約リンクを登録できます。それぞれ、そのドメインまたはサブドメイン上のHTTPS URLを指定します。非対応ブラウザでは、後述するリダイレクト方式を引き続き利用できます。
+返されたハンドルは入力候補であり、本人確認の証明として扱ってはいけません。返される`username`、`did`、`token`はハンドル選択を補助する情報であり、認証情報ではありません。これらを使ってセッションを確立したり、APIリクエストを認可したりしないでください。`token`はBearerトークンやアクセストークンではありません。ログインやPDSアクセスを行う場合は、このハンドルからatproto OAuthの完全なフローを開始し、その検証済み結果を使用してください。
+
+RPのOriginがclient IDになります。事前に@passportのドメイン確認を完了してください。確認済みドメインの設定では、任意のプライバシーポリシーと利用規約リンクを登録できます。それぞれ、そのドメインまたはサブドメイン上のHTTPS URLを指定します。非対応ブラウザでは、`fallback` により後述するリダイレクト方式を引き続き利用できます。
 
 ## 1-2. ライブラリを使わない場合
 
 ライブラリを使用せず、HTTPリダイレクトを通じて直接ハンドル情報を連携させることが可能です。
 
 1. **認証画面へのリダイレクト**
-   以下のURLに、必要なパラメータを付与してユーザーをリダイレクトさせます。
+   ランダムな `atpstate` を生成して（cookie などに）保存し、以下のURLにユーザーをリダイレクトさせます。
    - `https://atpassport.net/authentication`
    - **パラメータ**:
-     - `callback`: 認証完了後の戻り先URL
-     - `atpstate` (任意): CSRF対策用のランダムな文字列。指定した場合、コールバック時にそのまま返されます。セキュリティのため指定を推奨します。
+     - `callback`: 戻り先のURL。`https:` が必須です（`http:` は localhost のみ）。付けたクエリパラメータ（カスタムパラメータ）はそのまま返されます。
+     - `atpstate`: CSRF対策用のランダムな文字列。必ず指定し、コールバックで照合してください。指定しないと、第三者が選んだハンドルをアプリに受け入れさせることができてしまいます。
+     - `return_errors=1`（任意）: 「キャンセルして戻る」ボタンを表示します。`atpstate` と一緒に指定した場合だけ有効です。
 
    **リダイレクト例:**
    ```url
-   https://atpassport.net/authentication?callback=https%3A%2F%2Fyour-app.com%2Fcallback&atpstate=xyz123
+   https://atpassport.net/authentication?callback=https%3A%2F%2Fyour-app.com%2Fcallback&atpstate=xyz123&return_errors=1
    ```
 
 2. **コールバックの処理**
-   認証完了後、指定した `callback` URLに以下のクエリパラメータを伴ってリダイレクトされます。
+   ユーザーがハンドルを選ぶと、指定した `callback` URLに以下のクエリパラメータを伴ってリダイレクトされます。
+   - `username`: 選択されたハンドル / ユーザー名
    - `handle`: `username` と同じハンドル名
-   - `username`: 認証されたハンドル / ユーザー名
    - `did`: ハンドルのDID
    - `pdsurl`: PDSのURL
-   - `atpstate`: 送信時に指定した場合、その文字列が返されます
+   - `atpstate`: 送信した文字列
 
    **コールバック例:**
    ```url
    https://your-app.com/callback?username=alice.atproto.site&handle=alice.atproto.site&did=did%3Aplc%3Axxx&pdsurl=https%3A%2F%2Fpds.example.com&atpstate=xyz123
    ```
 
+   「キャンセルして戻る」が押された場合（`return_errors=1` のときのみ）は、ハンドルの代わりに `error=access_denied` と `atpstate` が付きます。ログイン画面に戻してください。
+
+3. **コールバックの検証**
+   - `atpstate` が保存した値と一致しなければ拒否し、照合後は保存した値を削除します。
+   - パラメータはすべてユーザーが書き換えられます。`username` は atproto OAuth の開始にだけ使い、OAuth が返した本人情報だけを信頼してください。`did` や `username` からセッションを作らないでください。
+   - `pdsurl` にサーバーからアクセスしないでください（SSRF）。OAuth が解決した PDS を使ってください。
+   - カスタムパラメータは検証してから使ってください。たとえば戻り先は同一オリジン内のパスだけを許可します。
+
 これらを利用して、ユーザーにハンドルの入力を強いることなく、スムーズなログイン体験を提供することが可能です。
 
 > エンドユーザーが @passport 経由で認証フローを進める際、そのドメインが @passport に登録されていない場合は、ドメインの所有権が確認されていない旨の警告が表示されます。安心して利用していただくために、[開発者ポータル](/developers/verify) からドメインの登録を行うことをお勧めします。
 > 場合によっては、運営者が登録された情報を却下する場合があります。
 
-実際の挙動を確認できる[サンプルアプリケーション](/example)を用意しています。カスタムパラメータの受け渡しや、コールバックの挙動をテストできます。
+実際の挙動を確認できる[サンプルアプリケーション](/example)を用意しています。カスタムパラメータの受け渡し、キャンセル、コールバックの挙動をテストできます。
 
 ## 2. 拡張機能による入力アシスト
 
@@ -100,7 +168,7 @@ Webアプリケーションのログインフォームなどで、ハンドル�
 
 ### @atpassport/clientライブラリは必須ですか？
 
-必須ではありません。ReactアプリではTypeScriptクライアントライブラリの利用を推奨しますが、@passportの認証エンドポイントへの直接リダイレクトでも同じ流れを実装できます。
+必須ではありません。TypeScriptクライアントライブラリの利用を推奨しますが、@passportの認証エンドポイントへの直接リダイレクトでも同じ流れを実装できます。
 
 ### なぜドメイン確認が必要ですか？
 

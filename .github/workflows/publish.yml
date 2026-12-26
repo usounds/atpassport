@@ -32,16 +32,13 @@ jobs:
           LOCAL_VERSION=$(node -p "require('./packages/atpassport-client/package.json').version")
           echo "local=$LOCAL_VERSION" >> $GITHUB_OUTPUT
 
-          if npm view "@atpassport/client@$LOCAL_VERSION" version >/dev/null 2>&1; then
+          if [[ "$LOCAL_VERSION" == *-* ]]; then
+            echo "Skipping prerelease version $LOCAL_VERSION"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          elif npm view "@atpassport/client@$LOCAL_VERSION" version >/dev/null 2>&1; then
             echo "changed=false" >> $GITHUB_OUTPUT
           else
             echo "changed=true" >> $GITHUB_OUTPUT
-          fi
-
-          if [[ "$LOCAL_VERSION" == *-* ]]; then
-            echo "tag=beta" >> $GITHUB_OUTPUT
-          else
-            echo "tag=latest" >> $GITHUB_OUTPUT
           fi
 
       - name: Install pnpm
@@ -64,7 +61,7 @@ jobs:
         if: steps.version_check.outputs.changed == 'true'
         run: |
           pnpm --filter "@atpassport/client" build
-          pnpm --filter "@atpassport/client" publish --access public --no-git-checks --provenance --tag "${{ steps.version_check.outputs.tag }}"
+          pnpm --filter "@atpassport/client" publish --access public --no-git-checks --provenance --tag latest
 
       - name: Create Git tag
         if: steps.version_check.outputs.changed == 'true'

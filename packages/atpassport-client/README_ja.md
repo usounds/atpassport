@@ -318,7 +318,7 @@ FedCM のトークン解析（`parseHandleAssistToken`）も、`username` と `d
 関係のないコードは変更しないでください。
 ドキュメント: https://github.com/usounds/atpassport/blob/main/packages/atpassport-client/README_ja.md
 
-1. 新しいバージョンを入れる：`npm install @atpassport/client@beta`
+1. 新しいバージョンを入れる：`npm install @atpassport/client`
    （プロジェクトのパッケージマネージャーを使う）。Node.js 20 以上が必要。
 
 2. CSRF の state（最重要）。`parseCallback(url, expectedState)` は保存済みの

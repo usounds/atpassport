@@ -1,4 +1,5 @@
-import { Container, Title, Text, Stack, Center, Paper, Group, Avatar } from '@mantine/core';
+import { Text, Stack, Group, Avatar } from '@mantine/core';
+import { PassportPage } from '@/components/PassportBook';
 import { getTranslations } from 'next-intl/server';
 import { getAssociations } from '@/lib/models';
 import { getSessionUuid } from '@/lib/session';
@@ -24,11 +25,7 @@ export default async function AddPage({
 
   if (!handle) {
     return (
-      <Container size="sm" py="xl">
-        <Center style={{ minHeight: '60vh' }}>
-          <Text c="red" size="lg">{t('invalid_handle')}</Text>
-        </Center>
-      </Container>
+      <PassportPage title={t('title')}><Text c="red" size="lg">{t('invalid_handle')}</Text></PassportPage>
     );
   }
 
@@ -36,11 +33,7 @@ export default async function AddPage({
     const callbackError = getCallbackUrlError(callback);
     if (callbackError) {
       return (
-        <Container size="sm" py="xl">
-          <Center style={{ minHeight: '60vh' }}>
-            <Text c="red" size="lg">{callbackError}</Text>
-          </Center>
-        </Container>
+        <PassportPage title={t('title')}><Text c="red" size="lg">{callbackError}</Text></PassportPage>
       );
     }
   }
@@ -48,11 +41,7 @@ export default async function AddPage({
   const resolved = await resolveIdentity(handle);
   if (!resolved) {
     return (
-      <Container size="sm" py="xl">
-        <Center style={{ minHeight: '60vh' }}>
-          <Text c="red" size="lg">{t('invalid_handle')}</Text>
-        </Center>
-      </Container>
+      <PassportPage title={t('title')}><Text c="red" size="lg">{t('invalid_handle')}</Text></PassportPage>
     );
   }
 
@@ -68,38 +57,28 @@ export default async function AddPage({
   const profile: AppBskyActorDefs.ProfileViewDetailed | null = await getProfile(resolved.did);
 
   return (
-    <Container size="sm" py="xl" style={{ maxWidth: 500 }}>
-      <Stack gap="xl">
-        <header style={{ textAlign: 'center' }}>
-          <Title order={3} mb="xs">{t('title')}</Title>
-          <Text c="dimmed" size="sm">
-            {t('description', { handle: resolved.handle ?? handle })}
-          </Text>
-        </header>
-
-        <Paper withBorder p="xl" radius="lg">
-          <Stack gap="lg">
-            <Group wrap="nowrap" gap="md">
-              <Avatar src={profile?.avatar} size="lg" radius="xl" />
-              <Stack gap={0} style={{ flex: 1, overflow: 'hidden' }}>
-                <Text fw={600} size="lg" truncate>{profile?.displayName || resolved.handle || handle}</Text>
-                <Text size="sm" c="dimmed" truncate>@{resolved.handle || handle}</Text>
-              </Stack>
-            </Group>
-
-            <AddHandleClient 
-              handle={resolved.handle ?? handle}
-              did={resolved.did}
-              pdsUrl={resolved.pdsUrl}
-              callback={callback}
-              atpstate={atpstate}
-              isAlreadyRegistered={isAlreadyRegistered}
-              needsConsent={handleCount === 0}
-              cancelUrl={getCancelCallbackUrl(callback, atpstate, returnErrors)}
-            />
+    <PassportPage title={t('title')}>
+      <Stack gap="lg">
+        <Text size="sm">{t('description', { handle: resolved.handle ?? handle })}</Text>
+        <Group wrap="nowrap" gap="md">
+          <Avatar src={profile?.avatar} size={48} radius="md" />
+          <Stack gap={0} style={{ flex: 1, overflow: 'hidden' }}>
+            <Text fw={600} size="lg" truncate>{profile?.displayName || resolved.handle || handle}</Text>
+            <Text size="sm" c="var(--mantine-color-anchor)" truncate>@{resolved.handle || handle}</Text>
           </Stack>
-        </Paper>
+        </Group>
+
+        <AddHandleClient
+          handle={resolved.handle ?? handle}
+          did={resolved.did}
+          pdsUrl={resolved.pdsUrl}
+          callback={callback}
+          atpstate={atpstate}
+          isAlreadyRegistered={isAlreadyRegistered}
+          needsConsent={handleCount === 0}
+          cancelUrl={getCancelCallbackUrl(callback, atpstate, returnErrors)}
+        />
       </Stack>
-    </Container>
+    </PassportPage>
   );
 }

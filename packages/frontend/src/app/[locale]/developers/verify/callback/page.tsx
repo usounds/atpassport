@@ -3,6 +3,7 @@ import { CallbackHandler } from './CallbackHandler';
 import { AtPassport, readAtpstateCookie } from '@atpassport/client/core';
 import { headers } from 'next/headers';
 import { atpstateCookieOptions } from '@/lib/atpstate-cookie';
+import { logCallbackError } from '@/lib/callback-log';
 
 export default async function CallbackPage({
   params,
@@ -38,7 +39,7 @@ export default async function CallbackPage({
       const parsed = atp.parseCallback(url, expectedState);
       parsedHandle = parsed.username;
     } catch (e) {
-      console.error('parseCallback failed:', e);
+      logCallbackError('developers/verify', e);
     }
   }
 

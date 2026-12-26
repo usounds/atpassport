@@ -1,6 +1,6 @@
 'use client';
 
-import { Stepper, Button, Group, TextInput, Text, Stack, Paper, Box, Alert, Code, CopyButton, ActionIcon, Tooltip, Checkbox } from '@mantine/core';
+import { SimpleGrid, Stepper, Button, Group, TextInput, Text, Stack, Paper, Box, Alert, Code, CopyButton, ActionIcon, Tooltip, Checkbox } from '@mantine/core';
 import { IconCircleCheck, IconFileCheck, IconCopy, IconCheck, IconInfoCircle } from '@tabler/icons-react';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -40,16 +40,17 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
       <Stepper active={active} onStepClick={setActive} allowNextStepsSelect={false}>
         <Stepper.Step label={t('step_method')} description={t('method_label')} icon={<IconInfoCircle size={18} />}>
           <Stack gap="md" mt="xl">
-            <Group grow align="stretch">
-              <Paper 
+            <SimpleGrid cols={{ base: 1, sm: 2 }}>
+              <Paper component="button" type="button" c="var(--mantine-color-text)"
                 withBorder 
                 p="lg" 
                 radius="md" 
+                disabled={isHandleVerified}
                 onClick={() => !isHandleVerified && handleSelectMethod('oauth')}
                 style={{ 
                   cursor: isHandleVerified ? 'not-allowed' : 'pointer', 
-                  borderColor: method === 'oauth' ? 'var(--mantine-color-blue-filled)' : undefined,
-                  opacity: isHandleVerified ? 0.6 : 1,
+                  borderColor: method === 'oauth' ? 'var(--passport-ink)' : undefined,
+                  paddingTop: isHandleVerified ? 40 : undefined,
                   backgroundColor: isHandleVerified ? 'light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6))' : undefined,
                   position: 'relative'
                 }}
@@ -64,20 +65,20 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
                   </CustomBadge>
                 )}
                 <Stack align="center" gap="sm">
-                  <IconCircleCheck size={32} color={isHandleVerified ? 'var(--mantine-color-gray-5)' : 'var(--mantine-color-blue-filled)'} />
+                  <IconCircleCheck size={32} color={isHandleVerified ? 'var(--mantine-color-gray-5)' : 'var(--passport-ink)'} />
                   <Text fw={600} c={isHandleVerified ? 'dimmed' : undefined}>{t('method_oauth')}</Text>
                   <Text size="xs" c="dimmed" ta="center">{t('oauth_description')}</Text>
                 </Stack>
               </Paper>
 
-              <Paper 
+              <Paper component="button" type="button" c="var(--mantine-color-text)"
                 withBorder 
                 p="lg" 
                 radius="md" 
                 onClick={() => handleSelectMethod('file')}
                 style={{ 
                   cursor: 'pointer', 
-                  borderColor: method === 'file' ? 'var(--mantine-color-blue-filled)' : undefined,
+                  borderColor: method === 'file' ? 'var(--passport-ink)' : undefined,
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'center'
@@ -89,7 +90,7 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
                   <Text size="xs" c="dimmed" ta="center">{t('file_description')}</Text>
                 </Stack>
               </Paper>
-            </Group>
+            </SimpleGrid>
           </Stack>
         </Stepper.Step>
 
@@ -98,7 +99,7 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
             {method === 'file' ? (
               <>
                 <TextInput
-                  label={t('domain_input_label')}
+                  label={t('domain_to_verify')}
                   placeholder={t('domain_placeholder')}
                   value={domain}
                   onChange={(e) => setDomain(e.currentTarget.value)}
@@ -112,7 +113,7 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
                 <Box>
                   <Text size="xs" fw={700} mb={4}>{t('file_content_label')}</Text>
                   <Group gap={0} align="stretch">
-                    <Code block style={{ flex: 1, padding: '12px', borderTopRightRadius: 0, borderBottomRightRadius: 0 }}>
+                    <Code block style={{ flex: 1, minWidth: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', padding: '12px', borderTopRightRadius: 0, borderBottomRightRadius: 0 }}>
                       {verificationString}
                     </Code>
                     <CopyButton value={verificationString} timeout={2000}>
@@ -121,6 +122,7 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
                           <ActionIcon 
                             color={copied ? 'teal' : 'gray'} 
                             variant="light" 
+                            aria-label={copied ? t('copied') : t('copy')}
                             onClick={copy} 
                             size={42}
                             style={{ borderTopLeftRadius: 0, borderBottomLeftRadius: 0 }}

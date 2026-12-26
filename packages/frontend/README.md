@@ -2,6 +2,13 @@
 
 This is the frontend for @passport, built with Next.js.
 
+## User flows
+
+- `/{locale}/handles` lists saved handles. Append `?register=1` to open registration.
+- `/{locale}/add?handle=alice.bsky.social` confirms a handle and returns to the list when no callback is supplied.
+- `/{locale}/directory` shows verified domains that opted into the public app list.
+- `/{locale}/share/{token}` asks for confirmation before replacing the destination session. Sharing links expire after five minutes and can be used once.
+
 ## Getting Started
 
 ### Prerequisites

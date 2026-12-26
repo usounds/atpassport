@@ -22,7 +22,7 @@ export async function POST(request: Request) {
 
     // 2. DIDによるレート制限
     // 1つのDIDにつき、1分間に5リクエストまで許可
-    if (isRateLimited(did, 5, 60000)) {
+    if (await isRateLimited(`xrpc:verify.submit:did:${did}`, 5, 60000)) {
       const response = NextResponse.json({ success: false, error: 'rate_limited', message: 'Too many requests. Please try again later.' }, { status: 429 });
       return response;
     }

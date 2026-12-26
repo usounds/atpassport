@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "../route";
-import { getFedCmSessionUuid } from "@/lib/session";
+import { getFedCmSessionUuid, getSessionUuid } from "@/lib/session";
 
 vi.mock("@/lib/session");
 
@@ -24,5 +24,11 @@ describe("FedCM session status endpoint", () => {
 
     expect(await (await GET(request("same-origin"))).json()).toEqual({ ready: false });
     expect(await (await GET(request("same-origin"))).json()).toEqual({ ready: true });
+  });
+
+  it("requires migration when the dedicated session belongs to a different user", async () => {
+    vi.mocked(getSessionUuid).mockResolvedValueOnce("new");
+    vi.mocked(getFedCmSessionUuid).mockResolvedValueOnce("old");
+    expect(await (await GET(request("same-origin"))).json()).toEqual({ ready: false });
   });
 });

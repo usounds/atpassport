@@ -6,7 +6,7 @@
     "message": "Auto-fill or copy your @passport handles effortlessly."
   },
   "loginRequired": {
-    "message": "Please register at the @passport site"
+    "message": "Register a handle to get started"
   },
   "fetchError": {
     "message": "Failed to fetch handles"
@@ -27,7 +27,7 @@
     "message": "Connection error occurred ($1)"
   },
   "noHandles": {
-    "message": "No handles registered"
+    "message": "Register your first handle"
   },
   "retry": {
     "message": "Retry"
@@ -45,6 +45,9 @@
     "message": "Loading..."
   },
   "footerNote": {
-    "message": "Add or change handles at the @passport site"
+    "message": "Open my handles"
+  },
+  "copyFailed": {
+    "message": "Could not fill or copy the handle"
   }
 }

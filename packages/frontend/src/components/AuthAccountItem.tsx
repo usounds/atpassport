@@ -13,6 +13,7 @@ import { useTranslations } from 'next-intl';
 import { useTopLoader } from 'nextjs-toploader';
 import { useState } from 'react';
 import { type AssociationWithProfile } from '@/lib/models';
+import { scheduleCallbackRedirect } from '@/lib/callback-redirect';
 
 export function AuthAccountItem({
   item,
@@ -59,28 +60,14 @@ export function AuthAccountItem({
     }
   })();
 
-  const handleSelect = async () => {
+  const handleSelect = () => {
     if (disabled || isUpdating) return;
 
     // Show top loader
     topLoader.start();
 
     onSelect(item);
-
-    try {
-      // Callback mode (default)
-      const url = new URL(callback);
-      url.searchParams.set('username', item.handle);
-      url.searchParams.set('handle', item.handle);
-      url.searchParams.set('did', item.did);
-      url.searchParams.set('pdsurl', item.pdsUrl);
-      if (atpstate) {
-        url.searchParams.set('atpstate', atpstate);
-      }
-      window.location.replace(url.toString());
-    } catch (e) {
-      console.error('Failed to construct redirect URL', e);
-    }
+    scheduleCallbackRedirect(callback, item, atpstate);
   };
 
   const handleRefresh = async () => {
@@ -121,7 +108,7 @@ export function AuthAccountItem({
 
   return (
     <>
-      <Box className={`animate-slide-in stagger-${Math.min(index + 1, 10)}`}>
+      <Box className={selected ? undefined : `animate-slide-in stagger-${Math.min(index + 1, 10)}`}>
         <Group wrap="nowrap" gap={0} align="center">
           <UnstyledButton
             component="div"
@@ -146,7 +133,7 @@ export function AuthAccountItem({
             <Card
               padding="sm"
               radius={0}
-              className={`picker-item ${(!menuOpened && !disabled && !isUpdating) ? 'picker-item-hoverable picker-item-slide' : ''}`}
+              className="picker-item"
               style={{
                 backgroundColor: 'transparent',
                 border: 'none',
@@ -154,14 +141,14 @@ export function AuthAccountItem({
               }}
             >
               <Group wrap="nowrap" gap="md" align="center" style={{ minWidth: 0 }}>
-                <Avatar src={avatar} radius="xl" size="md" />
+                <Avatar src={avatar} radius="md" size={46} />
                 <Stack gap={0} style={{ flex: 1, overflow: 'hidden', minWidth: 0 }}>
-                  <Text fw={500} size="sm" truncate>{displayName}</Text>
-                  <Text size="xs" c="dimmed" truncate>
+                  <Text fw={700} size="md" truncate>{displayName}</Text>
+                  <Text size="sm" c="var(--mantine-color-anchor)" truncate>
                     @{item.handle}
                   </Text>
-                  <Text size="10px" c="dimmed" truncate style={{ opacity: 0.8 }}>
-                    PDS:{pdsHostname}
+                  <Text fz={11} lh={1.4} pb={1} c="light-dark(#586678, #b6c2d3)" truncate>
+                    PDS: {pdsHostname}
                   </Text>
                 </Stack>
               </Group>
@@ -185,6 +172,7 @@ export function AuthAccountItem({
                     size="lg" 
                     radius="md" 
                     aria-label={t('manage_account')}
+                    disabled={disabled}
                     loading={isUpdating}
                     onClick={(e) => e.stopPropagation()}
                   >

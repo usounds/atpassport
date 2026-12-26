@@ -20,7 +20,7 @@ export async function POST(request: Request) {
 
     // 2. DIDによるレート制限
     // 1つのDIDにつき、1分間に10リクエストまで許可（submitより緩和）
-    if (isRateLimited(did, 10, 60000)) {
+    if (await isRateLimited(`xrpc:verify.withdraw:did:${did}`, 10, 60000)) {
       const output: NetAtpassportVerifyWithdraw.Output = { success: false, error: 'Too many requests. Please try again later.' };
       const response = NextResponse.json(output, { status: 429 });
       return response;

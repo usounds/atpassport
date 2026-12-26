@@ -1,6 +1,6 @@
 ---
 title: "Implement @passport in an atproto app"
-last_updated: "May 30, 2026"
+last_updated: "December 27, 2026"
 ---
 
 @passport provides two handle input methods for atproto apps: direct @passport integration and browser extension input assist.
@@ -19,23 +19,80 @@ If you perform the redirection directly in step 2, you will be able to provide a
 
 ## 1-1. Using the Library
 
-We provide an official client library written in TypeScript to provide a more advanced and seamless experience.
+We provide an official client library written in TypeScript. It works in browsers, Node.js, and edge runtimes, and handles the CSRF state, cancel callbacks, and validation of the returned values for you.
 
 ```bash
 npm install @atpassport/client
 ```
 
-This library includes React components and helper classes for integration that can be directly integrated into your application. For more details, please check [@atpassport/client (npm)](https://www.npmjs.com/package/@atpassport/client) and the [GitHub repository](https://github.com/usounds/atpassport).
+1. **Redirect to @passport ("Sign in with @passport" button)**
 
-### FedCM handle input assist
+   Generate the @passport URL and a single-use `atpstate`, store `atpstate` in a cookie, and redirect the user.
 
-Chrome and Chromium 141 or later can display the browser's native account chooser through `requestHandleAssist`. The returned handle is an input suggestion and must not be treated as authentication proof. Use it to start the complete atproto OAuth flow when signing a user in or accessing their PDS.
+   ```typescript
+   import { AtPassport, setAtpstateCookie } from '@atpassport/client';
+
+   const passport = new AtPassport({
+     callbackUrl: `${window.location.origin}/callback`,
+   });
+
+   const { url, atpstate } = passport.generateAuthUrl();
+   setAtpstateCookie(atpstate);
+   window.location.assign(url);
+   ```
+
+2. **Handle the callback (`/callback` page)**
+
+   On the `/callback` page, verify `atpstate` with `parseCallback()` and use the returned `username` as a hint to start your atproto OAuth flow.
+
+   ```typescript
+   import {
+     AtPassport,
+     AtPassportError,
+     readAtpstateCookie,
+     clearAtpstateCookie,
+   } from '@atpassport/client';
+
+   const passport = new AtPassport({
+     callbackUrl: `${window.location.origin}/callback`,
+   });
+
+   const expectedState = readAtpstateCookie(document.cookie);
+   document.cookie = clearAtpstateCookie({ httpOnly: false }); // a state is single-use
+
+   try {
+     const { username } = passport.parseCallback(window.location.href, expectedState);
+     await startAtprotoOAuth(username); // username is a hint: trust only what OAuth returns
+   } catch (err) {
+     if (err instanceof AtPassportError && err.code === 'access_denied') {
+       // The user pressed "Cancel" on @passport
+     }
+   }
+   ```
+
+The callback is **not authentication**: never create a session from `did` or `username`, and never fetch `pdsurl` from your server. Server-side (`HttpOnly` cookie) examples, error codes, and the migration guide from 0.2.x are in the [README](https://github.com/usounds/atpassport/blob/main/packages/atpassport-client/README.md). See also [@atpassport/client (npm)](https://www.npmjs.com/package/@atpassport/client).
+
+### FedCM handle input assist (integrated with redirect flow)
+
+On Chrome and Chromium 141 or later, initialize `AtPassport` with `fedcm: true` and call `passport.requestHandleAssist()` to display the browser's native account chooser. By providing `fallback` with the standard redirect flow (`generateAuthUrl()` → `/callback`), unsupported browsers such as Safari or Firefox — as well as environments where FedCM fails — automatically fall back to the redirect flow.
 
 ```typescript
-import { requestHandleAssist } from '@atpassport/client/core';
+import { AtPassport, setAtpstateCookie } from '@atpassport/client';
 
-const result = await requestHandleAssist({
+const passport = new AtPassport({
+  callbackUrl: `${window.location.origin}/callback`,
+  fedcm: true,
+});
+
+const result = await passport.requestHandleAssist({
   targetInput: document.querySelector<HTMLInputElement>('[name="handle"]') ?? undefined,
+  fallback: () => {
+    // Unsupported browsers or FedCM errors: fall back to standard redirect flow
+    const { url, atpstate } = passport.generateAuthUrl();
+    setAtpstateCookie(atpstate);
+    window.location.assign(url);
+    return null;
+  },
 });
 
 if (result) {
@@ -43,45 +100,56 @@ if (result) {
 }
 ```
 
-The returned `username`, `did`, and `token` are handle-selection hints, not authentication credentials. Do not use them to establish a session or authorize API requests. The `token` is not a bearer token or access token. Complete atproto OAuth and rely on its verified result.
+If the user closes the browser account chooser, `fallback` is not invoked and `null` is returned. When `fallback` runs, handle the return on `/callback` using step 2 above.
 
-The RP origin is its client ID. Complete @passport domain verification first. You can optionally register privacy policy and terms of service links in the verified domain settings; each link must use HTTPS on that domain or one of its subdomains. Unsupported browsers can continue to use the redirect flow below.
+The returned `username`, `did`, and `token` are handle-selection hints, not authentication credentials. Do not use them to establish a session or authorize API requests. The `token` is not a bearer token or access token. Complete atproto OAuth from the returned handle and rely only on its verified result.
+
+The RP origin is its client ID. Complete @passport domain verification first. You can optionally register privacy policy and terms of service links in the verified domain settings; each link must use HTTPS on that domain or one of its subdomains. Unsupported browsers continue using the redirect flow through `fallback`.
 
 ## 1-2. Without Using the Library
 
 It is also possible to link handle information directly via HTTP redirect without using the library.
 
 1. **Redirect to Authentication Screen**
-   Redirect users to the following URL with the required parameters.
+   Generate a random `atpstate`, store it (for example in a cookie), and redirect users to the following URL.
    - `https://atpassport.net/authentication`
    - **Parameters**:
-     - `callback`: The return URL after successful authentication.
-     - `atpstate` (Optional): A random string for CSRF protection. If provided, it will be returned as-is on callback. Recommended for security.
+     - `callback`: The return URL. Must be `https:` (`http:` only on localhost). Query parameters you put on it (custom parameters) are returned unchanged.
+     - `atpstate`: A random string for CSRF protection. Always send it and check it on the callback; without it, anyone can make your app accept a handle of their choice.
+     - `return_errors=1` (Optional): Shows a "Cancel and return" button. Only works together with `atpstate`.
 
    **Redirect Example:**
    ```url
-   https://atpassport.net/authentication?callback=https%3A%2F%2Fyour-app.com%2Fcallback&atpstate=xyz123
+   https://atpassport.net/authentication?callback=https%3A%2F%2Fyour-app.com%2Fcallback&atpstate=xyz123&return_errors=1
    ```
 
 2. **Handle Callback**
-   After authentication, the user will be redirected back to your `callback` URL with the following query parameters:
+   When the user selects a handle, they are redirected to your `callback` URL with the following query parameters:
+   - `username`: The selected handle / username.
    - `handle`: Same value as `username`.
-   - `username`: The authenticated handle / username.
    - `did`: The handle's DID.
    - `pdsurl`: The PDS URL.
-   - `atpstate`: If provided during the request, the same string will be returned.
+   - `atpstate`: The string you sent.
 
    **Callback Example:**
    ```url
    https://your-app.com/callback?username=alice.atproto.site&handle=alice.atproto.site&did=did%3Aplc%3Axxx&pdsurl=https%3A%2F%2Fpds.example.com&atpstate=xyz123
    ```
 
+   When the user presses "Cancel and return" (only with `return_errors=1`), the callback carries `error=access_denied` and `atpstate` instead, and no handle. Send the user back to your login page.
+
+3. **Verify the callback**
+   - Reject the callback unless `atpstate` matches the stored value, then delete the stored value.
+   - Every parameter can be edited by the user. Use `username` only to start atproto OAuth and trust only the identity OAuth returns; never create a session from `did` or `username`.
+   - Do not fetch `pdsurl` from your server (SSRF). Use the PDS that OAuth resolves.
+   - Validate custom parameters before using them, e.g. allow only same-origin paths for a return URL.
+
 Using these, you can provide a smooth login experience without requiring users to manually input their handles.
 
 > When users go through the @passport authentication flow, if the domain is not registered with @passport, a warning will be displayed indicating that the domain's ownership has not been verified. To provide a secure authentication experience, we recommend registering your domain via the [Developer Portal](/developers/verify).
 > In some cases, the operator may reject the registered information.
 
-We have a [sample application](/example) where you can check the actual behavior, including custom parameter passing and callback handling.
+We have a [sample application](/example) where you can check the actual behavior, including custom parameter passing, cancel, and callback handling.
 
 ## 2. Extension Input Assist
 
@@ -100,7 +168,7 @@ By setting these, the @passport extension will automatically recognize the field
 
 ### Do I need the @atpassport/client library?
 
-No. The TypeScript client library is recommended for React apps, but the same flow can be implemented with a direct redirect to the @passport authentication endpoint.
+No. The TypeScript client library is recommended, but the same flow can be implemented with a direct redirect to the @passport authentication endpoint.
 
 ### Why should I verify my domain?
 

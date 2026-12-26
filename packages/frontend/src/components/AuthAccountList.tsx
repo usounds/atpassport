@@ -1,76 +1,179 @@
 'use client';
 
-import { Text, Stack, Box, Title, Alert } from '@mantine/core';
+import { Globe, Plane } from 'lucide-react';
+import { Text, Stack, Box, Alert, Avatar, Button, VisuallyHidden } from '@mantine/core';
 import { AuthAccountItem } from "./AuthAccountItem";
 import { RegisterForm } from "./RegisterForm";
 import { CancelReturnLink } from "./CancelReturnLink";
 import { useTranslations } from "next-intl";
-import { useState, useEffect } from 'react';
-import { refreshAssociation, removeAssociation, moveAssociation } from '@/lib/actions';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { useTopLoader } from 'nextjs-toploader';
+import { touchSessionAction } from '@/lib/actions';
+import { useHandleActions } from './useHandleActions';
 import { type AssociationWithProfile } from '@/lib/models';
-import { IconAlertTriangle } from '@tabler/icons-react';
+import {
+  DEPARTURE_DELAY_MS,
+  getExpressDelayMs,
+  scheduleCallbackRedirect,
+  type ExpressDelay,
+} from '@/lib/callback-redirect';
+import { PassportCard } from './PassportCard';
+import visual from './PassportVisual.module.css';
+import { PassportBook } from './PassportBook';
+import { BrandIcon } from './BrandIcon';
+import styles from './AssociationList.module.css';
+import { IconAlertTriangle, IconArrowLeft } from '@tabler/icons-react';
 import { useProfileStore } from '@/lib/profile-store';
 
-export function AuthAccountList({ 
-  initialItems, 
-  callback, 
-  atpstate, 
+function isBackForwardNavigation(): boolean {
+  if (typeof performance === 'undefined' || typeof performance.getEntriesByType !== 'function') {
+    return false;
+  }
+  const entry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+  return entry?.type === 'back_forward';
+}
+
+function formatDepartureDate(): string {
+  return new Intl.DateTimeFormat('sv-SE', {
+    year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date());
+}
+
+export function AuthAccountList({
+  initialItems,
+  callback,
+  atpstate,
   domain,
   isVerified = false,
   isLoopback = false,
+  expressLogin = false,
+  expressTargetDid = null,
+  expressDelay = 'normal',
   cancelUrl = null,
-}: { 
-  initialItems: AssociationWithProfile[]; 
-  callback: string; 
+}: {
+  initialItems: AssociationWithProfile[];
+  callback: string;
   atpstate?: string;
   domain: string;
   isVerified?: boolean;
   isLoopback?: boolean;
+  expressLogin?: boolean;
+  expressTargetDid?: string | null;
+  expressDelay?: ExpressDelay;
   /** Set only for clients that opted in to error callbacks. */
   cancelUrl?: string | null;
 }) {
   const t = useTranslations('Auth');
-  const [items, setItems] = useState(initialItems);
-  const [prevInitialItems, setPrevInitialItems] = useState(initialItems);
+  const topLoader = useTopLoader();
+  const topLoaderRef = useRef(topLoader);
+  useEffect(() => {
+    topLoaderRef.current = topLoader;
+  });
 
-  // Sync state with prop if initialItems changes during render
-  if (initialItems !== prevInitialItems) {
-    setPrevInitialItems(initialItems);
-    setItems(initialItems.map(initialItem => {
-      const existing = items.find(p => p.did === initialItem.did);
-      return {
-        ...initialItem,
-        profile: existing?.profile || initialItem.profile
-      };
-    }));
-  }
+  const profiles = useProfileStore(state => state.profiles);
+  const items = initialItems.map(item => ({
+    ...item,
+    profile: item.profile ?? profiles[item.did] ?? null,
+  }));
 
-  const [authenticating, setAuthenticating] = useState(false);
-  const [selectedItem, setSelectedItem] = useState<AssociationWithProfile | null>(null);
+  const hasItems = initialItems.length > 0;
+  // Signing in to an app counts as use (365-day retention)
+  useEffect(() => {
+    if (hasItems) touchSessionAction().catch(() => {});
+  }, [hasItems]);
+
+  const expressDelayMs = getExpressDelayMs(expressDelay);
+  const [autoCancelled, setAutoCancelled] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [expressStamped, setExpressStamped] = useState(false);
+  const remainingMsRef = useRef(expressDelayMs);
+
+  // Skip handle selection on verified non-loopback apps for the targeted handle (or single handle).
+  const targetItem = expressTargetDid
+    ? initialItems.find((item) => item.did === expressTargetDid) ?? null
+    : initialItems.length === 1
+      ? initialItems[0]
+      : null;
+
+  const shouldAutoSelect =
+    expressLogin && !autoCancelled && targetItem !== null && isVerified && !isLoopback;
+  const autoItem = shouldAutoSelect ? targetItem : null;
+  const autoDid = autoItem?.did;
+  const autoHandle = autoItem?.handle;
+  const autoPdsUrl = autoItem?.pdsUrl;
+
+  const [departureDate, setDepartureDate] = useState<string | null>(() =>
+    shouldAutoSelect ? formatDepartureDate() : null
+  );
+  const [selectedItem, setSelectedItem] = useState<AssociationWithProfile | null>(autoItem);
+  const [isAutoSelected, setIsAutoSelected] = useState(shouldAutoSelect);
+
+  const handleCancelAutoSelect = useCallback(() => {
+    setPaused(false);
+    setExpressStamped(false);
+    remainingMsRef.current = expressDelayMs;
+    setAutoCancelled(true);
+    setIsAutoSelected(false);
+    setSelectedItem(null);
+    setDepartureDate(null);
+    topLoaderRef.current.done?.();
+  }, [expressDelayMs]);
 
   useEffect(() => {
-    const fetchProfiles = async () => {
-      // Find DIDs that don't have a profile in the current items
-      const didsToFetch = items
-        .filter(item => !item.profile)
-        .map(item => item.did);
-      
-      if (didsToFetch.length === 0) return;
+    if (!shouldAutoSelect || expressStamped || !autoDid || !autoHandle || !autoPdsUrl) return;
+    if (isBackForwardNavigation()) {
+      const id = window.setTimeout(handleCancelAutoSelect, 0);
+      return () => window.clearTimeout(id);
+    }
 
-      console.log('[AuthAccountList] Fetching profiles for %s missing items...', didsToFetch.length);
-      const profilesMap = await useProfileStore.getState().fetchProfiles(didsToFetch);
-      
-      setItems(prev => prev.map(item => {
-        const fetchedProfile = profilesMap[item.did];
-        if (fetchedProfile) {
-          return { ...item, profile: fetchedProfile };
-        }
-        return item;
-      }));
+    if (paused) {
+      topLoaderRef.current.done?.();
+      return;
+    }
+
+    topLoaderRef.current.start();
+    const startedAt = Date.now();
+    const delayMs = remainingMsRef.current;
+    const timer = window.setTimeout(() => {
+      setDepartureDate(formatDepartureDate());
+      setExpressStamped(true);
+    }, delayMs);
+
+    return () => {
+      window.clearTimeout(timer);
+      const elapsed = Date.now() - startedAt;
+      remainingMsRef.current = Math.max(500, delayMs - elapsed);
     };
+  }, [shouldAutoSelect, expressStamped, autoDid, autoHandle, autoPdsUrl, paused, handleCancelAutoSelect]);
 
-    fetchProfiles();
-  }, [items]); // Run whenever items change to catch missing profiles
+  useEffect(() => {
+    if (!shouldAutoSelect || !expressStamped || !autoDid || !autoHandle || !autoPdsUrl) return;
+    topLoaderRef.current.start();
+    return scheduleCallbackRedirect(
+      callback,
+      { did: autoDid, handle: autoHandle, pdsUrl: autoPdsUrl },
+      atpstate,
+      { delayMs: DEPARTURE_DELAY_MS, alwaysWait: true },
+    );
+  }, [shouldAutoSelect, expressStamped, autoDid, autoHandle, autoPdsUrl, callback, atpstate]);
+
+  useEffect(() => {
+    if (!shouldAutoSelect) return;
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        handleCancelAutoSelect();
+      }
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, [shouldAutoSelect, handleCancelAutoSelect]);
+
+  useEffect(() => {
+    const missing = initialItems.filter(item => !item.profile).map(item => item.did);
+    if (missing.length) {
+      void useProfileStore.getState().fetchProfiles(missing).catch(() => {});
+    }
+  }, [initialItems]);
 
   const normalizePds = (url: string) => {
     try {
@@ -84,151 +187,156 @@ export function AuthAccountList({
     }
   };
 
-  const handleRefresh = async (did: string) => {
-    await refreshAssociation(did);
-  };
+  const { pending, handleMove, handleRefresh, handleDelete } = useHandleActions();
 
   const handleSelect = (item: AssociationWithProfile) => {
+    setIsAutoSelected(false);
     setSelectedItem(item);
-    setAuthenticating(true);
+    setDepartureDate(formatDepartureDate());
   };
 
-  const handleDelete = async (did: string) => {
-    const hasRemainingAccount = items.some(item => item.did !== did);
-    setItems(prev => prev.filter(item => item.did !== did));
-    await removeAssociation(did);
-    if (!hasRemainingAccount) {
-      try {
-        await (navigator as Navigator & {
-          login?: { setStatus: (status: 'logged-in' | 'logged-out') => Promise<void> };
-        }).login?.setStatus('logged-out');
-      } catch {
-        // Login Status API is optional and does not affect removal success.
+  const activeSelectedItem = selectedItem
+    ? {
+        ...selectedItem,
+        profile: selectedItem.profile ?? profiles[selectedItem.did] ?? null,
       }
-    }
-  };
+    : null;
 
-  const handleMove = async (did: string, direction: 'up' | 'down') => {
-    const index = items.findIndex(item => item.did === did);
-    if (index === -1) return;
-
-    const newItems = [...items];
-    if (direction === 'up' && index > 0) {
-      [newItems[index - 1], newItems[index]] = [newItems[index], newItems[index - 1]];
-    } else if (direction === 'down' && index < items.length - 1) {
-      [newItems[index + 1], newItems[index]] = [newItems[index], newItems[index + 1]];
-    } else {
-      return;
-    }
-
-    setItems(newItems);
-    await moveAssociation(did, direction);
-  };
-
-  if (authenticating && selectedItem) {
-    const pds = normalizePds(selectedItem.pdsUrl);
+  if (departureDate && activeSelectedItem) {
+    const pds = normalizePds(activeSelectedItem.pdsUrl);
+    const pdsHostname = (() => {
+      try {
+        return new URL(activeSelectedItem.pdsUrl).hostname;
+      } catch {
+        return activeSelectedItem.pdsUrl;
+      }
+    })();
+    const showDepartureStamp = !isAutoSelected || expressStamped;
+    const routeNode = (hidden = false) => (
+      <div className={hidden ? `${styles.route} ${styles.routeSizer}` : styles.route} aria-hidden="true">
+        <div className={styles.routeNode}>
+          <BrandIcon size={28} />
+        </div>
+        <div className={styles.routeTrack} data-waiting={hidden || undefined}>
+          <span className={styles.routeTrail} />
+          <Plane size={20} className={styles.routePlane} />
+        </div>
+        <div className={styles.routeDest}>
+          <Globe size={26} strokeWidth={1.6} className={styles.routeDestIcon} />
+          <bdi dir="ltr" className={styles.routeDestText}>{domain}</bdi>
+        </div>
+      </div>
+    );
     return (
-      <Stack gap="xl" py="md">
-        <Box>
-          <AuthAccountItem 
-            item={selectedItem}
-            callback={callback}
-            atpstate={atpstate}
-            onSelect={() => {}}
-            disabled={true}
-            selected={true}
-            hideMenu={true}
+      <div>
+        <VisuallyHidden component="h1">{t('departure', { domain })}</VisuallyHidden>
+        <div className={visual.departing}>
+          <PassportCard
+            name={activeSelectedItem.profile?.displayName || activeSelectedItem.handle}
+            handle={activeSelectedItem.handle}
+            pds={pdsHostname}
+            departure={showDepartureStamp ? { domain, date: departureDate } : undefined}
+            pendingDeparture={
+              showDepartureStamp
+                ? undefined
+                : {
+                    durationMs: expressDelayMs,
+                    paused,
+                    domain,
+                    statusText: paused ? t('express_paused') : t('express_departing_to', { domain }),
+                  }
+            }
+            portrait={<Avatar src={activeSelectedItem.profile?.avatar} className={visual.photo} radius="md" />}
+            footer={
+              <div className={styles.departureStub}>
+                <div className={styles.departureStubGrid}>
+                  {showDepartureStamp ? (
+                    routeNode(false)
+                  ) : (
+                    <>
+                      {routeNode(true)}
+                      <div className={styles.expressCancelBox}>
+                        <Button
+                          variant="default"
+                          radius="xl"
+                          size="sm"
+                          className={styles.expressCancelButton}
+                          data-paused={paused || undefined}
+                          leftSection={<IconArrowLeft size={15} aria-hidden />}
+                          onMouseEnter={() => setPaused(true)}
+                          onMouseLeave={() => setPaused(false)}
+                          onFocus={() => setPaused(true)}
+                          onBlur={() => setPaused(false)}
+                          onClick={handleCancelAutoSelect}
+                        >
+                          {t('choose_manually')}
+                        </Button>
+                      </div>
+                    </>
+                  )}
+                </div>
+                <VisuallyHidden role="status">
+                  {t('authenticating_message', { domain, pds })}
+                </VisuallyHidden>
+              </div>
+            }
           />
-        </Box>
-        <Box px="sm" ta="center">
-          <Text size="sm" c="dimmed" style={{ lineHeight: 1.6 }}>
-            {t('authenticating_message', { domain, pds })}
-          </Text>
-        </Box>
-      </Stack>
+        </div>
+      </div>
     );
   }
 
   return (
-    <Stack gap="xl">
-      <header style={{ textAlign: 'center' }}>
-        <Title order={3} mb="xs">{t('title')}</Title>
-        <Text c="dimmed" size="xs" fw={500}>{t('moving_to', { domain })}</Text>
-      </header>
+    <Stack gap="lg">
+      <PassportBook title={t('title')} destination={{ label: t('destination'), domain }}>
+        {(isLoopback || !isVerified) && (
+          <Alert
+            color="orange"
+            radius={0}
+            className={styles.warning}
+            icon={<IconAlertTriangle size={18} />}
+            title={isLoopback ? t('loopback_warning_title') : t('unverified_domain_title')}
+          >
+            <Text size="xs" lh={1.65}>
+              {isLoopback ? t('loopback_warning_message') : t('unverified_domain_message', { domain })}
+            </Text>
+          </Alert>
+        )}
 
-      {isLoopback ? (
-        <Alert 
-          variant="light" 
-          color="orange" 
-          title={t('loopback_warning_title')} 
-          icon={<IconAlertTriangle size={18} />}
-          radius="md"
-          styles={{
-            root: {
-              backgroundColor: 'light-dark(var(--mantine-color-orange-light), rgba(255, 145, 0, 0.05))',
-              border: '1px solid light-dark(transparent, rgba(255, 145, 0, 0.2))'
-            },
-            title: {
-              fontSize: '0.85rem',
-              fontWeight: 700
-            }
-          }}
-        >
-          <Text size="xs" style={{ lineHeight: 1.5 }}>
-            {t('loopback_warning_message')}
-          </Text>
-        </Alert>
-      ) : !isVerified && (
-        <Alert 
-          variant="light" 
-          color="orange" 
-          title={t('unverified_domain_title')} 
-          icon={<IconAlertTriangle size={18} />}
-          radius="md"
-          styles={{
-            root: {
-              backgroundColor: 'light-dark(var(--mantine-color-orange-light), rgba(255, 145, 0, 0.05))',
-              border: '1px solid light-dark(transparent, rgba(255, 145, 0, 0.2))'
-            },
-            title: {
-              fontSize: '0.85rem',
-              fontWeight: 700
-            }
-          }}
-        >
-          <Text size="xs" style={{ lineHeight: 1.5 }}>
-            {t('unverified_domain_message', { domain })}
-          </Text>
-        </Alert>
-      )}
-
-      {items.length === 0 ? (
-        <Text c="dimmed" ta="center" py="xl">
-          {t('no_accounts')}
-        </Text>
-      ) : (
-        <Stack gap={0} className="flat-list-container">
-          {items.map((item, index) => (
-            <AuthAccountItem 
-              key={`${item.did}-${index}`} 
-              item={item} 
-              callback={callback}
-              atpstate={atpstate}
-              onSelect={handleSelect}
-              onRefresh={() => handleRefresh(item.did)}
-              onDelete={() => handleDelete(item.did)}
-              onMoveUp={() => handleMove(item.did, 'up')}
-              onMoveDown={() => handleMove(item.did, 'down')}
-              isFirst={index === 0}
-              isLast={index === items.length - 1}
-              disabled={authenticating}
-              index={index}
-            />
-          ))}
-        </Stack>
-      )}
-
-      <RegisterForm handleCount={items.length} />
+        {items.length === 0 ? (
+          <div className={styles.body}>
+            <Stack gap="md">
+              <Text fw={600} size="md">{t('no_accounts')}</Text>
+              <RegisterForm handleCount={0} ledger />
+            </Stack>
+          </div>
+        ) : (
+          <>
+            <Stack gap={0} className={styles.rows}>
+              {items.map((item, index) => (
+                <AuthAccountItem
+                  key={`${item.did}-${index}`}
+                  item={item}
+                  callback={callback}
+                  atpstate={atpstate}
+                  onSelect={handleSelect}
+                  onRefresh={() => handleRefresh(item.did)}
+                  onDelete={() => handleDelete(item.did, items.length === 1)}
+                  onMoveUp={() => handleMove(item.did, 'up')}
+                  onMoveDown={() => handleMove(item.did, 'down')}
+                  isFirst={index === 0}
+                  isLast={index === items.length - 1}
+                  disabled={pending || !!departureDate}
+                  index={index}
+                />
+              ))}
+            </Stack>
+            <Box className={styles.add}>
+              <RegisterForm handleCount={items.length} ledger />
+            </Box>
+          </>
+        )}
+      </PassportBook>
 
       {cancelUrl && (
         <CancelReturnLink href={cancelUrl} label={t('cancel_and_return')} />

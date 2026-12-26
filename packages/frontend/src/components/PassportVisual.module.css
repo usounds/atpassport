@@ -1,0 +1,352 @@
+.wrap {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 44px 16px 56px;
+}
+
+.passport {
+  transform: rotate(-3deg);
+  border-radius: 18px;
+  overflow: hidden;
+  background: light-dark(#fffdf7, #2a2d33);
+  box-shadow:
+    0 24px 48px -16px light-dark(rgba(20, 60, 110, 0.35), rgba(0, 0, 0, 0.6)),
+    0 2px 6px light-dark(rgba(20, 60, 110, 0.12), rgba(0, 0, 0, 0.4));
+}
+
+.cover {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  background: var(--mantine-primary-color-filled);
+  color: #fff;
+}
+
+.brand {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.type {
+  margin-left: auto;
+  font-size: 11px;
+  letter-spacing: 0.28em;
+  color: var(--passport-gold);
+}
+
+.sheet {
+  display: flow-root;
+  /* Faint security-paper pattern */
+  background-image: repeating-radial-gradient(
+    circle at 85% 20%,
+    light-dark(rgba(29, 63, 114, 0.07), rgba(255, 255, 255, 0.05)) 0 1px,
+    transparent 1px 9px
+  );
+}
+
+.page {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 20px 18px 14px;
+}
+
+.photo {
+  flex-shrink: 0;
+  width: 76px;
+  height: 92px;
+  border-radius: 10px;
+}
+
+.fields {
+  margin: 0;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fields dt {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: light-dark(#6b7684, #a4acb8);
+}
+
+.fields dd {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: light-dark(#1b2430, #f1f3f5);
+  overflow-wrap: anywhere;
+}
+
+.fields .handle {
+  font-size: clamp(13px, 4.3vw, 17px);
+  color: var(--passport-ink);
+}
+
+@media (max-width: 380px) {
+  .page {
+    gap: 10px;
+    padding-inline: 12px;
+  }
+
+  .photo {
+    width: 60px;
+    height: auto;
+  }
+}
+
+.mrz {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 10px 18px 14px;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  color: light-dark(#596779, #b1bac7);
+  border-top: 1px dashed light-dark(rgba(29, 63, 114, 0.2), rgba(255, 255, 255, 0.15));
+}
+
+.mrz > div {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* Entry stamps: one per supported app */
+.stamp {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  padding: 6px 12px 7px;
+  border: 2px solid currentColor;
+  border-radius: 8px;
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: light-dark(rgba(255, 255, 255, 0.75), rgba(26, 27, 30, 0.75));
+  opacity: 0.92;
+}
+
+.stampSmall {
+  font-size: 8px;
+  letter-spacing: 0.22em;
+}
+
+.stamp1 {
+  top: -12px;
+  right: 0;
+  transform: rotate(9deg);
+  color: light-dark(#c2410c, #ffa94d);
+}
+
+.stamp2 {
+  bottom: 14px;
+  left: 4px;
+  transform: rotate(-9deg);
+  color: light-dark(#0b7285, #66d9e8);
+}
+
+.stamp3 {
+  bottom: 0;
+  right: 28px;
+  transform: rotate(5deg);
+  color: light-dark(#5f3dc4, #b197fc);
+  border-radius: 999px;
+  padding-inline: 18px;
+}
+
+.blank {
+  width: min(100%, 344px);
+  text-align: left;
+  padding: 20px 10px 24px;
+}
+
+.blank .photo {
+  aspect-ratio: 76 / 92;
+  display: grid;
+  place-items: center;
+  background: light-dark(#deedfc, #253e58);
+  color: light-dark(#6895c7, #aacdf4);
+  border: 1px dashed currentColor;
+}
+
+.blank .fields {
+  flex: 1;
+}
+
+.line {
+  display: inline-block;
+  width: 55%;
+  height: 8px;
+  vertical-align: middle;
+  border-radius: 6px;
+  background: light-dark(#d4dfed, #54627a);
+}
+
+.handle .line {
+  margin-left: 5px;
+  width: 76%;
+}
+
+.departing {
+  margin: 0;
+}
+
+.departing .photo {
+  height: auto;
+  aspect-ratio: 76 / 92;
+}
+
+.departing .fields {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.departing dd {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.departing .passport {
+  transform: none;
+  border-radius: 20px;
+  background: light-dark(#fffdf7, #282d36);
+  box-shadow: 0 20px 48px -21px #102f5855, 0 2px 5px #102f5814;
+}
+
+.exitStamp {
+  display: grid;
+  justify-items: center;
+  width: fit-content;
+  min-width: 154px;
+  max-width: calc(100% - 48px);
+  margin: 4px 24px 18px auto;
+  padding: 5px 14px;
+  border: 2px solid currentColor;
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 10px;
+  color: light-dark(#ac4028, #ffa48e);
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.exitStamp time {
+  border-block: 1px solid currentColor;
+  padding: 2px 6px;
+  margin-block: 3px;
+  font: bold 16px/1.2 var(--font-geist-mono), ui-monospace, monospace;
+  letter-spacing: 0.08em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .exitStamp {
+    animation: imprint 150ms ease-out;
+  }
+}
+
+@keyframes imprint {
+  from { opacity: 0; transform: scale(1.15); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.pendingStamp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  margin: 4px 24px 18px;
+}
+
+.stampSizer {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  justify-self: end;
+  max-width: 100%;
+  margin: 0;
+  visibility: hidden;
+  pointer-events: none;
+  animation: none !important;
+}
+
+.pendingStatus {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: end;
+  margin: 0;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+  color: light-dark(#4e5e73, #b8c4d4);
+}
+
+.pendingRingWrap {
+  grid-column: 2;
+  grid-row: 1;
+  position: relative;
+  width: 60px;
+  height: 60px;
+  display: grid;
+  place-items: center;
+  color: #58a7f6;
+}
+
+.pendingRingSvg {
+  display: block;
+  transform: rotate(-90deg);
+}
+
+.pendingRingTrack {
+  fill: none;
+  stroke: light-dark(rgba(29, 63, 114, 0.14), rgba(255, 255, 255, 0.16));
+  stroke-width: 3.5;
+}
+
+.pendingRingProgress {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-dasharray: 150.8;
+  stroke-dashoffset: 150.8;
+}
+
+.pendingRingCenter {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.pendingRingPlane {
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pendingRingProgress {
+    animation-name: pendingRingSweep;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+  }
+
+  .pendingStamp[data-paused="true"] .pendingRingProgress {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes pendingRingSweep {
+  from { stroke-dashoffset: 150.8; }
+  to { stroke-dashoffset: 0; }
+}

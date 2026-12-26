@@ -1,6 +1,6 @@
 ---
 title: Terms of Service
-last_updated: "March 29, 2026"
+last_updated: "December 27, 2026"
 ---
 
 ## 1. Acceptance of Terms
@@ -24,7 +24,7 @@ Users must:
 This Service is provided "as is" without any warranty. The operator assumes no liability for any damages arising from the use of this Service.
 
 ## 5. Service Changes and Termination
-The operator reserves the right to modify, suspend, or terminate this Service at any time without prior notice. Additionally, handle information (registered handle lists) that has not been used for 365 days may be deleted without prior notice.
+The operator reserves the right to modify, suspend, or terminate this Service at any time without prior notice. Additionally, handle information (registered handle lists) that has not been used for 365 days will be deleted without prior notice.
 
 ## 6. Changes to Terms
 These terms may be updated at any time. Continued use of this Service after changes constitute acceptance of the revised terms.

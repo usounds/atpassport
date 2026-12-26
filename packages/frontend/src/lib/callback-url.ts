@@ -51,3 +51,35 @@ export function getCancelCallbackUrl(
   url.searchParams.set('atpstate', atpstate);
   return url.toString();
 }
+
+export interface CallbackIdentity {
+  handle: string;
+  did: string;
+  pdsUrl: string;
+}
+
+/**
+ * Builds the success callback URL. The parameter set (`username`, `handle`,
+ * `did`, `pdsurl`, `atpstate`) is the public protocol read by every
+ * @atpassport/client release, including 0.2.x, so do not rename or remove
+ * any of them. Query parameters already on `callback` (the app's custom
+ * parameters) are kept.
+ */
+export function buildSuccessCallbackUrl(
+  callback: string,
+  identity: CallbackIdentity,
+  atpstate: string | null | undefined,
+): string {
+  if (!isAllowedCallbackUrl(callback)) {
+    throw new Error('Invalid callback URL');
+  }
+  const url = new URL(callback);
+  url.searchParams.set('username', identity.handle);
+  url.searchParams.set('handle', identity.handle);
+  url.searchParams.set('did', identity.did);
+  url.searchParams.set('pdsurl', identity.pdsUrl);
+  if (atpstate) {
+    url.searchParams.set('atpstate', atpstate);
+  }
+  return url.toString();
+}

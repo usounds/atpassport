@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 import { Popup } from '../Popup';
 
@@ -18,7 +18,10 @@ vi.mock('@/lib/HandleManager', () => {
 });
 
 describe('Popup', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   beforeEach(() => {
+    vi.spyOn(window, 'close').mockImplementation(() => {});
     vi.clearAllMocks();
     mockFetchAccounts.mockResolvedValue([
       { handle: 'user1.test' },
@@ -34,20 +37,6 @@ describe('Popup', () => {
       expect(screen.queryByText('processing')).toBeNull();
     }, { timeout: 3000 });
   };
-
-  it('should skip smoothing timeout if fetch is slow', async () => {
-    const now = vi.spyOn(Date, 'now');
-    now.mockReturnValueOnce(0);
-    now.mockReturnValueOnce(600);
-    
-    mockFetchAccounts.mockResolvedValue([{ handle: 'test.handle' }]);
-    
-    render(<Popup />);
-    await waitForLoadingToFinish();
-    
-    expect(screen.getByText('@test.handle')).toBeDefined();
-    now.mockRestore();
-  });
 
   it('should render display name and avatar if provided', async () => {
     mockFetchAccounts.mockResolvedValue([
@@ -90,11 +79,39 @@ describe('Popup', () => {
     render(<Popup />);
     await waitForLoadingToFinish();
 
-    const errorBox = screen.getByText('loginRequired').closest('.error-box')!;
+    const errorBox = screen.getByRole('button', { name: 'loginRequired' });
     expect(screen.queryByText('retry')).toBeNull();
 
     fireEvent.click(errorBox);
-    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'https://atpassport.net' });
+    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'https://atpassport.net/handles?register=1' });
+  });
+
+  it.each(['copiedFallback', 'copiedIncompatible'])('closes only after %s resolves', async key => {
+    const copy = Promise.withResolvers<string>();
+    mockApplyHandle.mockReturnValueOnce(copy.promise);
+    render(<Popup />);
+    await waitForLoadingToFinish();
+    fireEvent.click(screen.getByText('@user1.test'));
+    expect(window.close).not.toHaveBeenCalled();
+    vi.useFakeTimers();
+    try {
+      await act(async () => { copy.resolve(key); });
+      expect(screen.getByRole('status').textContent).toContain(key);
+      vi.advanceTimersByTime(499);
+      expect(window.close).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(window.close).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the success message visible for autofill', async () => {
+    render(<Popup />);
+    await waitForLoadingToFinish();
+    fireEvent.click(screen.getByText('@user1.test'));
+    await screen.findByText('filledSuccess');
+    expect(window.close).not.toHaveBeenCalled();
   });
 
   it('should handle applyHandle throwing an exception', async () => {
@@ -107,7 +124,8 @@ describe('Popup', () => {
     fireEvent.click(screen.getByText('@alice.test'));
     
     await waitFor(() => {
-      expect(screen.getByText('copiedIncompatible')).toBeDefined();
+      expect(screen.getByText('copyFailed')).toBeDefined();
+      expect(window.close).not.toHaveBeenCalled();
     });
   });
 
@@ -127,6 +145,8 @@ describe('Popup', () => {
     await waitForLoadingToFinish();
 
     expect(screen.getByText('noHandles')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'loginRequired' }));
+    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'https://atpassport.net/handles?register=1' });
   });
 
   it('should cover logo click and hover', async () => {
@@ -146,6 +166,6 @@ describe('Popup', () => {
     await waitForLoadingToFinish();
 
     fireEvent.click(screen.getByText('footerNote'));
-    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'https://atpassport.net' });
+    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'https://atpassport.net/handles' });
   });
 });
