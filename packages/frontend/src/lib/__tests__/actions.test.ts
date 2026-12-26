@@ -7,6 +7,7 @@ import {
   initializeSession,
   removeAssociation,
   setPrimaryAssociation,
+  updateExpressLoginAction,
   resolveActorDid,
   resolveHandle,
   resolveDidDoc,
@@ -19,7 +20,7 @@ import {
   SESSION_COOKIE_NAME,
   setFedCmSessionCookie,
 } from '../session';
-import { getAssociations, swapPositions, addAssociation, updateAssociation, deleteAssociation, type AssociationWithProfile } from '../models';
+import { getAssociations, swapPositions, addAssociation, updateAssociation, deleteAssociation, updateExpressLoginSetting, type AssociationWithProfile } from '../models';
 import { resolveIdentity, resolveDidDocument } from '../atproto-server';
 import { getUuidByShareToken, deleteShareToken } from '../share';
 import { cookies, headers } from 'next/headers';
@@ -406,6 +407,28 @@ describe('Actions Library', () => {
       const result = await getVerifiedDomains(mockDid);
       expect(result).toEqual([{ domain: 'd' }]);
       expect(getVerifiedDomainsByDid).toHaveBeenCalledWith(mockDid);
+    });
+  });
+
+  describe('updateExpressLoginAction', () => {
+    it('returns false when rate limited', async () => {
+      vi.mocked(isRateLimited).mockResolvedValue(true);
+      await expect(updateExpressLoginAction(true)).resolves.toBe(false);
+      expect(updateExpressLoginSetting).not.toHaveBeenCalled();
+    });
+
+    it('returns false when there is no active session', async () => {
+      vi.mocked(getSessionUuid).mockResolvedValue(null);
+      await expect(updateExpressLoginAction(true)).resolves.toBe(false);
+      expect(updateExpressLoginSetting).not.toHaveBeenCalled();
+    });
+
+    it('saves expressLogin setting and revalidates handles/authentication', async () => {
+      vi.mocked(getSessionUuid).mockResolvedValue(mockUuid);
+      await expect(updateExpressLoginAction(true)).resolves.toBe(true);
+      expect(updateExpressLoginSetting).toHaveBeenCalledWith(mockUuid, true);
+      expect(revalidatePath).toHaveBeenCalledWith('/[locale]/handles', 'page');
+      expect(revalidatePath).toHaveBeenCalledWith('/[locale]/authentication', 'page');
     });
   });
 });

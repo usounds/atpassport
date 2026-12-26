@@ -6,16 +6,24 @@ import { AuthAccountItem } from "./AuthAccountItem";
 import { RegisterForm } from "./RegisterForm";
 import { CancelReturnLink } from "./CancelReturnLink";
 import { useTranslations } from "next-intl";
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useTopLoader } from 'nextjs-toploader';
 import { touchSessionAction } from '@/lib/actions';
 import { useHandleActions } from './useHandleActions';
 import { type AssociationWithProfile } from '@/lib/models';
+import { scheduleCallbackRedirect } from '@/lib/callback-redirect';
 import { PassportCard } from './PassportCard';
 import visual from './PassportVisual.module.css';
 import { PassportBook } from './PassportBook';
 import styles from './AssociationList.module.css';
 import { IconAlertTriangle, IconUser } from '@tabler/icons-react';
 import { useProfileStore } from '@/lib/profile-store';
+
+function formatDepartureDate(): string {
+  return new Intl.DateTimeFormat('sv-SE', {
+    year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date());
+}
 
 export function AuthAccountList({
   initialItems,
@@ -24,6 +32,7 @@ export function AuthAccountList({
   domain,
   isVerified = false,
   isLoopback = false,
+  expressLogin = false,
   cancelUrl = null,
 }: {
   initialItems: AssociationWithProfile[];
@@ -32,10 +41,15 @@ export function AuthAccountList({
   domain: string;
   isVerified?: boolean;
   isLoopback?: boolean;
+  expressLogin?: boolean;
   /** Set only for clients that opted in to error callbacks. */
   cancelUrl?: string | null;
 }) {
   const t = useTranslations('Auth');
+  const topLoader = useTopLoader();
+  const topLoaderRef = useRef(topLoader);
+  topLoaderRef.current = topLoader;
+
   const profiles = useProfileStore(state => state.profiles);
   const items = initialItems.map(item => ({
     ...item,
@@ -48,8 +62,27 @@ export function AuthAccountList({
     if (hasItems) touchSessionAction().catch(() => {});
   }, [hasItems]);
 
-  const [departureDate, setDepartureDate] = useState<string | null>(null);
-  const [selectedItem, setSelectedItem] = useState<AssociationWithProfile | null>(null);
+  // Only skip selection for a single handle on verified non-loopback apps.
+  const shouldAutoSelect = expressLogin && initialItems.length === 1 && isVerified && !isLoopback;
+  const autoItem = shouldAutoSelect ? initialItems[0] : null;
+  const autoDid = autoItem?.did;
+  const autoHandle = autoItem?.handle;
+  const autoPdsUrl = autoItem?.pdsUrl;
+
+  const [departureDate, setDepartureDate] = useState<string | null>(() =>
+    shouldAutoSelect ? formatDepartureDate() : null
+  );
+  const [selectedItem, setSelectedItem] = useState<AssociationWithProfile | null>(autoItem);
+
+  useEffect(() => {
+    if (!shouldAutoSelect || !autoDid || !autoHandle || !autoPdsUrl) return;
+    topLoaderRef.current.start();
+    return scheduleCallbackRedirect(
+      callback,
+      { did: autoDid, handle: autoHandle, pdsUrl: autoPdsUrl },
+      atpstate
+    );
+  }, [shouldAutoSelect, autoDid, autoHandle, autoPdsUrl, callback, atpstate]);
 
   useEffect(() => {
     const missing = initialItems.filter(item => !item.profile).map(item => item.did);
@@ -74,13 +107,18 @@ export function AuthAccountList({
 
   const handleSelect = (item: AssociationWithProfile) => {
     setSelectedItem(item);
-    setDepartureDate(new Intl.DateTimeFormat('sv-SE', {
-      year: 'numeric', month: '2-digit', day: '2-digit',
-    }).format(new Date()));
+    setDepartureDate(formatDepartureDate());
   };
 
-  if (departureDate && selectedItem) {
-    const pds = normalizePds(selectedItem.pdsUrl);
+  const activeSelectedItem = selectedItem
+    ? {
+        ...selectedItem,
+        profile: selectedItem.profile ?? profiles[selectedItem.did] ?? null,
+      }
+    : null;
+
+  if (departureDate && activeSelectedItem) {
+    const pds = normalizePds(activeSelectedItem.pdsUrl);
     return (
       <div>
         <Title order={1} size="h2" ta="center" className="lp-display" style={{ overflowWrap: 'anywhere' }}>
@@ -88,10 +126,10 @@ export function AuthAccountList({
         </Title>
         <div className={visual.departing}>
           <PassportCard
-            name={selectedItem.profile?.displayName || selectedItem.handle}
-            handle={selectedItem.handle}
+            name={activeSelectedItem.profile?.displayName || activeSelectedItem.handle}
+            handle={activeSelectedItem.handle}
             departure={{ domain, date: departureDate }}
-            portrait={<Avatar src={selectedItem.profile?.avatar} className={visual.photo} radius="md" />}
+            portrait={<Avatar src={activeSelectedItem.profile?.avatar} className={visual.photo} radius="md" />}
           />
         </div>
         <div className={styles.flight} aria-hidden="true">

@@ -2,7 +2,7 @@ import { Container, Text, Center } from '@mantine/core';
 import { getTranslations } from 'next-intl/server';
 import styles from '@/components/AssociationList.module.css';
 import { AuthAccountList } from '@/components/AuthAccountList';
-import { getAssociations, type AssociationWithProfile } from '@/lib/models';
+import { getSessionAssociationsAndSettings, type AssociationWithProfile } from '@/lib/models';
 import { getSessionUuid } from '@/lib/session';
 import { verifyDomain, getVerifiedDomainFromDb } from '@/lib/security';
 import { getCallbackUrlError, getCancelCallbackUrl } from '@/lib/callback-url';
@@ -54,12 +54,14 @@ export default async function AuthPage({
     );
   }
 
-  // Fetch associations on the server
+  // Fetch associations and session settings on the server
   const uuid = await getSessionUuid();
   let items: AssociationWithProfile[] = [];
+  let expressLogin = false;
   if (uuid) {
-    const associations = await getAssociations(uuid);
-    items = associations.map((assoc) => ({
+    const sessionData = await getSessionAssociationsAndSettings(uuid);
+    expressLogin = sessionData.expressLogin;
+    items = sessionData.associations.map((assoc) => ({
       ...assoc,
       profile: null, // Initial state, profiles will be fetched on the client
     }));
@@ -116,6 +118,7 @@ export default async function AuthPage({
           domain={domain}
           isVerified={verified}
           isLoopback={isLoopback}
+          expressLogin={expressLogin}
           cancelUrl={getCancelCallbackUrl(callback, atpstate, returnErrors)}
         />
       </Container>

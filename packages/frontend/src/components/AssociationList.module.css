@@ -25,17 +25,19 @@
   font-size: 14px;
 }
 
-.rows {
-  padding-inline: clamp(0px, 4vw - 14px, 14px);
-}
-
 .rows > * {
   padding-block: 4px;
+  padding-inline: clamp(0px, 4vw - 14px, 14px);
   border-bottom: 1px dashed light-dark(#bdcadb, #5d6879);
 }
 
 .add {
   padding: 10px 16px;
+}
+
+.expressSetting {
+  padding: 12px calc(12px + clamp(0px, 4vw - 14px, 14px));
+  border-bottom: 1px dashed light-dark(#bdcadb, #5d6879);
 }
 
 .addIcon {

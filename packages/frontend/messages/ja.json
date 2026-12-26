@@ -52,7 +52,9 @@
     "hero_note": "パスワードは @passport に預けずに使えます。",
     "mock_label": "ハンドルが書かれたパスポートに、対応アプリのスタンプが押されているイラスト",
     "hero_title_1": "いろんなアプリへ、",
-    "hero_title_2": "パスポートひとつで。"
+    "hero_title_2": "パスポートひとつで。",
+    "express_login_label": "エクスプレスログイン",
+    "express_login_description": "ハンドルが1件のみで確認済みアプリへログインするとき、ハンドル選択画面をスキップします。"
   },
   "Auth": {
     "title": "ハンドルを選択",

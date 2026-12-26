@@ -8,7 +8,15 @@ import {
   refreshSession,
   setFedCmSessionCookie,
 } from './session';
-import { getAssociations, swapPositions, updateAssociation, deleteAssociation, addAssociation, touchSessionSafely } from './models';
+import {
+  getAssociations,
+  swapPositions,
+  updateAssociation,
+  deleteAssociation,
+  addAssociation,
+  touchSessionSafely,
+  updateExpressLoginSetting,
+} from './models';
 import { resolveIdentity, resolveDidDocument } from './atproto-server';
 import { getUuidByShareToken, deleteShareToken } from './share';
 import { cookies, headers } from 'next/headers';
@@ -253,6 +261,29 @@ export async function moveAssociation(did: string, direction: 'up' | 'down') {
   if (start < 0 || start + 1 >= associations.length) return false;
   await swapPositions(uuid, associations[start], associations[start + 1], start);
   revalidatePath('/[locale]', 'page');
+  revalidatePath('/[locale]/handles', 'page');
+  revalidatePath('/[locale]/authentication', 'page');
+  await refreshSession();
+  return true;
+}
+
+/**
+ * Updates the session's express-login preference.
+ */
+export async function updateExpressLoginAction(enabled: boolean): Promise<boolean> {
+  if (typeof enabled !== 'boolean') return false;
+
+  const headerList = await headers();
+  const ip = getClientIp(headerList);
+  const limit = process.env.E2E_TEST === "true" ? 100 : 30;
+  if (await isRateLimited(`action:settings:ip:${ip}`, limit, 60000)) {
+    return false;
+  }
+
+  const uuid = await getSessionUuid();
+  if (!uuid) return false;
+
+  await updateExpressLoginSetting(uuid, enabled);
   revalidatePath('/[locale]/handles', 'page');
   revalidatePath('/[locale]/authentication', 'page');
   await refreshSession();

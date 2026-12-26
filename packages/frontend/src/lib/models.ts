@@ -3,6 +3,8 @@ import { PutCommand, QueryCommand, DeleteCommand, TransactWriteCommand, UpdateCo
 import { type AppBskyActorDefs } from "@atcute/bluesky";
 import type { Handle } from "@atcute/lexicons/syntax";
 
+export const SESSION_SETTINGS_SORT_KEY = "__settings__";
+
 export interface IdentityAssociation {
   uuid: string;
   did: string;
@@ -14,11 +16,53 @@ export interface IdentityAssociation {
   sortOrder?: number;
 }
 
+export interface SessionSettings {
+  uuid: string;
+  did: typeof SESSION_SETTINGS_SORT_KEY;
+  expressLogin: boolean;
+  expiresAt?: number;
+}
+
+export interface SessionAssociationsAndSettings {
+  associations: IdentityAssociation[];
+  expressLogin: boolean;
+}
+
 export type AssociationWithProfile = IdentityAssociation & {
   profile?: AppBskyActorDefs.ProfileViewDetailed | null;
 };
 
 const TTL_DURATION = 60 * 60 * 24 * 365; // 365 days
+
+function isAssociationRecord(item: Record<string, unknown>): item is Record<string, unknown> & IdentityAssociation {
+  return item.did !== SESSION_SETTINGS_SORT_KEY;
+}
+
+function sortAssociations(items: IdentityAssociation[]): IdentityAssociation[] {
+  return items.sort((a, b) => {
+    if ((a.sortOrder ?? Infinity) !== (b.sortOrder ?? Infinity)) {
+      return (a.sortOrder ?? Infinity) - (b.sortOrder ?? Infinity);
+    }
+    return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+  });
+}
+
+async function querySessionRecords(uuid: string): Promise<Record<string, unknown>[]> {
+  const result = (await db.send(
+    new QueryCommand({
+      TableName: SESSION_TABLE_NAME,
+      KeyConditionExpression: "#uuid = :uuid",
+      ExpressionAttributeNames: {
+        "#uuid": "uuid",
+      },
+      ExpressionAttributeValues: {
+        ":uuid": uuid,
+      },
+    })
+  )) as { Items?: Record<string, unknown>[] };
+
+  return result.Items || [];
+}
 
 export async function addAssociation(uuid: string, did: string, handle: Handle, pdsUrl: string) {
   const associations = await getAssociations(uuid);
@@ -52,14 +96,14 @@ const TOUCH_INTERVAL = 60 * 60 * 24;
  * session is used, so only handles unused for 365 days expire (see the terms).
  */
 export async function touchSession(uuid: string, preloaded?: IdentityAssociation[]) {
-  const associations = preloaded ?? (await getAssociations(uuid));
+  const records = preloaded ?? (await querySessionRecords(uuid));
   const newExpiresAt = Math.floor(Date.now() / 1000) + TTL_DURATION;
-  const stale = associations.filter(
-    (assoc) => (assoc.expiresAt ?? 0) < newExpiresAt - TOUCH_INTERVAL
+  const stale = records.filter(
+    (record) => ((record.expiresAt as number | undefined) ?? 0) < newExpiresAt - TOUCH_INTERVAL
   );
 
   await Promise.all(
-    stale.map((assoc) => updateAssociation(uuid, assoc.did, { expiresAt: newExpiresAt }))
+    stale.map((record) => updateAssociation(uuid, record.did as string, { expiresAt: newExpiresAt }))
   );
 }
 
@@ -73,27 +117,44 @@ export async function touchSessionSafely(uuid: string, preloaded?: IdentityAssoc
 }
 
 export async function getAssociations(uuid: string): Promise<IdentityAssociation[]> {
-  const result = (await db.send(
-    new QueryCommand({
-      TableName: SESSION_TABLE_NAME,
-      KeyConditionExpression: "#uuid = :uuid",
-      ExpressionAttributeNames: {
-        "#uuid": "uuid",
-      },
-      ExpressionAttributeValues: {
-        ":uuid": uuid,
-      },
-    })
-  )) as { Items: IdentityAssociation[] };
+  const records = await querySessionRecords(uuid);
+  const associations = records.filter(isAssociationRecord);
+  return sortAssociations(associations);
+}
 
-  const items = result.Items || [];
-  // Sort by sortOrder then createdAt
-  return items.sort((a, b) => {
-    if ((a.sortOrder ?? Infinity) !== (b.sortOrder ?? Infinity)) {
-      return (a.sortOrder ?? Infinity) - (b.sortOrder ?? Infinity);
-    }
-    return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-  });
+/**
+ * Fetches both the registered handles and session settings in a single DynamoDB query.
+ */
+export async function getSessionAssociationsAndSettings(
+  uuid: string
+): Promise<SessionAssociationsAndSettings> {
+  const records = await querySessionRecords(uuid);
+  const settings = records.find((record) => record.did === SESSION_SETTINGS_SORT_KEY);
+  const associations = sortAssociations(records.filter(isAssociationRecord));
+
+  return {
+    associations,
+    expressLogin: settings?.expressLogin === true,
+  };
+}
+
+/**
+ * Persists the session's express-login preference in the existing session table.
+ */
+export async function updateExpressLoginSetting(uuid: string, expressLogin: boolean) {
+  const item: SessionSettings = {
+    uuid,
+    did: SESSION_SETTINGS_SORT_KEY,
+    expressLogin,
+    expiresAt: Math.floor(Date.now() / 1000) + TTL_DURATION,
+  };
+
+  await db.send(
+    new PutCommand({
+      TableName: SESSION_TABLE_NAME,
+      Item: item,
+    })
+  );
 }
 
 export async function updateAssociation(uuid: string, did: string, updates: Partial<IdentityAssociation>) {

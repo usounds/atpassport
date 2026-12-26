@@ -52,7 +52,9 @@
     "hero_note": "@passport nunca te pide la contraseña.",
     "mock_label": "Ilustración de un pasaporte con un handle, sellado por apps compatibles",
     "hero_title_1": "Un pasaporte",
-    "hero_title_2": "para todas tus apps."
+    "hero_title_2": "para todas tus apps.",
+    "express_login_label": "Inicio de sesión exprés",
+    "express_login_description": "Omitir la selección de handle cuando solo tengas uno registrado e inicies sesión en una app verificada."
   },
   "Auth": {
     "title": "Selecciona un handle",

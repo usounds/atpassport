@@ -52,7 +52,9 @@
     "hero_note": "O @passport nunca pede sua senha.",
     "mock_label": "Ilustração de um passaporte com um handle, carimbado por apps compatíveis",
     "hero_title_1": "Um passaporte",
-    "hero_title_2": "para todos os seus apps."
+    "hero_title_2": "para todos os seus apps.",
+    "express_login_label": "Login expresso",
+    "express_login_description": "Pular a seleção de handle quando houver apenas um cadastrado ao entrar em um app verificado."
   },
   "Auth": {
     "title": "Selecione um handle",

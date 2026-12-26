@@ -311,4 +311,47 @@ describe('AuthAccountList', () => {
     fireEvent.click(link);
     expect(window.location.replace).toHaveBeenCalledWith(cancelUrl);
   });
+
+  describe('Express Login', () => {
+    it('immediately enters the departure screen and redirects when expressLogin is enabled with one verified handle', () => {
+      render(
+        <AuthAccountList
+          initialItems={[mockItems[0]]}
+          domain="example.com"
+          callback="https://example.com/cb?existing=1"
+          atpstate="state-1"
+          isVerified={true}
+          isLoopback={false}
+          expressLogin={true}
+        />,
+      );
+
+      expect(screen.getByRole('heading', { name: 'Departing for example.com' })).toBeInTheDocument();
+      expect(screen.queryByTestId('auth-account-select')).not.toBeInTheDocument();
+      expect(window.location.replace).toHaveBeenCalledWith(expect.stringContaining('username=user1.test'));
+      expect(window.location.replace).toHaveBeenCalledWith(expect.stringContaining('atpstate=state-1'));
+    });
+
+    it.each([
+      { label: 'unverified domain', items: [mockItems[0]], isVerified: false, isLoopback: false, expressLogin: true },
+      { label: 'loopback callback', items: [mockItems[0]], isVerified: true, isLoopback: true, expressLogin: true },
+      { label: 'multiple handles', items: mockItems, isVerified: true, isLoopback: false, expressLogin: true },
+      { label: 'expressLogin disabled', items: [mockItems[0]], isVerified: true, isLoopback: false, expressLogin: false },
+    ])('shows selection list when $label', ({ items, isVerified, isLoopback, expressLogin }) => {
+      render(
+        <AuthAccountList
+          initialItems={items}
+          domain="example.com"
+          callback="https://example.com/cb"
+          isVerified={isVerified}
+          isLoopback={isLoopback}
+          expressLogin={expressLogin}
+        />,
+      );
+
+      expect(screen.getByText('Authentication')).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Departing for example.com' })).not.toBeInTheDocument();
+      expect(window.location.replace).not.toHaveBeenCalled();
+    });
+  });
 });

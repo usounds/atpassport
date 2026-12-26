@@ -13,7 +13,7 @@ import { useTranslations } from 'next-intl';
 import { useTopLoader } from 'nextjs-toploader';
 import { useState } from 'react';
 import { type AssociationWithProfile } from '@/lib/models';
-import { buildSuccessCallbackUrl } from '@/lib/callback-url';
+import { scheduleCallbackRedirect } from '@/lib/callback-redirect';
 
 export function AuthAccountItem({
   item,
@@ -60,23 +60,14 @@ export function AuthAccountItem({
     }
   })();
 
-  const handleSelect = async () => {
+  const handleSelect = () => {
     if (disabled || isUpdating) return;
 
     // Show top loader
     topLoader.start();
 
     onSelect(item);
-
-    try {
-      const url = buildSuccessCallbackUrl(callback, item, atpstate);
-      if (window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
-        await new Promise(resolve => window.setTimeout(resolve, 460));
-      }
-      window.location.replace(url);
-    } catch (e) {
-      console.error('Failed to construct redirect URL', e);
-    }
+    scheduleCallbackRedirect(callback, item, atpstate);
   };
 
   const handleRefresh = async () => {

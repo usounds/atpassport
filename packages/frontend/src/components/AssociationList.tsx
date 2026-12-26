@@ -1,9 +1,10 @@
 import { Container, Stack, Text, Title } from '@mantine/core';
 import { PassportBook } from './PassportBook';
 import { getTranslations } from 'next-intl/server';
-import { getAssociations } from '@/lib/models';
+import { getSessionAssociationsAndSettings } from '@/lib/models';
 import { getSessionUuid } from '@/lib/session';
 import { AssociationListClient } from './AssociationListClient';
+import { ExpressLoginSetting } from './ExpressLoginSetting';
 import { RegisterForm } from './RegisterForm';
 import { ShareSection } from './ShareSection';
 import { PassportVisual } from './PassportVisual';
@@ -12,7 +13,9 @@ import styles from './AssociationList.module.css';
 export async function AssociationList() {
   const t = await getTranslations('Home');
   const uuid = await getSessionUuid();
-  const associations = uuid ? await getAssociations(uuid) : [];
+  const { associations, expressLogin } = uuid
+    ? await getSessionAssociationsAndSettings(uuid)
+    : { associations: [], expressLogin: false };
   const count = associations.length;
 
   return (
@@ -29,6 +32,7 @@ export async function AssociationList() {
           <Stack gap="md">
             <PassportBook title={t('handles_title')} count={count}>
               <AssociationListClient initialItems={associations.map(item => ({ ...item, profile: null }))} />
+              {count === 1 && <ExpressLoginSetting initialEnabled={expressLogin} />}
               <div className={styles.add}>
                 <RegisterForm handleCount={count} ledger />
               </div>
