@@ -48,7 +48,9 @@ export function AuthAccountList({
   const t = useTranslations('Auth');
   const topLoader = useTopLoader();
   const topLoaderRef = useRef(topLoader);
-  topLoaderRef.current = topLoader;
+  useEffect(() => {
+    topLoaderRef.current = topLoader;
+  });
 
   const profiles = useProfileStore(state => state.profiles);
   const items = initialItems.map(item => ({
