@@ -1,6 +1,6 @@
 import { Box, Container, Title, Text, Stack, Group, Anchor, Button, SimpleGrid, Accordion, AccordionItem, AccordionControl, AccordionPanel } from '@mantine/core';
 import { getTranslations } from 'next-intl/server';
-import { ShieldCheck, ArrowRight, Plus } from 'lucide-react';
+import { ArrowRight, Plus } from 'lucide-react';
 import { getAssociations } from '@/lib/models';
 import { getSessionUuid } from '@/lib/session';
 import { contentLocales, createPageMetadata } from '@/lib/seo';
@@ -84,10 +84,6 @@ export default async function HomePage({
                 {t('intro')}
               </Text>
               <Group mt="xs">{cta}</Group>
-              <Group gap={6} wrap="nowrap" mt={4}>
-                <ShieldCheck size={16} color="var(--mantine-color-teal-7)" aria-hidden style={{ flexShrink: 0 }} />
-                <Text size="sm" c="dimmed">{t('hero_note')}</Text>
-              </Group>
             </Stack>
             <PassportVisual apps={SUPPORTED_APPS} />
           </SimpleGrid>
