@@ -17,19 +17,18 @@ concurrency:
 permissions: {}
 
 jobs:
-  check-changes:
+  deploy:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      id-token: write
+      contents: write # Required to push frontend tags on main
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-    outputs:
-      should_deploy: ${{ steps.filter.outputs.code == 'true' || github.ref_name == 'main' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
         with:
-          persist-credentials: false
+          persist-credentials: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Check for meaningful changes
         id: filter
@@ -42,24 +41,12 @@ jobs:
               - '!packages/frontend/package.json'
               - '!packages/atpassport-client/package.json'
 
-  test:
-    needs: check-changes
-    if: needs.check-changes.outputs.should_deploy == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    env:
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
       - name: Install pnpm
+        if: steps.filter.outputs.code == 'true' || github.ref_name == 'main'
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
 
       - name: Install Node.js
+        if: steps.filter.outputs.code == 'true' || github.ref_name == 'main'
         uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -67,70 +54,52 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        if: steps.filter.outputs.code == 'true' || github.ref_name == 'main'
+        run: pnpm install --filter frontend... --frozen-lockfile
 
-      - name: Build client library
-        run: pnpm --filter "@atpassport/client" build
-
-      - name: Lint
-        run: pnpm --filter "@atpassport/client" --filter frontend lint
-
-      - name: Test
-        run: pnpm --filter "@atpassport/client" --filter frontend test
-
-  deploy:
-    # Never deploy code whose lint or unit tests fail
-    needs: [check-changes, test]
-    if: needs.check-changes.outputs.should_deploy == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      id-token: write
-      contents: write
-    env:
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: true # Required to push frontend tags
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-
-      - name: Install Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: 'pnpm'
-          cache-dependency-path: pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Cache Next.js build
+      - name: Cache Next.js build and TypeScript info
+        if: steps.filter.outputs.code == 'true' || github.ref_name == 'main'
         uses: actions/cache@v5
         with:
-          path: packages/frontend/.next/cache
-          key: ${{ runner.os }}-nextjs-${{ github.ref_name }}-${{ hashFiles('**/pnpm-lock.yaml') }}-${{ hashFiles('packages/frontend/**.[jt]s', 'packages/frontend/**.[jt]sx') }}
+          path: |
+            packages/frontend/.next/cache
+            packages/frontend/tsconfig.tsbuildinfo
+          key: ${{ runner.os }}-nextjs-${{ github.ref_name }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/next.config.ts') }}
           restore-keys: |
-            ${{ runner.os }}-nextjs-${{ github.ref_name }}-${{ hashFiles('**/pnpm-lock.yaml') }}-
+            ${{ runner.os }}-nextjs-${{ github.ref_name }}-${{ hashFiles('pnpm-lock.yaml') }}-
             ${{ runner.os }}-nextjs-${{ github.ref_name }}-
 
-      - name: Build packages
+      - name: Build client library
+        if: steps.filter.outputs.code == 'true' || github.ref_name == 'main'
         run: pnpm --filter "@atpassport/client" build
 
+      - name: Lint and test
+        if: steps.filter.outputs.code == 'true' || github.ref_name == 'main'
+        run: |
+          pnpm --filter "@atpassport/client" --filter frontend lint &
+          lint_pid=$!
+          pnpm --filter "@atpassport/client" --filter frontend test &
+          test_pid=$!
+          lint_status=0
+          test_status=0
+          wait "$lint_pid" || lint_status=$?
+          wait "$test_pid" || test_status=$?
+          exit $((lint_status || test_status))
+
       - name: Configure AWS credentials
+        if: steps.filter.outputs.code == 'true' || github.ref_name == 'main'
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ap-northeast-1
 
       - name: Deploy
+        if: steps.filter.outputs.code == 'true' || github.ref_name == 'main'
         working-directory: packages/frontend
         run: pnpm sst deploy --stage ${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }}
 
       - name: Create Git tag for frontend
-        if: github.ref == 'refs/heads/main'
+        if: (steps.filter.outputs.code == 'true' || github.ref_name == 'main') && github.ref == 'refs/heads/main'
         run: |
           VERSION=$(node -p "require('./packages/frontend/package.json').version")
           TAG="frontend@${VERSION}"
