@@ -36,14 +36,26 @@ In either pattern, you must first register your handle on this site.
 
 ## Registering a Handle
 1. Go to [My handles](/handles).
-2. Tap the "Register a handle to get started" button ("Add Handle" for later handles).
-3. Enter your handle.
-4. Check the Terms of Service and Privacy Policy, then turn on the checkbox.
-5. Tap the "Add" button.
+2. Enter your handle (for additional handles, tap "Add Handle" first).
+3. On your first handle, check the Terms of Service and Privacy Policy, then turn on the checkbox.
+4. Tap "Register a handle to get started" ("Add" for additional handles).
 
 If you have multiple handles, please repeat the above steps. Once registration is complete, you will no longer need to manually enter your handle in browser extensions or integrated apps.
 
 Please note that the maximum number of registered handles is 15; you cannot register more than that.
+
+## Express Pass
+
+When you have only one registered handle, you can skip the handle selection screen and continue straight to a verified app.
+
+1. Go to [My handles](/handles) (the setting appears only when exactly one handle is registered).
+2. Turn on the "Express Pass" switch.
+
+Express Pass **only skips choosing which handle to use**. Signing in and granting permissions still happen normally between the destination app and your PDS.
+
+* It only runs for apps whose domain ownership is verified. Unverified domains and `localhost` still show the handle chooser.
+* If you register two or more handles, Express Pass is automatically turned off and hidden.
+* Selecting "Choose manually" on the brief departure screen cancels auto-selection and returns you to your handle list.
 
 ## Share with Other Devices
 

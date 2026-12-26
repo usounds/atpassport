@@ -11,7 +11,7 @@ vi.mock('next-intl', async (importOriginal) => {
     ...actual,
     useTranslations: () => (key: string) => {
       const messages: Record<string, string> = {
-        express_login_label: 'Express Login',
+        express_login_label: 'Express Pass',
         express_login_description: 'Skip handle selection when you have only one handle.',
         update_failed: 'Could not save your changes.',
       };

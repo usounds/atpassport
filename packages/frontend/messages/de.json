@@ -53,8 +53,8 @@
     "mock_label": "Illustration eines Reisepasses mit einem Handle, gestempelt von unterstützten Apps",
     "hero_title_1": "Ein Pass",
     "hero_title_2": "für all deine Apps.",
-    "express_login_label": "Express-Anmeldung",
-    "express_login_description": "Handle-Auswahl überspringen, wenn nur ein Handle registriert ist und du dich bei einer bestätigten App anmeldest."
+    "express_login_label": "Express-Pass",
+    "express_login_description": "Handle-Auswahl überspringen, wenn nur ein Handle registriert ist und du zu einer bestätigten App weitergehst."
   },
   "Auth": {
     "title": "Handle auswählen",

@@ -53,8 +53,8 @@
     "mock_label": "Illustration d'un passeport affichant un handle, tamponné par des apps compatibles",
     "hero_title_1": "Un seul passeport",
     "hero_title_2": "pour toutes vos apps.",
-    "express_login_label": "Connexion express",
-    "express_login_description": "Ignorer la sélection de handle lorsque vous n'en avez qu'un seul et que vous vous connectez à une app vérifiée."
+    "express_login_label": "Passe express",
+    "express_login_description": "Ignorer la sélection de handle lorsque vous n'en avez qu'un seul et continuez vers une app vérifiée."
   },
   "Auth": {
     "title": "Sélectionner un handle",
