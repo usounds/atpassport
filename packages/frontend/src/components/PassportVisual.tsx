@@ -16,7 +16,7 @@ export async function PassportVisual({ apps = [], blank = false }: { apps?: read
       )}
       {apps.slice(0, 3).map((app, index) => (
         <span key={app} className={`${classes.stamp} ${classes[`stamp${index + 1}`]}`}>
-          <span className={classes.stampSmall}>SIGNED IN</span>
+          <span className={classes.stampSmall}>DEPARTURE</span>
           {app}
         </span>
       ))}
