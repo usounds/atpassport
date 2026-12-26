@@ -25,46 +25,74 @@ We provide an official client library written in TypeScript. It works in browser
 npm install @atpassport/client
 ```
 
-```typescript
-import {
-  AtPassport,
-  AtPassportError,
-  setAtpstateCookie,
-  readAtpstateCookie,
-  clearAtpstateCookie,
-} from '@atpassport/client';
+1. **Redirect to @passport ("Sign in with @passport" button)**
 
-const passport = new AtPassport({ callbackUrl: `${window.location.origin}/callback` });
+   Generate the @passport URL and a single-use `atpstate`, store `atpstate` in a cookie, and redirect the user.
 
-// "Login with @passport" button
-const { url, atpstate } = passport.generateAuthUrl();
-setAtpstateCookie(atpstate);
-window.location.assign(url);
+   ```typescript
+   import { AtPassport, setAtpstateCookie } from '@atpassport/client';
 
-// On /callback
-const expectedState = readAtpstateCookie(document.cookie);
-document.cookie = clearAtpstateCookie({ httpOnly: false }); // a state is single-use
-try {
-  const { username } = passport.parseCallback(window.location.href, expectedState);
-  await startAtprotoOAuth(username); // username is a hint: trust only what OAuth returns
-} catch (err) {
-  if (err instanceof AtPassportError && err.code === 'access_denied') {
-    // The user pressed "Cancel" on @passport
-  }
-}
-```
+   const passport = new AtPassport({
+     callbackUrl: `${window.location.origin}/callback`,
+   });
+
+   const { url, atpstate } = passport.generateAuthUrl();
+   setAtpstateCookie(atpstate);
+   window.location.assign(url);
+   ```
+
+2. **Handle the callback (`/callback` page)**
+
+   On the `/callback` page, verify `atpstate` with `parseCallback()` and use the returned `username` as a hint to start your atproto OAuth flow.
+
+   ```typescript
+   import {
+     AtPassport,
+     AtPassportError,
+     readAtpstateCookie,
+     clearAtpstateCookie,
+   } from '@atpassport/client';
+
+   const passport = new AtPassport({
+     callbackUrl: `${window.location.origin}/callback`,
+   });
+
+   const expectedState = readAtpstateCookie(document.cookie);
+   document.cookie = clearAtpstateCookie({ httpOnly: false }); // a state is single-use
+
+   try {
+     const { username } = passport.parseCallback(window.location.href, expectedState);
+     await startAtprotoOAuth(username); // username is a hint: trust only what OAuth returns
+   } catch (err) {
+     if (err instanceof AtPassportError && err.code === 'access_denied') {
+       // The user pressed "Cancel" on @passport
+     }
+   }
+   ```
 
 The callback is **not authentication**: never create a session from `did` or `username`, and never fetch `pdsurl` from your server. Server-side (`HttpOnly` cookie) examples, error codes, and the migration guide from 0.2.x are in the [README](https://github.com/usounds/atpassport/blob/main/packages/atpassport-client/README.md). See also [@atpassport/client (npm)](https://www.npmjs.com/package/@atpassport/client).
 
-### FedCM handle input assist
+### FedCM handle input assist (integrated with redirect flow)
 
-Chrome and Chromium 141 or later can display the browser's native account chooser through `requestHandleAssist`. The returned handle is an input suggestion and must not be treated as authentication proof. Use it to start the complete atproto OAuth flow when signing a user in or accessing their PDS.
+On Chrome and Chromium 141 or later, initialize `AtPassport` with `fedcm: true` and call `passport.requestHandleAssist()` to display the browser's native account chooser. By providing `fallback` with the standard redirect flow (`generateAuthUrl()` → `/callback`), unsupported browsers such as Safari or Firefox — as well as environments where FedCM fails — automatically fall back to the redirect flow.
 
 ```typescript
-import { requestHandleAssist } from '@atpassport/client/core';
+import { AtPassport, setAtpstateCookie } from '@atpassport/client';
 
-const result = await requestHandleAssist({
+const passport = new AtPassport({
+  callbackUrl: `${window.location.origin}/callback`,
+  fedcm: true,
+});
+
+const result = await passport.requestHandleAssist({
   targetInput: document.querySelector<HTMLInputElement>('[name="handle"]') ?? undefined,
+  fallback: () => {
+    // Unsupported browsers or FedCM errors: fall back to standard redirect flow
+    const { url, atpstate } = passport.generateAuthUrl();
+    setAtpstateCookie(atpstate);
+    window.location.assign(url);
+    return null;
+  },
 });
 
 if (result) {
@@ -72,9 +100,11 @@ if (result) {
 }
 ```
 
-The returned `username`, `did`, and `token` are handle-selection hints, not authentication credentials. Do not use them to establish a session or authorize API requests. The `token` is not a bearer token or access token. Complete atproto OAuth and rely on its verified result.
+If the user closes the browser account chooser, `fallback` is not invoked and `null` is returned. When `fallback` runs, handle the return on `/callback` using step 2 above.
 
-The RP origin is its client ID. Complete @passport domain verification first. You can optionally register privacy policy and terms of service links in the verified domain settings; each link must use HTTPS on that domain or one of its subdomains. Unsupported browsers can continue to use the redirect flow below.
+The returned `username`, `did`, and `token` are handle-selection hints, not authentication credentials. Do not use them to establish a session or authorize API requests. The `token` is not a bearer token or access token. Complete atproto OAuth from the returned handle and rely only on its verified result.
+
+The RP origin is its client ID. Complete @passport domain verification first. You can optionally register privacy policy and terms of service links in the verified domain settings; each link must use HTTPS on that domain or one of its subdomains. Unsupported browsers continue using the redirect flow through `fallback`.
 
 ## 1-2. Without Using the Library
 

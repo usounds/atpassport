@@ -25,46 +25,74 @@ TypeScriptで書かれた公式のクライアントライブラリを提供し�
 npm install @atpassport/client
 ```
 
-```typescript
-import {
-  AtPassport,
-  AtPassportError,
-  setAtpstateCookie,
-  readAtpstateCookie,
-  clearAtpstateCookie,
-} from '@atpassport/client';
+1. **@passport へ遷移する（「@passportでログイン」ボタン側）**
 
-const passport = new AtPassport({ callbackUrl: `${window.location.origin}/callback` });
+   `generateAuthUrl()` で `@passport` の認証ページ URL と使い捨ての `atpstate` を生成し、cookie に保存してから遷移します。
 
-// 「@passportでログイン」ボタン
-const { url, atpstate } = passport.generateAuthUrl();
-setAtpstateCookie(atpstate);
-window.location.assign(url);
+   ```typescript
+   import { AtPassport, setAtpstateCookie } from '@atpassport/client';
 
-// /callback ページ
-const expectedState = readAtpstateCookie(document.cookie);
-document.cookie = clearAtpstateCookie({ httpOnly: false }); // state は使い捨て
-try {
-  const { username } = passport.parseCallback(window.location.href, expectedState);
-  await startAtprotoOAuth(username); // username はヒント。OAuth の結果だけを信頼する
-} catch (err) {
-  if (err instanceof AtPassportError && err.code === 'access_denied') {
-    // @passport で「キャンセル」が押された
-  }
-}
-```
+   const passport = new AtPassport({
+     callbackUrl: `${window.location.origin}/callback`,
+   });
+
+   const { url, atpstate } = passport.generateAuthUrl();
+   setAtpstateCookie(atpstate);
+   window.location.assign(url);
+   ```
+
+2. **コールバックを受け取る（`/callback` ページ側）**
+
+   戻ってきたユーザーを `/callback` ページで検証し、返された `username` をヒントとして atproto OAuth フローを開始します。
+
+   ```typescript
+   import {
+     AtPassport,
+     AtPassportError,
+     readAtpstateCookie,
+     clearAtpstateCookie,
+   } from '@atpassport/client';
+
+   const passport = new AtPassport({
+     callbackUrl: `${window.location.origin}/callback`,
+   });
+
+   const expectedState = readAtpstateCookie(document.cookie);
+   document.cookie = clearAtpstateCookie({ httpOnly: false }); // state は使い捨て
+
+   try {
+     const { username } = passport.parseCallback(window.location.href, expectedState);
+     await startAtprotoOAuth(username); // username はヒント。OAuth の結果だけを信頼する
+   } catch (err) {
+     if (err instanceof AtPassportError && err.code === 'access_denied') {
+       // @passport で「キャンセル」が押された
+     }
+   }
+   ```
 
 コールバックは**認証ではありません**。`did` や `username` からセッションを作らず、`pdsurl` にサーバーからアクセスしないでください。サーバー側（`HttpOnly` の cookie）の例、エラーコード、0.2.x からの移行ガイドは [README](https://github.com/usounds/atpassport/blob/main/packages/atpassport-client/README_ja.md) にあります。[@atpassport/client (npm)](https://www.npmjs.com/package/@atpassport/client) も参照してください。
 
-### FedCMによるハンドル入力支援
+### FedCMによるハンドル入力支援（通常リダイレクトとの統合）
 
-ChromeおよびChromium 141以降では、`requestHandleAssist` を使ってブラウザ標準のアカウント選択UIを表示できます。返されたハンドルは入力候補であり、本人確認の証明として扱ってはいけません。ログインやPDSアクセスを行う場合は、このハンドルからatproto OAuthの完全なフローを開始してください。
+ChromeおよびChromium 141以降では、`AtPassport` に `fedcm: true` を指定して `passport.requestHandleAssist()` を呼び出すことで、ブラウザ標準のアカウント選択UIを表示できます。`fallback` に通常のリダイレクト連携を渡しておくと、Safari や Firefox などの非対応ブラウザ、あるいは FedCM が利用できない環境では自動で通常版（`generateAuthUrl()` → `/callback`）へフォールバックします。
 
 ```typescript
-import { requestHandleAssist } from '@atpassport/client/core';
+import { AtPassport, setAtpstateCookie } from '@atpassport/client';
 
-const result = await requestHandleAssist({
+const passport = new AtPassport({
+  callbackUrl: `${window.location.origin}/callback`,
+  fedcm: true,
+});
+
+const result = await passport.requestHandleAssist({
   targetInput: document.querySelector<HTMLInputElement>('[name="handle"]') ?? undefined,
+  fallback: () => {
+    // 非対応ブラウザや FedCM エラー時: 通常のリダイレクト連携へフォールバック
+    const { url, atpstate } = passport.generateAuthUrl();
+    setAtpstateCookie(atpstate);
+    window.location.assign(url);
+    return null;
+  },
 });
 
 if (result) {
@@ -72,9 +100,11 @@ if (result) {
 }
 ```
 
-返される`username`、`did`、`token`はハンドル選択を補助する情報であり、認証情報ではありません。これらを使ってセッションを確立したり、APIリクエストを認可したりしないでください。`token`はBearerトークンやアクセストークンではありません。atproto OAuthを完了し、その検証済み結果を使用してください。
+利用者がブラウザのアカウント選択ダイアログを閉じた場合は `fallback` は呼ばれず、`null` が返ります。また、リダイレクトへフォールバックした場合は、前述の「2. コールバックを受け取る（`/callback` ページ側）」と同じ処理でハンドルを受け取ります。
 
-RPのOriginがclient IDになります。事前に@passportのドメイン確認を完了してください。確認済みドメインの設定では、任意のプライバシーポリシーと利用規約リンクを登録できます。それぞれ、そのドメインまたはサブドメイン上のHTTPS URLを指定します。非対応ブラウザでは、後述するリダイレクト方式を引き続き利用できます。
+返されたハンドルは入力候補であり、本人確認の証明として扱ってはいけません。返される`username`、`did`、`token`はハンドル選択を補助する情報であり、認証情報ではありません。これらを使ってセッションを確立したり、APIリクエストを認可したりしないでください。`token`はBearerトークンやアクセストークンではありません。ログインやPDSアクセスを行う場合は、このハンドルからatproto OAuthの完全なフローを開始し、その検証済み結果を使用してください。
+
+RPのOriginがclient IDになります。事前に@passportのドメイン確認を完了してください。確認済みドメインの設定では、任意のプライバシーポリシーと利用規約リンクを登録できます。それぞれ、そのドメインまたはサブドメイン上のHTTPS URLを指定します。非対応ブラウザでは、`fallback` により後述するリダイレクト方式を引き続き利用できます。
 
 ## 1-2. ライブラリを使わない場合
 
