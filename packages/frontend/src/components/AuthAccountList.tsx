@@ -11,7 +11,12 @@ import { useTopLoader } from 'nextjs-toploader';
 import { touchSessionAction } from '@/lib/actions';
 import { useHandleActions } from './useHandleActions';
 import { type AssociationWithProfile } from '@/lib/models';
-import { DEPARTURE_DELAY_MS, EXPRESS_DEPARTURE_DELAY_MS, scheduleCallbackRedirect } from '@/lib/callback-redirect';
+import {
+  DEPARTURE_DELAY_MS,
+  getExpressDelayMs,
+  scheduleCallbackRedirect,
+  type ExpressDelay,
+} from '@/lib/callback-redirect';
 import { PassportCard } from './PassportCard';
 import visual from './PassportVisual.module.css';
 import { PassportBook } from './PassportBook';
@@ -42,6 +47,8 @@ export function AuthAccountList({
   isVerified = false,
   isLoopback = false,
   expressLogin = false,
+  expressTargetDid = null,
+  expressDelay = 'normal',
   cancelUrl = null,
 }: {
   initialItems: AssociationWithProfile[];
@@ -51,6 +58,8 @@ export function AuthAccountList({
   isVerified?: boolean;
   isLoopback?: boolean;
   expressLogin?: boolean;
+  expressTargetDid?: string | null;
+  expressDelay?: ExpressDelay;
   /** Set only for clients that opted in to error callbacks. */
   cancelUrl?: string | null;
 }) {
@@ -73,15 +82,22 @@ export function AuthAccountList({
     if (hasItems) touchSessionAction().catch(() => {});
   }, [hasItems]);
 
+  const expressDelayMs = getExpressDelayMs(expressDelay);
   const [autoCancelled, setAutoCancelled] = useState(false);
   const [paused, setPaused] = useState(false);
   const [expressStamped, setExpressStamped] = useState(false);
-  const remainingMsRef = useRef(EXPRESS_DEPARTURE_DELAY_MS);
+  const remainingMsRef = useRef(expressDelayMs);
 
-  // Only skip selection for a single handle on verified non-loopback apps.
+  // Skip handle selection on verified non-loopback apps for the targeted handle (or single handle).
+  const targetItem = expressTargetDid
+    ? initialItems.find((item) => item.did === expressTargetDid) ?? null
+    : initialItems.length === 1
+      ? initialItems[0]
+      : null;
+
   const shouldAutoSelect =
-    expressLogin && !autoCancelled && initialItems.length === 1 && isVerified && !isLoopback;
-  const autoItem = shouldAutoSelect ? initialItems[0] : null;
+    expressLogin && !autoCancelled && targetItem !== null && isVerified && !isLoopback;
+  const autoItem = shouldAutoSelect ? targetItem : null;
   const autoDid = autoItem?.did;
   const autoHandle = autoItem?.handle;
   const autoPdsUrl = autoItem?.pdsUrl;
@@ -95,13 +111,13 @@ export function AuthAccountList({
   const handleCancelAutoSelect = useCallback(() => {
     setPaused(false);
     setExpressStamped(false);
-    remainingMsRef.current = EXPRESS_DEPARTURE_DELAY_MS;
+    remainingMsRef.current = expressDelayMs;
     setAutoCancelled(true);
     setIsAutoSelected(false);
     setSelectedItem(null);
     setDepartureDate(null);
     topLoaderRef.current.done?.();
-  }, []);
+  }, [expressDelayMs]);
 
   useEffect(() => {
     if (!shouldAutoSelect || expressStamped || !autoDid || !autoHandle || !autoPdsUrl) return;
@@ -220,7 +236,7 @@ export function AuthAccountList({
             handle={activeSelectedItem.handle}
             pds={pdsHostname}
             departure={showDepartureStamp ? { domain, date: departureDate } : undefined}
-            pendingDeparture={showDepartureStamp ? undefined : { durationMs: EXPRESS_DEPARTURE_DELAY_MS, paused, domain }}
+            pendingDeparture={showDepartureStamp ? undefined : { durationMs: expressDelayMs, paused, domain }}
             portrait={<Avatar src={activeSelectedItem.profile?.avatar} className={visual.photo} radius="md" />}
             footer={
               <div className={styles.departureStub}>

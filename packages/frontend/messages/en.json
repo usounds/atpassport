@@ -54,7 +54,11 @@
     "hero_title_1": "One passport",
     "hero_title_2": "for all your apps.",
     "express_login_label": "Express Pass",
-    "express_login_description": "Skip handle selection when you have only one handle and continue to a verified app."
+    "express_login_description": "Skip handle selection when continuing to a verified app.",
+    "express_target_label": "Target handle",
+    "express_delay_label": "Redirect delay",
+    "express_delay_normal": "Normal (2s)",
+    "express_delay_long": "Long (4s)"
   },
   "Auth": {
     "title": "Select a handle",

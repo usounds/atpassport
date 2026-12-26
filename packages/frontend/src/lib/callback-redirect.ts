@@ -1,7 +1,18 @@
 import { buildSuccessCallbackUrl, type CallbackIdentity } from './callback-url';
 
+export type ExpressDelay = 'normal' | 'long';
+
+export const EXPRESS_DELAY_MS: Record<ExpressDelay, number> = {
+  normal: 2000,
+  long: 4000,
+};
+
 export const DEPARTURE_DELAY_MS = 460;
-export const EXPRESS_DEPARTURE_DELAY_MS = 2000;
+export const EXPRESS_DEPARTURE_DELAY_MS = EXPRESS_DELAY_MS.normal;
+
+export function getExpressDelayMs(delay?: ExpressDelay | null): number {
+  return delay === 'long' ? EXPRESS_DELAY_MS.long : EXPRESS_DELAY_MS.normal;
+}
 
 export interface RedirectScheduleOptions {
   delayMs?: number;

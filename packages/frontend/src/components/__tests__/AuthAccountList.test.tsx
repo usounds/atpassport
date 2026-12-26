@@ -507,12 +507,83 @@ describe('AuthAccountList', () => {
       }
     });
 
+    it('auto-selects the targeted handle when 2+ handles exist and uses 4000ms delay for long setting', () => {
+      vi.useFakeTimers();
+      try {
+        render(
+          <AuthAccountList
+            initialItems={mockItems}
+            domain="example.com"
+            callback="https://example.com/cb"
+            atpstate="state-2"
+            isVerified={true}
+            isLoopback={false}
+            expressLogin={true}
+            expressTargetDid="did:plc:2"
+            expressDelay="long"
+          />,
+        );
+
+        expect(screen.getByRole('heading', { name: 'Departing for example.com' })).toBeInTheDocument();
+        expect(screen.getByText('@user2.test')).toBeInTheDocument();
+        expect(screen.getByTestId('express-countdown')).toBeInTheDocument();
+
+        act(() => {
+          vi.advanceTimersByTime(3999);
+        });
+        expect(screen.queryByText('DEPARTURE')).not.toBeInTheDocument();
+        expect(window.location.replace).not.toHaveBeenCalled();
+
+        act(() => {
+          vi.advanceTimersByTime(1);
+        });
+        expect(screen.getByText('DEPARTURE')).toBeVisible();
+
+        act(() => {
+          vi.advanceTimersByTime(460);
+        });
+        expect(window.location.replace).toHaveBeenCalledWith(expect.stringContaining('username=user2.test'));
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('returns to full multi-handle selection list when Choose manually is clicked on targeted handle', () => {
+      vi.useFakeTimers();
+      try {
+        render(
+          <AuthAccountList
+            initialItems={mockItems}
+            domain="example.com"
+            callback="https://example.com/cb"
+            atpstate="state-2"
+            isVerified={true}
+            isLoopback={false}
+            expressLogin={true}
+            expressTargetDid="did:plc:2"
+          />,
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Choose manually' }));
+
+        expect(screen.getByText('Authentication')).toBeInTheDocument();
+        expect(screen.getByText('@user1.test')).toBeInTheDocument();
+        expect(screen.getByText('@user2.test')).toBeInTheDocument();
+
+        vi.advanceTimersByTime(5000);
+        expect(window.location.replace).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it.each([
       { label: 'unverified domain', items: [mockItems[0]], isVerified: false, isLoopback: false, expressLogin: true },
       { label: 'loopback callback', items: [mockItems[0]], isVerified: true, isLoopback: true, expressLogin: true },
-      { label: 'multiple handles', items: mockItems, isVerified: true, isLoopback: false, expressLogin: true },
+      { label: 'multiple handles without target', items: mockItems, isVerified: true, isLoopback: false, expressLogin: true, expressTargetDid: null },
+      { label: 'multiple handles with non-existent target', items: mockItems, isVerified: true, isLoopback: false, expressLogin: true, expressTargetDid: 'did:plc:missing' },
       { label: 'expressLogin disabled', items: [mockItems[0]], isVerified: true, isLoopback: false, expressLogin: false },
-    ])('shows selection list when $label', ({ items, isVerified, isLoopback, expressLogin }) => {
+    ])('shows selection list when $label', ({ items, isVerified, isLoopback, expressLogin, expressTargetDid }) => {
       render(
         <AuthAccountList
           initialItems={items}
@@ -521,6 +592,7 @@ describe('AuthAccountList', () => {
           isVerified={isVerified}
           isLoopback={isLoopback}
           expressLogin={expressLogin}
+          expressTargetDid={expressTargetDid}
         />,
       );
 

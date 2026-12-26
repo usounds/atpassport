@@ -12,9 +12,9 @@ import styles from './AssociationList.module.css';
 export async function AssociationList() {
   const t = await getTranslations('Home');
   const uuid = await getSessionUuid();
-  const { associations, expressLogin } = uuid
+  const { associations, expressLogin, expressTargetDid, expressDelay } = uuid
     ? await getSessionAssociationsAndSettings(uuid)
-    : { associations: [], expressLogin: false };
+    : { associations: [], expressLogin: false, expressTargetDid: null, expressDelay: 'normal' as const };
   const count = associations.length;
 
   return (
@@ -33,7 +33,12 @@ export async function AssociationList() {
           <Stack gap="md">
             <PassportBook title={t('handles_title')} count={count}>
               <AssociationListClient initialItems={associations.map(item => ({ ...item, profile: null }))} />
-              {count === 1 && <ExpressLoginSetting initialEnabled={expressLogin} />}
+              <ExpressLoginSetting
+                initialEnabled={expressLogin}
+                initialTargetDid={expressTargetDid}
+                initialDelay={expressDelay}
+                handles={associations.map(item => ({ did: item.did, handle: item.handle }))}
+              />
               <div className={styles.add}>
                 <RegisterForm handleCount={count} ledger />
               </div>

@@ -40,6 +40,39 @@
   border-bottom: 1px dashed light-dark(#bdcadb, #5d6879);
 }
 
+.expressOptions {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed light-dark(#bdcadb, #5d6879);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.expressOptionRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+}
+
+.expressOptionLabel {
+  flex-shrink: 0;
+}
+
+.expressSelect {
+  flex: 1 1 210px;
+  max-width: 260px;
+}
+
+@media (max-width: 480px) {
+  .expressSelect {
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+}
+
 .addIcon {
   display: flex;
   position: relative;

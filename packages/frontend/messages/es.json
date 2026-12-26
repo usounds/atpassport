@@ -54,7 +54,11 @@
     "hero_title_1": "Un pasaporte",
     "hero_title_2": "para todas tus apps.",
     "express_login_label": "Pase exprés",
-    "express_login_description": "Omitir la selección de handle cuando solo tengas uno registrado y continúes hacia una app verificada."
+    "express_login_description": "Omitir la selección de handle cuando continúes hacia una app verificada.",
+    "express_target_label": "Handle objetivo",
+    "express_delay_label": "Demora de redirección",
+    "express_delay_normal": "Normal (2 s)",
+    "express_delay_long": "Largo (4 s)"
   },
   "Auth": {
     "title": "Selecciona un handle",

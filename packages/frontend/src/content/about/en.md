@@ -46,15 +46,15 @@ Please note that the maximum number of registered handles is 15; you cannot regi
 
 ## Express Pass
 
-When you have only one registered handle, you can skip the handle selection screen and continue straight to a verified app.
+When continuing to a verified app, you can skip the handle selection screen and automatically proceed with your chosen handle.
 
-1. Go to [My handles](/handles) (the setting appears only when exactly one handle is registered).
+1. Go to [My handles](/handles) (the setting appears when at least one handle is registered).
 2. Turn on the "Express Pass" switch.
+3. If you have multiple handles, select the "Target handle". You can also adjust the "Redirect delay" (Normal 2s / Long 4s).
 
 Express Pass **only skips choosing which handle to use**. Signing in and granting permissions still happen normally between the destination app and your PDS.
 
 * It only runs for apps whose domain ownership is verified. Unverified domains and `localhost` still show the handle chooser.
-* If you register two or more handles, Express Pass is automatically turned off and hidden.
 * Selecting "Cancel Express Pass" on the brief departure screen cancels auto-selection and returns you to your handle list (hovering over the button pauses the countdown).
 
 ## Share with Other Devices

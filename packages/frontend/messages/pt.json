@@ -54,7 +54,11 @@
     "hero_title_1": "Um passaporte",
     "hero_title_2": "para todos os seus apps.",
     "express_login_label": "Passe expresso",
-    "express_login_description": "Pular a seleção de handle quando houver apenas um cadastrado e continuar para um app verificado."
+    "express_login_description": "Pular a seleção de handle ao continuar para um app verificado.",
+    "express_target_label": "Handle de destino",
+    "express_delay_label": "Tempo de espera",
+    "express_delay_normal": "Normal (2 s)",
+    "express_delay_long": "Longo (4 s)"
   },
   "Auth": {
     "title": "Selecione um handle",

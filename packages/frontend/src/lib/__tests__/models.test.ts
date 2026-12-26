@@ -85,10 +85,16 @@ describe('Models Library (IdentityAssociation)', () => {
   });
 
   describe('getSessionAssociationsAndSettings & updateExpressLoginSetting', () => {
-    it('returns sorted handles and expressLogin flag in one query', async () => {
+    it('returns sorted handles, expressLogin, target DID, and delay in one query', async () => {
       vi.mocked(db.send).mockResolvedValue({
         Items: [
-          { uuid: mockUuid, did: SESSION_SETTINGS_SORT_KEY, expressLogin: true },
+          {
+            uuid: mockUuid,
+            did: SESSION_SETTINGS_SORT_KEY,
+            expressLogin: true,
+            expressTargetDid: 'did:1',
+            expressDelay: 'long',
+          },
           { uuid: mockUuid, did: 'did:1', handle: 'h1.test' as any, sortOrder: 1, createdAt: '2024-01-01T00:00:00Z' },
           { uuid: mockUuid, did: 'did:2', handle: 'h2.test' as any, sortOrder: 0, createdAt: '2024-01-02T00:00:00Z' },
         ],
@@ -96,24 +102,54 @@ describe('Models Library (IdentityAssociation)', () => {
 
       const result = await getSessionAssociationsAndSettings(mockUuid);
       expect(result.expressLogin).toBe(true);
+      expect(result.expressTargetDid).toBe('did:1');
+      expect(result.expressDelay).toBe('long');
       expect(result.associations.map((a) => a.did)).toEqual(['did:2', 'did:1']);
     });
 
-    it('defaults expressLogin to false when settings record is absent', async () => {
-      vi.mocked(db.send).mockResolvedValue({ Items: [] });
+    it('drops stale expressTargetDid when it no longer matches a registered handle', async () => {
+      vi.mocked(db.send).mockResolvedValue({
+        Items: [
+          {
+            uuid: mockUuid,
+            did: SESSION_SETTINGS_SORT_KEY,
+            expressLogin: true,
+            expressTargetDid: 'did:deleted',
+          },
+          { uuid: mockUuid, did: 'did:1', handle: 'h1.test' as any, sortOrder: 0, createdAt: '2024-01-01T00:00:00Z' },
+        ],
+      });
+
       const result = await getSessionAssociationsAndSettings(mockUuid);
-      expect(result).toEqual({ associations: [], expressLogin: false });
+      expect(result.expressTargetDid).toBeNull();
+      expect(result.expressDelay).toBe('normal');
     });
 
-    it('stores expressLogin setting with TTL using PutCommand', async () => {
+    it('defaults settings when settings record is absent', async () => {
+      vi.mocked(db.send).mockResolvedValue({ Items: [] });
+      const result = await getSessionAssociationsAndSettings(mockUuid);
+      expect(result).toEqual({
+        associations: [],
+        expressLogin: false,
+        expressTargetDid: null,
+        expressDelay: 'normal',
+      });
+    });
+
+    it('stores expressLogin setting with target DID, delay, and TTL using PutCommand', async () => {
       vi.mocked(db.send).mockResolvedValue({});
-      await updateExpressLoginSetting(mockUuid, true);
+      await updateExpressLoginSetting(mockUuid, true, {
+        expressTargetDid: 'did:plc:target',
+        expressDelay: 'long',
+      });
       expect(db.send).toHaveBeenCalledWith(expect.any(PutCommand));
       const putCall = vi.mocked(db.send).mock.calls[0][0] as PutCommand;
       expect(putCall.input.Item).toMatchObject({
         uuid: mockUuid,
         did: SESSION_SETTINGS_SORT_KEY,
         expressLogin: true,
+        expressTargetDid: 'did:plc:target',
+        expressDelay: 'long',
       });
       expect(typeof putCall.input.Item?.expiresAt).toBe('number');
     });

@@ -54,7 +54,11 @@
     "hero_title_1": "Ein Pass",
     "hero_title_2": "für all deine Apps.",
     "express_login_label": "Express-Pass",
-    "express_login_description": "Handle-Auswahl überspringen, wenn nur ein Handle registriert ist und du zu einer bestätigten App weitergehst."
+    "express_login_description": "Handle-Auswahl überspringen, wenn du zu einer bestätigten App weitergehst.",
+    "express_target_label": "Ziel-Handle",
+    "express_delay_label": "Weiterleitungsverzögerung",
+    "express_delay_normal": "Normal (2 s)",
+    "express_delay_long": "Lang (4 s)"
   },
   "Auth": {
     "title": "Handle auswählen",

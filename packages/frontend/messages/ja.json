@@ -54,7 +54,11 @@
     "hero_title_1": "いろんなアプリへ、",
     "hero_title_2": "パスポートひとつで。",
     "express_login_label": "エクスプレスパス",
-    "express_login_description": "ハンドルが1件のみで確認済みアプリへ進むとき、ハンドル選択画面をスキップします。"
+    "express_login_description": "確認済みアプリへ進むとき、ハンドル選択画面をスキップします。",
+    "express_target_label": "対象ハンドル",
+    "express_delay_label": "遷移までの猶予時間",
+    "express_delay_normal": "普通（2秒）",
+    "express_delay_long": "長め（4秒）"
   },
   "Auth": {
     "title": "ハンドルを選択",

@@ -54,7 +54,11 @@
     "hero_title_1": "Un seul passeport",
     "hero_title_2": "pour toutes vos apps.",
     "express_login_label": "Passe express",
-    "express_login_description": "Ignorer la sélection de handle lorsque vous n'en avez qu'un seul et continuez vers une app vérifiée."
+    "express_login_description": "Ignorer la sélection de handle lorsque vous continuez vers une app vérifiée.",
+    "express_target_label": "Handle cible",
+    "express_delay_label": "Délai de redirection",
+    "express_delay_normal": "Normal (2 s)",
+    "express_delay_long": "Long (4 s)"
   },
   "Auth": {
     "title": "Sélectionner un handle",

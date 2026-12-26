@@ -20,7 +20,7 @@ import {
   SESSION_COOKIE_NAME,
   setFedCmSessionCookie,
 } from '../session';
-import { getAssociations, swapPositions, addAssociation, updateAssociation, deleteAssociation, updateExpressLoginSetting, type AssociationWithProfile } from '../models';
+import { getAssociations, getSessionAssociationsAndSettings, swapPositions, addAssociation, updateAssociation, deleteAssociation, updateExpressLoginSetting, type AssociationWithProfile } from '../models';
 import { resolveIdentity, resolveDidDocument } from '../atproto-server';
 import { getUuidByShareToken, deleteShareToken } from '../share';
 import { cookies, headers } from 'next/headers';
@@ -351,6 +351,27 @@ describe('Actions Library', () => {
       expect(deleteAssociation).toHaveBeenCalledWith(mockUuid, mockDid);
     });
 
+    it('disables Express Pass when removing the targeted handle', async () => {
+      vi.mocked(getSessionUuid).mockResolvedValue(mockUuid);
+      vi.mocked(getSessionAssociationsAndSettings).mockResolvedValue({
+        associations: [
+          { did: mockDid, handle: 'user1.test' } as unknown as AssociationWithProfile,
+          { did: 'did:plc:other', handle: 'user2.test' } as unknown as AssociationWithProfile,
+        ],
+        expressLogin: true,
+        expressTargetDid: mockDid,
+        expressDelay: 'long',
+      });
+
+      await removeAssociation(mockDid);
+
+      expect(deleteAssociation).toHaveBeenCalledWith(mockUuid, mockDid);
+      expect(updateExpressLoginSetting).toHaveBeenCalledWith(mockUuid, false, {
+        expressTargetDid: null,
+        expressDelay: 'long',
+      });
+    });
+
     it('should skip if no session', async () => {
       vi.mocked(getSessionUuid).mockResolvedValue(null);
       await removeAssociation(mockDid);
@@ -413,20 +434,42 @@ describe('Actions Library', () => {
   describe('updateExpressLoginAction', () => {
     it('returns false when rate limited', async () => {
       vi.mocked(isRateLimited).mockResolvedValue(true);
-      await expect(updateExpressLoginAction(true)).resolves.toBe(false);
+      await expect(updateExpressLoginAction({ enabled: true })).resolves.toBe(false);
       expect(updateExpressLoginSetting).not.toHaveBeenCalled();
     });
 
     it('returns false when there is no active session', async () => {
       vi.mocked(getSessionUuid).mockResolvedValue(null);
-      await expect(updateExpressLoginAction(true)).resolves.toBe(false);
+      await expect(updateExpressLoginAction({ enabled: true })).resolves.toBe(false);
       expect(updateExpressLoginSetting).not.toHaveBeenCalled();
     });
 
-    it('saves expressLogin setting and revalidates handles/authentication', async () => {
+    it('rejects unknown targetDid not belonging to the session', async () => {
       vi.mocked(getSessionUuid).mockResolvedValue(mockUuid);
-      await expect(updateExpressLoginAction(true)).resolves.toBe(true);
-      expect(updateExpressLoginSetting).toHaveBeenCalledWith(mockUuid, true);
+      vi.mocked(getAssociations).mockResolvedValue([
+        { did: 'did:plc:one', handle: 'one.test' } as unknown as AssociationWithProfile,
+      ]);
+
+      await expect(
+        updateExpressLoginAction({ enabled: true, targetDid: 'did:plc:other', delay: 'long' }),
+      ).resolves.toBe(false);
+      expect(updateExpressLoginSetting).not.toHaveBeenCalled();
+    });
+
+    it('saves expressLogin setting, target DID, and delay, and revalidates pages', async () => {
+      vi.mocked(getSessionUuid).mockResolvedValue(mockUuid);
+      vi.mocked(getAssociations).mockResolvedValue([
+        { did: 'did:plc:one', handle: 'one.test' } as unknown as AssociationWithProfile,
+        { did: 'did:plc:two', handle: 'two.test' } as unknown as AssociationWithProfile,
+      ]);
+
+      await expect(
+        updateExpressLoginAction({ enabled: true, targetDid: 'did:plc:two', delay: 'long' }),
+      ).resolves.toBe(true);
+      expect(updateExpressLoginSetting).toHaveBeenCalledWith(mockUuid, true, {
+        expressTargetDid: 'did:plc:two',
+        expressDelay: 'long',
+      });
       expect(revalidatePath).toHaveBeenCalledWith('/[locale]/handles', 'page');
       expect(revalidatePath).toHaveBeenCalledWith('/[locale]/authentication', 'page');
     });

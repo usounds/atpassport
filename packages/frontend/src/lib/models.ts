@@ -2,6 +2,9 @@ import { db, SESSION_TABLE_NAME } from "./db";
 import { PutCommand, QueryCommand, DeleteCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { type AppBskyActorDefs } from "@atcute/bluesky";
 import type { Handle } from "@atcute/lexicons/syntax";
+import type { ExpressDelay } from "./callback-redirect";
+
+export type { ExpressDelay };
 
 export const SESSION_SETTINGS_SORT_KEY = "__settings__";
 
@@ -20,12 +23,16 @@ export interface SessionSettings {
   uuid: string;
   did: typeof SESSION_SETTINGS_SORT_KEY;
   expressLogin: boolean;
+  expressTargetDid?: string;
+  expressDelay?: ExpressDelay;
   expiresAt?: number;
 }
 
 export interface SessionAssociationsAndSettings {
   associations: IdentityAssociation[];
   expressLogin: boolean;
+  expressTargetDid: string | null;
+  expressDelay: ExpressDelay;
 }
 
 export type AssociationWithProfile = IdentityAssociation & {
@@ -131,21 +138,40 @@ export async function getSessionAssociationsAndSettings(
   const records = await querySessionRecords(uuid);
   const settings = records.find((record) => record.did === SESSION_SETTINGS_SORT_KEY);
   const associations = sortAssociations(records.filter(isAssociationRecord));
+  const rawTargetDid = typeof settings?.expressTargetDid === "string" ? settings.expressTargetDid : null;
+  const expressTargetDid =
+    rawTargetDid && associations.some((assoc) => assoc.did === rawTargetDid)
+      ? rawTargetDid
+      : null;
+  const expressDelay: ExpressDelay = settings?.expressDelay === "long" ? "long" : "normal";
 
   return {
     associations,
     expressLogin: settings?.expressLogin === true,
+    expressTargetDid,
+    expressDelay,
   };
+}
+
+export interface ExpressLoginSettingOptions {
+  expressTargetDid?: string | null;
+  expressDelay?: ExpressDelay;
 }
 
 /**
  * Persists the session's express-login preference in the existing session table.
  */
-export async function updateExpressLoginSetting(uuid: string, expressLogin: boolean) {
+export async function updateExpressLoginSetting(
+  uuid: string,
+  expressLogin: boolean,
+  options: ExpressLoginSettingOptions = {}
+) {
   const item: SessionSettings = {
     uuid,
     did: SESSION_SETTINGS_SORT_KEY,
     expressLogin,
+    ...(options.expressTargetDid ? { expressTargetDid: options.expressTargetDid } : {}),
+    ...(options.expressDelay ? { expressDelay: options.expressDelay } : {}),
     expiresAt: Math.floor(Date.now() / 1000) + TTL_DURATION,
   };
 

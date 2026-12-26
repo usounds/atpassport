@@ -15,8 +15,10 @@ import {
   deleteAssociation,
   addAssociation,
   touchSessionSafely,
+  getSessionAssociationsAndSettings,
   updateExpressLoginSetting,
 } from './models';
+import type { ExpressDelay } from './callback-redirect';
 import { resolveIdentity, resolveDidDocument } from './atproto-server';
 import { getUuidByShareToken, deleteShareToken } from './share';
 import { cookies, headers } from 'next/headers';
@@ -172,6 +174,15 @@ export async function registerHandle(handle: string): Promise<{ success: boolean
     } else {
       // 新規登録
       await addAssociation(uuid, did, resolvedHandle, pdsUrl);
+      if (associations.length === 1) {
+        const sessionData = await getSessionAssociationsAndSettings(uuid);
+        if (sessionData?.expressLogin && !sessionData.expressTargetDid) {
+          await updateExpressLoginSetting(uuid, true, {
+            expressTargetDid: associations[0].did,
+            expressDelay: sessionData.expressDelay,
+          });
+        }
+      }
     }
     
     revalidatePath('/[locale]', 'page');
@@ -241,7 +252,17 @@ export async function removeAssociation(did: string) {
   const uuid = await getSessionUuid();
   if (!uuid) return false;
 
+  const sessionData = await getSessionAssociationsAndSettings(uuid);
   await deleteAssociation(uuid, did);
+  if (sessionData) {
+    const remainingCount = sessionData.associations.filter((a) => a.did !== did).length;
+    if (sessionData.expressTargetDid === did || (sessionData.expressLogin && remainingCount === 0)) {
+      await updateExpressLoginSetting(uuid, false, {
+        expressTargetDid: null,
+        expressDelay: sessionData.expressDelay,
+      });
+    }
+  }
   revalidatePath('/[locale]', 'page');
   revalidatePath('/[locale]/handles', 'page');
   revalidatePath('/[locale]/authentication', 'page');
@@ -267,11 +288,28 @@ export async function moveAssociation(did: string, direction: 'up' | 'down') {
   return true;
 }
 
+export interface UpdateExpressLoginInput {
+  enabled: boolean;
+  targetDid?: string | null;
+  delay?: ExpressDelay;
+}
+
 /**
  * Updates the session's express-login preference.
  */
-export async function updateExpressLoginAction(enabled: boolean): Promise<boolean> {
-  if (typeof enabled !== 'boolean') return false;
+export async function updateExpressLoginAction(
+  input: UpdateExpressLoginInput | boolean,
+): Promise<boolean> {
+  const normalized: UpdateExpressLoginInput =
+    typeof input === 'boolean' ? { enabled: input } : input;
+
+  if (!normalized || typeof normalized.enabled !== 'boolean') return false;
+  if (normalized.delay !== undefined && normalized.delay !== 'normal' && normalized.delay !== 'long') {
+    return false;
+  }
+  if (normalized.targetDid != null && !didSchema.safeParse(normalized.targetDid).success) {
+    return false;
+  }
 
   const headerList = await headers();
   const ip = getClientIp(headerList);
@@ -283,7 +321,24 @@ export async function updateExpressLoginAction(enabled: boolean): Promise<boolea
   const uuid = await getSessionUuid();
   if (!uuid) return false;
 
-  await updateExpressLoginSetting(uuid, enabled);
+  const associations = await getAssociations(uuid);
+  if (
+    normalized.targetDid != null &&
+    associations &&
+    !associations.some((assoc) => assoc.did === normalized.targetDid)
+  ) {
+    return false;
+  }
+
+  const targetDid =
+    normalized.targetDid ??
+    (associations && associations.length > 0 ? associations[0].did : null);
+  const delay: ExpressDelay = normalized.delay ?? 'normal';
+
+  await updateExpressLoginSetting(uuid, normalized.enabled, {
+    expressTargetDid: targetDid,
+    expressDelay: delay,
+  });
   revalidatePath('/[locale]/handles', 'page');
   revalidatePath('/[locale]/authentication', 'page');
   await refreshSession();
