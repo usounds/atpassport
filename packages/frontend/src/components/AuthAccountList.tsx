@@ -243,7 +243,8 @@ export function AuthAccountList({
                     durationMs: expressDelayMs,
                     paused,
                     domain,
-                    statusText: paused ? t('express_paused') : t('express_departing_to', { domain }),
+                    destinationText: t('express_destination', { domain }),
+                    statusText: paused ? t('express_paused') : t('express_auto_departing'),
                   }
             }
             portrait={<Avatar src={activeSelectedItem.profile?.avatar} className={visual.photo} radius="md" />}

@@ -10,7 +10,13 @@ export function PassportCard({ name, handle, pds, portrait, departure, pendingDe
   pds?: string;
   portrait?: ReactNode;
   departure?: { domain: string; date: string };
-  pendingDeparture?: { durationMs: number; paused?: boolean; domain?: string; statusText?: string };
+  pendingDeparture?: {
+    durationMs: number;
+    paused?: boolean;
+    domain?: string;
+    destinationText?: string;
+    statusText?: string;
+  };
   footer?: ReactNode;
 }) {
   const toMrz = (value?: string) => (value ?? '').toUpperCase().replace(/[^A-Z0-9.]/g, '<');
@@ -62,10 +68,15 @@ export function PassportCard({ name, handle, pds, portrait, departure, pendingDe
               <time>0000.00.00</time>
               <bdi dir="ltr">{pendingDeparture.domain || '\u00A0'}</bdi>
             </div>
-            {pendingDeparture.statusText && (
-              <p className={classes.pendingStatus} aria-live="polite">
-                {pendingDeparture.statusText}
-              </p>
+            {(pendingDeparture.destinationText || pendingDeparture.statusText) && (
+              <div className={classes.pendingStatus} aria-live="polite">
+                {pendingDeparture.destinationText && (
+                  <div className={classes.pendingDest}>{pendingDeparture.destinationText}</div>
+                )}
+                {pendingDeparture.statusText && (
+                  <div className={classes.pendingSub}>{pendingDeparture.statusText}</div>
+                )}
+              </div>
             )}
             <div className={classes.pendingRingWrap} aria-hidden="true">
               <svg viewBox="0 0 60 60" width={60} height={60} className={classes.pendingRingSvg}>
