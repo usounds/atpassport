@@ -6,34 +6,6 @@
 
 declare module "sst" {
   export interface Resource {
-    "AtPassportApp": {
-      "type": "sst.aws.Nextjs"
-      "url": string
-    }
-    "AtPassportSessions": {
-      "name": string
-      "type": "sst.aws.Dynamo"
-    }
-    "AtPassportRateLimits": {
-      "name": string
-      "type": "sst.aws.Dynamo"
-    }
-    "AtPassportShareTokens": {
-      "name": string
-      "type": "sst.aws.Dynamo"
-    }
-    "AtPassportVerifiedDomains": {
-      "name": string
-      "type": "sst.aws.Dynamo"
-    }
-    "NextServerActionsEncryptionKey": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "SessionSecret": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
   }
 }
 

@@ -26,7 +26,7 @@ jobs:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: ${{ github.ref == 'refs/heads/main' }}
 
@@ -47,7 +47,7 @@ jobs:
 
       - name: Install Node.js
         if: steps.filter.outputs.code == 'true' || github.ref_name == 'main'
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           cache: 'pnpm'
@@ -59,7 +59,7 @@ jobs:
 
       - name: Cache Next.js build and TypeScript info
         if: steps.filter.outputs.code == 'true' || github.ref_name == 'main'
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
             packages/frontend/.next/cache

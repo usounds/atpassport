@@ -147,6 +147,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: 6.1.1
         version: 6.1.1(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.1)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.35))(yaml@2.8.3))
+      '@vitest/coverage-v8':
+        specifier: ^4.1.12
+        version: 4.1.12(vitest@4.1.12)
       '@wxt-dev/module-react':
         specifier: ^1.2.2
         version: 1.2.2(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.1)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.35))(yaml@2.8.3))(wxt@0.21.5(esbuild@0.28.1)(eslint@9.39.5(jiti@2.7.0))(rolldown@1.5.1)(rollup@4.71.1)(typescript@6.0.3)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.1)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.35))(yaml@2.8.3))(web-ext@10.10.0(jiti@2.7.0)))
