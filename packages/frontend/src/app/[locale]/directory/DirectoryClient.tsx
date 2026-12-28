@@ -22,7 +22,7 @@ export default function DirectoryClient({ initialDomains, translations }: Direct
   useEffect(() => {
     const dids = initialDomains.map(d => d.verifiedByDid);
     if (dids.length === 0) return;
-    fetchProfiles(dids);
+    void fetchProfiles(dids);
   }, [initialDomains, fetchProfiles]);
 
   if (!initialDomains.length) return <Text ta="center" py="xl">{translations.no_domains}</Text>;

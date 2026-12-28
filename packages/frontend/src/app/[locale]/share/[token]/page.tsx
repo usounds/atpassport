@@ -47,7 +47,7 @@ export default function ShareSyncPage({ params }: PageProps) {
         }
       }
     }
-    validate();
+    void validate();
     return () => {
       active = false;
     };

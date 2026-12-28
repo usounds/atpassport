@@ -76,7 +76,7 @@ export default $config({
       },
     });
 
-    new sst.aws.Nextjs("AtPassportApp", {
+    const app = new sst.aws.Nextjs("AtPassportApp", {
       path: ".",
       openNextVersion: "4.2.2",
       link: [table, shareTokensTable, verifiedDomainsTable, rateLimitsTable, sessionSecret, nextServerActionsEncryptionKey],
@@ -143,6 +143,8 @@ export default $config({
         cert: "arn:aws:acm:us-east-1:036820509199:certificate/5fcb00ba-ef88-4d6f-b909-21a1237ac677"
       } : undefined,
     });
+
+    return { url: app.url };
   },
 });
 

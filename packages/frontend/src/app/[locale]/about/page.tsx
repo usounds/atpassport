@@ -77,15 +77,16 @@ function BlueskyEmbed({ raw }: { raw: string }) {
     let previous: string;
     do {
       previous = text;
-      text = text.replace(/<[^>]+>/g, '');
+      text = text.replace(/<[^<>]+>/g, '');
     } while (text !== previous);
     fallbackText = text.replace(/\[image or embed\]/g, '').trim();
   }
 
   // Extract link or construct from URI
-  const linkMatch = raw.match(/href="([^"]+ref_src=embed[^"]*)"/);
+  const embedUrl = Array.from(raw.matchAll(/href="([^"]*)"/g), (match) => match[1])
+    .find((url) => url.includes('ref_src=embed'));
   const postUrl =
-    linkMatch?.[1] ||
+    embedUrl ||
     (uri.startsWith('at://')
       ? `https://bsky.app/profile/${uri.replace('at://', '').replace('/app.bsky.feed.post/', '/post/')}`
       : undefined);
