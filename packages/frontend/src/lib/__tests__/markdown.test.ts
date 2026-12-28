@@ -55,4 +55,11 @@ describe('Markdown Library', () => {
     expect(fs.existsSync).toHaveBeenCalledTimes(1);
     expect(fs.existsSync).toHaveBeenCalledWith(expect.stringContaining('src/content/about/en.md'));
   });
+
+  it('should throw without reading when an allowlisted file does not exist', async () => {
+    vi.mocked(fs.existsSync).mockReturnValue(false);
+
+    await expect(getMarkdownContent('about', 'en')).rejects.toThrow('Content not found for about');
+    expect(fs.readFileSync).not.toHaveBeenCalled();
+  });
 });
