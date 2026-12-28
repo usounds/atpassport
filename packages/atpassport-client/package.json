@@ -76,7 +76,7 @@
     "eslint": "^9.39.5",
     "eslint-plugin-react": "^7.37.5",
     "jsdom": "^31.3.0",
-    "picomatch": "4.0.7",
+    "picomatch": "^4.0.7",
     "react": "19.3.1",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3",
