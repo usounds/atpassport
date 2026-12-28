@@ -162,6 +162,7 @@ jobs:
           path: |
             packages/atpassport-extension/.output/*-firefox.zip
             packages/atpassport-extension/.output/*-sources.zip
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
 
@@ -372,6 +373,7 @@ jobs:
         with:
           name: atpassport-extension-chrome
           path: packages/atpassport-extension/.output/*-chrome.zip
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
 
