@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { db, SESSION_TABLE_NAME, VERIFIED_DOMAINS_TABLE_NAME } from '../db';
 import { 
-  PutCommand, GetCommand, DeleteCommand, QueryCommand, UpdateCommand,
+  PutCommand, GetCommand, DeleteCommand, QueryCommand, UpdateCommand, TransactWriteCommand,
   type GetCommandOutput, type QueryCommandOutput 
 } from '@aws-sdk/lib-dynamodb';
 
@@ -170,5 +170,55 @@ describe('Database Library (Stub)', () => {
       expect(e.message).toContain('Unknown Error');
     }
     sendSpy.mockRestore();
+  });
+
+  it('should swap sortOrder atomically via TransactWriteCommand and reject invalid/stale transactions', async () => {
+    await db.send(new PutCommand({ TableName: SESSION_TABLE_NAME, Item: { uuid: 'u-tx', did: 'd1', sortOrder: 0 } }));
+    await db.send(new PutCommand({ TableName: SESSION_TABLE_NAME, Item: { uuid: 'u-tx', did: 'd2', sortOrder: 1 } }));
+
+    await db.send(new TransactWriteCommand({
+      TransactItems: [
+        {
+          Update: {
+            TableName: SESSION_TABLE_NAME,
+            Key: { uuid: 'u-tx', did: 'd1' },
+            UpdateExpression: 'SET sortOrder = :next',
+            ExpressionAttributeValues: { ':current': 0, ':next': 1 },
+          },
+        },
+        {
+          Update: {
+            TableName: SESSION_TABLE_NAME,
+            Key: { uuid: 'u-tx', did: 'd2' },
+            UpdateExpression: 'SET sortOrder = :next',
+            ExpressionAttributeValues: { ':current': 1, ':next': 0 },
+          },
+        },
+      ],
+    }));
+
+    const d1 = await db.send(new GetCommand({ TableName: SESSION_TABLE_NAME, Key: { uuid: 'u-tx', did: 'd1' } })) as GetCommandOutput;
+    const d2 = await db.send(new GetCommand({ TableName: SESSION_TABLE_NAME, Key: { uuid: 'u-tx', did: 'd2' } })) as GetCommandOutput;
+    expect(d1.Item!.sortOrder).toBe(1);
+    expect(d2.Item!.sortOrder).toBe(0);
+
+    // Stale sortOrder should reject without changing rows
+    await expect(db.send(new TransactWriteCommand({
+      TransactItems: [
+        {
+          Update: {
+            TableName: SESSION_TABLE_NAME,
+            Key: { uuid: 'u-tx', did: 'd1' },
+            UpdateExpression: 'SET sortOrder = :next',
+            ExpressionAttributeValues: { ':current': 0, ':next': 1 },
+          },
+        },
+      ],
+    }))).rejects.toThrow('Handle order changed');
+
+    // Unsupported transaction (missing Update or wrong table)
+    await expect(db.send(new TransactWriteCommand({
+      TransactItems: [{ Put: { TableName: SESSION_TABLE_NAME, Item: {} } }],
+    }))).rejects.toThrow('Unsupported transaction');
   });
 });

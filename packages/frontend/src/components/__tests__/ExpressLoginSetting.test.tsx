@@ -131,4 +131,48 @@ describe('ExpressLoginSetting', () => {
     });
     expect(toggle).toBeChecked();
   });
+
+  it('queues rapid updates sequentially and syncs when props change', async () => {
+    let resolveFirst!: (val: boolean) => void;
+    vi.mocked(actions.updateExpressLoginAction)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
+      .mockResolvedValueOnce(true);
+
+    const { rerender } = render(
+      <ExpressLoginSetting
+        initialEnabled={true}
+        initialTargetDid="did:plc:one"
+        initialDelay="normal"
+        handles={twoHandles}
+      />,
+    );
+
+    // Clicking already-selected delay should be a no-op
+    fireEvent.click(screen.getByText('Normal (2s)'));
+    expect(actions.updateExpressLoginAction).not.toHaveBeenCalled();
+
+    // Trigger toggle off (in-flight), then toggle back on while in-flight (queued)
+    const toggle = screen.getByRole('switch');
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+
+    await act(async () => {
+      resolveFirst(true);
+    });
+
+    await waitFor(() => {
+      expect(actions.updateExpressLoginAction).toHaveBeenCalledTimes(2);
+    });
+
+    // Prop updates should synchronize displayed state
+    rerender(
+      <ExpressLoginSetting
+        initialEnabled={true}
+        initialTargetDid="did:plc:two"
+        initialDelay="long"
+        handles={twoHandles}
+      />,
+    );
+    expect(screen.getByLabelText('Target handle')).toHaveValue('@two.bsky.social');
+  });
 });

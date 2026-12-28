@@ -409,4 +409,42 @@ describe('RegisterForm', () => {
     fireEvent.change(input, { target: { value: 'new' } });
     expect(screen.queryByText('fail')).not.toBeInTheDocument();
   });
+
+  it('auto-expands on ?register=1, handles ArrowUp/Escape, and tolerates typeahead errors', async () => {
+    const originalSearch = window.location.search;
+    window.history.replaceState({}, '', '/?register=1');
+    try {
+      render(<RegisterForm handleCount={1} ledger />);
+
+      const input = await screen.findByRole('textbox', { name: /handle/i });
+
+      // ArrowUp wraps to the last suggestion and Enter selects it
+      await act(async () => {
+        fireEvent.change(input, { target: { value: 'ali' } });
+      });
+      await screen.findByRole('listbox');
+      fireEvent.keyDown(input, { key: 'ArrowUp' });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(input).toHaveValue('alice.example.com');
+
+      // Exact handle match suppresses suggestions
+      await act(async () => {
+        fireEvent.change(input, { target: { value: 'alice.bsky.social' } });
+      });
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+      // Typeahead failure falls back gracefully
+      vi.mocked(publicAgent.get).mockRejectedValueOnce(new Error('network'));
+      await act(async () => {
+        fireEvent.change(input, { target: { value: 'failquery' } });
+      });
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+      // Escape with no suggestions collapses the expanded form
+      fireEvent.keyDown(input, { key: 'Escape' });
+      expect(screen.queryByRole('textbox', { name: /handle/i })).not.toBeInTheDocument();
+    } finally {
+      window.history.replaceState({}, '', originalSearch || '/');
+    }
+  });
 });

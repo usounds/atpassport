@@ -49,9 +49,33 @@ jobs:
 
       - name: Generate coverage reports
         run: |
-          pnpm --filter frontend exec vitest run --coverage --coverage.reporter=lcov --coverage.include="src/**" --coverage.exclude="src/**/__tests__/**,src/**/__test__/**,src/test/**,src/**/*.test.*,src/**/*.spec.*"
+          pnpm --filter frontend exec vitest run --coverage --coverage.reporter=lcov \
+            --coverage.include="src/**/*.{ts,tsx,js,jsx}" \
+            --coverage.exclude="src/**/__tests__/**" \
+            --coverage.exclude="src/**/__test__/**" \
+            --coverage.exclude="src/test/**" \
+            --coverage.exclude="src/lexicons/**" \
+            --coverage.exclude="src/**/*.test.*" \
+            --coverage.exclude="src/**/*.spec.*"
           pnpm --filter "@atpassport/client" exec vitest run --coverage --coverage.reporter=lcov
-          pnpm --filter atpassport-extension exec vitest run --coverage --coverage.reporter=lcov --coverage.include="src/**" --coverage.exclude="src/**/__tests__/**,src/**/__test__/**,src/test/**,src/**/*.test.*,src/**/*.spec.*"
+          pnpm --filter atpassport-extension exec vitest run --coverage --coverage.reporter=lcov \
+            --coverage.include="src/**/*.{ts,tsx,js,jsx}" \
+            --coverage.exclude="src/**/__tests__/**" \
+            --coverage.exclude="src/**/__test__/**" \
+            --coverage.exclude="src/test/**" \
+            --coverage.exclude="src/**/*.test.*" \
+            --coverage.exclude="src/**/*.spec.*"
+          node -e '
+            const fs = require("node:fs");
+            for (const dir of ["packages/frontend", "packages/atpassport-client", "packages/atpassport-extension"]) {
+              const p = `${dir}/coverage/lcov.info`;
+              const content = fs.readFileSync(p, "utf8");
+              const normalized = content
+                .replace(/^SF:.*?(packages\/[^/]+\/)/gm, "SF:$1")
+                .replace(/^SF:(?:\.\/)?(?!packages\/)/gm, `SF:${dir}/`);
+              fs.writeFileSync(p, normalized);
+            }
+          '
 
       - name: Cache SonarQube packages
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
