@@ -1,9 +1,30 @@
 import fs from 'fs';
-import path from 'path';
 import { load } from 'js-yaml';
 
-function parseMarkdownFile(filePath: string) {
-  const source = fs.readFileSync(filePath, 'utf8');
+const ALLOWED_SLUGS = new Set(['about', 'developers-guide', 'privacy', 'terms']);
+
+function readStaticMarkdown(key: string): string | null {
+  try {
+    switch (key) {
+      case 'about:en': return fs.readFileSync('src/content/about/en.md', 'utf8');
+      case 'about:ja': return fs.readFileSync('src/content/about/ja.md', 'utf8');
+      case 'developers-guide:en': return fs.readFileSync('src/content/developers-guide/en.md', 'utf8');
+      case 'developers-guide:ja': return fs.readFileSync('src/content/developers-guide/ja.md', 'utf8');
+      case 'privacy:en': return fs.readFileSync('src/content/privacy/en.md', 'utf8');
+      case 'privacy:ja': return fs.readFileSync('src/content/privacy/ja.md', 'utf8');
+      case 'terms:en': return fs.readFileSync('src/content/terms/en.md', 'utf8');
+      case 'terms:ja': return fs.readFileSync('src/content/terms/ja.md', 'utf8');
+      default: return null;
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return null;
+    }
+    throw error;
+  }
+}
+
+function parseMarkdownSource(source: string) {
   const match = source.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
 
   if (!match) {
@@ -17,24 +38,19 @@ function parseMarkdownFile(filePath: string) {
 }
 
 export async function getMarkdownContent(slug: string, locale: string) {
-  const sanitizedSlug = slug.replace(/[^a-zA-Z0-9_-]/g, '');
-  const sanitizedLocale = locale.replace(/[^a-zA-Z0-9_-]/g, '');
-
-  let fullPath = path.join(process.cwd(), `src/content/${sanitizedSlug}/${sanitizedLocale}.md`);
-  
-  if (!fs.existsSync(fullPath)) {
-    fullPath = path.join(process.cwd(), `src/content/${sanitizedSlug}/en.md`);
-    if (!fs.existsSync(fullPath)) {
-      throw new Error(`Content not found for ${slug}`);
-    }
+  if (!ALLOWED_SLUGS.has(slug)) {
+    throw new Error(`Content not found for ${slug}`);
   }
 
-  const contentDir = path.join(process.cwd(), 'src/content');
-  if (!fullPath.startsWith(contentDir)) {
-    throw new Error(`Invalid content path: ${slug}`);
+  const source =
+    readStaticMarkdown(`${slug}:${locale}`) ??
+    (locale === 'en' ? null : readStaticMarkdown(`${slug}:en`));
+
+  if (source === null) {
+    throw new Error(`Content not found for ${slug}`);
   }
 
-  const { data, content } = parseMarkdownFile(fullPath);
+  const { data, content } = parseMarkdownSource(source);
 
   return {
     data: data as { title: string; last_updated: string },

@@ -27,6 +27,24 @@ interface ExampleAppClientProps {
   initialError?: string | null;
 }
 
+function toSameOriginPath(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    const isAllowedProtocol =
+      parsed.protocol === 'https:' ||
+      (window.location.hostname === 'localhost' && parsed.protocol === 'http:');
+    if (!isAllowedProtocol || parsed.origin !== window.location.origin) {
+      return null;
+    }
+    const relativePath = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    return relativePath.startsWith('/') && !relativePath.startsWith('//')
+      ? relativePath
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function ExampleAppClient({ locale, initialResult, initialError = null }: ExampleAppClientProps) {
   const t = useTranslations('Example');
   const router = useRouter();
@@ -65,11 +83,11 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
     });
     const { url, atpstate } = atp.generateAuthUrl(getParamsObj());
     setAtpstateCookie(atpstate, atpstateCookieOptions(window.location.protocol));
-    // Allow http on localhost for development/testing
-    if (url.startsWith('https://') || (window.location.hostname === 'localhost' && url.startsWith('http://'))) {
-      window.location.href = url;
+    const nextPath = toSameOriginPath(url);
+    if (nextPath) {
+      router.push(nextPath);
     } else {
-      console.error('Invalid redirect URL (HTTPS required):', url);
+      console.error('Invalid redirect URL (same-origin HTTPS required):', url);
     }
   };
 
@@ -99,11 +117,11 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
     });
     const { url, atpstate } = atp.generateAddUrl(suggestHandle, getParamsObj());
     setAtpstateCookie(atpstate, atpstateCookieOptions(window.location.protocol));
-    // Allow http on localhost for development/testing
-    if (url.startsWith('https://') || (window.location.hostname === 'localhost' && url.startsWith('http://'))) {
-      window.location.href = url;
+    const nextPath = toSameOriginPath(url);
+    if (nextPath) {
+      router.push(nextPath);
     } else {
-      console.error('Invalid redirect URL (HTTPS required):', url);
+      console.error('Invalid redirect URL (same-origin HTTPS required):', url);
     }
   };
 

@@ -25,6 +25,14 @@ const CLOSE_HTML_BY_LOCALE = new Map<string, string>([
   ["fr", ["<!doctype html>", "<html lang=\"fr\">", CLOSE_HEAD_AND_BODY].join("\n")],
   ["es", ["<!doctype html>", "<html lang=\"es\">", CLOSE_HEAD_AND_BODY].join("\n")],
 ]);
+const REDIRECT_PATH_BY_LOCALE = new Map<string, string>([
+  ["en", "/en/handles?fedcm=1"],
+  ["ja", "/ja/handles?fedcm=1"],
+  ["pt", "/pt/handles?fedcm=1"],
+  ["de", "/de/handles?fedcm=1"],
+  ["fr", "/fr/handles?fedcm=1"],
+  ["es", "/es/handles?fedcm=1"],
+]);
 
 export async function GET(
   request: NextRequest,
@@ -57,8 +65,8 @@ export async function GET(
   }
 
   const origin = getPublicRequestOrigin(request);
-  const redirectUrl = new URL(`/${effectiveLocale}/handles`, origin);
-  redirectUrl.searchParams.set("fedcm", "1");
+  const redirectPath = REDIRECT_PATH_BY_LOCALE.get(effectiveLocale) ?? "/en/handles?fedcm=1";
+  const redirectUrl = new URL(redirectPath, origin);
   const response = NextResponse.redirect(redirectUrl);
   if (uuid && (await getAssociations(uuid)).length > 0) {
     response.headers.set("Set-Login", "logged-in");

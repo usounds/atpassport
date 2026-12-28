@@ -11,6 +11,7 @@ import { Header } from '@/components/Header';
 import { MantineScript } from '@/components/MantineScript';
 import { Footer } from '@/components/Footer';
 import { FedCmSessionMigration } from '@/components/FedCmSessionMigration';
+import { serializeJsonLd } from '@/lib/seo';
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
 import "./globals.css";
@@ -107,31 +108,27 @@ export default async function RootLayout({
     <html lang={locale} suppressHydrationWarning>
       <head>
         <MantineScript defaultColorScheme={colorScheme} nonce={nonce} />
-        <script
-          nonce={nonce}
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              "@context": "https://schema.org",
-              "@type": "WebApplication",
-              "name": "@passport",
-              "url": "https://atpassport.net",
-              "description": "Handle management and authentication assistant for the atproto ecosystem.",
-              "applicationCategory": "Utility",
-              "operatingSystem": "Web, Chrome, Firefox",
-              "offers": {
-                "@type": "Offer",
-                "price": "0",
-                "priceCurrency": "USD"
-              },
-              "author": {
-                "@type": "Person",
-                "name": "usounds.work",
-                "url": "https://usounds.work"
-              }
-            })
-          }}
-        />
+        <script nonce={nonce} type="application/ld+json">
+          {serializeJsonLd({
+            '@context': 'https://schema.org',
+            '@type': 'WebApplication',
+            name: '@passport',
+            url: 'https://atpassport.net',
+            description: 'Handle management and authentication assistant for the atproto ecosystem.',
+            applicationCategory: 'Utility',
+            operatingSystem: 'Web, Chrome, Firefox',
+            offers: {
+              '@type': 'Offer',
+              price: '0',
+              priceCurrency: 'USD',
+            },
+            author: {
+              '@type': 'Person',
+              name: 'usounds.work',
+              url: 'https://usounds.work',
+            },
+          })}
+        </script>
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} ${displayFont.variable}`}>
         <NextIntlClientProvider messages={messages}>

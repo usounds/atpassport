@@ -47,5 +47,11 @@ describe('Static markdown pages (Privacy, Terms, Developers Guide)', () => {
     const gUi = await GuidePage({ params: Promise.resolve({ locale: 'en' }) });
     rerender(gUi);
     expect(screen.getByRole('heading', { name: 'Guide', level: 2 })).toBeInTheDocument();
+
+    const jsonLdScript = document.querySelector('script[type="application/ld+json"]');
+    expect(jsonLdScript).not.toBeNull();
+    const jsonLd = JSON.parse(jsonLdScript?.textContent ?? '{}');
+    expect(jsonLd['@type']).toBe('FAQPage');
+    expect(jsonLd.mainEntity).toHaveLength(3);
   });
 });
