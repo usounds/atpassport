@@ -22,6 +22,7 @@ export function AssociationItem({
   onRefresh,
   isFirst,
   isLast,
+  disabled,
   index = 0
 }: {
   item: AssociationWithProfile;
@@ -31,6 +32,7 @@ export function AssociationItem({
   onRefresh?: () => void;
   isFirst?: boolean;
   isLast?: boolean;
+  disabled?: boolean;
   index?: number;
 }) {
   const t = useTranslations('Home');
@@ -85,7 +87,6 @@ export function AssociationItem({
     touchSessionAction();
   };
 
-  const [menuOpened, setMenuOpened] = useState(false);
   const displayName = item.profile?.displayName || item.handle;
   const avatar = item.profile?.avatar;
 
@@ -108,23 +109,22 @@ export function AssociationItem({
               padding="sm"
               radius={0}
               onClick={handleCardClick}
-              className={`picker-item ${!menuOpened ? 'picker-item-hoverable picker-item-scale' : ''}`}
+              className="picker-item"
               style={{
                 backgroundColor: 'transparent',
-                border: 'none',
-                cursor: 'pointer'
+                border: 'none'
               }}
             >
               <Group wrap="nowrap" justify="space-between" align="center" style={{ minWidth: 0 }}>
                 <Group wrap="nowrap" gap="md" align="center" style={{ flex: 1, minWidth: 0 }}>
-                  <Avatar src={avatar} radius="xl" size="md" />
+                  <Avatar src={avatar} radius="md" size={46} />
                   <Box style={{ flex: 1, overflow: 'hidden', minWidth: 0 }}>
-                    <Text fw={500} size="sm" truncate="end">{displayName}</Text>
-                    <Text size="xs" c="dimmed" truncate="end">
+                    <Text fw={700} size="md" truncate="end">{displayName}</Text>
+                    <Text size="sm" c="var(--mantine-color-anchor)" truncate="end">
                       @{item.handle}
                     </Text>
-                    <Text fz={10} lh={1.2} pb={1} c="dimmed" truncate="end" style={{ opacity: 0.8 }}>
-                      PDS:{pdsHostname}
+                    <Text fz={11} lh={1.4} pb={1} c="light-dark(#586678, #b6c2d3)" truncate="end">
+                      PDS: {pdsHostname}
                     </Text>
                   </Box>
                 </Group>
@@ -135,11 +135,9 @@ export function AssociationItem({
                     width={200}
                     position="bottom-end"
                     radius="md"
-                    opened={menuOpened}
-                    onChange={setMenuOpened}
                   >
                     <Menu.Target>
-                      <ActionIcon variant="subtle" color="gray" size="lg" radius="md" loading={isUpdating}>
+                      <ActionIcon disabled={disabled} aria-label={`${t('manage_handle')} @${item.handle}`} variant="subtle" color="gray" size="lg" radius="md" loading={isUpdating}>
                         <IconDotsVertical size={20} />
                       </ActionIcon>
                     </Menu.Target>

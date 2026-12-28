@@ -6,7 +6,7 @@
     "message": "@passportで管理しているハンドルを簡単に自動入力・コピーできます。"
   },
   "loginRequired": {
-    "message": "@passportのサイトにて利用登録・ログインをしてください。"
+    "message": "ハンドルを登録して始める"
   },
   "fetchError": {
     "message": "ハンドルの取得に失敗しました"
@@ -27,7 +27,7 @@
     "message": "通信エラーが発生しました ($1)"
   },
   "noHandles": {
-    "message": "ハンドルが登録されていません"
+    "message": "最初のハンドルを登録しましょう"
   },
   "retry": {
     "message": "再試行"
@@ -45,6 +45,9 @@
     "message": "読み込み中..."
   },
   "footerNote": {
-    "message": "追加・変更は@passportのサイトから"
+    "message": "ハンドル一覧を開く"
+  },
+  "copyFailed": {
+    "message": "入力・コピーができませんでした"
   }
 }

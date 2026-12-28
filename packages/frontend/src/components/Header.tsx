@@ -4,17 +4,23 @@ import { useState, useEffect } from 'react';
 import { Container, Group, Title, Burger, Drawer, Stack, ActionIcon, Menu, useMantineColorScheme } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useTranslations, useLocale } from 'next-intl';
-import Image from 'next/image';
+import { BrandIcon } from './BrandIcon';
 import { Link, usePathname, useRouter } from '@/i18n/routing';
-import { Languages, Sun, Moon, Info, Compass, FileText, Shield, ChevronRight } from 'lucide-react';
+import { Languages, Sun, Moon, Info, LayoutGrid, Code, List, ChevronRight, type LucideIcon } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import classes from './Header.module.css';
 
-const links = [
-  { link: '/about', labelKey: 'about', contentOnly: true },
-  { link: '/directory', labelKey: 'directory' },
-  { link: '/terms', labelKey: 'terms', contentOnly: true },
-  { link: '/privacy', labelKey: 'privacy', contentOnly: true },
+const links: {
+  link: string;
+  labelKey: 'handles' | 'about' | 'directory' | 'guide';
+  descKey: 'handles_desc' | 'about_desc' | 'directory_desc' | 'guide_desc';
+  icon: LucideIcon;
+  contentOnly?: boolean;
+}[] = [
+  { link: '/handles', labelKey: 'handles', descKey: 'handles_desc', icon: List },
+  { link: '/about', labelKey: 'about', descKey: 'about_desc', icon: Info, contentOnly: true },
+  { link: '/directory', labelKey: 'directory', descKey: 'directory_desc', icon: LayoutGrid },
+  { link: '/developers/guide', labelKey: 'guide', descKey: 'guide_desc', icon: Code, contentOnly: true },
 ];
 
 const contentLocales = ['en', 'ja'];
@@ -75,7 +81,7 @@ export function Header() {
   const languagePicker = (
     <Menu shadow="md" width={140} position="bottom-end" transitionProps={{ transition: 'pop-top-right' }}>
       <Menu.Target>
-        <ActionIcon variant="light" color="gray" size="lg" radius="md" aria-label="change_language">
+        <ActionIcon variant="light" color="gray" size="lg" radius="md" aria-label={tNav('change_language')}>
           <Languages size={20} strokeWidth={1.5} />
         </ActionIcon>
       </Menu.Target>
@@ -135,6 +141,7 @@ export function Header() {
         key={link.labelKey}
         href={link.link}
         locale={targetLocale}
+        prefetch={false}
         className={`${classes.link} ${isActive ? classes.linkActive : ''}`}
         onClick={close}
         data-active={isActive || undefined}
@@ -147,17 +154,14 @@ export function Header() {
   const drawerItems = links.map((link) => {
     const isActive = pathname === link.link;
     const targetLocale = link.contentOnly && !isContentLocale(locale) ? 'en' : locale;
-    
-    let Icon = Info;
-    if (link.labelKey === 'directory') Icon = Compass;
-    if (link.labelKey === 'terms') Icon = FileText;
-    if (link.labelKey === 'privacy') Icon = Shield;
+    const Icon = link.icon;
 
     return (
       <Link
         key={link.labelKey}
         href={link.link}
         locale={targetLocale}
+        prefetch={false}
         className={`${classes.drawerLink} ${isActive ? classes.drawerLinkActive : ''}`}
         onClick={close}
         data-active={isActive || undefined}
@@ -169,12 +173,7 @@ export function Header() {
             </div>
             <Stack gap={2}>
               <span className={classes.drawerLinkLabel}>{tNav(link.labelKey)}</span>
-              <span className={classes.drawerLinkDesc}>
-                {link.labelKey === 'about' && (locale === 'ja' ? 'AtPassportについて知る' : 'Learn more about @passport')}
-                {link.labelKey === 'directory' && (locale === 'ja' ? '登録済みの公開ドメイン一覧' : 'Browse verified public domains')}
-                {link.labelKey === 'terms' && (locale === 'ja' ? 'サービス利用規約' : 'Read terms of service')}
-                {link.labelKey === 'privacy' && (locale === 'ja' ? '個人情報保護方針' : 'Read privacy policy')}
-              </span>
+              <span className={classes.drawerLinkDesc}>{tNav(link.descKey)}</span>
             </Stack>
           </Group>
           <ChevronRight size={16} className={classes.drawerArrow} />
@@ -187,8 +186,8 @@ export function Header() {
     <header className={classes.header}>
       {/* 以前は size="sm" 定義でしたが、項目が増えたため wider な "lg" に変更 */}
       <Container size="lg" className={classes.inner}>
-        <Link href="/" className={classes.logo}>
-          <Image src="/icon128.svg" alt="logo" width={24} height={24} style={{ position: 'relative', top: '2px' }} priority />
+        <Link href="/" prefetch={false} className={classes.logo}>
+          <BrandIcon size={24} style={{ position: 'relative', top: '2px' }} />
           <Title order={3} fw={700} m={0} style={{ lineHeight: 1 }}>{t('title')}</Title>
         </Link>
 
@@ -209,7 +208,7 @@ export function Header() {
             opened={opened}
             onClick={toggle}
             size="sm"
-            aria-label="Toggle navigation"
+            aria-label={tNav('toggle_navigation')}
           />
         </Group>
 
@@ -238,7 +237,7 @@ export function Header() {
             </Stack>
             <Stack gap="xs" style={{ borderTop: '1px solid light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.06))', paddingTop: 'var(--mantine-spacing-md)' }}>
               <Group gap="xs" justify="center">
-                <Image src="/icon128.svg" alt="logo" width={18} height={18} />
+                <BrandIcon size={18} />
                 <span style={{ fontSize: '12px', fontWeight: 600, color: 'light-dark(var(--mantine-color-gray-6), var(--mantine-color-dark-3))' }}>
                   AtPassport
                 </span>

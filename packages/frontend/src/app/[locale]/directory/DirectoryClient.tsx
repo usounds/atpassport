@@ -1,15 +1,17 @@
 'use client';
 
-import { SimpleGrid, Card, Stack, Group, Box, Title, Divider, Avatar, Anchor, Paper, Text } from '@mantine/core';
+import { Group, Title, Avatar, Anchor, Text } from '@mantine/core';
 import { IconShieldCheck as TablerShieldCheck } from '@tabler/icons-react';
 import { useEffect } from 'react';
 import { useProfileStore } from '@/lib/profile-store';
+import styles from './Directory.module.css';
 import type { VerifiedDomain } from '@/lib/security';
 
 interface DirectoryClientProps {
   initialDomains: VerifiedDomain[];
   translations: {
     no_domains: string;
+    verified_by: string;
   };
 }
 
@@ -23,72 +25,37 @@ export default function DirectoryClient({ initialDomains, translations }: Direct
     fetchProfiles(dids);
   }, [initialDomains, fetchProfiles]);
 
+  if (!initialDomains.length) return <Text ta="center" py="xl">{translations.no_domains}</Text>;
+
   return (
-    <Stack gap="xl">
-      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-        {initialDomains.map((domain, index) => {
-          const profile = profiles[domain.verifiedByDid];
-          return (
-            <Card 
-              key={domain.domain} 
-              className={`premium-card animate-slide-in stagger-${Math.min((index % 10) + 1, 10)}`}
-              padding="md" 
-              radius="lg"
-              bg="transparent"
-              style={{ overflow: 'visible' }}
-            >
-              <Stack gap="xs">
-                <Group justify="space-between" align="center" wrap="nowrap">
-                  <Box style={{ flex: 1, minWidth: 0 }}>
-                    <Title order={5} style={{ 
-                      wordBreak: 'break-all', 
-                      fontSize: '1rem',
-                      letterSpacing: '0.01em'
-                    }}>
-                      {domain.domain}
-                    </Title>
-                  </Box>
-                  <TablerShieldCheck 
-                    size={20} 
-                    color="var(--mantine-color-blue-6)" 
-                    style={{ filter: 'drop-shadow(0 0 6px rgba(34, 139, 230, 0.2))' }}
-                  />
-                </Group>
-
-                <Divider variant="dashed" opacity={0.3} />
-
-                <Group gap="xs" align="center" wrap="nowrap">
-                  <Avatar 
-                    src={profile?.avatar} 
-                    radius="md" 
-                    size="sm" 
-                    style={{ border: '2px solid var(--mantine-color-white)' }}
-                  />
-                  <Box style={{ flex: 1, minWidth: 0 }}>
-                    <Anchor
-                      href={`https://bsky.app/profile/${profile?.handle || domain.verifiedByDid}`}
-                      target="_blank"
-                      size="xs"
-                      fw={700}
-                      truncate="end"
-                      display="block"
-                      c="blue.7"
-                    >
-                      @{profile?.handle || domain.verifiedByDid}
-                    </Anchor>
-                  </Box>
-                </Group>
-              </Stack>
-            </Card>
-          );
-        })}
-      </SimpleGrid>
-
-      {initialDomains.length === 0 && (
-        <Paper p="xl" withBorder ta="center" radius="lg">
-          <Text c="dimmed" size="sm">{translations.no_domains}</Text>
-        </Paper>
-      )}
-    </Stack>
+    <div className={styles.grid}>
+      {initialDomains.map(domain => {
+        const profile = profiles[domain.verifiedByDid];
+        return (
+          <article key={domain.domain} className={styles.card}>
+            <Group wrap="nowrap" justify="space-between" gap="xs" mb="sm">
+              <Title order={2} size="h4" dir="ltr">{domain.domain}</Title>
+              <span className={styles.seal} aria-hidden>
+                <TablerShieldCheck size={19} />
+              </span>
+            </Group>
+            <Group wrap="nowrap" className={styles.owner} gap={8}>
+              <Avatar src={profile?.avatar} radius="xl" size={26} />
+              <Text size="xs" style={{ flexShrink: 0 }}>{translations.verified_by}</Text>
+              <Anchor
+                href={`https://bsky.app/profile/${domain.verifiedByDid}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                size="sm"
+                truncate="end"
+                title={profile?.handle ? `@${profile.handle}` : domain.verifiedByDid}
+              >
+                {profile?.handle ? `@${profile.handle}` : domain.verifiedByDid}
+              </Anchor>
+            </Group>
+          </article>
+        );
+      })}
+    </div>
   );
 }

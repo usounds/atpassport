@@ -28,7 +28,7 @@ const faqItems: Record<string, Array<{ question: string; answer: string }>> = {
     },
     {
       question: 'Do I need the @atpassport/client library?',
-      answer: 'No. The TypeScript client library is recommended for React apps, but the same flow can be implemented with a direct redirect to the @passport authentication endpoint.',
+      answer: 'No. The TypeScript client library is recommended, but the same flow can be implemented with a direct redirect to the @passport authentication endpoint.',
     },
     {
       question: 'Why should I verify my domain?',
@@ -42,7 +42,7 @@ const faqItems: Record<string, Array<{ question: string; answer: string }>> = {
     },
     {
       question: '@atpassport/clientライブラリは必須ですか？',
-      answer: '必須ではありません。ReactアプリではTypeScriptクライアントライブラリの利用を推奨しますが、@passportの認証エンドポイントへの直接リダイレクトでも同じ流れを実装できます。',
+      answer: '必須ではありません。TypeScriptクライアントライブラリの利用を推奨しますが、@passportの認証エンドポイントへの直接リダイレクトでも同じ流れを実装できます。',
     },
     {
       question: 'なぜドメイン確認が必要ですか？',
@@ -194,9 +194,9 @@ export default async function DeveloperGuidePage({
                     const finalHref = href?.replace(/^https:\/\/(dev\.)?atpassport\.net(\/[a-z]{2})?/, '') || '';
 
                     if (isInternal && href) {
-                      return <Link href={finalHref as "/"} style={{ color: 'var(--mantine-color-blue-6)' }}>{children}</Link>;
+                      return <Link href={finalHref as "/"} style={{ color: 'var(--mantine-color-anchor)' }}>{children}</Link>;
                     }
-                    return <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-blue-6)' }}>{children}</a>;
+                    return <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-anchor)' }}>{children}</a>;
                   },
                 }}
               >

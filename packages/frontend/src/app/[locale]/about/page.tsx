@@ -250,9 +250,9 @@ export default async function AboutPage({
                     const finalHref = href?.replace(/^https:\/\/(dev\.)?atpassport\.net(\/[a-z]{2})?/, '') || '';
                     
                     if (isInternal && href) {
-                      return <Link href={finalHref as "/"} style={{ color: 'var(--mantine-color-blue-6)' }}>{children}</Link>;
+                      return <Link href={finalHref as "/"} style={{ color: 'var(--mantine-color-anchor)' }}>{children}</Link>;
                     }
-                    return <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-blue-6)' }}>{children}</a>;
+                    return <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-anchor)' }}>{children}</a>;
                   },
                   blockquote: ({ children }) => (
                     <div style={{ '--markdown-p-margin': '0px' } as React.CSSProperties}>
@@ -300,7 +300,7 @@ export default async function AboutPage({
                   "name": locale === 'ja' ? "セキュリティやプライバシーは安全ですか？" : "Is it secure and private?",
                   "acceptedAnswer": {
                     "@type": "Answer",
-                    "text": locale === 'ja' ? "はい。@passportは公開情報であるハンドル（例: @alice.bsky.social）のみを保存します。パスワード、秘密鍵、JWTトークンなどの機密情報は一切サーバーに保存されないため、安心してご利用いただけます。" : "Yes. @passport only stores your public handle (e.g., @alice.bsky.social). Sensitive information such as passwords, private keys, or JWT tokens are never stored on our servers."
+                    "text": locale === 'ja' ? "@passport はハンドルと、それに紐づく DID・PDS の情報を保存します。パスワードは預かりません。" : "@passport stores your handle, DID and PDS address. Your password stays with your PDS."
                   }
                 },
                 {
@@ -316,7 +316,7 @@ export default async function AboutPage({
                   "name": locale === 'ja' ? "長期間利用しないとデータはどうなりますか？" : "What happens to my data if I don't use the service for a long time?",
                   "acceptedAnswer": {
                     "@type": "Answer",
-                    "text": locale === 'ja' ? "利用規約に基づき、365日間一度も利用がないハンドル情報は、事前の通知なく削除される場合があります。" : "Based on our Terms of Service, handle information that hasn't been used for 365 days may be deleted without prior notice."
+                    "text": locale === 'ja' ? "利用規約に基づき、365日間一度も利用がないハンドル情報は、事前の通知なく削除されます。" : "Based on our Terms of Service, handle information that hasn't been used for 365 days will be deleted without prior notice."
                   }
                 },
                 {
@@ -324,7 +324,7 @@ export default async function AboutPage({
                   "name": locale === 'ja' ? "複数のデバイスで登録内容を同期できますか？" : "Can I sync my registered handles across multiple devices?",
                   "acceptedAnswer": {
                     "@type": "Answer",
-                    "text": locale === 'ja' ? "はい。「デバイス間の共有」機能を使用することで、QRコードまたはURLを通じて他のブラウザやデバイスとハンドル一覧を同期できます。" : "Yes. By using the 'Device Sharing' feature, you can sync your handle list with other browsers or devices via QR code or URL."
+                    "text": locale === 'ja' ? "はい。「デバイス間で共有」機能を使用することで、QRコードまたはURLを通じて他のブラウザやデバイスとハンドル一覧を同期できます。" : "Yes. By using the 'Share with Other Devices' feature, you can sync your handle list with other browsers or devices via QR code or URL."
                   }
                 },
                 {
@@ -348,7 +348,7 @@ export default async function AboutPage({
                   "name": locale === 'ja' ? "ハンドルを変更したり、別のPDSに引っ越した場合はどうすればいいですか？" : "What should I do if I change my handle or move to a different PDS?",
                   "acceptedAnswer": {
                     "@type": "Answer",
-                    "text": locale === 'ja' ? "ハンドルの文字列そのものが変わった場合や、利用しているPDS（サーバー）を変更した場合は、「メタデータの更新」を行う必要があります。トップページのハンドル一覧から該当するハンドルのメニューを開き、「メタデータを更新」をタップしてください。これにより、新しい情報が@passportに反映され、引き続き正しくログインできるようになります。" : "If your handle string changes or you move to a different PDS (server), you need to perform a 'Metadata Update.' Open the menu next to the handle on the top page and tap 'Update Metadata.' This will reflect the new information in @passport and ensure you can continue to log in correctly."
+                    "text": locale === 'ja' ? "ハンドルの文字列そのものが変わった場合や、利用しているPDS（サーバー）を変更した場合は、「メタデータの更新」を行う必要があります。ハンドル一覧のページで該当するハンドルのメニューを開き、「メタデータを更新」をタップしてください。これにより、新しい情報が@passportに反映され、引き続き正しくログインできるようになります。" : "If your handle string changes or you move to a different PDS (server), you need to perform a 'Metadata Update.' Open the menu next to the handle in My handles and tap 'Update Metadata.' This will reflect the new information in @passport and ensure you can continue to log in correctly."
                   }
                 },
                 {
@@ -356,7 +356,7 @@ export default async function AboutPage({
                   "name": locale === 'ja' ? "登録したデータを削除するにはどうすればいいですか？" : "How can I delete my registered data?",
                   "acceptedAnswer": {
                     "@type": "Answer",
-                    "text": locale === 'ja' ? "トップページのハンドル一覧から、削除したいハンドルの横にあるメニュー（3点リーダー）をタップし、「削除」を選択することでいつでも削除可能です。" : "You can delete individual handles at any time by tapping the three-dot menu next to the handle on the top page and selecting 'Delete'."
+                    "text": locale === 'ja' ? "ハンドル一覧のページで、削除したいハンドルの横にあるメニュー（3点リーダー）をタップし、「削除」を選択することでいつでも削除可能です。" : "You can delete individual handles at any time by tapping the three-dot menu next to the handle in My handles and selecting 'Delete'."
                   }
                 },
                 {

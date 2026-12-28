@@ -2,9 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { 
   addAssociation, 
   getAssociations, 
+  getSessionAssociationsAndSettings,
   updateAssociation, 
+  updateExpressLoginSetting,
   deleteAssociation, 
   touchSession,
+  touchSessionSafely,
+  SESSION_SETTINGS_SORT_KEY,
   type IdentityAssociation 
 } from '../models';
 import { db } from '../db';
@@ -65,6 +69,90 @@ describe('Models Library (IdentityAssociation)', () => {
       const result = await getAssociations(mockUuid);
       expect(result).toEqual([]);
     });
+
+    it('excludes the session settings record from getAssociations', async () => {
+      vi.mocked(db.send).mockResolvedValue({
+        Items: [
+          { uuid: mockUuid, did: SESSION_SETTINGS_SORT_KEY, expressLogin: true },
+          { uuid: mockUuid, did: 'did:1', handle: 'h1.test' as any, sortOrder: 0, createdAt: '2024-01-01T00:00:00Z' },
+        ],
+      });
+
+      const result = await getAssociations(mockUuid);
+      expect(result).toHaveLength(1);
+      expect(result[0].did).toBe('did:1');
+    });
+  });
+
+  describe('getSessionAssociationsAndSettings & updateExpressLoginSetting', () => {
+    it('returns sorted handles, expressLogin, target DID, and delay in one query', async () => {
+      vi.mocked(db.send).mockResolvedValue({
+        Items: [
+          {
+            uuid: mockUuid,
+            did: SESSION_SETTINGS_SORT_KEY,
+            expressLogin: true,
+            expressTargetDid: 'did:1',
+            expressDelay: 'long',
+          },
+          { uuid: mockUuid, did: 'did:1', handle: 'h1.test' as any, sortOrder: 1, createdAt: '2024-01-01T00:00:00Z' },
+          { uuid: mockUuid, did: 'did:2', handle: 'h2.test' as any, sortOrder: 0, createdAt: '2024-01-02T00:00:00Z' },
+        ],
+      });
+
+      const result = await getSessionAssociationsAndSettings(mockUuid);
+      expect(result.expressLogin).toBe(true);
+      expect(result.expressTargetDid).toBe('did:1');
+      expect(result.expressDelay).toBe('long');
+      expect(result.associations.map((a) => a.did)).toEqual(['did:2', 'did:1']);
+    });
+
+    it('drops stale expressTargetDid when it no longer matches a registered handle', async () => {
+      vi.mocked(db.send).mockResolvedValue({
+        Items: [
+          {
+            uuid: mockUuid,
+            did: SESSION_SETTINGS_SORT_KEY,
+            expressLogin: true,
+            expressTargetDid: 'did:deleted',
+          },
+          { uuid: mockUuid, did: 'did:1', handle: 'h1.test' as any, sortOrder: 0, createdAt: '2024-01-01T00:00:00Z' },
+        ],
+      });
+
+      const result = await getSessionAssociationsAndSettings(mockUuid);
+      expect(result.expressTargetDid).toBeNull();
+      expect(result.expressDelay).toBe('normal');
+    });
+
+    it('defaults settings when settings record is absent', async () => {
+      vi.mocked(db.send).mockResolvedValue({ Items: [] });
+      const result = await getSessionAssociationsAndSettings(mockUuid);
+      expect(result).toEqual({
+        associations: [],
+        expressLogin: false,
+        expressTargetDid: null,
+        expressDelay: 'normal',
+      });
+    });
+
+    it('stores expressLogin setting with target DID, delay, and TTL using PutCommand', async () => {
+      vi.mocked(db.send).mockResolvedValue({});
+      await updateExpressLoginSetting(mockUuid, true, {
+        expressTargetDid: 'did:plc:target',
+        expressDelay: 'long',
+      });
+      expect(db.send).toHaveBeenCalledWith(expect.any(PutCommand));
+      const putCall = vi.mocked(db.send).mock.calls[0][0] as PutCommand;
+      expect(putCall.input.Item).toMatchObject({
+        uuid: mockUuid,
+        did: SESSION_SETTINGS_SORT_KEY,
+        expressLogin: true,
+        expressTargetDid: 'did:plc:target',
+        expressDelay: 'long',
+      });
+      expect(typeof putCall.input.Item?.expiresAt).toBe('number');
+    });
   });
 
   describe('addAssociation', () => {
@@ -123,6 +211,31 @@ describe('Models Library (IdentityAssociation)', () => {
       // Two updates should be called
       const updateCalls = vi.mocked(db.send).mock.calls.filter(call => call[0] instanceof UpdateCommand);
       expect(updateCalls).toHaveLength(2);
+    });
+
+    it('skips handles extended within the last day and uses preloaded items', async () => {
+      const now = Math.floor(Date.now() / 1000);
+      const year = 60 * 60 * 24 * 365;
+      vi.mocked(db.send).mockResolvedValue({});
+      const base = { uuid: mockUuid, pdsUrl: 'https://pds.example', createdAt: '2026-01-01T00:00:00Z' };
+      const items: IdentityAssociation[] = [
+        { ...base, did: 'did:fresh', handle: 'h1.bsky.social', expiresAt: now + year - 60 },
+        { ...base, did: 'did:stale', handle: 'h2.bsky.social', expiresAt: now + year - 60 * 60 * 48 },
+      ];
+      await touchSession(mockUuid, items);
+
+      expect(db.send).not.toHaveBeenCalledWith(expect.any(QueryCommand));
+      const updateCalls = vi.mocked(db.send).mock.calls.filter(call => call[0] instanceof UpdateCommand);
+      expect(updateCalls).toHaveLength(1);
+      expect((updateCalls[0][0] as UpdateCommand).input.Key).toEqual({ uuid: mockUuid, did: 'did:stale' });
+    });
+
+    it('touchSessionSafely swallows write errors', async () => {
+      vi.mocked(db.send).mockRejectedValue(new Error('dynamo down'));
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      await expect(touchSessionSafely(mockUuid)).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
     });
 
     it('should handle touchSession with no associations', async () => {

@@ -9,7 +9,12 @@ import { useSearchParams } from 'next/navigation';
 // Mock routing
 const mockUsePathname = vi.fn(() => '/');
 vi.mock('@/i18n/routing', () => ({
-  Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
+  Link: ({ children, href, onClick }: React.ComponentProps<'a'>) => (
+    <a href={href} onClick={(event) => {
+      event.preventDefault();
+      onClick?.(event);
+    }}>{children}</a>
+  ),
   usePathname: () => mockUsePathname(),
   useRouter: vi.fn(() => ({
     replace: vi.fn(),
@@ -154,15 +159,14 @@ describe('Header', () => {
     }
   });
 
-  it('toggles mobile menu when burger is clicked', async () => {
+  it('closes the mobile menu when the app directory is selected', async () => {
     render(<Header />);
-    const burger = screen.getByLabelText(/toggle navigation/i);
-    fireEvent.click(burger);
-    await waitFor(() => {
-      expect(screen.getAllByText('about').length).toBeGreaterThan(1);
-    });
+    fireEvent.click(screen.getByLabelText('toggle_navigation'));
 
-    const mobileLinks = screen.getAllByText('directory');
-    fireEvent.click(mobileLinks[mobileLinks.length - 1]);
+    const description = await screen.findByText('directory_desc');
+    expect(description.closest('a')).toHaveAttribute('href', '/directory');
+    fireEvent.click(description);
+
+    await waitFor(() => expect(description).not.toBeInTheDocument());
   });
 });

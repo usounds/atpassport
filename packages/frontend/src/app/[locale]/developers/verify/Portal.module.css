@@ -1,0 +1,98 @@
+.login {
+  max-width: 420px;
+  margin: 3vh auto;
+  padding: 32px clamp(16px, 5vw, 36px) 22px;
+  color: light-dark(#173762, #e3edff);
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--mantine-primary-color-filled);
+  color: var(--passport-gold);
+  border-radius: 14px;
+}
+
+.login .icon {
+  width: 56px;
+  height: 56px;
+  margin-bottom: 6px;
+}
+
+.muted {
+  color: light-dark(#52637b, #bdc9db);
+  line-height: 1.8;
+  text-wrap: balance;
+}
+
+.link, .guide {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--passport-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.link:hover, .guide:hover { text-decoration: underline; }
+
+.guide {
+  justify-content: center;
+  padding-top: 20px;
+  border-top: 1px solid light-dark(#dce4ef, #464b54);
+}
+
+.dashboard {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.account {
+  padding: 20px clamp(14px, 3vw, 28px);
+  background: var(--mantine-primary-color-filled);
+  color: white;
+  border-bottom: 2px solid var(--passport-gold);
+}
+
+.tab {
+  padding: 18px clamp(10px, 2vw, 24px);
+  font-weight: 600;
+  white-space: normal;
+}
+
+.tab[data-active] {
+  color: var(--passport-ink);
+  border-color: currentColor;
+}
+
+.panel { padding: clamp(14px, 3vw, 28px); }
+.domains th { color: light-dark(#52637b, #c9d5e6); font-size: 13px; }
+.domains td:first-child { max-width: 340px; }
+.dateLabel { display: none; }
+
+@media (max-width: 46em) {
+  .domains, .domains tbody { display: block; }
+  .domains thead { display: none; }
+  .domains tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    padding-block: 12px;
+  }
+  .domains td { padding: 0; grid-column: 1; }
+  .domains td:last-child { grid-column: 2; grid-row: 1; }
+  .dateLabel { display: inline; }
+  .panel :global(.mantine-Stepper-stepDescription) { display: none; }
+  .panel :global(.mantine-Stepper-stepLabel) { font-size: 13px; }
+}
+
+@media (max-width: 26em) {
+  .logout { padding-inline: 9px; height: 34px; }
+  .logout :global(.mantine-Button-label) { display: none; }
+  .logout :global(.mantine-Button-section) { margin: 0; }
+  .account :global(.mantine-Group-root) { gap: 8px; }
+}

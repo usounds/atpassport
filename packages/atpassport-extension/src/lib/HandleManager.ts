@@ -78,6 +78,7 @@ export class HandleManager {
    * @returns The status key for localization.
    */
   async applyHandle(handle: string): Promise<string> {
+    let copyResult = 'copiedFallback';
     try {
       // Use browser namespace for better cross-browser compatibility, especially in Firefox
       const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
@@ -145,16 +146,13 @@ export class HandleManager {
 
       const response = results && results[0] && (results[0].result as { success: boolean });
 
-      if (response && response.success) {
-        return 'filledSuccess';
-      } else {
-        await navigator.clipboard.writeText(handle);
-        return 'copiedFallback';
-      }
-    } catch (e) {
-      console.error('[HandleManager] applyHandle error:', e);
-      await navigator.clipboard.writeText(handle);
-      return 'copiedIncompatible';
+      if (response?.success) return 'filledSuccess';
+    } catch {
+      copyResult = 'copiedIncompatible';
     }
+
+    // Clipboard permission failures must reach the popup, not trigger another copy.
+    await navigator.clipboard.writeText(handle);
+    return copyResult;
   }
 }

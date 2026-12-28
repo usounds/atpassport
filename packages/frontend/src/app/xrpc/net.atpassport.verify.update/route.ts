@@ -49,7 +49,7 @@ export async function POST(request: Request) {
     }
 
     // 2. Rate limiting by DID
-    if (isRateLimited(did, 10, 60000)) {
+    if (await isRateLimited(`xrpc:verify.update:did:${did}`, 10, 60000)) {
       const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'Too many requests. Please try again later.' };
       return NextResponse.json(output, { status: 429 });
     }

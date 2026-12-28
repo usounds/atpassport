@@ -5,7 +5,7 @@ import {
   isFedCmRequest,
   validateFedCmClient,
 } from "@/lib/fedcm";
-import { getAssociations } from "@/lib/models";
+import { getAssociations, touchSessionSafely } from "@/lib/models";
 import { getFedCmSessionUuid } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -49,6 +49,9 @@ export async function POST(request: Request) {
       { status: 403, headers: corsHeaders },
     );
   }
+
+  // Signing in through FedCM counts as use (365-day retention)
+  await touchSessionSafely(uuid, associations);
 
   return NextResponse.json(
     { token: createHandleAssistToken(selected.did, selected.handle) },

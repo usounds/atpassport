@@ -17,6 +17,7 @@ const messages = {
     confirm_delete_text: 'Are you sure you want to delete {handle}?',
     cancel: 'Cancel',
     add_handle: 'Add Handle',
+    get_started: 'Get started',
     handle: 'Handle',
     placeholder_handle: 'e.g. alice.bsky.social',
     register: 'Add',

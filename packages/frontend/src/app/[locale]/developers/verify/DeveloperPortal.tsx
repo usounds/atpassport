@@ -1,7 +1,8 @@
 'use client';
 
-import { Stack, Title, Text, Button, Group, Box, Paper, Avatar, Loader, Divider, Tabs, TextInput, Center } from '@mantine/core';
-import { IconPlus, IconLayoutDashboard, IconLogin, IconInfoCircle, IconExternalLink, IconLogout, IconShieldCheck } from '@tabler/icons-react';
+import { Stack, Title, Text, Button, Group, Box, Paper, Avatar, Loader, Tabs, TextInput, Center } from '@mantine/core';
+import { IconPlus, IconLayoutDashboard, IconLogin, IconCode, IconExternalLink, IconLogout, IconShieldCheck, IconArrowLeft } from '@tabler/icons-react';
+import styles from './Portal.module.css';
 import { useState, useEffect, useCallback, ChangeEvent, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { initOAuth } from '@/lib/oauth';
@@ -18,11 +19,6 @@ import { getProfile } from '@/lib/atproto';
 import { Client } from '@atcute/client';
 import { isActorIdentifier } from '@atcute/lexicons/syntax';
 import { NetAtpassportVerifyList, NetAtpassportVerifySubmit, NetAtpassportVerifyWithdraw, NetAtpassportVerifyUpdate } from '@/lexicons/index';
-
-const accountHeaderStyles = {
-  backgroundColor: 'light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6))',
-  borderBottom: '1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-4))',
-};
 
 function isSessionExpiredError(err: unknown): boolean {
   if (!err) return false;
@@ -42,25 +38,13 @@ function isSessionExpiredError(err: unknown): boolean {
   );
 }
 
-const accountHeaderTextStyles = {
-  primary: {
-    color: 'var(--mantine-color-text)',
-  },
-  secondary: {
-    color: 'var(--mantine-color-dimmed)',
-  },
-  tertiary: {
-    color: 'var(--mantine-color-dimmed)',
-    opacity: 0.8,
-  },
-};
-
 export function DeveloperPortal({ 
   locale
 }: { 
   locale: string;
 }) {
   const t = useTranslations('Developers');
+  const nav = useTranslations('Nav');
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<{
     handle: string;
@@ -255,7 +239,7 @@ export function DeveloperPortal({
       handle: 'test.bsky.social',
       did: 'did:plc:mock',
       displayName: 'Test User',
-      avatar: 'https://placehold.jp/150x150.png',
+      avatar: '/icon128.svg',
       pdsUrl: 'http://localhost:3001'
     });
 
@@ -450,7 +434,7 @@ export function DeveloperPortal({
     } finally {
       setActionLoading(false);
     }
-  }, [session, profile, getProxyClient, fetchData, t]);
+  }, [session, profile, getProxyClient, fetchData, handleLogout, t]);
 
   const handleVerifyFile = useCallback(async (domain: string, isPublic: boolean) => {
     if (!session) return;
@@ -528,7 +512,7 @@ export function DeveloperPortal({
     } finally {
       setActionLoading(false);
     }
-  }, [session, getProxyClient, fetchData, t]);
+  }, [session, getProxyClient, fetchData, handleLogout, t]);
 
   const handleWithdraw = async (domain: string) => {
     if (!session) return;
@@ -670,155 +654,141 @@ export function DeveloperPortal({
 
   if (!session) {
     return (
-      <Stack gap="xl" align="center" py="xl" className={animationClass}>
-        <header style={{ textAlign: 'center' }}>
-          <Title order={2}>{t('title')}</Title>
-          <Text c="dimmed" size="sm" mt="xs">{t('description')}</Text>
-        </header>
-
-        <Paper withBorder p="xl" radius="lg" shadow="sm" style={{ width: '100%', maxWidth: 500 }}>
-          <Stack gap="md">
-            <Group gap="sm" justify="center">
-              <IconInfoCircle size={24} color="var(--mantine-color-blue-filled)" />
-              <Title order={3}>{t('auth_required')}</Title>
-            </Group>
-            <Text size="sm" c="dimmed" ta="center">{t('auth_required_description')}</Text>
-
-            <Divider my="sm" />
-
-            <Box mx="auto" style={{ width: '100%', maxWidth: 400 }}>
-              {!showManualInput ? (
-                <Stack gap="md">
-                  <Button
-                    onClick={handlePassportLogin}
-                    loading={actionLoading}
-                    disabled={actionLoading}
-                    leftSection={<AtPassportIcon size={24} />}
-                    color="blue"
-                    size="md"
-                    radius="md"
-                    fullWidth
-                  >
-                    {t('passport_login')}
-                  </Button>
-
-                  <Button
-                    variant="subtle"
-                    color="gray"
-                    size="xs"
-                    onClick={() => setShowManualInput(true)}
-                  >
-                    {t('manual_handle_input')}
-                  </Button>
-                </Stack>
-              ) : (
-                <Stack gap="sm">
-                  <TextInput
-                    label={t('login_handle')}
-                    placeholder="example.bsky.social"
-                    value={handleInput}
-                    onChange={(e: ChangeEvent<HTMLInputElement>) => setHandleInput(e.currentTarget.value)}
-                    size="md"
-                    radius="md"
-                    autoFocus
-                  />
-                  <Button
-                    onClick={() => handleLogin()}
-                    loading={loading}
-                    leftSection={<IconLogin size={20} />}
-                    color="blue"
-                    size="md"
-                    radius="md"
-                    fullWidth
-                  >
-                    {t('login_button')}
-                  </Button>
-                  
-                  {/* E2E / Development only button */}
-                  {(typeof window !== 'undefined' && (window.location.port === '3001' || window.location.hostname === 'localhost')) && (
-                    <Button
-                      variant="outline"
-                      color="orange"
-                      size="sm"
-                      onClick={() => handleLogin('test.bsky.social')}
-                      leftSection={<IconShieldCheck size={18} />}
-                    >
-                      Mock Login (E2E)
-                    </Button>
-                  )}
-
-                  {/* Even simpler mock for UI testing */}
-                  {(typeof window !== 'undefined' && (window.location.port === '3001' || window.location.hostname === 'localhost')) && (
-                    <Button
-                      variant="light"
-                      color="violet"
-                      size="sm"
-                      onClick={handleMockLogin}
-                      leftSection={<IconShieldCheck size={18} />}
-                    >
-                      Skip Login (E2E Mock)
-                    </Button>
-                  )}
-
-                  <Button
-                    variant="subtle"
-                    color="gray"
-                    size="xs"
-                    onClick={() => setShowManualInput(false)}
-                  >
-                    {t('go_back')}
-                  </Button>
-                </Stack>
-              )}
-            </Box>
+      <Paper className={styles.login} radius="lg" withBorder shadow="sm">
+        <Stack gap="lg">
+          <Stack align="center" gap="xs" ta="center">
+            <span className={styles.icon}><IconCode size={30} /></span>
+            <Title order={1} size="h2">{t('title')}</Title>
+            <Text size="sm" className={styles.muted}>{t('description')}</Text>
           </Stack>
-        </Paper>
-      </Stack>
+          {!showManualInput ? (
+            <Stack gap="sm">
+              <Button
+                onClick={handlePassportLogin}
+                loading={actionLoading}
+                disabled={actionLoading}
+                leftSection={<AtPassportIcon size={24} />}
+                size="md"
+                radius="xl"
+                fullWidth
+              >
+                {t('passport_login')}
+              </Button>
+
+              <Button
+                variant="default"
+                radius="xl"
+                size="sm"
+                fullWidth
+                onClick={() => setShowManualInput(true)}
+              >
+                {t('manual_handle_input')}
+              </Button>
+            </Stack>
+          ) : (
+            <Stack gap="sm">
+              <TextInput
+                label={t('login_handle')}
+                placeholder="example.bsky.social"
+                value={handleInput}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => setHandleInput(e.currentTarget.value)}
+                size="md"
+                radius="xl"
+                autoFocus
+              />
+              <Button
+                onClick={() => handleLogin()}
+                loading={loading}
+                leftSection={<IconLogin size={20} />}
+                size="md"
+                radius="xl"
+                fullWidth
+              >
+                {t('login_button')}
+              </Button>
+
+              {/* E2E / Development only button */}
+              {(typeof window !== 'undefined' && (window.location.port === '3001' || window.location.hostname === 'localhost')) && (
+                <Button
+                  variant="outline"
+                  color="orange"
+                  size="sm"
+                  onClick={() => handleLogin('test.bsky.social')}
+                  leftSection={<IconShieldCheck size={18} />}
+                >
+                  Mock Login (E2E)
+                </Button>
+              )}
+
+              {/* Even simpler mock for UI testing */}
+              {(typeof window !== 'undefined' && (window.location.port === '3001' || window.location.hostname === 'localhost')) && (
+                <Button
+                  variant="light"
+                  color="violet"
+                  size="sm"
+                  onClick={handleMockLogin}
+                  leftSection={<IconShieldCheck size={18} />}
+                >
+                  Skip Login (E2E Mock)
+                </Button>
+              )}
+
+              <Button
+                variant="default"
+                radius="xl"
+                size="sm"
+                fullWidth
+                leftSection={<IconArrowLeft size={15} aria-hidden />}
+                onClick={() => setShowManualInput(false)}
+              >
+                {t('go_back')}
+              </Button>
+            </Stack>
+          )}
+          <Link className={styles.guide} href={`/${locale}/developers/guide`} prefetch={false}>
+            {nav('guide')} <IconExternalLink size={15} />
+          </Link>
+        </Stack>
+      </Paper>
     );
   }
 
   return (
-    <Stack gap="xl" className={animationClass}>
-      <header>
-        <Group justify="space-between" align="flex-start">
-          <Box>
-            <Title order={2}>{t('title')}</Title>
-            <Text c="dimmed" size="sm" mt="xs">{t('description')}</Text>
-          </Box>
-          <Group>
-            <Button
-              variant="light"
-              component={Link}
-              href={`/${locale}/directory`}
-              rightSection={<IconExternalLink size={16} />}
-              radius="md"
-            >
-              {t('view_directory')}
-            </Button>
-          </Group>
+    <Stack gap="lg" className={animationClass}>
+      <Group justify="space-between" gap="sm">
+        <Group gap="sm">
+          <span className={styles.icon}><IconCode size={26} /></span>
+          <Title order={1} size="h2">{t('title')}</Title>
         </Group>
-      </header>
-
-      <Paper withBorder radius="lg" shadow="sm" style={{ overflow: 'hidden' }}>
-        <Box py="sm" px="md" style={accountHeaderStyles}>
+        <Group gap="lg">
+          <Link className={styles.link} href={`/${locale}/developers/guide`} prefetch={false}>{nav('guide')}</Link>
+          <Link className={styles.link} href={`/${locale}/directory`} prefetch={false}>
+            {t('view_directory')} <IconExternalLink size={15} />
+          </Link>
+        </Group>
+      </Group>
+      <Paper withBorder radius="lg" shadow="sm" className={styles.dashboard}>
+        <Box className={styles.account}>
           <Group justify="space-between" align="center" wrap="nowrap" gap="md">
             <Group wrap="nowrap" gap="md" align="center" style={{ flex: 1, minWidth: 0 }}>
-              <Avatar src={profile?.avatar} radius="xl" size="md" />
+              <Avatar src={profile?.avatar} radius="xl" size={40} />
               <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
-                <Text fw={600} size="sm" truncate style={accountHeaderTextStyles.primary}>
+                <Text fw={600} size="sm" truncate>
                   {profile?.displayName || profile?.handle || session.info.sub}
                 </Text>
-                <Text size="xs" truncate style={accountHeaderTextStyles.secondary}>
+                <Text size="xs" truncate>
                   @{profile?.handle || session.info.sub}
                 </Text>
-                <Text size="10px" truncate style={accountHeaderTextStyles.tertiary}>
-                  PDS:{profile?.pdsUrl ? new URL(profile.pdsUrl).hostname : ''}
+                <Text size="xs" truncate style={{ opacity: 0.85 }}>
+                  PDS · {profile?.pdsUrl ? new URL(profile.pdsUrl).hostname : ''}
                 </Text>
               </Stack>
             </Group>
             <Button
               variant="default"
               size="xs"
+              aria-label={t('logout')}
+              className={styles.logout}
               onClick={handleLogout}
               leftSection={<IconLogout size={14} />}
               style={{ flexShrink: 0 }}
@@ -828,10 +798,7 @@ export function DeveloperPortal({
           </Group>
         </Box>
 
-        <Tabs value={activeTab} onChange={setActiveTab} variant="outline" styles={{
-          tab: { padding: '12px 20px', fontWeight: 600 },
-          panel: { padding: '24px' }
-        }}>
+        <Tabs value={activeTab} onChange={setActiveTab} classNames={{ tab: styles.tab, panel: styles.panel }}>
           <Tabs.List>
             <Tabs.Tab value="dashboard" leftSection={<IconLayoutDashboard size={18} />}>
               {t('dashboard_tab')}

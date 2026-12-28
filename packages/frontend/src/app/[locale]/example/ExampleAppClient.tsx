@@ -118,7 +118,7 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
     <Stack gap="sm">
       <Group gap="xs">
         <IconSettings size={16} color="var(--mantine-color-gray-6)" />
-        <Text size="sm" fw={600} c="gray.7">{t('custom_params')}</Text>
+        <Text size="sm" fw={600} c="dimmed">{t('custom_params')}</Text>
       </Group>
       
       <Stack gap="xs">
@@ -126,6 +126,7 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
           <Group key={i} gap="xs" align="flex-start">
             <TextInput
               placeholder={t('param_key')}
+              aria-label={t('param_key')}
               value={p.key}
               onChange={(e) => updateParam(i, 'key', e.currentTarget.value)}
               style={{ flex: 1 }}
@@ -134,6 +135,7 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
             />
             <TextInput
               placeholder={t('param_value')}
+              aria-label={t('param_value')}
               value={p.value}
               onChange={(e) => updateParam(i, 'value', e.currentTarget.value)}
               style={{ flex: 1 }}
@@ -144,6 +146,7 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
               color="red"
               variant="light"
               onClick={() => removeParam(i)}
+              aria-label={t('remove_param')}
               size="sm"
               radius="md"
               mt={4}
@@ -329,7 +332,7 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
 
               {Object.keys(result.customParams).length > 0 && (
                 <Box>
-                  <Text size="sm" fw={700} mb="sm" c="gray.7">{t('returned_params')}</Text>
+                  <Text size="sm" fw={700} mb="sm" c="dimmed">{t('returned_params')}</Text>
                   <Table withTableBorder withColumnBorders>
                     <Table.Thead>
                       <Table.Tr>

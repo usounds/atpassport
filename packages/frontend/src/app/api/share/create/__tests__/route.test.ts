@@ -17,7 +17,7 @@ describe('API: share/create', () => {
   });
 
   it('should return 429 if IP rate limited', async () => {
-    vi.mocked(isRateLimited).mockReturnValue(true);
+    vi.mocked(isRateLimited).mockResolvedValue(true);
     const request = new NextRequest('http://localhost', { headers: { 'x-forwarded-for': '1.2.3.4' } });
     const response = await POST(request);
     expect(response.status).toBe(429);
@@ -25,7 +25,7 @@ describe('API: share/create', () => {
   });
 
   it('should return 401 if no session', async () => {
-    vi.mocked(isRateLimited).mockReturnValue(false);
+    vi.mocked(isRateLimited).mockResolvedValue(false);
     vi.mocked(getSessionUuid).mockResolvedValue(null);
     const request = new NextRequest('http://localhost');
     const response = await POST(request);
@@ -34,7 +34,7 @@ describe('API: share/create', () => {
   });
 
   it('should return 403 if no handles registered', async () => {
-    vi.mocked(isRateLimited).mockReturnValue(false);
+    vi.mocked(isRateLimited).mockResolvedValue(false);
     vi.mocked(getSessionUuid).mockResolvedValue('uuid');
     vi.mocked(getAssociations).mockResolvedValue([]);
     const request = new NextRequest('http://localhost');
@@ -45,8 +45,8 @@ describe('API: share/create', () => {
 
   it('should return 429 if UUID rate limited', async () => {
     vi.mocked(isRateLimited)
-      .mockReturnValueOnce(false) // IP
-      .mockReturnValueOnce(true); // UUID
+      .mockResolvedValueOnce(false) // IP
+      .mockResolvedValueOnce(true); // UUID
     vi.mocked(getSessionUuid).mockResolvedValue('uuid');
     vi.mocked(getAssociations).mockResolvedValue([{ handle: 'test.bsky.social' } as any]);
     const request = new NextRequest('http://localhost');
@@ -56,7 +56,7 @@ describe('API: share/create', () => {
   });
 
   it('should create token successfully', async () => {
-    vi.mocked(isRateLimited).mockReturnValue(false);
+    vi.mocked(isRateLimited).mockResolvedValue(false);
     vi.mocked(getSessionUuid).mockResolvedValue('uuid');
     vi.mocked(getAssociations).mockResolvedValue([{ handle: 'test.bsky.social' } as any]);
     vi.mocked(createShareToken).mockResolvedValue('token123');
@@ -67,7 +67,7 @@ describe('API: share/create', () => {
   });
 
   it('should return 500 if error occurs', async () => {
-    vi.mocked(isRateLimited).mockReturnValue(false);
+    vi.mocked(isRateLimited).mockResolvedValue(false);
     vi.mocked(getSessionUuid).mockResolvedValue('uuid');
     vi.mocked(getAssociations).mockResolvedValue([{ handle: 'test.bsky.social' } as any]);
     vi.mocked(createShareToken).mockRejectedValue(new Error('DB Error'));

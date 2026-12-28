@@ -30,6 +30,17 @@ describe('ShareModal', () => {
     }));
   });
 
+  it('waits for an explicit retry after a rate limit', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 429 }));
+    render(<ShareModal opened onClose={vi.fn()} />);
+
+    await screen.findByText('Please try again.');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Share Link' }));
+    await screen.findByRole('button', { name: 'Share URL' });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('opens the system share menu with the generated URL', async () => {
     const share = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'share', {

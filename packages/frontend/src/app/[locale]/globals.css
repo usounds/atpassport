@@ -2,7 +2,11 @@
   --at-indigo: #1A237E;
   --at-gold: #FFD700;
   --at-light-gray: #F5F5F5;
-  color-scheme: light dark;
+  color-scheme: light;
+}
+
+:root[data-mantine-color-scheme='dark'] {
+  color-scheme: dark;
 }
 
 body {
@@ -27,7 +31,7 @@ p, .text-pretty {
 
 /* 2. Brand-consistent Accent Color for form controls */
 input, select, textarea, [type="checkbox"], [type="radio"] {
-  accent-color: var(--mantine-color-blue-filled);
+  accent-color: var(--mantine-primary-color-filled);
 }
 
 /* 3. Modern Scrollbar Customization */
@@ -44,14 +48,6 @@ input:user-invalid, select:user-invalid, textarea:user-invalid {
 
 
 
-.flat-list-container > * {
-  border-bottom: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-4)) !important;
-}
-
-.flat-list-container > *:last-child {
-  border-bottom: none !important;
-}
-
 .picker-item {
   transition: all 0.2s ease;
   border-radius: 0 !important;
@@ -66,15 +62,6 @@ input:user-invalid, select:user-invalid, textarea:user-invalid {
   background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6)) !important;
   box-shadow: var(--mantine-shadow-xs);
 }
-
-.picker-item-slide:hover {
-  transform: translateX(4px);
-}
-
-.picker-item-scale:hover {
-  transform: scale(1.01);
-}
-
 
 .premium-card {
   background-color: light-dark(rgba(255, 255, 255, 0.7), var(--mantine-color-dark-7)) !important;
@@ -137,7 +124,7 @@ input:user-invalid, select:user-invalid, textarea:user-invalid {
 }
 
 .hover-action-card:hover {
-  border-color: var(--mantine-color-blue-filled) !important;
+  border-color: var(--passport-ink) !important;
   transform: translateY(-2px);
   background-color: light-dark(var(--mantine-color-blue-0), rgba(0, 133, 255, 0.05)) !important;
   box-shadow: var(--mantine-shadow-sm);
@@ -153,4 +140,21 @@ input:user-invalid, select:user-invalid, textarea:user-invalid {
     box-shadow: none !important;
     border-radius: 0 !important;
   }
+}
+
+/* Fallback link inside the Bluesky embed before its script replaces it */
+.bluesky-embed a {
+  color: var(--mantine-color-anchor);
+}
+
+/* Landing page bands */
+.lp-hero {
+  background: linear-gradient(180deg, var(--mantine-color-blue-0) 0%, transparent 100%);
+}
+[data-mantine-color-scheme='dark'] .lp-hero {
+  background: linear-gradient(180deg, rgba(34, 139, 230, 0.14) 0%, transparent 100%);
+}
+.lp-display {
+  font-family: var(--font-display), var(--mantine-font-family-headings);
+  letter-spacing: 0.01em;
 }

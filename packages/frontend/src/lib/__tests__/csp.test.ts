@@ -16,6 +16,9 @@ describe('createContentSecurityPolicy', () => {
     expect(policy).toContain("frame-ancestors 'none'");
     expect(policy).toContain('upgrade-insecure-requests');
     expect(policy).toContain('https://embed.bsky.app');
+    expect(policy).toContain("img-src 'self' blob: data: https://cdn.bsky.app");
+    expect(policy.split('; ').find((part) => part.startsWith('img-src '))!.split(' ')).not.toContain('https:');
+    expect(policy).toContain("worker-src 'self'");
     expect(policy).toContain("style-src 'self' 'nonce-test-nonce-123'");
     expect(policy).toContain("style-src-attr 'unsafe-inline'");
     expect(policy.split('; ').find((part) => part.startsWith('connect-src '))!.split(' ')).not.toContain('https:');

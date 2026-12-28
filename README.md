@@ -4,6 +4,12 @@
 
 *For the Japanese documentation, please see [README_ja.md](./README_ja.md).*
 
+## Getting started
+
+Save up to 15 handles in [My handles](https://atpassport.net/en/handles). Choose “Sign in with @passport” in a supported app and select a handle. The app and your PDS complete authentication.
+
+Use “Share with Other Devices” to use the same list on another device. Syncing replaces the list in the destination browser. See [How it works](https://atpassport.net/en/about).
+
 ## Features
 
 - **UUID-based Session Management**: Multiple DIDs can be linked to a single browser session (UUID).

@@ -3,8 +3,29 @@ import { expect, test } from "@playwright/test";
 test.describe("FedCM handle input assist", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "FedCM is tested in Chromium");
 
-  test("shows FedCM readiness on the home page when the dedicated session exists", async ({ page }) => {
+  test("skips FedCM checks without a web cookie", async ({ page }) => {
+    const requests: string[] = [];
+    page.on("request", req => {
+      if (/\/api\/fedcm\/(status|migrate)$/.test(req.url())) requests.push(req.url());
+    });
+    await page.goto("/ja/handles");
+    await page.waitForLoadState("networkidle");
+    expect(requests).toEqual([]);
+  });
+
+  test("syncs FedCM login status without showing a badge on the handle list", async ({ page }) => {
+    await page.context().addCookies([{
+      name: "atpassport_session_v2", value: "mock", url: "http://localhost:3001", httpOnly: true,
+    }]);
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "login", {
+        configurable: true,
+        value: { setStatus: (status: string) => { document.body.dataset.loginStatus = status; } },
+      });
+    });
+    let migrated = false;
     await page.route("**/api/fedcm/migrate", async (route) => {
+      migrated = true;
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -15,13 +36,14 @@ test.describe("FedCM handle input assist", () => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ ready: true }),
+        body: JSON.stringify({ ready: migrated }),
       });
     });
 
-    await page.goto("/ja");
+    await page.goto("/ja/handles");
 
-    await expect(page.getByText("FedCM 入力アシスト利用可能")).toBeVisible();
+    await expect(page.locator("body")).toHaveAttribute("data-login-status", "logged-in");
+    await expect(page.getByText(/FedCM/)).toHaveCount(0);
   });
 
   test("fills the handle selected by the browser without authenticating the RP", async ({ page }) => {

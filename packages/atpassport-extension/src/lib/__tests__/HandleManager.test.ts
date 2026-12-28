@@ -156,6 +156,14 @@ describe('HandleManager', () => {
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith('test.handle');
     });
 
+    it('reports a rejected clipboard write without retrying', async () => {
+      vi.mocked(chrome.tabs.query as any).mockResolvedValue([{ id: 1 }]);
+      vi.mocked(chrome.scripting.executeScript as any).mockResolvedValue([{ result: { success: false } }]);
+      vi.mocked(navigator.clipboard.writeText).mockRejectedValueOnce(new Error('Denied'));
+      await expect(manager.applyHandle('test.handle')).rejects.toThrow('Denied');
+      expect(navigator.clipboard.writeText).toHaveBeenCalledTimes(1);
+    });
+
     it('should return copiedIncompatible when chrome.tabs.query throws', async () => {
       vi.mocked(chrome.tabs.query).mockRejectedValue(new Error('Tab error'));
 

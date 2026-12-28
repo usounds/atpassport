@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getCallbackUrlError, getCancelCallbackUrl, isAllowedCallbackUrl } from '../callback-url';
+import { buildSuccessCallbackUrl, getCallbackUrlError, getCancelCallbackUrl, isAllowedCallbackUrl } from '../callback-url';
 
 describe('callback-url', () => {
   it('allows HTTPS callbacks', () => {
@@ -45,5 +45,51 @@ describe('getCancelCallbackUrl', () => {
     ['the callback is a javascript: URL', 'javascript:alert(1)', 'atpstate-1', '1'],
   ])('returns null when %s', (_label, callback, atpstate, returnErrors) => {
     expect(getCancelCallbackUrl(callback, atpstate, returnErrors)).toBeNull();
+  });
+});
+
+describe('buildSuccessCallbackUrl (public protocol, read by @atpassport/client 0.2.x and 1.x)', () => {
+  const identity = { handle: 'alice.bsky.social', did: 'did:plc:abc', pdsUrl: 'https://pds.example.com' };
+
+  it('sends exactly username, handle, did, pdsurl and atpstate', () => {
+    const url = new URL(buildSuccessCallbackUrl('https://app.example/cb', identity, 'atpstate-1'));
+    expect([...url.searchParams.keys()]).toEqual(['username', 'handle', 'did', 'pdsurl', 'atpstate']);
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      username: 'alice.bsky.social',
+      handle: 'alice.bsky.social',
+      did: 'did:plc:abc',
+      pdsurl: 'https://pds.example.com',
+      atpstate: 'atpstate-1',
+    });
+    expect(url.origin + url.pathname).toBe('https://app.example/cb');
+  });
+
+  it('keeps the app custom parameters on the callback', () => {
+    const url = new URL(buildSuccessCallbackUrl('https://app.example/cb?returnTo=%2Fhome', identity, 's'));
+    expect(url.searchParams.get('returnTo')).toBe('/home');
+    expect(url.searchParams.get('username')).toBe('alice.bsky.social');
+  });
+
+  it('overwrites protocol parameters an attacker put on the callback', () => {
+    const url = new URL(buildSuccessCallbackUrl('https://app.example/cb?did=did:plc:evil&atpstate=x', identity, 's'));
+    expect(url.searchParams.getAll('did')).toEqual(['did:plc:abc']);
+    expect(url.searchParams.getAll('atpstate')).toEqual(['s']);
+  });
+
+  it('omits atpstate when the client did not send one', () => {
+    for (const state of [undefined, null, '']) {
+      const url = new URL(buildSuccessCallbackUrl('https://app.example/cb', identity, state));
+      expect(url.searchParams.has('atpstate')).toBe(false);
+    }
+  });
+
+  it('never adds error or return_errors', () => {
+    const url = new URL(buildSuccessCallbackUrl('https://app.example/cb', identity, 's'));
+    expect(url.searchParams.has('error')).toBe(false);
+    expect(url.searchParams.has('return_errors')).toBe(false);
+  });
+
+  it.each(['http://app.example/cb', 'javascript:alert(1)', 'not a url'])('rejects %s', callback => {
+    expect(() => buildSuccessCallbackUrl(callback, identity, 's')).toThrow('Invalid callback URL');
   });
 });

@@ -1,10 +1,10 @@
-import { Container, Text, Center, Stack, Alert } from '@mantine/core';
+import { Container, Text, Center } from '@mantine/core';
 import { getTranslations } from 'next-intl/server';
+import styles from '@/components/AssociationList.module.css';
 import { AuthAccountList } from '@/components/AuthAccountList';
-import { getAssociations, type AssociationWithProfile } from '@/lib/models';
+import { getSessionAssociationsAndSettings, type AssociationWithProfile, type ExpressDelay } from '@/lib/models';
 import { getSessionUuid } from '@/lib/session';
 import { verifyDomain, getVerifiedDomainFromDb } from '@/lib/security';
-import { IconInfoCircle } from '@tabler/icons-react';
 import { getCallbackUrlError, getCancelCallbackUrl } from '@/lib/callback-url';
 import { noIndexMetadata } from '@/lib/seo';
 
@@ -21,7 +21,6 @@ export default async function AuthPage({
   const { locale } = await params;
   const { callback, atpstate, return_errors: returnErrors } = await searchParams;
   const t = await getTranslations({ locale, namespace: 'Auth' });
-  const tHome = await getTranslations({ locale, namespace: 'Home' });
 
   if (!callback) {
     return (
@@ -55,12 +54,18 @@ export default async function AuthPage({
     );
   }
 
-  // Fetch associations on the server
+  // Fetch associations and session settings on the server
   const uuid = await getSessionUuid();
   let items: AssociationWithProfile[] = [];
+  let expressLogin = false;
+  let expressTargetDid: string | null = null;
+  let expressDelay: ExpressDelay = 'normal';
   if (uuid) {
-    const associations = await getAssociations(uuid);
-    items = associations.map((assoc) => ({
+    const sessionData = await getSessionAssociationsAndSettings(uuid);
+    expressLogin = sessionData.expressLogin;
+    expressTargetDid = sessionData.expressTargetDid;
+    expressDelay = sessionData.expressDelay;
+    items = sessionData.associations.map((assoc) => ({
       ...assoc,
       profile: null, // Initial state, profiles will be fetched on the client
     }));
@@ -108,13 +113,8 @@ export default async function AuthPage({
   }
 
   return (
-    <Container size="sm" py="xl" style={{ maxWidth: 500 }}>
-      <Stack gap="xl">
-        {items.length === 0 && (
-          <Alert variant="light" color="blue" title="Notice" icon={<IconInfoCircle />} mb="md">
-            {tHome('reset_notice')}
-          </Alert>
-        )}
+    <div className="lp-hero">
+      <Container size={568} className={styles.container}>
         <AuthAccountList
           initialItems={items}
           callback={callback}
@@ -122,9 +122,12 @@ export default async function AuthPage({
           domain={domain}
           isVerified={verified}
           isLoopback={isLoopback}
+          expressLogin={expressLogin}
+          expressTargetDid={expressTargetDid}
+          expressDelay={expressDelay}
           cancelUrl={getCancelCallbackUrl(callback, atpstate, returnErrors)}
         />
-      </Stack>
-    </Container>
+      </Container>
+    </div>
   );
 }

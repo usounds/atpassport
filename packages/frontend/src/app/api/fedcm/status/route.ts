@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getFedCmSessionUuid } from "@/lib/session";
+import { getFedCmSessionUuid, getSessionUuid } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -16,8 +16,10 @@ export async function GET(request: Request) {
     );
   }
 
+  // A valid FedCM cookie can still belong to a previous web session.
+  const [web, fedcm] = await Promise.all([getSessionUuid(), getFedCmSessionUuid()]);
   return NextResponse.json(
-    { ready: Boolean(await getFedCmSessionUuid()) },
+    { ready: Boolean(fedcm && (!web || web === fedcm)) },
     { headers: NO_STORE_HEADERS },
   );
 }

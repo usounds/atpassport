@@ -6,40 +6,43 @@ describe('FedCM session client', () => {
     vi.unstubAllGlobals();
   });
 
-  it('returns the verified readiness flag without exposing cookie data', async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ ready: true }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(
-        JSON.stringify({ ready: true }),
-        { status: 200, headers: { 'content-type': 'application/json' } },
-      ));
+  it('checks matching sessions once without posting a migration', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(Response.json({ ready: true }));
     vi.stubGlobal('fetch', fetchMock);
     const { ensureFedCmSession } = await import('../fedcm-session-client');
-
-    await expect(ensureFedCmSession()).resolves.toBe(true);
-    expect(fetchMock).toHaveBeenCalledWith('/api/fedcm/migrate', {
-      method: 'POST',
-      credentials: 'same-origin',
-      cache: 'no-store',
-    });
+    expect(await Promise.all([ensureFedCmSession(), ensureFedCmSession()])).toEqual([true, true]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith('/api/fedcm/status', {
-      credentials: 'same-origin',
-      cache: 'no-store',
+      method: 'GET', credentials: 'same-origin', cache: 'no-store',
     });
   });
 
-  it('deduplicates migration requests on the same page', async () => {
+  it.each([true, false])('verifies cookie acceptance after migration (%s)', async accepted => {
+    const migration = Response.json({ ready: true });
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ ready: false }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(
-        JSON.stringify({ ready: false }),
-        { status: 200, headers: { 'content-type': 'application/json' } },
-      ));
+      .mockResolvedValueOnce(Response.json({ ready: false }))
+      .mockResolvedValueOnce(migration)
+      .mockResolvedValueOnce(Response.json({ ready: accepted }));
     vi.stubGlobal('fetch', fetchMock);
     const { ensureFedCmSession } = await import('../fedcm-session-client');
+    await expect(ensureFedCmSession()).resolves.toBe(accepted);
+    expect(migration.bodyUsed).toBe(true);
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/fedcm/migrate', {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store',
+    });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/fedcm/status', '/api/fedcm/migrate', '/api/fedcm/status',
+    ]);
+  });
 
-    await Promise.all([ensureFedCmSession(), ensureFedCmSession()]);
-
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+  it('does not migrate after a failed check and allows a later retry', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ ready: false }, { status: 403 }))
+      .mockResolvedValueOnce(Response.json({ ready: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { ensureFedCmSession } = await import('../fedcm-session-client');
+    await expect(ensureFedCmSession()).resolves.toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expect(ensureFedCmSession()).resolves.toBe(true);
   });
 });

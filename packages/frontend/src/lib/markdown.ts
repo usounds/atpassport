@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import yaml from 'js-yaml';
+import { load } from 'js-yaml';
 
 function parseMarkdownFile(filePath: string) {
   const source = fs.readFileSync(filePath, 'utf8');
@@ -11,7 +11,7 @@ function parseMarkdownFile(filePath: string) {
   }
 
   return {
-    data: (yaml.load(match[1]) ?? {}) as Record<string, unknown>,
+    data: (load(match[1]) ?? {}) as Record<string, unknown>,
     content: match[2],
   };
 }

@@ -38,10 +38,43 @@ test.describe('popup', () => {
 
     await expect(popup.getByRole('button', { name: /alice\.test/ })).toBeVisible();
     await expect(popup.getByRole('button', { name: /bob\.test/ })).toBeVisible();
+    await context.route('https://atpassport.net/handles', route => route.fulfill({ body: 'Handles' }));
+    const newTab = context.waitForEvent('page');
+    await popup.locator('.footer-link').click();
+    await expect(await newTab).toHaveURL(/^https:\/\/atpassport\.net\/(?:[a-z]{2}\/)?handles$/);
+  });
+
+  test('closes the popup window after the clipboard write succeeds', async () => {
+    await context.route('https://atpassport.net/api/user/handles', route =>
+      route.fulfill({ json: { handles: ['alice.test'] } }));
+    const id = await getExtensionId(context);
+    const opener = context.pages()[0] ?? await context.newPage();
+    const popup = await context.newPage();
+    await popup.goto(`chrome-extension://${id}/popup.html`);
+    const account = popup.getByRole('button', { name: /alice\.test/ });
+    await expect(account).toBeVisible();
+    // Leave the system clipboard untouched and control when the write completes.
+    await popup.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: (text: string) => new Promise<void>(resolve => {
+            document.body.dataset.copy = text;
+            window.addEventListener('finish-copy', () => resolve(), { once: true });
+          }),
+        },
+      });
+    });
+    await account.click();
+    await expect(popup.locator('body')).toHaveAttribute('data-copy', 'alice.test');
+    const closed = popup.waitForEvent('close', { timeout: 5000 });
+    await popup.evaluate(() => { window.dispatchEvent(new Event('finish-copy')); });
+    await closed;
+    expect(opener.isClosed()).toBe(false);
   });
 
   test('keeps the footer visible and scrolls a long handle list', async () => {
     const handles = [
+      ...Array.from({ length: 6 }, (_, i) => `user${i}.test`),
       'usounds.work',
       'sports.usounds.work',
       'skyblur.uk',
@@ -81,7 +114,7 @@ test.describe('popup', () => {
     expect(footerBox!.y + footerBox!.height).toBeLessThanOrEqual(600);
   });
 
-  test('links login-required state to atpassport.net', async () => {
+  test('opens registration when a session is missing', async () => {
     await context.route('https://atpassport.net/api/user/handles', async route => {
       await route.fulfill({ status: 401, body: 'Unauthorized' });
     });
@@ -90,13 +123,14 @@ test.describe('popup', () => {
     const popup = await context.newPage();
     await popup.goto(`chrome-extension://${extensionId}/popup.html`);
 
-    const loginMessage = popup.getByText(/Please register at the @passport site|利用登録/);
+    await context.route('https://atpassport.net/handles**', route => route.fulfill({ body: 'Registration' }));
+    const loginMessage = popup.getByRole('button', { name: /Register a handle|ハンドルを登録/ });
     await expect(loginMessage).toBeVisible();
 
     const pagePromise = context.waitForEvent('page');
     await loginMessage.click();
     const opened = await pagePromise;
-    await expect(opened).toHaveURL(/^https:\/\/atpassport\.net\/(?:ja|en)?$/);
+    await expect(opened).toHaveURL(/^https:\/\/atpassport\.net\/(?:[a-z]{2}\/)?handles\?register=1$/);
   });
 });
 

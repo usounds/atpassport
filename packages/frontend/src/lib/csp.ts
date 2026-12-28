@@ -13,10 +13,11 @@ export function createContentSecurityPolicy(
     `style-src 'self' ${isDevelopment ? "'unsafe-inline'" : `'nonce-${nonce}'`}`,
     // Mantine uses style attributes for dynamic layout and component variables.
     "style-src-attr 'unsafe-inline'",
-    "img-src 'self' blob: data: https:",
+    "img-src 'self' blob: data: https://cdn.bsky.app",
     "font-src 'self' data:",
     `connect-src 'self' https://public.api.bsky.app https://cloudflareinsights.com${usesBrowserOAuth || isDevelopment ? ' https:' : ''}${isDevelopment ? ' ws: wss:' : ''}`,
     "frame-src 'self' https://embed.bsky.app",
+    "worker-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",

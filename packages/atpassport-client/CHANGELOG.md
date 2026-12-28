@@ -2,9 +2,9 @@
 
 This package follows [Semantic Versioning](https://semver.org/). The public API is everything exported from `@atpassport/client`, `@atpassport/client/core`, and `@atpassport/client/ui`, plus the `code` values of `AtPassportError`. Error messages are not part of the public API.
 
-## 1.0.0-beta.1
+## 1.0.0
 
-First 1.0 beta. The API is intended to be final; breaking changes may still land between betas if real-world feedback requires them.
+First stable release. The following changes apply when upgrading from 0.2.x.
 
 ### Breaking changes
 

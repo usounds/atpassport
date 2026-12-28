@@ -14,6 +14,10 @@ declare module "sst" {
       "name": string
       "type": "sst.aws.Dynamo"
     }
+    "AtPassportRateLimits": {
+      "name": string
+      "type": "sst.aws.Dynamo"
+    }
     "AtPassportShareTokens": {
       "name": string
       "type": "sst.aws.Dynamo"

@@ -2,12 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionUuid } from "@/lib/session";
 import { createShareToken } from "@/lib/share";
 import { getAssociations } from "@/lib/models";
-import { isRateLimited } from "@/lib/rate-limit";
+import { getClientIp, isRateLimited } from "@/lib/rate-limit";
 
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get("x-forwarded-for") || "anonymous";
+  const ip = getClientIp(request.headers);
   
-  if (isRateLimited(ip, 5, 60000)) {
+  if (await isRateLimited(`api:share:ip:${ip}`, 5, 60000)) {
     return NextResponse.json({ error: "rate_limit_exceeded" }, { status: 429 });
   }
 
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
   }
 
   // セッションUUIDベースのレート制限 (1分間に5回まで)
-  if (isRateLimited(`api:share:uuid:${uuid}`, 5, 60000)) {
+  if (await isRateLimited(`api:share:uuid:${uuid}`, 5, 60000)) {
     return NextResponse.json({ error: "rate_limit_exceeded" }, { status: 429 });
   }
 

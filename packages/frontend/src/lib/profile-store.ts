@@ -25,7 +25,6 @@ export const useProfileStore = create<ProfileState>()(
       fetchProfiles: async (dids, force = false) => {
         // Wait for hydration if not yet done (up to 2 seconds)
         if (!get()._hasHydrated) {
-          console.log('[ProfileStore] Waiting for hydration...');
           for (let i = 0; i < 20; i++) {
             if (get()._hasHydrated) break;
             await new Promise(resolve => setTimeout(resolve, 100));
@@ -48,14 +47,7 @@ export const useProfileStore = create<ProfileState>()(
           }
         }
 
-        const cachedCount = dids.length - toFetchFromApi.length;
-        if (cachedCount > 0) {
-          console.log(`[ProfileStore] Cache hit: ${cachedCount}/${dids.length} profiles`);
-        }
-
         if (toFetchFromApi.length === 0) return results;
-
-        console.log(`[ProfileStore] Fetching ${toFetchFromApi.length} profiles from API...`);
 
         // Deduplicate concurrent requests
         const toCall: string[] = [];

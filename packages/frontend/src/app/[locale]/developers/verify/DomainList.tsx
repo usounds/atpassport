@@ -1,7 +1,8 @@
+import styles from './Portal.module.css';
 import { useState } from 'react';
 import { Table, ActionIcon, Group, Text, Menu, Stack, Center, Loader, Box, LoadingOverlay, Modal, TextInput, Button } from '@mantine/core';
 import { IconDotsVertical, IconTrash, IconWorld, IconShieldCheck, IconFileCheck, IconEye, IconEyeOff, IconSettings } from '@tabler/icons-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { CustomBadge } from '@/components/CustomBadge';
 import { NetAtpassportVerifyList } from '@/lexicons/index';
 
@@ -19,6 +20,7 @@ interface DomainListProps {
 }
 
 export function DomainList({ domains, onWithdraw, onUpdateSettings, loading, listLoading }: DomainListProps) {
+  const locale = useLocale();
   const t = useTranslations('Developers');
   const [editingDomain, setEditingDomain] = useState<NetAtpassportVerifyList.Domain | null>(null);
   const [privacyPolicyUrl, setPrivacyPolicyUrl] = useState('');
@@ -51,7 +53,8 @@ export function DomainList({ domains, onWithdraw, onUpdateSettings, loading, lis
           </Stack>
         ) : (
           <Stack align="center" gap="xs">
-            <Text c="dimmed" size="sm">{t('empty_domains')}</Text>
+            <IconWorld size={32} />
+            <Text size="sm">{t('empty_domains')}</Text>
           </Stack>
         )}
       </Center>
@@ -66,13 +69,13 @@ export function DomainList({ domains, onWithdraw, onUpdateSettings, loading, lis
         loaderProps={{ color: 'blue', variant: 'bars', size: 'sm' }} 
         zIndex={10}
       />
-      <Table verticalSpacing="sm">
+      <Table verticalSpacing="md" className={styles.domains}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>{t('domain_input_label')}</Table.Th>
             <Table.Th>{t('method_label')}</Table.Th>
             <Table.Th>{t('last_verified')}</Table.Th>
-            <Table.Th style={{ width: 100 }}></Table.Th>
+            <Table.Th style={{ width: 56 }}></Table.Th>
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
@@ -80,7 +83,7 @@ export function DomainList({ domains, onWithdraw, onUpdateSettings, loading, lis
             <Table.Tr key={d.domain}>
               <Table.Td>
                 <Group gap="xs">
-                  <IconWorld size={16} color="var(--mantine-color-blue-filled)" />
+                  <IconWorld size={16} color="var(--passport-ink)" />
                   <Text size="sm" fw={600}>{d.domain}</Text>
                   {d.isPublic ? (
                     <CustomBadge variant="dot" color="green">{t('public')}</CustomBadge>
@@ -94,7 +97,7 @@ export function DomainList({ domains, onWithdraw, onUpdateSettings, loading, lis
                   {d.method === 'file' ? (
                     <IconFileCheck size={14} color="var(--mantine-color-orange-6)" />
                   ) : (
-                    <IconShieldCheck size={14} color="var(--mantine-color-blue-6)" />
+                    <IconShieldCheck size={14} color="var(--passport-ink)" />
                   )}
                   <Text size="xs" c="dimmed">
                     {d.method === 'file' ? t('method_file') : t('method_oauth')}
@@ -103,14 +106,15 @@ export function DomainList({ domains, onWithdraw, onUpdateSettings, loading, lis
               </Table.Td>
               <Table.Td>
                 <Text size="xs" c="dimmed" suppressHydrationWarning>
-                  {new Date(d.verifiedAt).toLocaleDateString()}
+                  <span className={styles.dateLabel}>{t('last_verified')} · </span>
+                  {new Date(d.verifiedAt).toLocaleDateString(locale)}
                 </Text>
               </Table.Td>
               <Table.Td>
                 <Group justify="flex-end">
                   <Menu shadow="md" width={200} position="bottom-end">
                     <Menu.Target>
-                      <ActionIcon variant="subtle" color="gray">
+                      <ActionIcon variant="default" radius="md" aria-label={`${t('settings')} · ${d.domain}`}>
                         <IconDotsVertical size={16} />
                       </ActionIcon>
                     </Menu.Target>

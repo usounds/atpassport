@@ -8,20 +8,40 @@ import {
   refreshSession,
   setFedCmSessionCookie,
 } from './session';
-import { getAssociations, updateAssociation, deleteAssociation, addAssociation } from './models';
+import {
+  getAssociations,
+  swapPositions,
+  updateAssociation,
+  deleteAssociation,
+  addAssociation,
+  touchSessionSafely,
+  getSessionAssociationsAndSettings,
+  updateExpressLoginSetting,
+} from './models';
+import type { ExpressDelay } from './callback-redirect';
 import { resolveIdentity, resolveDidDocument } from './atproto-server';
 import { getUuidByShareToken, deleteShareToken } from './share';
 import { cookies, headers } from 'next/headers';
-import { isRateLimited } from './rate-limit';
+import { getClientIp, isRateLimited } from './rate-limit';
 import { getVerifiedDomainFromDb, getVerifiedDomainsByDid, VerifiedDomain } from './security';
-import { didSchema, handleSchema, domainSchema } from './schemas';
+import { didSchema, handleSchema } from './schemas';
 import { isActorIdentifier } from '@atcute/lexicons/syntax';
 
 /**
- * 手動でセッションの有効期限を延長します。
+ * Marks the session as used: extends the session cookie and the handles'
+ * retention (365 days from the last use). Called when the handle list or the
+ * sign-in screen is shown.
  */
 export async function touchSessionAction() {
+  const headerList = await headers();
+  const ip = getClientIp(headerList);
+  const limit = process.env.E2E_TEST === "true" ? 200 : 30;
+  if (await isRateLimited(`action:touch:ip:${ip}`, limit, 60000)) return;
+
+  const uuid = await getSessionUuid();
+  if (!uuid) return;
   await refreshSession();
+  await touchSessionSafely(uuid);
 }
 
 /**
@@ -123,9 +143,9 @@ export async function registerHandle(handle: string): Promise<{ success: boolean
 
     // Rate limiting based on IP
     const headerList = await headers();
-    const ip = headerList.get("x-forwarded-for") || "anonymous";
+    const ip = getClientIp(headerList);
     const limit = process.env.E2E_TEST === "true" ? 100 : 15;
-    if (isRateLimited(`action:register:${ip}`, limit, 60000)) {
+    if (await isRateLimited(`action:register:ip:${ip}`, limit, 60000)) {
       console.warn('[ServerAction:registerHandle] Rate limited for IP: %s', ip);
       return { success: false, error: "Too many requests. Please try again later." };
     }
@@ -141,7 +161,6 @@ export async function registerHandle(handle: string): Promise<{ success: boolean
     const { did, pdsUrl, handle: resolvedHandle } = result;
     const associations = await getAssociations(uuid);
     
-    console.log('[registerHandle] Registering handle: %s (DID: %s) for UUID: %s', resolvedHandle, did, uuid);
 
     // DIDベースで既存の登録を確認
     const existing = associations.find(a => a.did === did);
@@ -155,9 +174,20 @@ export async function registerHandle(handle: string): Promise<{ success: boolean
     } else {
       // 新規登録
       await addAssociation(uuid, did, resolvedHandle, pdsUrl);
+      if (associations.length === 1) {
+        const sessionData = await getSessionAssociationsAndSettings(uuid);
+        if (sessionData?.expressLogin && !sessionData.expressTargetDid) {
+          await updateExpressLoginSetting(uuid, true, {
+            expressTargetDid: associations[0].did,
+            expressDelay: sessionData.expressDelay,
+          });
+        }
+      }
     }
     
     revalidatePath('/[locale]', 'page');
+    revalidatePath('/[locale]/handles', 'page');
+    revalidatePath('/[locale]/authentication', 'page');
     await refreshSession();
     return { success: true };
   } catch (error) {
@@ -187,15 +217,15 @@ export async function setPrimaryAssociation(did: string) {
 
 export async function refreshAssociation(did: string) {
   const headerList = await headers();
-  const ip = headerList.get("x-forwarded-for") || "anonymous";
+  const ip = getClientIp(headerList);
   const limit = process.env.E2E_TEST === "true" ? 100 : 15;
-  if (isRateLimited(`action:refresh:${ip}`, limit, 60000)) {
+  if (await isRateLimited(`action:refresh:ip:${ip}`, limit, 60000)) {
     console.warn('[ServerAction:refreshAssociation] Rate limited for IP: %s', ip);
-    return;
+    return false;
   }
 
   const uuid = await getSessionUuid();
-  if (!uuid) return;
+  if (!uuid) return false;
 
   const result = await resolveIdentity(did);
   if (result && result.handle && result.pdsUrl) {
@@ -204,53 +234,115 @@ export async function refreshAssociation(did: string) {
       pdsUrl: result.pdsUrl,
     });
     revalidatePath('/[locale]', 'page');
+    revalidatePath('/[locale]/handles', 'page');
+    revalidatePath('/[locale]/authentication', 'page');
     await refreshSession();
+    return true;
   }
+  return false;
 }
 
 export async function removeAssociation(did: string) {
   const validation = didSchema.safeParse(did);
   if (!validation.success) {
     console.error('[removeAssociation] Invalid DID format:', did);
-    return;
+    return false;
   }
 
   const uuid = await getSessionUuid();
-  if (!uuid) return;
+  if (!uuid) return false;
 
+  const sessionData = await getSessionAssociationsAndSettings(uuid);
   await deleteAssociation(uuid, did);
+  if (sessionData) {
+    const remainingCount = sessionData.associations.filter((a) => a.did !== did).length;
+    if (sessionData.expressTargetDid === did || (sessionData.expressLogin && remainingCount === 0)) {
+      await updateExpressLoginSetting(uuid, false, {
+        expressTargetDid: null,
+        expressDelay: sessionData.expressDelay,
+      });
+    }
+  }
   revalidatePath('/[locale]', 'page');
+  revalidatePath('/[locale]/handles', 'page');
+  revalidatePath('/[locale]/authentication', 'page');
   await refreshSession();
+  return true;
 }
 
 export async function moveAssociation(did: string, direction: 'up' | 'down') {
   const uuid = await getSessionUuid();
-  if (!uuid) return;
+  if (!uuid) return false;
 
   const associations = await getAssociations(uuid);
   const index = associations.findIndex(a => a.did === did);
-  if (index === -1) return;
+  if (index === -1) return false;
 
-  if (direction === 'up' && index > 0) {
-    const prev = associations[index - 1];
-    const curr = associations[index];
-    const prevOrder = prev.sortOrder ?? index - 1;
-    const currOrder = curr.sortOrder ?? index;
+  const start = direction === 'up' ? index - 1 : index;
+  if (start < 0 || start + 1 >= associations.length) return false;
+  await swapPositions(uuid, associations[start], associations[start + 1], start);
+  revalidatePath('/[locale]', 'page');
+  revalidatePath('/[locale]/handles', 'page');
+  revalidatePath('/[locale]/authentication', 'page');
+  await refreshSession();
+  return true;
+}
 
-    await updateAssociation(uuid, curr.did, { sortOrder: prevOrder });
-    await updateAssociation(uuid, prev.did, { sortOrder: currOrder });
-  } else if (direction === 'down' && index < associations.length - 1) {
-    const next = associations[index + 1];
-    const curr = associations[index];
-    const nextOrder = next.sortOrder ?? index + 1;
-    const currOrder = curr.sortOrder ?? index;
+export interface UpdateExpressLoginInput {
+  enabled: boolean;
+  targetDid?: string | null;
+  delay?: ExpressDelay;
+}
 
-    await updateAssociation(uuid, curr.did, { sortOrder: nextOrder });
-    await updateAssociation(uuid, next.did, { sortOrder: currOrder });
+/**
+ * Updates the session's express-login preference.
+ */
+export async function updateExpressLoginAction(
+  input: UpdateExpressLoginInput | boolean,
+): Promise<boolean> {
+  const normalized: UpdateExpressLoginInput =
+    typeof input === 'boolean' ? { enabled: input } : input;
+
+  if (!normalized || typeof normalized.enabled !== 'boolean') return false;
+  if (normalized.delay !== undefined && normalized.delay !== 'normal' && normalized.delay !== 'long') {
+    return false;
+  }
+  if (normalized.targetDid != null && !didSchema.safeParse(normalized.targetDid).success) {
+    return false;
   }
 
-  revalidatePath('/[locale]', 'page');
+  const headerList = await headers();
+  const ip = getClientIp(headerList);
+  const limit = process.env.E2E_TEST === "true" ? 100 : 30;
+  if (await isRateLimited(`action:settings:ip:${ip}`, limit, 60000)) {
+    return false;
+  }
+
+  const uuid = await getSessionUuid();
+  if (!uuid) return false;
+
+  const associations = await getAssociations(uuid);
+  if (
+    normalized.targetDid != null &&
+    associations &&
+    !associations.some((assoc) => assoc.did === normalized.targetDid)
+  ) {
+    return false;
+  }
+
+  const targetDid =
+    normalized.targetDid ??
+    (associations && associations.length > 0 ? associations[0].did : null);
+  const delay: ExpressDelay = normalized.delay ?? 'normal';
+
+  await updateExpressLoginSetting(uuid, normalized.enabled, {
+    expressTargetDid: targetDid,
+    expressDelay: delay,
+  });
+  revalidatePath('/[locale]/handles', 'page');
+  revalidatePath('/[locale]/authentication', 'page');
   await refreshSession();
+  return true;
 }
 
 export async function checkShareTokenValidity(token: string): Promise<boolean> {
@@ -261,9 +353,9 @@ export async function checkShareTokenValidity(token: string): Promise<boolean> {
 export async function syncWithToken(token: string): Promise<{ success: boolean; error?: string }> {
   // IPベースのレート制限 (1分間に10回まで)
   const headerList = await headers();
-  const ip = headerList.get("x-forwarded-for") || "anonymous";
+  const ip = getClientIp(headerList);
   const limit = process.env.E2E_TEST === "true" ? 100 : 15;
-  if (isRateLimited(`action:sync:${ip}`, limit, 60000)) {
+  if (await isRateLimited(`action:sync:ip:${ip}`, limit, 60000)) {
     return { success: false, error: "Too many requests. Please try again later." };
   }
 
@@ -297,9 +389,9 @@ export async function syncWithToken(token: string): Promise<{ success: boolean; 
 export async function initializeSession() {
   // IPベースのレート制限 (1分間に10回まで)
   const headerList = await headers();
-  const ip = headerList.get("x-forwarded-for") || "anonymous";
+  const ip = getClientIp(headerList);
   const limit = process.env.E2E_TEST === "true" ? 100 : 15;
-  if (isRateLimited(`action:init:${ip}`, limit, 60000)) {
+  if (await isRateLimited(`action:init:ip:${ip}`, limit, 60000)) {
     console.warn('[ServerAction:initializeSession] Rate limited for IP: %s', ip);
     return;
   }
