@@ -96,6 +96,46 @@ describe('atproto-server Identity Resolution', () => {
       const result = await resolveIdentity('not-a-handle!!');
       expect(result).toBeNull();
     });
+
+    it('should return mocked e2e profile when E2E_TEST is true', async () => {
+      const prev = process.env.E2E_TEST;
+      process.env.E2E_TEST = 'true';
+      try {
+        const byHandle = await resolveIdentity('test.bsky.social');
+        expect(byHandle).toEqual({
+          did: 'did:plc:mock',
+          handle: 'test.bsky.social',
+          pdsUrl: 'https://bsky.social',
+        });
+
+        const byDid = await resolveIdentity('did:plc:e2e-sync');
+        expect(byDid).toEqual({
+          did: 'did:plc:e2e-sync',
+          handle: 'e2e-sync.bsky.social',
+          pdsUrl: 'https://bsky.social',
+        });
+
+        expect(mockResolve).not.toHaveBeenCalled();
+
+        mockResolve.mockResolvedValueOnce({
+          did: 'did:plc:9999',
+          handle: 'other.bsky.social',
+          pds: 'https://pds.bsky.network',
+        });
+        const nonMock = await resolveIdentity('other.bsky.social');
+        expect(nonMock).toEqual({
+          did: 'did:plc:9999',
+          handle: 'other.bsky.social',
+          pdsUrl: 'https://pds.bsky.network',
+        });
+      } finally {
+        if (prev === undefined) {
+          delete process.env.E2E_TEST;
+        } else {
+          process.env.E2E_TEST = prev;
+        }
+      }
+    });
   });
 
   describe('resolveDidDocument', () => {

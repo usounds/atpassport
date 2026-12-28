@@ -17,10 +17,5 @@
     "npm-check-updates": "^23.1.1",
     "sst": "^4.17.2",
     "typescript": "^5.9.3"
-  },
-  "pnpm": {
-    "overrides": {
-      "jose@<=6.2.5": "6.2.5"
-    }
   }
 }
