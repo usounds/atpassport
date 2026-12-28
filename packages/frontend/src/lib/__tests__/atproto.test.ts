@@ -49,6 +49,24 @@ describe('atproto Library', () => {
       const result = await getProfiles(['did:plc:123']);
       expect(result).toEqual({});
     });
+
+    it('should return mocked e2e profiles when E2E_TEST is true', async () => {
+      const prev = process.env.E2E_TEST;
+      process.env.E2E_TEST = 'true';
+      try {
+        const result = await getProfiles(['did:plc:mock', 'did:plc:unknown']);
+        expect(result).toEqual({
+          'did:plc:mock': { did: 'did:plc:mock', handle: 'test.bsky.social', displayName: 'Test' },
+        });
+        expect(publicAgent.get).not.toHaveBeenCalled();
+      } finally {
+        if (prev === undefined) {
+          delete process.env.E2E_TEST;
+        } else {
+          process.env.E2E_TEST = prev;
+        }
+      }
+    });
   });
 
   describe('getProfile', () => {
