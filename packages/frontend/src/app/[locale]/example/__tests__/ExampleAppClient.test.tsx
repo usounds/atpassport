@@ -87,7 +87,7 @@ describe('ExampleAppClient', () => {
     expect(pushMock).toHaveBeenCalledWith('/en/add?cb=1');
   });
 
-  it('rejects cross-origin and javascript: redirect URLs', () => {
+  it('rejects cross-origin, malformed, protocol-relative, and javascript: redirect URLs', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     render(<ExampleAppClient locale="en" />);
 
@@ -99,14 +99,40 @@ describe('ExampleAppClient', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sign in with @passport/i }));
     expect(pushMock).not.toHaveBeenCalled();
 
+    generateAuthUrlMock.mockReturnValueOnce({ url: 'not a valid url', atpstate: 'st-bad-3' });
+    fireEvent.click(screen.getByRole('button', { name: /Sign in with @passport/i }));
+    expect(pushMock).not.toHaveBeenCalled();
+
+    generateAuthUrlMock.mockReturnValueOnce({ url: 'https://atpassport.net//evil.example', atpstate: 'st-bad-4' });
+    fireEvent.click(screen.getByRole('button', { name: /Sign in with @passport/i }));
+    expect(pushMock).not.toHaveBeenCalled();
+
     fireEvent.click(screen.getByRole('tab', { name: 'tab_add' }));
     fireEvent.change(screen.getByLabelText('register_handle'), { target: { value: 'bob.bsky.social' } });
-    generateAddUrlMock.mockReturnValueOnce({ url: 'https://evil.example/en/add', atpstate: 'st-bad-3' });
+    generateAddUrlMock.mockReturnValueOnce({ url: 'https://evil.example/en/add', atpstate: 'st-bad-5' });
     fireEvent.click(screen.getByRole('button', { name: 'Register on @passport' }));
     expect(pushMock).not.toHaveBeenCalled();
 
-    expect(errorSpy).toHaveBeenCalledTimes(3);
+    expect(errorSpy).toHaveBeenCalledTimes(5);
     errorSpy.mockRestore();
+  });
+
+  it('allows same-origin http redirect on localhost', () => {
+    Object.defineProperty(window, 'location', {
+      value: {
+        origin: 'http://localhost:3001',
+        pathname: '/en/example',
+        hostname: 'localhost',
+        protocol: 'http:',
+        href: 'http://localhost:3001/en/example',
+      },
+      configurable: true,
+    });
+    generateAuthUrlMock.mockReturnValueOnce({ url: 'http://localhost:3001/en/authentication?cb=1', atpstate: 'st-local' });
+
+    render(<ExampleAppClient locale="en" />);
+    fireEvent.click(screen.getByRole('button', { name: /Sign in with @passport/i }));
+    expect(pushMock).toHaveBeenCalledWith('/en/authentication?cb=1');
   });
 
   it('renders callback errors and callback result with reset action', () => {

@@ -119,6 +119,7 @@ describe('verifyServiceAuth', () => {
 
   it('should reject malformed base64url, invalid JSON, or non-object header/payload', async () => {
     const malformedTokens = [
+      'A.e30.c2ln',
       'invalid!header.e30.c2ln',
       `${Buffer.from('not-json').toString('base64url')}.${Buffer.from('{}').toString('base64url')}.c2ln`,
       `${Buffer.from('[]').toString('base64url')}.${Buffer.from('{}').toString('base64url')}.c2ln`,

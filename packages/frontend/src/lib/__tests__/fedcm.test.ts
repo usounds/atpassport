@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getVerifiedDomainFromDb } from "../security";
 import {
   createHandleAssistToken,
@@ -15,6 +15,10 @@ vi.mock("../security");
 describe("FedCM helpers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("recognizes only browser-mediated webidentity requests", () => {
@@ -81,6 +85,51 @@ describe("FedCM helpers", () => {
       },
     });
     expect(getPublicRequestOrigin(spoofedRequest)).toBe("https://atpassport.net");
+  });
+
+  it("allows official public hosts and valid development loopback hosts", () => {
+    expect(isAllowedPublicHost("atpassport.net")).toBe(true);
+    expect(isAllowedPublicHost("dev.atpassport.net")).toBe(true);
+    expect(isAllowedPublicHost("preview.atpassport.net")).toBe(true);
+    expect(isAllowedPublicHost(" ATPASSPORT.NET ")).toBe(true);
+
+    expect(isAllowedPublicHost("localhost")).toBe(true);
+    expect(isAllowedPublicHost("localhost:3001")).toBe(true);
+    expect(isAllowedPublicHost("127.0.0.1:3000")).toBe(true);
+    expect(isAllowedPublicHost("[::1]:8080")).toBe(true);
+
+    expect(isAllowedPublicHost("localhost:0")).toBe(false);
+    expect(isAllowedPublicHost("localhost:65536")).toBe(false);
+
+    vi.stubEnv("NODE_ENV", "production");
+    expect(isAllowedPublicHost("atpassport.net")).toBe(true);
+    expect(isAllowedPublicHost("localhost")).toBe(false);
+    expect(isAllowedPublicHost("localhost:3001")).toBe(false);
+  });
+
+  it("resolves loopback origins in development and rejects invalid ports or production loopback", () => {
+    expect(getPublicRequestOrigin(new Request("http://localhost:3001/fedcm/config.json"))).toBe(
+      "http://localhost:3001",
+    );
+    expect(
+      getPublicRequestOrigin(
+        new Request("http://0.0.0.0:3001/fedcm/config.json", {
+          headers: { host: "localhost", "x-forwarded-proto": "https" },
+        }),
+      ),
+    ).toBe("https://localhost");
+    expect(
+      getPublicRequestOrigin(
+        new Request("http://0.0.0.0:3001/fedcm/config.json", {
+          headers: { host: "localhost:0" },
+        }),
+      ),
+    ).toBe("https://atpassport.net");
+
+    vi.stubEnv("NODE_ENV", "production");
+    expect(
+      getPublicRequestOrigin(new Request("http://localhost:3001/fedcm/config.json")),
+    ).toBe("https://atpassport.net");
   });
 
   it.each([

@@ -26,19 +26,24 @@ const FIRST_PARTY_CLIENT_ORIGINS = new Set([
   'https://preview.atpassport.net',
 ]);
 
+function parseDevLoopbackHost(normalizedHost: string): { host: string; port: number | null } | null {
+  if (process.env.NODE_ENV === "production") {
+    return null;
+  }
+  const match = LOOPBACK_HOST_PORT_PATTERN.exec(normalizedHost);
+  if (!match) {
+    return null;
+  }
+  const port = match[2] ? Number.parseInt(match[2], 10) : null;
+  if (port !== null && (port < 1 || port > 65535)) {
+    return null;
+  }
+  return { host: LOOPBACK_HOSTS.get(match[1])!, port };
+}
+
 export function isAllowedPublicHost(host: string): boolean {
   const normalized = host.trim().toLowerCase();
-  if (ALLOWED_PUBLIC_ORIGINS.has(normalized)) {
-    return true;
-  }
-  if (process.env.NODE_ENV !== "production") {
-    const match = LOOPBACK_HOST_PORT_PATTERN.exec(normalized);
-    if (match) {
-      const port = match[2] ? Number.parseInt(match[2], 10) : null;
-      return port === null || (port >= 1 && port <= 65535);
-    }
-  }
-  return false;
+  return ALLOWED_PUBLIC_ORIGINS.has(normalized) || parseDevLoopbackHost(normalized) !== null;
 }
 
 export function getPublicRequestOrigin(request: Request): string {
@@ -51,18 +56,14 @@ export function getPublicRequestOrigin(request: Request): string {
     return knownOrigin;
   }
 
-  if (process.env.NODE_ENV !== "production") {
-    const match = LOOPBACK_HOST_PORT_PATTERN.exec(rawHost);
-    if (match) {
-      const literalHost = LOOPBACK_HOSTS.get(match[1]);
-      const port = match[2] ? Number.parseInt(match[2], 10) : null;
-      if (literalHost && (port === null || (port >= 1 && port <= 65535))) {
-        const forwardedProtocol = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-        const protocol = forwardedProtocol || requestUrl.protocol.replace(":", "");
-        const safeProtocol = protocol === "http" ? "http" : "https";
-        return port !== null ? `${safeProtocol}://${literalHost}:${port}` : `${safeProtocol}://${literalHost}`;
-      }
-    }
+  const loopback = parseDevLoopbackHost(rawHost);
+  if (loopback) {
+    const forwardedProtocol = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+    const protocol = forwardedProtocol || requestUrl.protocol.replace(":", "");
+    const safeProtocol = protocol === "http" ? "http" : "https";
+    return loopback.port !== null
+      ? `${safeProtocol}://${loopback.host}:${loopback.port}`
+      : `${safeProtocol}://${loopback.host}`;
   }
 
   return "https://atpassport.net";
