@@ -5,8 +5,7 @@ import { setRequestLocale } from 'next-intl/server';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Link } from '@/i18n/routing';
-import { createPageMetadata } from '@/lib/seo';
-import { contentLocales } from '@/lib/seo';
+import { contentLocales, createPageMetadata, serializeJsonLd } from '@/lib/seo';
 import { getMarkdownContent } from '@/lib/markdown';
 
 export function generateStaticParams() {
@@ -82,23 +81,20 @@ export default async function DeveloperGuidePage({
   return (
     <Container size="sm" py={{ base: 'md', sm: 'xl' }}>
       <Stack gap="xl">
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              '@context': 'https://schema.org',
-              '@type': 'FAQPage',
-              mainEntity: faq.map((item) => ({
-                '@type': 'Question',
-                name: item.question,
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: item.answer,
-                },
-              })),
-            }),
-          }}
-        />
+        <script type="application/ld+json">
+          {serializeJsonLd({
+            '@context': 'https://schema.org',
+            '@type': 'FAQPage',
+            mainEntity: faq.map((item) => ({
+              '@type': 'Question',
+              name: item.question,
+              acceptedAnswer: {
+                '@type': 'Answer',
+                text: item.answer,
+              },
+            })),
+          })}
+        </script>
         <Paper p={{ base: 'md', sm: 'xl' }} radius="md" shadow="sm" className="responsive-content-paper">
           <Stack gap="lg">
             <div>
