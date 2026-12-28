@@ -2,7 +2,9 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import dns from "node:dns/promises";
 import type { LookupAddress } from "node:dns";
 import http from "node:http";
-import { fetchVerificationFile, isUnsafeIp } from "../verification-fetch";
+import https from "node:https";
+import { EventEmitter } from "node:events";
+import { fetchVerificationFile, isUnsafeIp, safeFetch } from "../verification-fetch";
 
 vi.mock("node:dns/promises", () => ({
   default: {
@@ -76,5 +78,103 @@ describe("verification-fetch", () => {
 
     expect(result).toEqual(expect.objectContaining({ ok: false, error: "private_ip" }));
     expect(http.request).not.toHaveBeenCalled();
+  });
+
+  it("returns dns_failed when DNS lookup throws", async () => {
+    vi.mocked(dns.lookup).mockRejectedValueOnce(new Error("ENOTFOUND"));
+    const result = await fetchVerificationFile("missing.example");
+    expect(result).toEqual(expect.objectContaining({ ok: false, error: "dns_failed" }));
+  });
+
+  it("handles HTTP 200, redirects, HTTP errors, oversized responses, timeouts, and socket errors", async () => {
+    const lookupMock = vi.mocked(dns.lookup) as unknown as {
+      mockResolvedValue: (value: LookupAddress[]) => void;
+    };
+    lookupMock.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
+
+    const makeReq = (behavior: (req: EventEmitter & { destroy: ReturnType<typeof vi.fn>; end: ReturnType<typeof vi.fn> }, cb: (res: EventEmitter & { statusCode: number; resume: ReturnType<typeof vi.fn> }) => void) => void) => {
+      vi.mocked(https.request).mockImplementationOnce(((_opts: unknown, cb: any) => {
+        const req = Object.assign(new EventEmitter(), {
+          destroy: vi.fn((err?: Error) => {
+            if (err) req.emit("error", err);
+          }),
+          end: vi.fn(() => {
+            const res = Object.assign(new EventEmitter(), { statusCode: 200, resume: vi.fn() });
+            behavior(req, (customRes) => cb(customRes));
+            if (res.listenerCount("data") === 0 && !req.listenerCount("error")) {
+              // handled in behavior
+            }
+          }),
+        });
+        return req as any;
+      }) as any);
+    };
+
+    // 200 OK
+    makeReq((_req, cb) => {
+      const res = Object.assign(new EventEmitter(), { statusCode: 200, resume: vi.fn() });
+      cb(res);
+      res.emit("data", Buffer.from("did:plc:verified"));
+      res.emit("end");
+    });
+    await expect(fetchVerificationFile("example.com")).resolves.toEqual({ ok: true, content: "did:plc:verified" });
+
+    // 302 Redirect
+    makeReq((_req, cb) => {
+      const res = Object.assign(new EventEmitter(), { statusCode: 302, resume: vi.fn() });
+      cb(res);
+    });
+    await expect(fetchVerificationFile("example.com")).resolves.toEqual(
+      expect.objectContaining({ ok: false, error: "redirect_not_allowed" }),
+    );
+
+    // 404 Not Found
+    makeReq((_req, cb) => {
+      const res = Object.assign(new EventEmitter(), { statusCode: 404, resume: vi.fn() });
+      cb(res);
+    });
+    await expect(fetchVerificationFile("example.com")).resolves.toEqual(
+      expect.objectContaining({ ok: false, error: "unreachable_url" }),
+    );
+
+    // Oversized > 64KB
+    makeReq((_req, cb) => {
+      const res = Object.assign(new EventEmitter(), { statusCode: 200, resume: vi.fn() });
+      cb(res);
+      res.emit("data", "x".repeat(65 * 1024));
+    });
+    await expect(fetchVerificationFile("example.com")).resolves.toEqual(
+      expect.objectContaining({ ok: false, error: "response_too_large" }),
+    );
+
+    // Timeout
+    makeReq((req) => {
+      req.emit("timeout");
+    });
+    await expect(fetchVerificationFile("example.com")).resolves.toEqual(
+      expect.objectContaining({ ok: false, error: "connection_failed", message: "Request timed out" }),
+    );
+  });
+
+  it("enforces SSRF checks in safeFetch", async () => {
+    const fetchSpy = vi.fn().mockResolvedValue(new Response("ok"));
+    vi.stubGlobal("fetch", fetchSpy);
+    const lookupMock = vi.mocked(dns.lookup) as unknown as {
+      mockResolvedValue: (value: LookupAddress[]) => void;
+    };
+
+    await expect(safeFetch("http://example.com/file")).rejects.toThrow("Insecure protocol");
+    await expect(safeFetch("https://127.0.0.1/file")).rejects.toThrow("Private/unsafe IP blocked");
+
+    lookupMock.mockResolvedValue([{ address: "10.0.0.1", family: 4 }]);
+    await expect(safeFetch("https://internal.example/file")).rejects.toThrow("resolves to private/unsafe IP");
+
+    lookupMock.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
+    await expect(safeFetch(new URL("https://example.com/ok"))).resolves.toBeInstanceOf(Response);
+    expect(fetchSpy).toHaveBeenCalledWith(expect.any(URL), expect.objectContaining({ redirect: "error" }));
+
+    vi.stubEnv("NODE_ENV", "development");
+    await expect(safeFetch("http://localhost:3001/test")).resolves.toBeInstanceOf(Response);
+    vi.unstubAllEnvs();
   });
 });

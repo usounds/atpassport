@@ -59,4 +59,36 @@ describe('ShareModal', () => {
       });
     });
   });
+
+  it('falls back to clipboard copy and handles server errors', async () => {
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: undefined,
+    });
+    const writeText = vi.fn().mockRejectedValueOnce(new Error('denied'));
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    const execCommand = vi.fn(() => true);
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: execCommand,
+    });
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const { rerender } = render(<ShareModal opened onClose={vi.fn()} />);
+    const shareButton = await screen.findByRole('button', { name: 'Share URL' });
+    fireEvent.click(shareButton);
+
+    await waitFor(() => expect(execCommand).toHaveBeenCalledWith('copy'));
+
+    // Close modal resets state; wait for reset timer before reopening with 500 failure
+    rerender(<ShareModal opened={false} onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.queryByTestId('share-url')).not.toBeInTheDocument());
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 500 }));
+    rerender(<ShareModal opened onClose={vi.fn()} />);
+    await screen.findByText('generateFailed');
+    errSpy.mockRestore();
+  });
 });
