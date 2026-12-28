@@ -35,6 +35,7 @@
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "6.1.1",
+    "@vitest/coverage-v8": "^4.1.12",
     "@wxt-dev/module-react": "^1.2.2",
     "@wxt-dev/storage": "^1.4.0",
     "chrome-webstore-upload-cli": "^4.0.2",

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { 
+  touchSessionAction,
   registerHandle, 
   moveAssociation, 
   syncWithToken, 
@@ -17,10 +18,11 @@ import {
 import {
   getSessionUuid,
   createSessionToken,
+  refreshSession,
   SESSION_COOKIE_NAME,
   setFedCmSessionCookie,
 } from '../session';
-import { getAssociations, getSessionAssociationsAndSettings, swapPositions, addAssociation, updateAssociation, deleteAssociation, updateExpressLoginSetting, type AssociationWithProfile } from '../models';
+import { getAssociations, getSessionAssociationsAndSettings, swapPositions, addAssociation, updateAssociation, deleteAssociation, updateExpressLoginSetting, touchSessionSafely, type AssociationWithProfile } from '../models';
 import { resolveIdentity, resolveDidDocument } from '../atproto-server';
 import { getUuidByShareToken, deleteShareToken } from '../share';
 import { cookies, headers } from 'next/headers';
@@ -63,6 +65,25 @@ describe('Actions Library', () => {
     vi.stubGlobal('fetch', vi.fn());
   });
 
+  describe('touchSessionAction', () => {
+    it('skips when rate limited or session is missing', async () => {
+      vi.mocked(isRateLimited).mockResolvedValueOnce(true);
+      await touchSessionAction();
+      expect(getSessionUuid).not.toHaveBeenCalled();
+
+      vi.mocked(getSessionUuid).mockResolvedValueOnce(null);
+      await touchSessionAction();
+      expect(refreshSession).not.toHaveBeenCalled();
+    });
+
+    it('refreshes session cookie and extends handle retention when session exists', async () => {
+      vi.mocked(getSessionUuid).mockResolvedValueOnce(mockUuid);
+      await touchSessionAction();
+      expect(refreshSession).toHaveBeenCalled();
+      expect(touchSessionSafely).toHaveBeenCalledWith(mockUuid);
+    });
+  });
+
   describe('registerHandle', () => {
     it('should return rate limit error if exceeded', async () => {
       vi.mocked(isRateLimited).mockResolvedValue(true);
@@ -81,6 +102,28 @@ describe('Actions Library', () => {
 
       expect(result.success).toBe(true);
       expect(addAssociation).toHaveBeenCalledWith(mockUuid, 'did:plc:new', 'new.handle', 'http://pds');
+    });
+
+    it('sets expressTargetDid when adding a second handle and Express Pass has no target yet', async () => {
+      vi.mocked(getSessionUuid).mockResolvedValue(mockUuid);
+      vi.mocked(resolveIdentity).mockResolvedValue({ did: 'did:plc:second', handle: 'second.handle', pdsUrl: 'http://pds' });
+      vi.mocked(getAssociations).mockResolvedValue([
+        { did: 'did:plc:first', handle: 'first.handle' } as unknown as AssociationWithProfile,
+      ]);
+      vi.mocked(getSessionAssociationsAndSettings).mockResolvedValue({
+        associations: [],
+        expressLogin: true,
+        expressTargetDid: null,
+        expressDelay: 'long',
+      });
+
+      const result = await registerHandle('second.handle');
+
+      expect(result.success).toBe(true);
+      expect(updateExpressLoginSetting).toHaveBeenCalledWith(mockUuid, true, {
+        expressTargetDid: 'did:plc:first',
+        expressDelay: 'long',
+      });
     });
 
     it('should update metadata if DID already exists', async () => {
@@ -158,8 +201,17 @@ describe('Actions Library', () => {
 
     it('should skip if rate limited', async () => {
       vi.mocked(isRateLimited).mockResolvedValue(true);
-      await refreshAssociation(mockDid);
+      await expect(refreshAssociation(mockDid)).resolves.toBe(false);
       expect(updateAssociation).not.toHaveBeenCalled();
+    });
+
+    it('returns false when session is missing or identity cannot be resolved', async () => {
+      vi.mocked(getSessionUuid).mockResolvedValueOnce(null);
+      await expect(refreshAssociation(mockDid)).resolves.toBe(false);
+
+      vi.mocked(getSessionUuid).mockResolvedValueOnce(mockUuid);
+      vi.mocked(resolveIdentity).mockResolvedValueOnce(null);
+      await expect(refreshAssociation(mockDid)).resolves.toBe(false);
     });
   });
 
@@ -374,8 +426,29 @@ describe('Actions Library', () => {
 
     it('should skip if no session', async () => {
       vi.mocked(getSessionUuid).mockResolvedValue(null);
-      await removeAssociation(mockDid);
+      await expect(removeAssociation(mockDid)).resolves.toBe(false);
       expect(deleteAssociation).not.toHaveBeenCalled();
+    });
+
+    it('returns false for invalid DID format', async () => {
+      await expect(removeAssociation('not-a-did')).resolves.toBe(false);
+      expect(deleteAssociation).not.toHaveBeenCalled();
+    });
+
+    it('disables Express Pass when removing the last remaining handle', async () => {
+      vi.mocked(getSessionUuid).mockResolvedValue(mockUuid);
+      vi.mocked(getSessionAssociationsAndSettings).mockResolvedValue({
+        associations: [{ did: mockDid, handle: 'only.test' } as unknown as AssociationWithProfile],
+        expressLogin: true,
+        expressTargetDid: null,
+        expressDelay: 'normal',
+      });
+
+      await expect(removeAssociation(mockDid)).resolves.toBe(true);
+      expect(updateExpressLoginSetting).toHaveBeenCalledWith(mockUuid, false, {
+        expressTargetDid: null,
+        expressDelay: 'normal',
+      });
     });
   });
 
@@ -472,6 +545,22 @@ describe('Actions Library', () => {
       });
       expect(revalidatePath).toHaveBeenCalledWith('/[locale]/handles', 'page');
       expect(revalidatePath).toHaveBeenCalledWith('/[locale]/authentication', 'page');
+    });
+
+    it('accepts boolean shorthand and rejects invalid delay or malformed targetDid', async () => {
+      await expect(updateExpressLoginAction({ enabled: true, delay: 'invalid' as any })).resolves.toBe(false);
+      await expect(updateExpressLoginAction({ enabled: true, targetDid: 'bad-did' })).resolves.toBe(false);
+
+      vi.mocked(getSessionUuid).mockResolvedValue(mockUuid);
+      vi.mocked(getAssociations).mockResolvedValue([
+        { did: 'did:plc:one', handle: 'one.test' } as unknown as AssociationWithProfile,
+      ]);
+
+      await expect(updateExpressLoginAction(true)).resolves.toBe(true);
+      expect(updateExpressLoginSetting).toHaveBeenCalledWith(mockUuid, true, {
+        expressTargetDid: 'did:plc:one',
+        expressDelay: 'normal',
+      });
     });
   });
 });

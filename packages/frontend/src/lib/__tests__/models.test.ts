@@ -6,13 +6,14 @@ import {
   updateAssociation, 
   updateExpressLoginSetting,
   deleteAssociation, 
+  swapPositions,
   touchSession,
   touchSessionSafely,
   SESSION_SETTINGS_SORT_KEY,
   type IdentityAssociation 
 } from '../models';
 import { db } from '../db';
-import { PutCommand, QueryCommand, UpdateCommand, DeleteCommand } from '@aws-sdk/lib-dynamodb';
+import { PutCommand, QueryCommand, UpdateCommand, DeleteCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 
 // Mock DynamoDB client
 vi.mock('../db', () => ({
@@ -251,6 +252,36 @@ describe('Models Library (IdentityAssociation)', () => {
       vi.mocked(db.send).mockResolvedValue({});
       await deleteAssociation(mockUuid, mockDid);
       expect(db.send).toHaveBeenCalledWith(expect.any(DeleteCommand));
+    });
+  });
+
+  describe('swapPositions', () => {
+    it('sends TransactWriteCommand using existing sortOrder values', async () => {
+      vi.mocked(db.send).mockResolvedValue({});
+      const first = { uuid: mockUuid, did: 'did:1', handle: 'h1.test' as any, pdsUrl: mockPds, createdAt: '2026-01-01T00:00:00Z', sortOrder: 0 };
+      const second = { uuid: mockUuid, did: 'did:2', handle: 'h2.test' as any, pdsUrl: mockPds, createdAt: '2026-01-01T00:00:00Z', sortOrder: 1 };
+
+      await swapPositions(mockUuid, first, second, 0);
+
+      expect(db.send).toHaveBeenCalledWith(expect.any(TransactWriteCommand));
+      const cmd = vi.mocked(db.send).mock.calls[0][0] as TransactWriteCommand;
+      expect(cmd.input.TransactItems).toHaveLength(2);
+      expect(cmd.input.TransactItems![0].Update?.ConditionExpression).toBe('sortOrder = :current');
+      expect(cmd.input.TransactItems![0].Update?.ExpressionAttributeValues).toEqual({ ':next': 1, ':current': 0 });
+      expect(cmd.input.TransactItems![1].Update?.ExpressionAttributeValues).toEqual({ ':next': 0, ':current': 1 });
+    });
+
+    it('uses attribute_not_exists(sortOrder) and fallback index positions when sortOrder is nullish', async () => {
+      vi.mocked(db.send).mockResolvedValue({});
+      const first = { uuid: mockUuid, did: 'did:1', handle: 'h1.test' as any, pdsUrl: mockPds, createdAt: '2026-01-01T00:00:00Z' };
+      const second = { uuid: mockUuid, did: 'did:2', handle: 'h2.test' as any, pdsUrl: mockPds, createdAt: '2026-01-01T00:00:00Z' };
+
+      await swapPositions(mockUuid, first, second, 2);
+
+      const cmd = vi.mocked(db.send).mock.calls[0][0] as TransactWriteCommand;
+      expect(cmd.input.TransactItems![0].Update?.ConditionExpression).toBe('attribute_exists(did) AND attribute_not_exists(sortOrder)');
+      expect(cmd.input.TransactItems![0].Update?.ExpressionAttributeValues).toEqual({ ':next': 3 });
+      expect(cmd.input.TransactItems![1].Update?.ExpressionAttributeValues).toEqual({ ':next': 2 });
     });
   });
 });

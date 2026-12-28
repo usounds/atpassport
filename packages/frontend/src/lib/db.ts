@@ -61,7 +61,7 @@ async function handleStubCommand(command: StubCommand) {
     // Mirror the position swap: validate every row before changing any of them.
     const changes = command.input.TransactItems?.map(({ Update }) => {
       const values = Update?.ExpressionAttributeValues;
-      if (Update?.TableName !== SESSION_TABLE_NAME || !Update.Key || !values || !(':next' in values)) {
+      if (!Update || Update.TableName !== SESSION_TABLE_NAME || !Update.Key || !values || !(':next' in values)) {
         throw new Error('Unsupported transaction');
       }
       const key = Update.Key;
