@@ -35,11 +35,23 @@ jobs:
           if [[ "$LOCAL_VERSION" == *-* ]]; then
             echo "Skipping prerelease version $LOCAL_VERSION"
             echo "changed=false" >> "$GITHUB_OUTPUT"
-          elif npm view "@atpassport/client@$LOCAL_VERSION" version >/dev/null 2>&1; then
-            echo "changed=false" >> $GITHUB_OUTPUT
-          else
-            echo "changed=true" >> $GITHUB_OUTPUT
+            exit 0
           fi
+
+          METADATA=$(curl --fail --silent --show-error --retry 3 'https://registry.npmjs.org/@atpassport%2fclient')
+          STATUS=$(jq -er --arg version "$LOCAL_VERSION" '
+            if (.versions | has($version)) then "published"
+            elif (.time | has($version)) then "removed"
+            else "available" end
+          ' <<< "$METADATA")
+          case "$STATUS" in
+            published) echo "changed=false" >> "$GITHUB_OUTPUT" ;;
+            removed)
+              echo "::error::Version $LOCAL_VERSION was previously published and removed. Choose a new version."
+              exit 1
+              ;;
+            available) echo "changed=true" >> "$GITHUB_OUTPUT" ;;
+          esac
 
       - name: Install pnpm
         if: steps.version_check.outputs.changed == 'true'
