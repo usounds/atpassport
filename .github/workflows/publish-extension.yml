@@ -28,11 +28,10 @@ concurrency:
 permissions: {}
 
 jobs:
-  firefox:
-    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'firefox'
+  publish:
     runs-on: ubuntu-latest
     permissions:
-      contents: write # Required to push extension-firefox@ tags on main
+      contents: write # Required to push extension-firefox@ and extension-chrome@ tags on main
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
@@ -41,15 +40,21 @@ jobs:
         with:
           persist-credentials: ${{ github.ref == 'refs/heads/main' && inputs.dry_run != true }}
 
-      - name: Check version and AMO status
+      - name: Check version and store status
         id: version_check
         env:
           DRY_RUN: ${{ inputs.dry_run == true }}
+          EVENT_NAME: ${{ github.event_name }}
+          TARGET: ${{ inputs.target || 'all' }}
           FIREFOX_EXTENSION_ID: ${{ secrets.FIREFOX_EXTENSION_ID }}
           FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
           FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
           FIREFOX_ISSUER: ${{ secrets.FIREFOX_ISSUER }}
           FIREFOX_SECRET: ${{ secrets.FIREFOX_SECRET }}
+          CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+          CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL: ${{ secrets.CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL }}
+          CHROME_SERVICE_ACCOUNT_PRIVATE_KEY: ${{ secrets.CHROME_SERVICE_ACCOUNT_PRIVATE_KEY }}
         run: |
           node <<'EOF'
           const crypto = require('node:crypto');
@@ -58,9 +63,9 @@ jobs:
           const pkg = JSON.parse(fs.readFileSync('packages/atpassport-extension/package.json', 'utf8'));
           const localVersion = pkg.version;
           const dryRun = process.env.DRY_RUN === 'true';
-          const extensionId = (process.env.FIREFOX_EXTENSION_ID || 'extension@atpassport.net').replace(/^\{|\}$/g, '');
-          const jwtIssuer = process.env.FIREFOX_JWT_ISSUER || process.env.FIREFOX_ISSUER || '';
-          const jwtSecret = process.env.FIREFOX_JWT_SECRET || process.env.FIREFOX_SECRET || '';
+          const target = process.env.TARGET || 'all';
+          const runFirefoxTarget = process.env.EVENT_NAME !== 'workflow_dispatch' || target === 'all' || target === 'firefox';
+          const runChromeTarget = process.env.EVENT_NAME !== 'workflow_dispatch' || target === 'all' || target === 'chrome';
 
           const setOutput = (name, value) => {
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
@@ -68,38 +73,41 @@ jobs:
 
           setOutput('local', localVersion);
 
-          if (!jwtIssuer || !jwtSecret) {
-            console.error('::error::FIREFOX_JWT_ISSUER and FIREFOX_JWT_SECRET secrets must be configured.');
-            process.exit(1);
-          }
+          async function checkFirefox() {
+            if (!runFirefoxTarget) {
+              return { run: false, publish: false };
+            }
 
-          if (dryRun) {
-            console.log(`Dry-run enabled for Firefox version ${localVersion}.`);
-            setOutput('should_run', 'true');
-            setOutput('should_publish', 'false');
-            process.exit(0);
-          }
+            const extensionId = (process.env.FIREFOX_EXTENSION_ID || 'extension@atpassport.net').replace(/^\{|\}$/g, '');
+            const jwtIssuer = process.env.FIREFOX_JWT_ISSUER || process.env.FIREFOX_ISSUER || '';
+            const jwtSecret = process.env.FIREFOX_JWT_SECRET || process.env.FIREFOX_SECRET || '';
 
-          if (localVersion.includes('-')) {
-            console.log(`Skipping prerelease version ${localVersion}`);
-            setOutput('should_run', 'false');
-            setOutput('should_publish', 'false');
-            process.exit(0);
-          }
+            if (!jwtIssuer || !jwtSecret) {
+              throw new Error('FIREFOX_JWT_ISSUER and FIREFOX_JWT_SECRET (or FIREFOX_ISSUER and FIREFOX_SECRET) secrets must be configured.');
+            }
 
-          const iat = Math.floor(Date.now() / 1000);
-          const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
-          const payload = Buffer.from(JSON.stringify({
-            iss: jwtIssuer,
-            jti: crypto.randomUUID(),
-            iat,
-            exp: iat + 60,
-          })).toString('base64url');
-          const signingInput = `${header}.${payload}`;
-          const signature = crypto.createHmac('sha256', jwtSecret).update(signingInput).digest('base64url');
-          const jwt = `${signingInput}.${signature}`;
+            if (dryRun) {
+              console.log(`Dry-run enabled for Firefox version ${localVersion}.`);
+              return { run: true, publish: false };
+            }
 
-          (async () => {
+            if (localVersion.includes('-')) {
+              console.log(`Skipping Firefox prerelease version ${localVersion}`);
+              return { run: false, publish: false };
+            }
+
+            const iat = Math.floor(Date.now() / 1000);
+            const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+            const payload = Buffer.from(JSON.stringify({
+              iss: jwtIssuer,
+              jti: crypto.randomUUID(),
+              iat,
+              exp: iat + 60,
+            })).toString('base64url');
+            const signingInput = `${header}.${payload}`;
+            const signature = crypto.createHmac('sha256', jwtSecret).update(signingInput).digest('base64url');
+            const jwt = `${signingInput}.${signature}`;
+
             const url = `https://addons.mozilla.org/api/v5/addons/addon/${encodeURIComponent(extensionId)}/versions/${encodeURIComponent(localVersion)}/`;
             const res = await fetch(url, {
               headers: {
@@ -108,31 +116,137 @@ jobs:
             });
 
             if (res.status === 200) {
-              console.log(`Version ${localVersion} already exists on AMO; skipping submission.`);
-              setOutput('should_run', 'false');
-              setOutput('should_publish', 'false');
-              return;
+              console.log(`Version ${localVersion} already exists on AMO; skipping Firefox submission.`);
+              return { run: false, publish: false };
             }
 
             if (res.status === 404) {
-              console.log(`Version ${localVersion} is not on AMO yet; proceeding with submission.`);
-              setOutput('should_run', 'true');
-              setOutput('should_publish', 'true');
-              return;
+              console.log(`Version ${localVersion} is not on AMO yet; proceeding with Firefox submission.`);
+              return { run: true, publish: true };
             }
 
             const body = await res.text();
-            console.error(`::error::Unexpected response from AMO API (${res.status}): ${body}`);
-            process.exit(1);
+            throw new Error(`Unexpected response from AMO API (${res.status}): ${body}`);
+          }
+
+          async function checkChrome() {
+            if (!runChromeTarget) {
+              return { run: false, publish: false };
+            }
+
+            const explicitChrome = process.env.EVENT_NAME === 'workflow_dispatch' && target === 'chrome';
+            const publisherId = (process.env.CHROME_PUBLISHER_ID || '').trim();
+            const extensionId = (process.env.CHROME_EXTENSION_ID || '').trim();
+            const clientEmail = (process.env.CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL || '').trim();
+            const privateKey = (process.env.CHROME_SERVICE_ACCOUNT_PRIVATE_KEY || '')
+              .trim()
+              .replace(/^["']|["']$/g, '')
+              .replace(/\\n/g, '\n')
+              .trim();
+
+            const provided = [publisherId, extensionId, clientEmail, privateKey];
+            if (provided.every((v) => !v) && !explicitChrome) {
+              console.log('::warning::Chrome Web Store API v2 secrets are not configured; skipping Chrome submission.');
+              return { run: false, publish: false };
+            }
+
+            if (provided.some((v) => !v)) {
+              throw new Error('CHROME_PUBLISHER_ID, CHROME_EXTENSION_ID, CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL, and CHROME_SERVICE_ACCOUNT_PRIVATE_KEY secrets must all be configured.');
+            }
+
+            if (dryRun) {
+              console.log(`Dry-run enabled for Chrome version ${localVersion}.`);
+              return { run: true, publish: false };
+            }
+
+            if (localVersion.includes('-')) {
+              console.log(`Skipping Chrome prerelease version ${localVersion}`);
+              return { run: false, publish: false };
+            }
+
+            const iat = Math.floor(Date.now() / 1000);
+            const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+            const payload = Buffer.from(JSON.stringify({
+              iss: clientEmail,
+              aud: 'https://oauth2.googleapis.com/token',
+              scope: 'https://www.googleapis.com/auth/chromewebstore',
+              iat,
+              exp: iat + 60,
+            })).toString('base64url');
+            const signingInput = `${header}.${payload}`;
+            const signature = crypto.createSign('RSA-SHA256').update(signingInput).sign(privateKey, 'base64url');
+            const assertion = `${signingInput}.${signature}`;
+
+            const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+              body: new URLSearchParams({
+                grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+                assertion,
+              }),
+            });
+
+            if (!tokenRes.ok) {
+              const errText = await tokenRes.text();
+              throw new Error(`Failed to obtain Google OAuth access token (${tokenRes.status}): ${errText}`);
+            }
+
+            const { access_token: accessToken } = await tokenRes.json();
+            const statusUrl = `https://chromewebstore.googleapis.com/v2/publishers/${encodeURIComponent(publisherId)}/items/${encodeURIComponent(extensionId)}:fetchStatus`;
+            const statusRes = await fetch(statusUrl, {
+              headers: {
+                Authorization: `Bearer ${accessToken}`,
+                'x-goog-api-version': '2',
+              },
+            });
+
+            if (!statusRes.ok) {
+              const errText = await statusRes.text();
+              throw new Error(`Failed to fetch Chrome Web Store item status (${statusRes.status}): ${errText}`);
+            }
+
+            const status = await statusRes.json();
+            const publishedVersions = (status.publishedItemRevisionStatus?.distributionChannels || []).map((c) => c.crxVersion);
+            const submittedVersions = (status.submittedItemRevisionStatus?.distributionChannels || []).map((c) => c.crxVersion);
+
+            if (publishedVersions.includes(localVersion) || submittedVersions.includes(localVersion)) {
+              console.log(`Version ${localVersion} already exists on Chrome Web Store (published: [${publishedVersions.join(', ')}], submitted: [${submittedVersions.join(', ')}]); skipping Chrome submission.`);
+              return { run: false, publish: false };
+            }
+
+            console.log(`Version ${localVersion} is not on Chrome Web Store yet; proceeding with Chrome submission.`);
+            return { run: true, publish: true };
+          }
+
+          (async () => {
+            const [ffResult, chResult] = await Promise.allSettled([checkFirefox(), checkChrome()]);
+            let hasError = false;
+
+            const ff = ffResult.status === 'fulfilled'
+              ? ffResult.value
+              : (console.error(`::error::${ffResult.reason.message}`), hasError = true, { run: false, publish: false });
+            const ch = chResult.status === 'fulfilled'
+              ? chResult.value
+              : (console.error(`::error::${chResult.reason.message}`), hasError = true, { run: false, publish: false });
+
+            setOutput('should_run_firefox', String(ff.run));
+            setOutput('should_publish_firefox', String(ff.publish));
+            setOutput('should_run_chrome', String(ch.run));
+            setOutput('should_publish_chrome', String(ch.publish));
+            setOutput('should_run_any', String(ff.run || ch.run));
+
+            if (hasError) {
+              process.exit(1);
+            }
           })();
           EOF
 
       - name: Install pnpm
-        if: steps.version_check.outputs.should_run == 'true'
+        if: steps.version_check.outputs.should_run_any == 'true'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Install Node.js
-        if: steps.version_check.outputs.should_run == 'true'
+        if: steps.version_check.outputs.should_run_any == 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -140,33 +254,50 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
 
       - name: Install dependencies
-        if: steps.version_check.outputs.should_run == 'true'
+        if: steps.version_check.outputs.should_run_any == 'true'
         run: pnpm install --filter atpassport-extension... --frozen-lockfile
 
       - name: Lint, typecheck, and test
-        if: steps.version_check.outputs.should_run == 'true'
+        if: steps.version_check.outputs.should_run_any == 'true'
         run: |
           pnpm --filter atpassport-extension lint
           pnpm --filter atpassport-extension compile
           pnpm --filter atpassport-extension test
 
       - name: Build Firefox extension ZIPs
-        if: steps.version_check.outputs.should_run == 'true'
+        if: steps.version_check.outputs.should_run_firefox == 'true'
         run: pnpm --filter atpassport-extension exec wxt zip -b firefox
 
       - name: Upload Firefox extension artifacts
-        if: steps.version_check.outputs.should_run == 'true'
+        if: steps.version_check.outputs.should_run_firefox == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: atpassport-extension-firefox
           path: |
             packages/atpassport-extension/.output/*-firefox.zip
             packages/atpassport-extension/.output/*-sources.zip
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Build Chrome extension ZIP
+        if: steps.version_check.outputs.should_run_chrome == 'true'
+        run: pnpm --filter atpassport-extension exec wxt zip
+
+      - name: Upload Chrome extension artifact
+        if: steps.version_check.outputs.should_run_chrome == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: atpassport-extension-chrome
+          path: packages/atpassport-extension/.output/*-chrome.zip
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
 
       - name: Submit to Firefox Add-ons (AMO)
-        if: steps.version_check.outputs.should_run == 'true'
+        id: submit_firefox
+        if: steps.version_check.outputs.should_run_firefox == 'true'
+        continue-on-error: true
         working-directory: packages/atpassport-extension
         env:
           DRY_RUN: ${{ inputs.dry_run == true }}
@@ -191,7 +322,7 @@ jobs:
           pnpm exec wxt "${args[@]}"
 
       - name: Create Git tag for Firefox extension
-        if: steps.version_check.outputs.should_publish == 'true' && github.ref == 'refs/heads/main'
+        if: steps.version_check.outputs.should_publish_firefox == 'true' && steps.submit_firefox.outcome == 'success' && github.ref == 'refs/heads/main'
         env:
           VERSION: ${{ steps.version_check.outputs.local }}
         run: |
@@ -203,180 +334,10 @@ jobs:
             git push origin "$TAG"
           fi
 
-  chrome:
-    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'chrome'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write # Required to push extension-chrome@ tags on main
-    env:
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: ${{ github.ref == 'refs/heads/main' && inputs.dry_run != true }}
-
-      - name: Check version and Chrome Web Store status
-        id: version_check
-        env:
-          DRY_RUN: ${{ inputs.dry_run == true }}
-          EVENT_NAME: ${{ github.event_name }}
-          TARGET: ${{ inputs.target || 'all' }}
-          CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
-          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
-          CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL: ${{ secrets.CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL }}
-          CHROME_SERVICE_ACCOUNT_PRIVATE_KEY: ${{ secrets.CHROME_SERVICE_ACCOUNT_PRIVATE_KEY }}
-        run: |
-          node <<'EOF'
-          const crypto = require('node:crypto');
-          const fs = require('node:fs');
-
-          const pkg = JSON.parse(fs.readFileSync('packages/atpassport-extension/package.json', 'utf8'));
-          const localVersion = pkg.version;
-          const dryRun = process.env.DRY_RUN === 'true';
-          const explicitChrome = process.env.EVENT_NAME === 'workflow_dispatch' && process.env.TARGET === 'chrome';
-
-          const publisherId = (process.env.CHROME_PUBLISHER_ID || '').trim();
-          const extensionId = (process.env.CHROME_EXTENSION_ID || '').trim();
-          const clientEmail = (process.env.CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL || '').trim();
-          const privateKey = (process.env.CHROME_SERVICE_ACCOUNT_PRIVATE_KEY || '')
-            .trim()
-            .replace(/^["']|["']$/g, '')
-            .replace(/\\n/g, '\n')
-            .trim();
-
-          const setOutput = (name, value) => {
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
-          };
-
-          setOutput('local', localVersion);
-
-          const provided = [publisherId, extensionId, clientEmail, privateKey];
-          if (provided.every((v) => !v) && !explicitChrome) {
-            console.log('::warning::Chrome Web Store API v2 secrets are not configured; skipping Chrome submission.');
-            setOutput('should_run', 'false');
-            setOutput('should_publish', 'false');
-            process.exit(0);
-          }
-
-          if (provided.some((v) => !v)) {
-            console.error('::error::CHROME_PUBLISHER_ID, CHROME_EXTENSION_ID, CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL, and CHROME_SERVICE_ACCOUNT_PRIVATE_KEY secrets must all be configured.');
-            process.exit(1);
-          }
-
-          if (dryRun) {
-            console.log(`Dry-run enabled for Chrome version ${localVersion}.`);
-            setOutput('should_run', 'true');
-            setOutput('should_publish', 'false');
-            process.exit(0);
-          }
-
-          if (localVersion.includes('-')) {
-            console.log(`Skipping prerelease version ${localVersion}`);
-            setOutput('should_run', 'false');
-            setOutput('should_publish', 'false');
-            process.exit(0);
-          }
-
-          const iat = Math.floor(Date.now() / 1000);
-          const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
-          const payload = Buffer.from(JSON.stringify({
-            iss: clientEmail,
-            aud: 'https://oauth2.googleapis.com/token',
-            scope: 'https://www.googleapis.com/auth/chromewebstore',
-            iat,
-            exp: iat + 60,
-          })).toString('base64url');
-          const signingInput = `${header}.${payload}`;
-          const signature = crypto.createSign('RSA-SHA256').update(signingInput).sign(privateKey, 'base64url');
-          const assertion = `${signingInput}.${signature}`;
-
-          (async () => {
-            const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-              body: new URLSearchParams({
-                grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-                assertion,
-              }),
-            });
-
-            if (!tokenRes.ok) {
-              const errText = await tokenRes.text();
-              console.error(`::error::Failed to obtain Google OAuth access token (${tokenRes.status}): ${errText}`);
-              process.exit(1);
-            }
-
-            const { access_token: accessToken } = await tokenRes.json();
-            const statusUrl = `https://chromewebstore.googleapis.com/v2/publishers/${encodeURIComponent(publisherId)}/items/${encodeURIComponent(extensionId)}:fetchStatus`;
-            const statusRes = await fetch(statusUrl, {
-              headers: {
-                Authorization: `Bearer ${accessToken}`,
-                'x-goog-api-version': '2',
-              },
-            });
-
-            if (!statusRes.ok) {
-              const errText = await statusRes.text();
-              console.error(`::error::Failed to fetch Chrome Web Store item status (${statusRes.status}): ${errText}`);
-              process.exit(1);
-            }
-
-            const status = await statusRes.json();
-            const publishedVersions = (status.publishedItemRevisionStatus?.distributionChannels || []).map((c) => c.crxVersion);
-            const submittedVersions = (status.submittedItemRevisionStatus?.distributionChannels || []).map((c) => c.crxVersion);
-
-            if (publishedVersions.includes(localVersion) || submittedVersions.includes(localVersion)) {
-              console.log(`Version ${localVersion} already exists on Chrome Web Store (published: [${publishedVersions.join(', ')}], submitted: [${submittedVersions.join(', ')}]); skipping submission.`);
-              setOutput('should_run', 'false');
-              setOutput('should_publish', 'false');
-              return;
-            }
-
-            console.log(`Version ${localVersion} is not on Chrome Web Store yet; proceeding with submission.`);
-            setOutput('should_run', 'true');
-            setOutput('should_publish', 'true');
-          })();
-          EOF
-
-      - name: Install pnpm
-        if: steps.version_check.outputs.should_run == 'true'
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Install Node.js
-        if: steps.version_check.outputs.should_run == 'true'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: 'pnpm'
-          cache-dependency-path: pnpm-lock.yaml
-
-      - name: Install dependencies
-        if: steps.version_check.outputs.should_run == 'true'
-        run: pnpm install --filter atpassport-extension... --frozen-lockfile
-
-      - name: Lint, typecheck, and test
-        if: steps.version_check.outputs.should_run == 'true'
-        run: |
-          pnpm --filter atpassport-extension lint
-          pnpm --filter atpassport-extension compile
-          pnpm --filter atpassport-extension test
-
-      - name: Build Chrome extension ZIP
-        if: steps.version_check.outputs.should_run == 'true'
-        run: pnpm --filter atpassport-extension exec wxt zip
-
-      - name: Upload Chrome extension artifact
-        if: steps.version_check.outputs.should_run == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: atpassport-extension-chrome
-          path: packages/atpassport-extension/.output/*-chrome.zip
-          if-no-files-found: error
-          retention-days: 30
-
       - name: Submit to Chrome Web Store (API v2)
-        if: steps.version_check.outputs.should_run == 'true'
+        id: submit_chrome
+        if: steps.version_check.outputs.should_run_chrome == 'true'
+        continue-on-error: true
         working-directory: packages/atpassport-extension
         env:
           DRY_RUN: ${{ inputs.dry_run == true }}
@@ -421,7 +382,7 @@ jobs:
           EOF
 
       - name: Create Git tag for Chrome extension
-        if: steps.version_check.outputs.should_publish == 'true' && github.ref == 'refs/heads/main'
+        if: steps.version_check.outputs.should_publish_chrome == 'true' && steps.submit_chrome.outcome == 'success' && github.ref == 'refs/heads/main'
         env:
           VERSION: ${{ steps.version_check.outputs.local }}
         run: |
@@ -431,4 +392,15 @@ jobs:
           else
             git tag "$TAG"
             git push origin "$TAG"
+          fi
+
+      - name: Verify store submissions
+        if: steps.version_check.outputs.should_run_any == 'true'
+        env:
+          FIREFOX_OUTCOME: ${{ steps.submit_firefox.outcome }}
+          CHROME_OUTCOME: ${{ steps.submit_chrome.outcome }}
+        run: |
+          if [ "$FIREFOX_OUTCOME" = "failure" ] || [ "$CHROME_OUTCOME" = "failure" ]; then
+            echo "::error::One or more store submissions failed (firefox: $FIREFOX_OUTCOME, chrome: $CHROME_OUTCOME)."
+            exit 1
           fi
