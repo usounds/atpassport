@@ -1,0 +1,99 @@
+name: PR Version Check
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  check-versions:
+    name: Check Package Versions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Verify package.json version bumps
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          node <<'EOF'
+          const { execFileSync } = require('node:child_process');
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          const baseSha = process.env.BASE_SHA;
+          if (!baseSha) {
+            console.error('::error::BASE_SHA is not set.');
+            process.exit(1);
+          }
+
+          const diffOutput = execFileSync('git', ['diff', '--name-only', baseSha, 'HEAD', '--', 'packages'], {
+            encoding: 'utf8',
+          });
+          const changedFiles = diffOutput
+            .split('\n')
+            .map((line) => line.trim())
+            .filter(Boolean);
+
+          const packagesDir = 'packages';
+          const packageDirs = fs
+            .readdirSync(packagesDir, { withFileTypes: true })
+            .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(packagesDir, entry.name, 'package.json')))
+            .map((entry) => entry.name)
+            .sort();
+
+          const failures = [];
+
+          for (const pkgName of packageDirs) {
+            const prefix = `packages/${pkgName}/`;
+            const pkgChangedFiles = changedFiles.filter((file) => file.startsWith(prefix));
+            if (pkgChangedFiles.length === 0) {
+              console.log(`✓ ${prefix}: no changes`);
+              continue;
+            }
+
+            const manifestPath = `${prefix}package.json`;
+            const headPkg = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+
+            let basePkgRaw;
+            try {
+              basePkgRaw = execFileSync('git', ['show', `${baseSha}:${manifestPath}`], {
+                encoding: 'utf8',
+                stdio: ['ignore', 'pipe', 'pipe'],
+              });
+            } catch {
+              console.log(`✓ ${prefix}: new package (version ${headPkg.version})`);
+              continue;
+            }
+
+            const basePkg = JSON.parse(basePkgRaw);
+            if (!headPkg.version || headPkg.version === basePkg.version) {
+              console.error(
+                `::error file=${manifestPath}::${prefix} has changes in this PR (${pkgChangedFiles.length} file(s)), but version in ${manifestPath} was not bumped from "${basePkg.version}".`
+              );
+              failures.push(`${manifestPath} (remains ${basePkg.version})`);
+            } else {
+              console.log(`✓ ${prefix}: version bumped ${basePkg.version} -> ${headPkg.version}`);
+            }
+          }
+
+          if (failures.length > 0) {
+            console.error(`\nVersion bump required for: ${failures.join(', ')}`);
+            process.exit(1);
+          }
+          EOF
