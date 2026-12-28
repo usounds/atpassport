@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { test as base, expect } from "@playwright/test";
+import { e2eProfiles } from '../src/lib/e2e-profiles';
 
 type IstanbulCoverage = Record<string, unknown>;
 
@@ -24,6 +25,10 @@ function writeCoverage(testId: string, index: number, coverage: IstanbulCoverage
 
 export const test = base.extend({
   context: async ({ context }, run, testInfo) => {
+    await context.route('https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles?**', async route => {
+      const dids = new URL(route.request().url()).searchParams.getAll('actors');
+      await route.fulfill({ json: { profiles: e2eProfiles.filter(p => dids.includes(p.did)) } });
+    });
     if (!coverageEnabled) {
       await run(context);
       return;

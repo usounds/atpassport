@@ -10,6 +10,7 @@ import { NodeDnsHandleResolver } from "@atcute/identity-resolver-node";
 import { isActorIdentifier, isDid } from "@atcute/lexicons/syntax";
 import type { AtprotoDid, Handle } from "@atcute/lexicons/syntax";
 import { safeFetch } from "./verification-fetch";
+import { e2eProfiles } from './e2e-profiles';
 
 // Setup handle resolver with DNS and HTTP methods
 const handleResolver = new CompositeHandleResolver({
@@ -45,17 +46,11 @@ export async function resolveIdentity(handleOrDid: string): Promise<{
 
   // --- E2E Mocking ---
   if (process.env.E2E_TEST === 'true') {
-    if (handleOrDid === 'e2e-sync.bsky.social' || handleOrDid === 'did:plc:e2e-sync') {
+    const profile = e2eProfiles.find(p => p.handle === handleOrDid || p.did === handleOrDid);
+    if (profile) {
       return {
-        did: 'did:plc:e2e-sync',
-        handle: 'e2e-sync.bsky.social' as Handle,
-        pdsUrl: 'https://bsky.social'
-      };
-    }
-    if (handleOrDid === 'test.bsky.social' || handleOrDid === 'did:plc:mock') {
-      return {
-        did: 'did:plc:mock',
-        handle: 'test.bsky.social' as Handle,
+        did: profile.did,
+        handle: profile.handle,
         pdsUrl: 'https://bsky.social'
       };
     }

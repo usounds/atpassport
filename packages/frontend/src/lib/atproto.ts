@@ -2,6 +2,7 @@ import { Client, ok, simpleFetchHandler } from '@atcute/client';
 import { isDid } from '@atcute/lexicons/syntax';
 import type { AtprotoDid } from '@atcute/lexicons/syntax';
 import type { AppBskyActorDefs } from '@atcute/bluesky';
+import { e2eProfiles } from './e2e-profiles';
 
 export const publicAgent = new Client({
   handler: simpleFetchHandler({ service: 'https://public.api.bsky.app' }),
@@ -9,6 +10,9 @@ export const publicAgent = new Client({
 
 
 export async function getProfiles(dids: string[]): Promise<Record<string, AppBskyActorDefs.ProfileViewDetailed>> {
+  if (process.env.E2E_TEST === 'true') {
+    return Object.fromEntries(e2eProfiles.filter(p => dids.includes(p.did)).map(p => [p.did, p]));
+  }
   try {
     const validDids = dids.filter(isDid);
     if (validDids.length === 0) return {};
