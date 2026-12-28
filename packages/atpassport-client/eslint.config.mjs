@@ -30,6 +30,6 @@ export default defineConfig([
     "dist/**",
     "node_modules/**",
     "coverage/**",
-    "vitest.config.ts",
+    "vitest.config.mts",
   ]),
 ]);
