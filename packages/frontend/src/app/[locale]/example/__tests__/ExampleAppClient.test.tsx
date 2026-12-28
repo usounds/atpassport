@@ -5,9 +5,12 @@ import { ExampleAppClient } from '../ExampleAppClient';
 import { requestHandleAssist } from '@atpassport/client/core';
 
 const replaceMock = vi.fn();
+const pushMock = vi.fn();
+const generateAuthUrlMock = vi.fn(() => ({ url: 'https://atpassport.net/en/authentication?cb=1', atpstate: 'st-1' }));
+const generateAddUrlMock = vi.fn(() => ({ url: 'https://atpassport.net/en/add?cb=1', atpstate: 'st-2' }));
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: replaceMock }),
+  useRouter: () => ({ replace: replaceMock, push: pushMock }),
   usePathname: () => '/en/example',
 }));
 
@@ -21,8 +24,8 @@ vi.mock('next-intl', async (importOriginal) => {
 
 vi.mock('@atpassport/client/core', () => ({
   AtPassport: class {
-    generateAuthUrl = vi.fn(() => ({ url: 'https://atpassport.net/en/authentication?cb=1', atpstate: 'st-1' }));
-    generateAddUrl = vi.fn(() => ({ url: 'https://atpassport.net/en/add?cb=1', atpstate: 'st-2' }));
+    generateAuthUrl = generateAuthUrlMock;
+    generateAddUrl = generateAddUrlMock;
   },
   requestHandleAssist: vi.fn(),
   setAtpstateCookie: vi.fn(),
@@ -72,7 +75,7 @@ describe('ExampleAppClient', () => {
 
     // Redirect login button
     fireEvent.click(screen.getByRole('button', { name: /Sign in with @passport/i }));
-    expect(window.location.href).toBe('https://atpassport.net/en/authentication?cb=1');
+    expect(pushMock).toHaveBeenCalledWith('/en/authentication?cb=1');
 
     // Switch to add tab and trigger add handle redirect
     fireEvent.click(screen.getByRole('tab', { name: 'tab_add' }));
@@ -81,7 +84,29 @@ describe('ExampleAppClient', () => {
     fireEvent.change(screen.getByLabelText('register_handle'), { target: { value: 'bob.bsky.social' } });
     expect(addBtn).toBeEnabled();
     fireEvent.click(addBtn);
-    expect(window.location.href).toBe('https://atpassport.net/en/add?cb=1');
+    expect(pushMock).toHaveBeenCalledWith('/en/add?cb=1');
+  });
+
+  it('rejects cross-origin and javascript: redirect URLs', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<ExampleAppClient locale="en" />);
+
+    generateAuthUrlMock.mockReturnValueOnce({ url: 'https://evil.example/en/authentication', atpstate: 'st-bad-1' });
+    fireEvent.click(screen.getByRole('button', { name: /Sign in with @passport/i }));
+    expect(pushMock).not.toHaveBeenCalled();
+
+    generateAuthUrlMock.mockReturnValueOnce({ url: 'javascript:alert(1)', atpstate: 'st-bad-2' });
+    fireEvent.click(screen.getByRole('button', { name: /Sign in with @passport/i }));
+    expect(pushMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'tab_add' }));
+    fireEvent.change(screen.getByLabelText('register_handle'), { target: { value: 'bob.bsky.social' } });
+    generateAddUrlMock.mockReturnValueOnce({ url: 'https://evil.example/en/add', atpstate: 'st-bad-3' });
+    fireEvent.click(screen.getByRole('button', { name: 'Register on @passport' }));
+    expect(pushMock).not.toHaveBeenCalled();
+
+    expect(errorSpy).toHaveBeenCalledTimes(3);
+    errorSpy.mockRestore();
   });
 
   it('renders callback errors and callback result with reset action', () => {

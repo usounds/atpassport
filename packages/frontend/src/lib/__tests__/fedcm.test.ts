@@ -48,6 +48,25 @@ describe("FedCM helpers", () => {
     expect(getPublicRequestOrigin(request)).toBe("https://atpassport.net");
   });
 
+  it("does not allow protocol downgrade or arbitrary subdomains on production hosts", () => {
+    const downgradeRequest = new Request("http://0.0.0.0:3001/fedcm/config.json", {
+      headers: {
+        host: "atpassport.net",
+        "x-forwarded-proto": "http",
+      },
+    });
+    expect(getPublicRequestOrigin(downgradeRequest)).toBe("https://atpassport.net");
+
+    const subdomainRequest = new Request("http://0.0.0.0:3001/fedcm/config.json", {
+      headers: {
+        "x-forwarded-host": "evil.atpassport.net",
+        "x-forwarded-proto": "https",
+      },
+    });
+    expect(getPublicRequestOrigin(subdomainRequest)).toBe("https://atpassport.net");
+    expect(isAllowedPublicHost("evil.atpassport.net")).toBe(false);
+  });
+
   it("rejects prefix-spoofed loopback hosts such as localhost.attacker.com", () => {
     expect(isAllowedPublicHost("localhost.attacker.com")).toBe(false);
     expect(isAllowedPublicHost("localhost.attacker.com:3000")).toBe(false);

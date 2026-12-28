@@ -6,8 +6,18 @@ export type FedCmHandleAssistPayload = {
   username: string;
 };
 
-const ALLOWED_HOST_PATTERN = /^(?:[a-zA-Z0-9-]+\.)*atpassport\.net(?::\d+)?$/;
-const LOOPBACK_HOST_PATTERN = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?$/;
+const ALLOWED_PUBLIC_ORIGINS = new Map<string, string>([
+  ["atpassport.net", "https://atpassport.net"],
+  ["dev.atpassport.net", "https://dev.atpassport.net"],
+  ["preview.atpassport.net", "https://preview.atpassport.net"],
+]);
+const LOOPBACK_HOSTS = new Map<string, string>([
+  ["localhost", "localhost"],
+  ["127.0.0.1", "127.0.0.1"],
+  ["0.0.0.0", "0.0.0.0"],
+  ["[::1]", "[::1]"],
+]);
+const LOOPBACK_HOST_PORT_PATTERN = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::(\d{1,5}))?$/;
 // Official application origins also act as RPs for their own developer portal.
 // Keep this exact: arbitrary subdomains still require domain verification.
 const FIRST_PARTY_CLIENT_ORIGINS = new Set([
@@ -17,12 +27,16 @@ const FIRST_PARTY_CLIENT_ORIGINS = new Set([
 ]);
 
 export function isAllowedPublicHost(host: string): boolean {
-  if (ALLOWED_HOST_PATTERN.test(host)) {
+  const normalized = host.trim().toLowerCase();
+  if (ALLOWED_PUBLIC_ORIGINS.has(normalized)) {
     return true;
   }
-  const isLoopback = LOOPBACK_HOST_PATTERN.test(host);
-  if (isLoopback && process.env.NODE_ENV !== "production") {
-    return true;
+  if (process.env.NODE_ENV !== "production") {
+    const match = LOOPBACK_HOST_PORT_PATTERN.exec(normalized);
+    if (match) {
+      const port = match[2] ? Number.parseInt(match[2], 10) : null;
+      return port === null || (port >= 1 && port <= 65535);
+    }
   }
   return false;
 }
@@ -30,14 +44,28 @@ export function isAllowedPublicHost(host: string): boolean {
 export function getPublicRequestOrigin(request: Request): string {
   const requestUrl = new URL(request.url);
   const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const host = forwardedHost || request.headers.get("host") || requestUrl.host;
-  const forwardedProtocol = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-  const protocol = forwardedProtocol || requestUrl.protocol.replace(":", "");
+  const rawHost = (forwardedHost || request.headers.get("host") || requestUrl.host).trim().toLowerCase();
 
-  const safeHost = isAllowedPublicHost(host) ? host : "atpassport.net";
-  const safeProtocol = protocol === "http" || protocol === "https" ? protocol : "https";
+  const knownOrigin = ALLOWED_PUBLIC_ORIGINS.get(rawHost);
+  if (knownOrigin) {
+    return knownOrigin;
+  }
 
-  return `${safeProtocol}://${safeHost}`;
+  if (process.env.NODE_ENV !== "production") {
+    const match = LOOPBACK_HOST_PORT_PATTERN.exec(rawHost);
+    if (match) {
+      const literalHost = LOOPBACK_HOSTS.get(match[1]);
+      const port = match[2] ? Number.parseInt(match[2], 10) : null;
+      if (literalHost && (port === null || (port >= 1 && port <= 65535))) {
+        const forwardedProtocol = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+        const protocol = forwardedProtocol || requestUrl.protocol.replace(":", "");
+        const safeProtocol = protocol === "http" ? "http" : "https";
+        return port !== null ? `${safeProtocol}://${literalHost}:${port}` : `${safeProtocol}://${literalHost}`;
+      }
+    }
+  }
+
+  return "https://atpassport.net";
 }
 
 export function isFedCmRequest(request: Request): boolean {
