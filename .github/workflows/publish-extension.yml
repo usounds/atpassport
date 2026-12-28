@@ -37,7 +37,7 @@ jobs:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
       - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: ${{ github.ref == 'refs/heads/main' && inputs.dry_run != true }}
 
@@ -48,6 +48,8 @@ jobs:
           FIREFOX_EXTENSION_ID: ${{ secrets.FIREFOX_EXTENSION_ID }}
           FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
           FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+          FIREFOX_ISSUER: ${{ secrets.FIREFOX_ISSUER }}
+          FIREFOX_SECRET: ${{ secrets.FIREFOX_SECRET }}
         run: |
           node <<'EOF'
           const crypto = require('node:crypto');
@@ -57,8 +59,8 @@ jobs:
           const localVersion = pkg.version;
           const dryRun = process.env.DRY_RUN === 'true';
           const extensionId = (process.env.FIREFOX_EXTENSION_ID || 'extension@atpassport.net').replace(/^\{|\}$/g, '');
-          const jwtIssuer = process.env.FIREFOX_JWT_ISSUER || '';
-          const jwtSecret = process.env.FIREFOX_JWT_SECRET || '';
+          const jwtIssuer = process.env.FIREFOX_JWT_ISSUER || process.env.FIREFOX_ISSUER || '';
+          const jwtSecret = process.env.FIREFOX_JWT_SECRET || process.env.FIREFOX_SECRET || '';
 
           const setOutput = (name, value) => {
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
@@ -127,11 +129,11 @@ jobs:
 
       - name: Install pnpm
         if: steps.version_check.outputs.should_run == 'true'
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Install Node.js
         if: steps.version_check.outputs.should_run == 'true'
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: 'pnpm'
@@ -172,8 +174,12 @@ jobs:
           FIREFOX_EXTENSION_ID: ${{ secrets.FIREFOX_EXTENSION_ID }}
           FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
           FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+          FIREFOX_ISSUER: ${{ secrets.FIREFOX_ISSUER }}
+          FIREFOX_SECRET: ${{ secrets.FIREFOX_SECRET }}
         run: |
           export FIREFOX_EXTENSION_ID="${FIREFOX_EXTENSION_ID:-extension@atpassport.net}"
+          export FIREFOX_JWT_ISSUER="${FIREFOX_JWT_ISSUER:-$FIREFOX_ISSUER}"
+          export FIREFOX_JWT_SECRET="${FIREFOX_JWT_SECRET:-$FIREFOX_SECRET}"
           args=(
             submit
             --firefox-zip ".output/atpassport-extension-${VERSION}-firefox.zip"
@@ -206,7 +212,7 @@ jobs:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
       - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: ${{ github.ref == 'refs/heads/main' && inputs.dry_run != true }}
 
@@ -335,11 +341,11 @@ jobs:
 
       - name: Install pnpm
         if: steps.version_check.outputs.should_run == 'true'
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Install Node.js
         if: steps.version_check.outputs.should_run == 'true'
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: 'pnpm'
