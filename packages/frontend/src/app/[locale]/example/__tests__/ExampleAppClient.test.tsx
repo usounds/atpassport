@@ -1,0 +1,115 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@/test/utils';
+import { ExampleAppClient } from '../ExampleAppClient';
+import { requestHandleAssist } from '@atpassport/client/core';
+
+const replaceMock = vi.fn();
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: replaceMock }),
+  usePathname: () => '/en/example',
+}));
+
+vi.mock('next-intl', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('next-intl')>();
+  return {
+    ...actual,
+    useTranslations: () => (key: string) => key,
+  };
+});
+
+vi.mock('@atpassport/client/core', () => ({
+  AtPassport: class {
+    generateAuthUrl = vi.fn(() => ({ url: 'https://atpassport.net/en/authentication?cb=1', atpstate: 'st-1' }));
+    generateAddUrl = vi.fn(() => ({ url: 'https://atpassport.net/en/add?cb=1', atpstate: 'st-2' }));
+  },
+  requestHandleAssist: vi.fn(),
+  setAtpstateCookie: vi.fn(),
+}));
+
+vi.mock('@atpassport/client/ui', () => ({
+  AtPassportIcon: () => <span>icon</span>,
+  AtPassportUI: {
+    en: { title: 'Sign in with @passport', add: 'Register on @passport' },
+  },
+}));
+
+describe('ExampleAppClient', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    Object.defineProperty(window, 'location', {
+      value: {
+        origin: 'https://atpassport.net',
+        pathname: '/en/example',
+        hostname: 'atpassport.net',
+        protocol: 'https:',
+        href: 'https://atpassport.net/en/example',
+      },
+      configurable: true,
+    });
+  });
+
+  it('handles custom params, FedCM input assist, login redirect, and add handle flow', async () => {
+    vi.mocked(requestHandleAssist).mockResolvedValueOnce({ username: 'alice.bsky.social' } as any);
+
+    render(<ExampleAppClient locale="en" />);
+
+    // Custom params add / edit / remove (CustomParamsEditor renders inside both auth and add panels)
+    fireEvent.click(screen.getAllByRole('button', { name: 'add_param' })[0]);
+    const keyInputs = screen.getAllByLabelText('param_key');
+    expect(keyInputs).toHaveLength(4);
+    fireEvent.change(keyInputs[1], { target: { value: 'theme' } });
+    fireEvent.change(screen.getAllByLabelText('param_value')[1], { target: { value: 'dark' } });
+    fireEvent.click(screen.getAllByLabelText('remove_param')[1]);
+    expect(screen.getAllByLabelText('param_key')).toHaveLength(2);
+
+    // FedCM input assist populates field
+    fireEvent.click(screen.getByRole('button', { name: /fedcm_input_button/i }));
+    await waitFor(() => {
+      expect(screen.getByLabelText('fedcm_input_label')).toHaveValue('alice.bsky.social');
+    });
+
+    // Redirect login button
+    fireEvent.click(screen.getByRole('button', { name: /Sign in with @passport/i }));
+    expect(window.location.href).toBe('https://atpassport.net/en/authentication?cb=1');
+
+    // Switch to add tab and trigger add handle redirect
+    fireEvent.click(screen.getByRole('tab', { name: 'tab_add' }));
+    const addBtn = screen.getByRole('button', { name: 'Register on @passport' });
+    expect(addBtn).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('register_handle'), { target: { value: 'bob.bsky.social' } });
+    expect(addBtn).toBeEnabled();
+    fireEvent.click(addBtn);
+    expect(window.location.href).toBe('https://atpassport.net/en/add?cb=1');
+  });
+
+  it('renders callback errors and callback result with reset action', () => {
+    const { rerender, unmount } = render(<ExampleAppClient locale="en" initialError="access_denied" />);
+    expect(screen.getByTestId('example-callback-error')).toHaveTextContent('cancelled_title');
+
+    rerender(<ExampleAppClient locale="en" initialError="invalid_state" />);
+    expect(screen.getByTestId('example-callback-error')).toHaveTextContent('callback_error_title');
+    unmount();
+
+    render(
+      <ExampleAppClient
+        locale="en"
+        initialResult={{
+          username: 'alice.bsky.social',
+          did: 'did:plc:alice',
+          pdsUrl: 'https://bsky.social',
+          atpstate: 'st-1',
+          customParams: { sample: 'hello' },
+        }}
+      />,
+    );
+
+    expect(screen.getByText('alice.bsky.social')).toBeInTheDocument();
+    expect(screen.getByText('did:plc:alice')).toBeInTheDocument();
+    expect(screen.getByText('returned_params')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'try_another' }));
+    expect(replaceMock).toHaveBeenCalledWith('/en/example');
+  });
+});

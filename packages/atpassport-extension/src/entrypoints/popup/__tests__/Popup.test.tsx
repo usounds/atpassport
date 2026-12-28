@@ -168,4 +168,33 @@ describe('Popup', () => {
     fireEvent.click(screen.getByText('footerNote'));
     expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'https://atpassport.net/handles' });
   });
+
+  it('formats all error codes, retries on failure, and hides broken avatars', async () => {
+    for (const err of [
+      new Error('networkError'),
+      new Error('rateLimited'),
+      new Error('invalidResponse'),
+      new Error('serverError_502'),
+      new Error('httpError_403'),
+      'plain string error',
+    ]) {
+      mockFetchAccounts.mockRejectedValueOnce(err);
+      const { unmount } = render(<Popup />);
+      await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+      unmount();
+    }
+
+    // Retry succeeds after an initial error
+    mockFetchAccounts
+      .mockRejectedValueOnce(new Error('networkError'))
+      .mockResolvedValueOnce([{ handle: 'alice.bsky.social', avatar: 'https://bad/avatar.png' }]);
+    render(<Popup />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'retry' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'retry' }));
+
+    const handleBtn = await screen.findByTitle('@alice.bsky.social');
+    const img = handleBtn.querySelector('img')!;
+    fireEvent.error(img);
+    expect(img).toHaveAttribute('hidden');
+  });
 });

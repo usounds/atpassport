@@ -1,0 +1,51 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen } from '@/test/utils';
+import HomePage, { generateMetadata } from '../page';
+import { getSessionUuid } from '@/lib/session';
+import { getAssociations } from '@/lib/models';
+
+vi.mock('next-intl/server', () => ({
+  getTranslations: vi.fn(async () => (key: string) => key),
+}));
+
+vi.mock('@/i18n/routing', () => ({
+  Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
+  routing: { locales: ['en', 'ja', 'pt', 'de', 'fr', 'es'], defaultLocale: 'en' },
+}));
+
+vi.mock('@/lib/session', () => ({
+  getSessionUuid: vi.fn(),
+}));
+
+vi.mock('@/lib/models', () => ({
+  getAssociations: vi.fn(),
+}));
+
+vi.mock('@/components/ExtensionSection', () => ({
+  ExtensionSection: () => <div data-testid="extension-section" />,
+}));
+
+vi.mock('@/components/PassportVisual', () => ({
+  PassportVisual: () => <div data-testid="passport-visual" />,
+}));
+
+describe('HomePage', () => {
+  it('generates metadata and renders CTA for guest and registered visitors', async () => {
+    const meta = await generateMetadata({ params: Promise.resolve({ locale: 'en' }) });
+    expect(meta.title).toBe('title');
+
+    vi.mocked(getSessionUuid).mockResolvedValueOnce(null);
+    const guestUi = await HomePage({ params: Promise.resolve({ locale: 'en' }) });
+    const { rerender } = render(guestUi);
+    expect(screen.getAllByRole('link', { name: 'get_started' })[0]).toHaveAttribute('href', '/en/handles?register=1');
+
+    vi.mocked(getSessionUuid).mockResolvedValueOnce('uuid-1');
+    vi.mocked(getAssociations).mockResolvedValueOnce([
+      { uuid: 'uuid-1', did: 'did:plc:1', handle: 'alice.bsky.social', pdsUrl: 'https://bsky.social', createdAt: 'now' },
+    ]);
+    const memberUi = await HomePage({ params: Promise.resolve({ locale: 'ja' }) });
+    rerender(memberUi);
+    expect(screen.getAllByRole('link', { name: 'open_handles' })[0]).toHaveAttribute('href', '/ja/handles');
+  });
+});

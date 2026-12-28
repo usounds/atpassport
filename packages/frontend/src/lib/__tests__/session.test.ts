@@ -2,10 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   FEDCM_SESSION_COOKIE_NAME,
   FEDCM_SESSION_COOKIE_PATH,
+  SESSION_COOKIE_NAME,
+  clearFedCmSessionCookie,
   createFedCmSessionToken,
   createSessionToken,
   getFedCmSessionUuid,
+  getSecretKey,
   getSessionUuid,
+  refreshSession,
   setFedCmSessionCookie,
 } from '../session';
 import { cookies } from 'next/headers';
@@ -87,5 +91,55 @@ describe('Session Library', () => {
         path: FEDCM_SESSION_COOKIE_PATH,
       }),
     );
+  });
+
+  it('validates SESSION_SECRET in development and production', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('SESSION_SECRET', '');
+      expect(() => getSecretKey()).toThrow('not set');
+
+      vi.stubEnv('SESSION_SECRET', 'short');
+      expect(() => getSecretKey()).toThrow('at least 32 characters');
+
+      vi.stubEnv('NODE_ENV', 'development');
+      expect(getSecretKey().length).toBeGreaterThanOrEqual(32);
+
+      vi.stubEnv('SESSION_SECRET', '');
+      expect(getSecretKey().length).toBeGreaterThanOrEqual(32);
+
+      vi.stubEnv('SESSION_SECRET', 'a-very-secure-secret-key-at-least-32-chars');
+      expect(new TextDecoder().decode(getSecretKey())).toBe('a-very-secure-secret-key-at-least-32-chars');
+    } finally {
+      warnSpy.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('handles missing/invalid FedCM session cookies, clears cookies, and refreshes sessions', async () => {
+    const set = vi.fn();
+    vi.mocked(cookies).mockResolvedValue({ get: vi.fn().mockReturnValue(undefined), set } as any);
+    await expect(getFedCmSessionUuid()).resolves.toBeNull();
+
+    vi.mocked(cookies).mockResolvedValue({ get: vi.fn().mockReturnValue({ value: 'bad' }), set } as any);
+    vi.mocked(jwtVerify).mockRejectedValueOnce(new Error('invalid'));
+    await expect(getFedCmSessionUuid()).resolves.toBeNull();
+
+    await clearFedCmSessionCookie();
+    expect(set).toHaveBeenCalledWith(FEDCM_SESSION_COOKIE_NAME, '', expect.objectContaining({ maxAge: 0 }));
+
+    // refreshSession without session
+    set.mockClear();
+    vi.mocked(cookies).mockResolvedValue({ get: vi.fn().mockReturnValue(undefined), set } as any);
+    await refreshSession();
+    expect(set).not.toHaveBeenCalled();
+
+    // refreshSession with valid session
+    vi.mocked(cookies).mockResolvedValue({ get: vi.fn().mockReturnValue({ value: 'ok' }), set } as any);
+    vi.mocked(jwtVerify).mockResolvedValueOnce({ payload: { uuid: 'uuid-1' } } as any);
+    await refreshSession();
+    expect(set).toHaveBeenCalledWith(SESSION_COOKIE_NAME, 'mocked-token', expect.any(Object));
+    expect(set).toHaveBeenCalledWith(FEDCM_SESSION_COOKIE_NAME, 'mocked-token', expect.any(Object));
   });
 });

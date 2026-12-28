@@ -1,0 +1,215 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, act } from '@/test/utils';
+import { DeveloperPortal } from '../DeveloperPortal';
+import { getStoredSession, listStoredSessions, deleteStoredSession, createAuthorizationUrl } from '@atcute/oauth-browser-client';
+import { resolveHandle } from '@/lib/actions';
+import { getProfile } from '@/lib/atproto';
+import { notifications } from '@mantine/notifications';
+
+const requestHandleAssistMock = vi.fn();
+const generateAuthUrlMock = vi.fn(() => ({ url: 'https://atpassport.net/en/authentication?cb=1', atpstate: 'st-1' }));
+const clientGetMock = vi.fn();
+const clientPostMock = vi.fn();
+
+const stableT = Object.assign((key: string) => key, {
+  rich: (key: string) => key,
+});
+
+vi.mock('next-intl', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('next-intl')>();
+  return {
+    ...actual,
+    useLocale: () => 'en',
+    useTranslations: () => stableT,
+  };
+});
+
+vi.mock('next/link', () => ({
+  default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
+}));
+
+vi.mock('@/lib/oauth', () => ({
+  initOAuth: vi.fn(),
+}));
+
+vi.mock('@/lib/actions', () => ({
+  resolveHandle: vi.fn(),
+}));
+
+vi.mock('@/lib/atproto', () => ({
+  getProfile: vi.fn(),
+}));
+
+vi.mock('@atcute/client', () => ({
+  Client: class {
+    get = clientGetMock;
+    post = clientPostMock;
+  },
+}));
+
+vi.mock('@atcute/oauth-browser-client', () => ({
+  createAuthorizationUrl: vi.fn(),
+  getStoredSession: vi.fn(),
+  listStoredSessions: vi.fn(() => []),
+  deleteStoredSession: vi.fn(),
+  OAuthUserAgent: class {},
+}));
+
+vi.mock('@atpassport/client/core', () => ({
+  AtPassport: class {
+    requestHandleAssist = requestHandleAssistMock;
+    generateAuthUrl = generateAuthUrlMock;
+  },
+  setAtpstateCookie: vi.fn(),
+}));
+
+vi.mock('@atpassport/client/ui', () => ({
+  AtPassportIcon: () => <span>icon</span>,
+}));
+
+vi.mock('@mantine/notifications', () => ({
+  notifications: { show: vi.fn(() => 'notif-1'), update: vi.fn() },
+}));
+
+describe('DeveloperPortal', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(listStoredSessions).mockReturnValue([]);
+    vi.mocked(getStoredSession).mockReturnValue(null as any);
+    Object.defineProperty(window, 'location', {
+      value: {
+        origin: 'http://localhost:3001',
+        host: 'localhost:3001',
+        hostname: 'localhost',
+        port: '3001',
+        protocol: 'http:',
+        href: 'http://localhost:3001/en/developers/verify',
+        hash: '',
+        pathname: '/en/developers/verify',
+        search: '',
+        assign: vi.fn(),
+      },
+      configurable: true,
+    });
+  });
+
+  it('supports passport login fallback, manual login validation, and mock E2E verification/settings/withdraw/logout', async () => {
+    requestHandleAssistMock.mockImplementationOnce(async ({ fallback }: { fallback: () => Promise<null> }) => fallback());
+    vi.mocked(createAuthorizationUrl).mockResolvedValueOnce('https://pds.example/oauth' as any);
+
+    render(<DeveloperPortal locale="en" />);
+
+    const passportBtn = await screen.findByRole('button', { name: /passport_login/i });
+    fireEvent.click(passportBtn);
+    await waitFor(() => expect(window.location.assign).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'manual_handle_input' }));
+    const handleInput = screen.getByLabelText('login_handle');
+    fireEvent.change(handleInput, { target: { value: 'invalid handle' } });
+    fireEvent.click(screen.getByRole('button', { name: /login_button/i }));
+    expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ color: 'red' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Skip Login/i }));
+    expect(await screen.findByText('test.bsky.social')).toBeInTheDocument();
+
+    // Switch to New Domain tab and attempt file verify with invalid domain
+    fireEvent.click(screen.getByRole('tab', { name: 'new_domain_tab' }));
+    fireEvent.click(await screen.findByRole('button', { name: /method_file/i }));
+    fireEvent.change(screen.getByLabelText(/domain_to_verify/i), { target: { value: 'bad domain!' } });
+    fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
+    await waitFor(() => {
+      expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ color: 'red' }));
+    });
+
+    // File verify fails with verification_mismatch
+    clientPostMock.mockResolvedValueOnce({ data: { success: false, error: 'verification_mismatch' } });
+    fireEvent.change(screen.getByLabelText(/domain_to_verify/i), { target: { value: 'fail.example' } });
+    fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
+    await waitFor(() => {
+      expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'verification_mismatch', color: 'red' }));
+    });
+
+    // Valid file verify succeeds and refreshes list
+    clientPostMock.mockResolvedValueOnce({ data: { success: true } });
+    clientGetMock.mockResolvedValueOnce({
+      data: {
+        domains: [{ domain: 'valid.example', isPublic: true, method: 'file', status: 'approved', verifiedAt: '2026-12-01T00:00:00Z' }],
+      },
+    });
+    fireEvent.change(screen.getByLabelText(/domain_to_verify/i), { target: { value: 'valid.example' } });
+    fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
+    expect(await screen.findByText('valid.example')).toBeInTheDocument();
+
+    // Update settings (invalid_policy_url error, then success)
+    clientPostMock.mockRejectedValueOnce({ kind: 'net.atpassport.verify.update#invalid_policy_url' });
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('settings · valid.example'));
+    });
+    fireEvent.click(await screen.findByText('make_private'));
+    await waitFor(() => {
+      expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'invalid_policy_url', color: 'red' }));
+    });
+
+    clientPostMock.mockResolvedValueOnce({ data: { success: true } });
+    clientGetMock.mockResolvedValueOnce({
+      data: {
+        domains: [{ domain: 'valid.example', isPublic: false, method: 'file', status: 'approved', verifiedAt: '2026-12-01T00:00:00Z' }],
+      },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('settings · valid.example'));
+    });
+    fireEvent.click(await screen.findByText('make_private'));
+    await waitFor(() => expect(screen.getByText('private')).toBeInTheDocument());
+
+    // Withdraw domain
+    clientPostMock.mockResolvedValueOnce({ data: {} });
+    clientGetMock.mockResolvedValueOnce({ data: { domains: [] } });
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('settings · valid.example'));
+    });
+    fireEvent.click(await screen.findByText('cancel_verification'));
+    await waitFor(() => expect(screen.getByText('empty_domains')).toBeInTheDocument());
+
+    // Logout (manual input view remains open since showManualInput was toggled)
+    fireEvent.click(screen.getByRole('button', { name: 'logout' }));
+    expect(await screen.findByRole('button', { name: /login_button/i })).toBeInTheDocument();
+    expect(deleteStoredSession).toHaveBeenCalledWith('did:plc:mock');
+  });
+
+  it('restores stored session, executes OAuth verify, and handles 401 session expiration', async () => {
+    vi.mocked(listStoredSessions).mockReturnValue(['did:plc:alice' as any]);
+    vi.mocked(getStoredSession).mockReturnValue({ info: { sub: 'did:plc:alice', aud: 'https://pds.example' } } as any);
+    vi.mocked(resolveHandle).mockResolvedValue({ did: 'did:plc:alice', handle: 'alice.example', pdsUrl: 'https://pds.example' });
+    vi.mocked(getProfile).mockResolvedValue({ did: 'did:plc:alice', handle: 'alice.example', displayName: 'Alice', avatar: 'https://a.png' } as any);
+    clientGetMock.mockResolvedValueOnce({ data: { domains: [] } });
+
+    render(<DeveloperPortal locale="en" />);
+    await waitFor(() => expect(screen.getByText('Alice')).toBeInTheDocument());
+
+    // OAuth verify flow
+    fireEvent.click(screen.getByRole('tab', { name: 'new_domain_tab' }));
+    fireEvent.click(await screen.findByRole('button', { name: /method_oauth/i }));
+    clientPostMock.mockResolvedValueOnce({ data: { success: true } });
+    clientGetMock.mockResolvedValueOnce({
+      data: {
+        domains: [{ domain: 'alice.example', isPublic: true, method: 'oauth', status: 'approved', verifiedAt: '2026-12-01T00:00:00Z' }],
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
+    expect(await screen.findByText('alice.example')).toBeInTheDocument();
+
+    // 401 on withdraw triggers logout
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    clientPostMock.mockRejectedValueOnce({ status: 401 });
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('settings · alice.example'));
+    });
+    const withdrawItem = await screen.findByRole('menuitem', { name: 'cancel_verification' });
+    await waitFor(() => expect(withdrawItem).not.toHaveAttribute('data-disabled'));
+    fireEvent.click(withdrawItem);
+    expect(await screen.findByRole('button', { name: /passport_login/i })).toBeInTheDocument();
+    errSpy.mockRestore();
+  });
+});
