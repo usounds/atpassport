@@ -1,11 +1,18 @@
 import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as root from '../index';
 import * as core from '../core';
 import * as ui from '../ui';
 
-const SRC = resolve(__dirname, '..');
+const SOURCE_READERS: ReadonlyMap<string, () => string> = new Map([
+  ['index.ts', () => readFileSync('src/index.ts', 'utf8')],
+  ['core.ts', () => readFileSync('src/core.ts', 'utf8')],
+  ['cookie.ts', () => readFileSync('src/cookie.ts', 'utf8')],
+  ['errors.ts', () => readFileSync('src/errors.ts', 'utf8')],
+  ['validation.ts', () => readFileSync('src/validation.ts', 'utf8')],
+  ['brand.ts', () => readFileSync('src/brand.ts', 'utf8')],
+  ['ui.tsx', () => readFileSync('src/ui.tsx', 'utf8')],
+]);
 const LANGS = ['en', 'ja', 'pt', 'de', 'fr', 'es'] as const;
 
 /** Collects every bare (package) import reachable from a source file. */
@@ -13,14 +20,21 @@ function packageImports(file: string, seen = new Set<string>()): Set<string> {
   const found = new Set<string>();
   if (seen.has(file)) return found;
   seen.add(file);
-  const source = readFileSync(file, 'utf8');
+  const readSource = SOURCE_READERS.get(file);
+  if (!readSource) {
+    throw new Error(`Unregistered source file in entry.test.ts: ${file}`);
+  }
+  const source = readSource();
   for (const [, spec] of source.matchAll(/(?:import|export)[^'"]*?from\s+['"]([^'"]+)['"]/g)) {
-    if (spec.startsWith('.')) {
-      const base = resolve(dirname(file), spec);
-      const next = [`${base}.ts`, `${base}.tsx`].find(p => {
-        try { readFileSync(p); return true; } catch { return false; }
-      });
-      if (next) packageImports(next, seen).forEach(s => found.add(s));
+    if (spec.startsWith('./')) {
+      const name = spec.slice(2);
+      const next = [`${name}.ts`, `${name}.tsx`].find(candidate => SOURCE_READERS.has(candidate));
+      if (!next) {
+        throw new Error(`Unregistered relative import "${spec}" in ${file}`);
+      }
+      packageImports(next, seen).forEach(s => found.add(s));
+    } else if (spec.startsWith('.')) {
+      throw new Error(`Unexpected relative import "${spec}" in ${file}`);
     } else {
       found.add(spec);
     }
@@ -30,7 +44,7 @@ function packageImports(file: string, seen = new Set<string>()): Set<string> {
 
 describe('entry points', () => {
   it.each(['index.ts', 'core.ts', 'cookie.ts', 'errors.ts', 'validation.ts'])('%s does not depend on React or any other package', (file) => {
-    expect([...packageImports(resolve(SRC, file))]).toEqual([]);
+    expect([...packageImports(file)]).toEqual([]);
   });
 
   it('root and /core expose the same API', () => {
