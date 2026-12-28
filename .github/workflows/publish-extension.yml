@@ -48,6 +48,8 @@ jobs:
           FIREFOX_EXTENSION_ID: ${{ secrets.FIREFOX_EXTENSION_ID }}
           FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
           FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+          FIREFOX_ISSUER: ${{ secrets.FIREFOX_ISSUER }}
+          FIREFOX_SECRET: ${{ secrets.FIREFOX_SECRET }}
         run: |
           node <<'EOF'
           const crypto = require('node:crypto');
@@ -57,8 +59,8 @@ jobs:
           const localVersion = pkg.version;
           const dryRun = process.env.DRY_RUN === 'true';
           const extensionId = (process.env.FIREFOX_EXTENSION_ID || 'extension@atpassport.net').replace(/^\{|\}$/g, '');
-          const jwtIssuer = process.env.FIREFOX_JWT_ISSUER || '';
-          const jwtSecret = process.env.FIREFOX_JWT_SECRET || '';
+          const jwtIssuer = process.env.FIREFOX_JWT_ISSUER || process.env.FIREFOX_ISSUER || '';
+          const jwtSecret = process.env.FIREFOX_JWT_SECRET || process.env.FIREFOX_SECRET || '';
 
           const setOutput = (name, value) => {
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
@@ -172,8 +174,12 @@ jobs:
           FIREFOX_EXTENSION_ID: ${{ secrets.FIREFOX_EXTENSION_ID }}
           FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
           FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+          FIREFOX_ISSUER: ${{ secrets.FIREFOX_ISSUER }}
+          FIREFOX_SECRET: ${{ secrets.FIREFOX_SECRET }}
         run: |
           export FIREFOX_EXTENSION_ID="${FIREFOX_EXTENSION_ID:-extension@atpassport.net}"
+          export FIREFOX_JWT_ISSUER="${FIREFOX_JWT_ISSUER:-$FIREFOX_ISSUER}"
+          export FIREFOX_JWT_SECRET="${FIREFOX_JWT_SECRET:-$FIREFOX_SECRET}"
           args=(
             submit
             --firefox-zip ".output/atpassport-extension-${VERSION}-firefox.zip"
