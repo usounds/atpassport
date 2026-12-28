@@ -77,7 +77,8 @@ jobs:
 
       - name: Create Git tag
         if: steps.version_check.outputs.changed == 'true'
+        env:
+          VERSION: ${{ steps.version_check.outputs.local }}
         run: |
-          VERSION=${{ steps.version_check.outputs.local }}
           git tag "client@${VERSION}"
           git push origin "client@${VERSION}"
