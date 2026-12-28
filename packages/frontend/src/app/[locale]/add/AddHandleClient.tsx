@@ -59,7 +59,7 @@ export function AddHandleClient({
 
         const url = new URL(callback);
         notifications.show({
-          message: tAuth('authenticating', { domain: url.hostname }),
+          message: tAuth('departure', { domain: url.hostname }),
           loading: true,
           autoClose: false,
           withCloseButton: false,

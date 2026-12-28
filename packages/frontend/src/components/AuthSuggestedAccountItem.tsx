@@ -43,7 +43,7 @@ export function AuthSuggestedAccountItem({
     // Show notification
     notifications.show({
       id: 'auth-loading',
-      message: t('authenticating', { domain }),
+      message: t('departure', { domain }),
       loading: true,
       autoClose: false,
       withCloseButton: false,
