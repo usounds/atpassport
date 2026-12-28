@@ -58,6 +58,12 @@ describe("verification-fetch", () => {
     expect(isUnsafeIp("ff02::1")).toBe(true);
     expect(isUnsafeIp("2001:db8::1")).toBe(true);
     expect(isUnsafeIp("2606:2800:220:1:248:1893:25c8:1946")).toBe(false);
+    expect(isUnsafeIp("::ffff:999.0.0.1")).toBe(true);
+    expect(isUnsafeIp("::ffff:1.2.3")).toBe(true);
+    expect(isUnsafeIp("zzzz::1")).toBe(true);
+    expect(isUnsafeIp("1::zzzz")).toBe(true);
+    expect(isUnsafeIp("1:2:3:4:5:6:7:zzzz")).toBe(true);
+    expect(isUnsafeIp("not-an-ip")).toBe(true);
   });
 
   it("does not connect when DNS resolves to an unsafe address", async () => {

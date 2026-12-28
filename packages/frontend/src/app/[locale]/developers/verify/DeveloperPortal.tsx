@@ -108,9 +108,7 @@ export function DeveloperPortal({
       
       // 1. すべてのリクエストを並列で開始
       const proxyClient = getProxyClient(s);
-      const listPromise = proxyClient 
-        ? proxyClient.get('net.atpassport.verify.list', { params: {} }) 
-        : Promise.resolve(null);
+      const listPromise = proxyClient?.get('net.atpassport.verify.list', { params: {} });
       
       const identityPromise = !skipProfile ? resolveHandle(s.info.sub) : Promise.resolve(null);
       const bskyProfilePromise = !skipProfile ? getProfile(s.info.sub) : Promise.resolve(null);
@@ -139,11 +137,13 @@ export function DeveloperPortal({
               avatar: bskyProfile.avatar
             } : null);
           }
+        }).catch((err: unknown) => {
+          console.warn('Failed to fetch Bluesky profile:', err);
         });
       }
 
       // 3. ドメインリスト（list）の処理
-      if (listPromise) {
+      if (proxyClient) {
         setListLoading(true);
         try {
           const res = await listPromise;
@@ -308,7 +308,7 @@ export function DeveloperPortal({
       }
     };
 
-    checkState();
+    void checkState();
   }, [locale, t]);
 
 

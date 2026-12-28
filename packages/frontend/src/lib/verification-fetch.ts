@@ -11,7 +11,7 @@ export type VerificationFetchResult =
   | { ok: false; error: "dns_failed" | "private_ip" | "redirect_not_allowed" | "unreachable_url" | "response_too_large" | "connection_failed"; message: string };
 
 function isUnsafeIPv4(parts: number[]): boolean {
-  if (parts.length !== 4 || parts.some((p) => isNaN(p) || p < 0 || p > 255)) {
+  if (parts.length !== 4 || parts.some((p) => Number.isNaN(p) || p < 0 || p > 255)) {
     return true;
   }
   const [first, second, third] = parts;
@@ -46,7 +46,7 @@ function parseIPv6Words(ip: string): number[] | null {
     const tail = cleanIp.slice(lastColon + 1);
     if (tail.includes(".")) {
       const parts = tail.split(".").map(Number);
-      if (parts.length !== 4 || parts.some((p) => isNaN(p) || p < 0 || p > 255)) {
+      if (parts.length !== 4 || parts.some((p) => Number.isNaN(p) || p < 0 || p > 255)) {
         return null;
       }
       embeddedIpv4Words = [
@@ -63,11 +63,11 @@ function parseIPv6Words(ip: string): number[] | null {
   let words: number[] = [];
   if (doubleColonCount === 1) {
     const [leftStr, rightStr] = cleanIp.split("::");
-    const left = leftStr ? leftStr.split(":").map((s) => parseInt(s, 16)) : [];
-    const right = rightStr ? rightStr.split(":").map((s) => parseInt(s, 16)) : [];
+    const left = leftStr ? leftStr.split(":").map((s) => Number.parseInt(s, 16)) : [];
+    const right = rightStr ? rightStr.split(":").map((s) => Number.parseInt(s, 16)) : [];
     if (
-      left.some((w) => isNaN(w) || w < 0 || w > 0xffff) ||
-      right.some((w) => isNaN(w) || w < 0 || w > 0xffff)
+      left.some((w) => Number.isNaN(w) || w < 0 || w > 0xffff) ||
+      right.some((w) => Number.isNaN(w) || w < 0 || w > 0xffff)
     ) {
       return null;
     }
@@ -75,8 +75,8 @@ function parseIPv6Words(ip: string): number[] | null {
     if (missing < 0) return null;
     words = [...left, ...new Array(missing).fill(0), ...right];
   } else {
-    words = cleanIp.split(":").map((s) => parseInt(s, 16));
-    if (words.length !== 8 || words.some((w) => isNaN(w) || w < 0 || w > 0xffff)) {
+    words = cleanIp.split(":").map((s) => Number.parseInt(s, 16));
+    if (words.length !== 8 || words.some((w) => Number.isNaN(w) || w < 0 || w > 0xffff)) {
       return null;
     }
   }

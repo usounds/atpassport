@@ -84,7 +84,7 @@ export function AssociationItem({
     if ((e.target as HTMLElement).closest('button') || (e.target as HTMLElement).closest('.mantine-Menu-item')) {
       return;
     }
-    touchSessionAction();
+    void touchSessionAction();
   };
 
   const displayName = item.profile?.displayName || item.handle;

@@ -17,7 +17,7 @@ const coverageMap = libCoverage.createCoverageMap({});
 const files = fs
   .readdirSync(coverageDir)
   .filter((file) => file.endsWith(".json"))
-  .sort();
+  .sort((a, b) => a.localeCompare(b));
 
 for (const file of files) {
   const coverage = JSON.parse(fs.readFileSync(path.join(coverageDir, file), "utf8"));

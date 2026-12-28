@@ -274,7 +274,7 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
               if (activeIndex >= 0 && suggestions[activeIndex]) {
                 selectSuggestion(suggestions[activeIndex]);
               } else {
-                handleRegister();
+                void handleRegister();
               }
             } else if (e.key === 'Escape') {
               if (suggestions.length > 0) {

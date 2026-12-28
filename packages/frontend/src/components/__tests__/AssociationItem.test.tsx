@@ -3,6 +3,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@/test/utils';
 import { AssociationItem } from '../AssociationItem';
 import { AssociationWithProfile } from '../../lib/models';
+import { touchSessionAction } from '../../lib/actions';
+
+vi.mock('../../lib/actions', () => ({
+  touchSessionAction: vi.fn(),
+}));
 
 // Mock mantine core components to avoid transition issues
 vi.mock('@mantine/core', async (importOriginal) => {
@@ -123,5 +128,11 @@ describe('AssociationItem', () => {
     await waitFor(() => {
       expect(mockHandlers.onRefresh).toHaveBeenCalled();
     });
+  });
+
+  it('touches session when clicking the card body', () => {
+    render(<AssociationItem item={mockItem} />);
+    fireEvent.click(screen.getByText('Test User'));
+    expect(touchSessionAction).toHaveBeenCalledTimes(1);
   });
 });

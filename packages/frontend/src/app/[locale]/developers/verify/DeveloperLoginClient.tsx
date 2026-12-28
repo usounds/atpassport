@@ -45,7 +45,7 @@ export function DeveloperLoginClient() {
       }
     };
     
-    checkCallback();
+    void checkCallback();
   }, [router]);
 
   const handleLogin = async () => {

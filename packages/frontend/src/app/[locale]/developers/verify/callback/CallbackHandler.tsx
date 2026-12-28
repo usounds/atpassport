@@ -73,7 +73,7 @@ export function CallbackHandler({
       router.replace(`/${locale}/developers/verify`);
     };
 
-    processCallback();
+    void processCallback();
   }, [locale, parsedHandle, router, t]);
 
   return (
