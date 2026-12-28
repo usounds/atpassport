@@ -5,6 +5,26 @@ import { getSessionUuid, setFedCmSessionCookie } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 const SUPPORTED_LOCALES = new Set(["en", "ja", "pt", "de", "fr", "es"]);
+const CLOSE_HEAD_AND_BODY = [
+  "  <head><meta charset=\"utf-8\"><title>@passport</title></head>",
+  "  <body>",
+  "    <script>",
+  "      (async () => {",
+  "        try { await navigator.login?.setStatus?.('logged-in'); } catch {}",
+  "        try { IdentityProvider.close(); } catch { window.close(); }",
+  "      })();",
+  "    </script>",
+  "  </body>",
+  "</html>",
+].join("\n");
+const CLOSE_HTML_BY_LOCALE = new Map<string, string>([
+  ["en", ["<!doctype html>", "<html lang=\"en\">", CLOSE_HEAD_AND_BODY].join("\n")],
+  ["ja", ["<!doctype html>", "<html lang=\"ja\">", CLOSE_HEAD_AND_BODY].join("\n")],
+  ["pt", ["<!doctype html>", "<html lang=\"pt\">", CLOSE_HEAD_AND_BODY].join("\n")],
+  ["de", ["<!doctype html>", "<html lang=\"de\">", CLOSE_HEAD_AND_BODY].join("\n")],
+  ["fr", ["<!doctype html>", "<html lang=\"fr\">", CLOSE_HEAD_AND_BODY].join("\n")],
+  ["es", ["<!doctype html>", "<html lang=\"es\">", CLOSE_HEAD_AND_BODY].join("\n")],
+]);
 
 export async function GET(
   request: NextRequest,
@@ -22,19 +42,9 @@ export async function GET(
   }
 
   if (request.nextUrl.searchParams.get("close") === "1") {
+    const closeHtml = CLOSE_HTML_BY_LOCALE.get(effectiveLocale) ?? CLOSE_HTML_BY_LOCALE.get("en")!;
     return new NextResponse(
-      `<!doctype html>
-<html lang="${effectiveLocale}">
-  <head><meta charset="utf-8"><title>@passport</title></head>
-  <body>
-    <script>
-      (async () => {
-        try { await navigator.login?.setStatus?.('logged-in'); } catch {}
-        try { IdentityProvider.close(); } catch { window.close(); }
-      })();
-    </script>
-  </body>
-</html>`,
+      closeHtml,
       {
         status: 200,
         headers: {

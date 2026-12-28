@@ -96,7 +96,9 @@ jobs:
       - name: Deploy
         if: steps.filter.outputs.code == 'true' || github.ref_name == 'main'
         working-directory: packages/frontend
-        run: pnpm sst deploy --stage ${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }}
+        env:
+          SST_STAGE: ${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }}
+        run: pnpm sst deploy --stage "$SST_STAGE"
 
       - name: Create Git tag for frontend
         if: (steps.filter.outputs.code == 'true' || github.ref_name == 'main') && github.ref == 'refs/heads/main'
