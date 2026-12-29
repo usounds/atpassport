@@ -20,7 +20,7 @@ export function CustomBadge({ children, color = 'blue', variant = 'light', style
        return {
          backgroundColor: 'transparent',
          color: 'var(--mantine-color-text)',
-         border: '1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4))',
+         border: '1px solid light-dark(var(--mantine-color-gray-3), rgba(255, 255, 255, 0.14))',
          paddingLeft: rem(24), // Space for the dot
          position: 'relative' as const,
        };

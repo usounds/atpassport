@@ -105,6 +105,7 @@ describe('DeveloperPortal', () => {
     vi.mocked(createAuthorizationUrl).mockResolvedValueOnce('https://pds.example/oauth' as any);
 
     render(<DeveloperPortal locale="en" />);
+    expect(screen.queryByText('authenticating_title')).not.toBeInTheDocument();
 
     const passportBtn = await screen.findByRole('button', { name: /passport_login/i });
     fireEvent.click(passportBtn);

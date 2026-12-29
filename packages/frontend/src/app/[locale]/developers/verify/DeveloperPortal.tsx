@@ -64,7 +64,8 @@ export function DeveloperPortal({
     avatar?: string;
     pdsUrl: string;
   } | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [initializing, setInitializing] = useState(true);
+  const [authenticating, setAuthenticating] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [domains, setDomains] = useState<NetAtpassportVerifyList.Domain[]>([]);
   const [handleInput, setHandleInput] = useState('');
@@ -140,7 +141,7 @@ export function DeveloperPortal({
         });
 
         // ユーザーにコンテンツを表示開始
-        setLoading(false);
+        setInitializing(false);
 
         // bskyProfile (アバターなど) は準備ができ次第、背景で更新
         bskyProfilePromise.then(bskyProfile => {
@@ -209,7 +210,7 @@ export function DeveloperPortal({
       }
     } catch (error: unknown) {
       console.error('Failed to fetch data:', error);
-      setLoading(false);
+      setInitializing(false);
     }
   }, [getProxyClient, handleLogout, t]);
 
@@ -222,7 +223,7 @@ export function DeveloperPortal({
       return;
     }
 
-    setLoading(true);
+    setAuthenticating(true);
 
     try {
       const scope = 'atproto include:net.atpassport.permissionSet';
@@ -237,7 +238,7 @@ export function DeveloperPortal({
       window.location.assign(authUrl);
     } catch (error: unknown) {
       console.error('OAuth start failed:', error);
-      setLoading(false);
+      setAuthenticating(false);
       
       const isFetchError = error instanceof Error && 
         (error.message.includes('fetch') || error.message.includes('NetworkError') || error.message.includes('DID'));
@@ -251,7 +252,6 @@ export function DeveloperPortal({
   }, [handleInput, t]);
 
   const handleMockLogin = useCallback(() => {
-    setLoading(true);
     // Simulate a successful login with mock data
     const mockSession: Session = {
       info: {
@@ -286,7 +286,7 @@ export function DeveloperPortal({
       } as NetAtpassportVerifyList.Domain
     ]);
 
-    setLoading(false);
+    setInitializing(false);
     setActionLoading(false);
     setSelectedDomainName('test.bsky.social');
     setIsAdding(false);
@@ -356,6 +356,7 @@ export function DeveloperPortal({
                 });
                 if (atp.startIfRequested({ fallbackUrl: `/${locale}/developers/verify/atpassport/callback` })) {
                   redirecting = true;
+                  setAuthenticating(true);
                   return;
                 }
               } catch (err) {
@@ -371,7 +372,7 @@ export function DeveloperPortal({
         console.error('checkState error:', err);
       } finally {
         if (!redirecting) {
-          setLoading(false);
+          setInitializing(false);
         }
       }
     };
@@ -746,10 +747,8 @@ export function DeveloperPortal({
   // Only apply animation classes once mounted to avoid SSR double animation
   const animationClass = mounted ? 'animate-fade-in' : '';
 
-  // Show full-page loader during initial loading
-  const isFullLoading = loading;
-
-  if (isFullLoading) {
+  // Only show the full-screen authenticating overlay during active OAuth/direct sign-in redirects
+  if (authenticating) {
     return (
       <Center style={{
         position: 'fixed',
@@ -765,6 +764,14 @@ export function DeveloperPortal({
             {t('authenticating_message', { domain: 'atproto', pds: 'PDS' })}
           </Text>
         </Stack>
+      </Center>
+    );
+  }
+
+  if (initializing) {
+    return (
+      <Center py="xl">
+        <Loader type="dots" />
       </Center>
     );
   }
@@ -815,7 +822,7 @@ export function DeveloperPortal({
               />
               <Button
                 onClick={() => handleLogin()}
-                loading={loading}
+                loading={authenticating}
                 leftSection={<IconLogin size={20} />}
                 size="md"
                 radius="xl"

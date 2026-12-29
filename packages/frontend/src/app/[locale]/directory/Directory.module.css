@@ -53,14 +53,14 @@
   flex-direction: column;
   padding: 16px 18px;
   background: light-dark(#fffdf7, #282d36);
-  border: 1px solid light-dark(#d6dce5, #485569);
+  border: 1px solid light-dark(#d6dce5, rgba(255, 255, 255, 0.09));
   border-radius: 14px;
   overflow-wrap: anywhere;
   transition: border-color 150ms;
 }
 
 .card:hover, .card:focus-within {
-  border-color: light-dark(#97722c, var(--passport-gold));
+  border-color: light-dark(#97722c, color-mix(in srgb, var(--passport-gold) 55%, transparent));
 }
 
 .cardHeader {
@@ -196,7 +196,7 @@
 }
 
 .owner {
-  border-top: 1px dashed light-dark(#ced5df, #5d6879);
+  border-top: 1px dashed light-dark(#ced5df, rgba(255, 255, 255, 0.12));
   padding-top: 12px;
 }
 
