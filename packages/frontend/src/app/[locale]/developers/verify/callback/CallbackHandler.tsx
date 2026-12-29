@@ -5,7 +5,12 @@ import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { initOAuth } from '@/lib/oauth';
-import { AuthorizationError, finalizeAuthorization } from '@atcute/oauth-browser-client';
+import {
+  AuthorizationError,
+  deleteStoredSession,
+  finalizeAuthorization,
+  listStoredSessions,
+} from '@atcute/oauth-browser-client';
 
 export function CallbackHandler({ locale }: { locale: string }) {
   const t = useTranslations('Developers');
@@ -24,7 +29,19 @@ export function CallbackHandler({ locale }: { locale: string }) {
         const params = new URLSearchParams(window.location.hash.slice(1));
         if (params.has('state')) {
           try {
-            await finalizeAuthorization(params);
+            const result = await finalizeAuthorization(params);
+            const activeSub = result?.session?.info?.sub;
+            if (activeSub) {
+              for (const storedSub of listStoredSessions()) {
+                if (storedSub !== activeSub) {
+                  try {
+                    deleteStoredSession(storedSub);
+                  } catch (cleanupErr) {
+                    console.warn('Failed to remove previous OAuth session:', cleanupErr);
+                  }
+                }
+              }
+            }
           } catch (e: unknown) {
             const isUserCancelled =
               params.get('error') === 'access_denied' ||

@@ -5,7 +5,13 @@ import { DeveloperLoginClient } from '../DeveloperLoginClient';
 import { CallbackHandler } from '../callback/CallbackHandler';
 import { PassportCallbackHandler } from '../atpassport/callback/PassportCallbackHandler';
 import { initOAuth } from '@/lib/oauth';
-import { AuthorizationError, createAuthorizationUrl, finalizeAuthorization } from '@atcute/oauth-browser-client';
+import {
+  AuthorizationError,
+  createAuthorizationUrl,
+  deleteStoredSession,
+  finalizeAuthorization,
+  listStoredSessions,
+} from '@atcute/oauth-browser-client';
 
 const replaceMock = vi.fn();
 const refreshMock = vi.fn();
@@ -45,7 +51,9 @@ vi.mock('@atcute/oauth-browser-client', () => ({
     }
   },
   createAuthorizationUrl: vi.fn(),
+  deleteStoredSession: vi.fn(),
   finalizeAuthorization: vi.fn(),
+  listStoredSessions: vi.fn(() => []),
 }));
 
 vi.mock('@/lib/actions', () => ({
@@ -59,7 +67,10 @@ describe('Developer verify client components', () => {
     startIfRequestedMock.mockReset();
     startIfRequestedMock.mockReturnValue(false);
     vi.mocked(createAuthorizationUrl).mockReset();
+    vi.mocked(deleteStoredSession).mockReset();
     vi.mocked(finalizeAuthorization).mockReset();
+    vi.mocked(listStoredSessions).mockReset();
+    vi.mocked(listStoredSessions).mockReturnValue([]);
     window.history.replaceState(null, '', '/en/developers/verify');
   });
 
@@ -79,13 +90,19 @@ describe('Developer verify client components', () => {
     expect(finalizeAuthorization).not.toHaveBeenCalled();
   });
 
-  it('finalizes OAuth authorization when hash contains state', async () => {
+  it('finalizes OAuth authorization when hash contains state and removes stale sessions', async () => {
     window.history.replaceState(null, '', '/en/developers/verify/callback#state=s1&code=c1');
-    vi.mocked(finalizeAuthorization).mockResolvedValueOnce(undefined as any);
+    vi.mocked(listStoredSessions).mockReturnValueOnce(['did:plc:old', 'did:plc:new']);
+    vi.mocked(finalizeAuthorization).mockResolvedValueOnce({
+      session: { info: { sub: 'did:plc:new' } },
+    } as any);
 
     render(<CallbackHandler locale="en" />);
     await waitFor(() => {
       expect(finalizeAuthorization).toHaveBeenCalledTimes(1);
+      expect(deleteStoredSession).toHaveBeenCalledTimes(1);
+      expect(deleteStoredSession).toHaveBeenCalledWith('did:plc:old');
+      expect(deleteStoredSession).not.toHaveBeenCalledWith('did:plc:new');
       expect(replaceMock).toHaveBeenCalledWith('/en/developers/verify');
     });
   });
