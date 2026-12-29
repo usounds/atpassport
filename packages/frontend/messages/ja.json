@@ -85,7 +85,15 @@
     "choose_manually": "エクスプレスパスをキャンセル",
     "express_destination": "{domain} へ",
     "express_auto_departing": "エクスプレスパスを使用し、自動で出発",
-    "express_paused": "自動移動を一時停止中"
+    "express_paused": "自動移動を一時停止中",
+    "terms_of_service": "利用規約",
+    "privacy_policy": "プライバシーポリシー",
+    "boarding_opened": "新しいタブでアプリを開きました",
+    "boarding_error_title": "ログインを開始できませんでした",
+    "boarding_popup_blocked": "ポップアップがブロックされました。ポップアップを許可してからもう一度お試しください。",
+    "boarding_timeout": "アプリからの応答がタイムアウトしました。",
+    "boarding_window_closed": "引き継ぎ完了前にアプリのウィンドウが閉じられました。",
+    "boarding_failed": "ログインの開始に失敗しました。もう一度お試しください。"
   },
   "Add": {
     "title": "ハンドルの追加",
@@ -324,6 +332,9 @@
     "register_handle_hint": "ハンドルを登録すると、対応アプリから直接ログインできます。",
     "register_handle_cta": "ハンドルを登録",
     "board_button": "{handle} でログイン",
+    "login_with_passport": "@passportでログイン",
+    "terms_of_service": "利用規約",
+    "privacy_policy": "プライバシーポリシー",
     "open_app": "アプリを開く",
     "boarding_error_title": "ログインを開始できませんでした",
     "boarding_popup_blocked": "ポップアップがブロックされました。ポップアップを許可してからもう一度お試しください。",

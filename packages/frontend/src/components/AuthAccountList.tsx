@@ -1,7 +1,8 @@
 'use client';
 
 import { Globe, Plane } from 'lucide-react';
-import { Text, Stack, Box, Alert, Avatar, Button, VisuallyHidden } from '@mantine/core';
+import { Text, Stack, Box, Alert, Avatar, Button, VisuallyHidden, Group, Anchor } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import { AuthAccountItem } from "./AuthAccountItem";
 import { RegisterForm } from "./RegisterForm";
 import { CancelReturnLink } from "./CancelReturnLink";
@@ -17,13 +18,36 @@ import {
   scheduleCallbackRedirect,
   type ExpressDelay,
 } from '@/lib/callback-redirect';
+import {
+  launchPostMessageBoarding,
+  submitPostBoardingForm,
+} from '@/lib/boarding-launcher';
 import { PassportCard } from './PassportCard';
 import visual from './PassportVisual.module.css';
 import { PassportBook } from './PassportBook';
 import { BrandIcon } from './BrandIcon';
 import styles from './AssociationList.module.css';
-import { IconAlertTriangle, IconArrowLeft } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowLeft, IconFileText, IconShieldLock } from '@tabler/icons-react';
 import { useProfileStore } from '@/lib/profile-store';
+
+export interface AuthBoardingConfig {
+  domain: string;
+  boardingUrl: string;
+  mode: 'postmessage' | 'post';
+}
+
+function safeHttpsUrl(raw?: string | null): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+      return null;
+    }
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
 
 function isBackForwardNavigation(): boolean {
   if (typeof performance === 'undefined' || typeof performance.getEntriesByType !== 'function') {
@@ -50,6 +74,9 @@ export function AuthAccountList({
   expressTargetDid = null,
   expressDelay = 'normal',
   cancelUrl = null,
+  boarding = null,
+  termsOfServiceUrl,
+  privacyPolicyUrl,
 }: {
   initialItems: AssociationWithProfile[];
   callback: string;
@@ -62,6 +89,10 @@ export function AuthAccountList({
   expressDelay?: ExpressDelay;
   /** Set only for clients that opted in to error callbacks. */
   cancelUrl?: string | null;
+  /** Set when launching via /authentication?boarding=<domain>. */
+  boarding?: AuthBoardingConfig | null;
+  termsOfServiceUrl?: string;
+  privacyPolicyUrl?: string;
 }) {
   const t = useTranslations('Auth');
   const topLoader = useTopLoader();
@@ -86,9 +117,21 @@ export function AuthAccountList({
   const [autoCancelled, setAutoCancelled] = useState(false);
   const [paused, setPaused] = useState(false);
   const [expressStamped, setExpressStamped] = useState(false);
+  const [boardingCompleted, setBoardingCompleted] = useState(false);
   const remainingMsRef = useRef(expressDelayMs);
+  const postTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (postTimerRef.current !== null) {
+        window.clearTimeout(postTimerRef.current);
+        postTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Skip handle selection on verified non-loopback apps for the targeted handle (or single handle).
+  // postMessage boarding requires a direct user gesture for window.open, so skip Express auto-select for it.
   const targetItem = expressTargetDid
     ? initialItems.find((item) => item.did === expressTargetDid) ?? null
     : initialItems.length === 1
@@ -96,7 +139,7 @@ export function AuthAccountList({
       : null;
 
   const shouldAutoSelect =
-    expressLogin && !autoCancelled && targetItem !== null && isVerified && !isLoopback;
+    expressLogin && !autoCancelled && targetItem !== null && isVerified && !isLoopback && boarding?.mode !== 'postmessage';
   const autoItem = shouldAutoSelect ? targetItem : null;
   const autoDid = autoItem?.did;
   const autoHandle = autoItem?.handle;
@@ -149,13 +192,19 @@ export function AuthAccountList({
   useEffect(() => {
     if (!shouldAutoSelect || !expressStamped || !autoDid || !autoHandle || !autoPdsUrl) return;
     topLoaderRef.current.start();
+    if (boarding?.mode === 'post') {
+      const timer = window.setTimeout(() => {
+        submitPostBoardingForm({ domain: boarding.domain, did: autoDid, target: '_self' });
+      }, DEPARTURE_DELAY_MS);
+      return () => window.clearTimeout(timer);
+    }
     return scheduleCallbackRedirect(
       callback,
       { did: autoDid, handle: autoHandle, pdsUrl: autoPdsUrl },
       atpstate,
       { delayMs: DEPARTURE_DELAY_MS, alwaysWait: true },
     );
-  }, [shouldAutoSelect, expressStamped, autoDid, autoHandle, autoPdsUrl, callback, atpstate]);
+  }, [shouldAutoSelect, expressStamped, autoDid, autoHandle, autoPdsUrl, callback, atpstate, boarding]);
 
   useEffect(() => {
     if (!shouldAutoSelect) return;
@@ -191,8 +240,49 @@ export function AuthAccountList({
 
   const handleSelect = (item: AssociationWithProfile) => {
     setIsAutoSelected(false);
+    setBoardingCompleted(false);
     setSelectedItem(item);
     setDepartureDate(formatDepartureDate());
+
+    if (!boarding) return;
+
+    if (boarding.mode === 'post') {
+      if (postTimerRef.current !== null) {
+        window.clearTimeout(postTimerRef.current);
+      }
+      postTimerRef.current = window.setTimeout(() => {
+        submitPostBoardingForm({ domain: boarding.domain, did: item.did, target: '_self' });
+      }, DEPARTURE_DELAY_MS);
+      return;
+    }
+
+    // Launch synchronously in the user-gesture call stack so Safari/iOS popup blockers allow window.open.
+    void launchPostMessageBoarding({
+      domain: boarding.domain,
+      did: item.did,
+      boardingUrl: boarding.boardingUrl,
+    }).then((outcome) => {
+      topLoaderRef.current.done?.();
+      if (outcome.ok) {
+        setBoardingCompleted(true);
+        return;
+      }
+      setSelectedItem(null);
+      setDepartureDate(null);
+      const messageKey =
+        outcome.reason === 'popup_blocked'
+          ? 'boarding_popup_blocked'
+          : outcome.reason === 'timeout'
+            ? 'boarding_timeout'
+            : outcome.reason === 'window_closed'
+              ? 'boarding_window_closed'
+              : 'boarding_failed';
+      notifications.show({
+        title: t('boarding_error_title'),
+        message: t(messageKey),
+        color: 'red',
+      });
+    });
   };
 
   const activeSelectedItem = selectedItem
@@ -279,6 +369,24 @@ export function AuthAccountList({
                 <VisuallyHidden role="status">
                   {t('authenticating_message', { domain, pds })}
                 </VisuallyHidden>
+                {boardingCompleted && (
+                  <Stack align="center" gap="xs" mt="sm">
+                    <Text size="xs" c="dimmed">{t('boarding_opened')}</Text>
+                    <Button
+                      variant="default"
+                      radius="xl"
+                      size="xs"
+                      leftSection={<IconArrowLeft size={14} aria-hidden />}
+                      onClick={() => {
+                        setBoardingCompleted(false);
+                        setSelectedItem(null);
+                        setDepartureDate(null);
+                      }}
+                    >
+                      {t('cancel')}
+                    </Button>
+                  </Stack>
+                )}
               </div>
             }
           />
@@ -329,6 +437,7 @@ export function AuthAccountList({
                   isLast={index === items.length - 1}
                   disabled={pending || !!departureDate}
                   index={index}
+                  disableDefaultRedirect={Boolean(boarding)}
                 />
               ))}
             </Stack>
@@ -338,6 +447,42 @@ export function AuthAccountList({
           </>
         )}
       </PassportBook>
+
+      {(() => {
+        const safeTerms = safeHttpsUrl(termsOfServiceUrl);
+        const safePrivacy = safeHttpsUrl(privacyPolicyUrl);
+        if (!safeTerms && !safePrivacy) return null;
+        return (
+          <Group justify="center" gap="md" wrap="wrap">
+            {safeTerms && (
+              <Anchor
+                href={safeTerms}
+                target="_blank"
+                rel="noopener noreferrer"
+                size="xs"
+                c="dimmed"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+              >
+                <IconFileText size={13} aria-hidden />
+                <span>{t('terms_of_service')}</span>
+              </Anchor>
+            )}
+            {safePrivacy && (
+              <Anchor
+                href={safePrivacy}
+                target="_blank"
+                rel="noopener noreferrer"
+                size="xs"
+                c="dimmed"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+              >
+                <IconShieldLock size={13} aria-hidden />
+                <span>{t('privacy_policy')}</span>
+              </Anchor>
+            )}
+          </Group>
+        );
+      })()}
 
       {cancelUrl && (
         <CancelReturnLink href={cancelUrl} label={t('cancel_and_return')} />

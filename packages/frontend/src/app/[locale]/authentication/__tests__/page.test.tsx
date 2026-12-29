@@ -29,8 +29,29 @@ vi.mock('@/lib/security', () => ({
 }));
 
 vi.mock('@/components/AuthAccountList', () => ({
-  AuthAccountList: ({ domain, isVerified, isLoopback }: { domain: string; isVerified: boolean; isLoopback: boolean }) => (
-    <div data-testid="auth-account-list">{`${domain}:${isVerified}:${isLoopback}`}</div>
+  AuthAccountList: ({
+    domain,
+    isVerified,
+    isLoopback,
+    boarding,
+    termsOfServiceUrl,
+    privacyPolicyUrl,
+  }: {
+    domain: string;
+    isVerified: boolean;
+    isLoopback: boolean;
+    boarding?: { domain: string; boardingUrl: string; mode: string } | null;
+    termsOfServiceUrl?: string;
+    privacyPolicyUrl?: string;
+  }) => (
+    <div
+      data-testid="auth-account-list"
+      data-boarding={boarding ? `${boarding.domain}:${boarding.mode}` : ''}
+      data-terms={termsOfServiceUrl ?? ''}
+      data-privacy={privacyPolicyUrl ?? ''}
+    >
+      {`${domain}:${isVerified}:${isLoopback}`}
+    </div>
   ),
 }));
 
@@ -86,5 +107,38 @@ describe('AuthPage', () => {
     });
     rerender(okUi);
     expect(screen.getByTestId('auth-account-list')).toHaveTextContent('sub.app.example:true:false');
+  });
+
+  it('supports ?boarding=<domain> and forwards legal links to AuthAccountList', async () => {
+    vi.mocked(getSessionUuid).mockResolvedValue('uuid-1');
+    vi.mocked(getSessionAssociationsAndSettings).mockResolvedValue({
+      associations: [{ uuid: 'uuid-1', did: 'did:plc:1', handle: 'alice.bsky.social', pdsUrl: 'https://bsky.social', createdAt: 'now' }],
+      expressLogin: false,
+      expressTargetDid: null,
+      expressDelay: 'normal',
+    });
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValueOnce({
+      domain: 'app.example',
+      verifiedByDid: 'did:plc:1',
+      status: 'approved',
+      verifiedAt: '2026-01-01',
+      method: 'oauth',
+      boardingUrl: 'https://app.example/callback',
+      boardingMode: 'post',
+      termsOfServiceUrl: 'https://app.example/terms',
+      privacyPolicyUrl: 'https://app.example/privacy',
+    });
+
+    const ui = await AuthPage({
+      params: Promise.resolve({ locale: 'en' }),
+      searchParams: Promise.resolve({ boarding: 'app.example' }),
+    });
+    render(ui);
+
+    const list = screen.getByTestId('auth-account-list');
+    expect(list).toHaveTextContent('app.example:true:false');
+    expect(list).toHaveAttribute('data-boarding', 'app.example:post');
+    expect(list).toHaveAttribute('data-terms', 'https://app.example/terms');
+    expect(list).toHaveAttribute('data-privacy', 'https://app.example/privacy');
   });
 });

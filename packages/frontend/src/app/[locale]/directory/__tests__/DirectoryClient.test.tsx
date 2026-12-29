@@ -7,14 +7,6 @@ import DirectoryClient from '../DirectoryClient';
 import enMessages from '../../../../../messages/en.json';
 import type { VerifiedDomain } from '@/lib/security';
 
-const launchPostMessageMock = vi.fn().mockResolvedValue({ ok: true });
-const submitPostFormMock = vi.fn();
-
-vi.mock('@/lib/boarding-launcher', () => ({
-  launchPostMessageBoarding: (...args: unknown[]) => launchPostMessageMock(...args),
-  submitPostBoardingForm: (...args: unknown[]) => submitPostFormMock(...args),
-}));
-
 vi.mock('@/lib/profile-store', () => ({
   useProfileStore: (selector: (s: { profiles: Record<string, unknown>; fetchProfiles: () => Promise<void> }) => unknown) =>
     selector({
@@ -37,6 +29,8 @@ const sampleDomains: VerifiedDomain[] = [
     category: 'social',
     boardingUrl: 'https://alpha.example/callback',
     boardingMode: 'postmessage',
+    termsOfServiceUrl: 'https://alpha.example/terms',
+    privacyPolicyUrl: 'https://alpha.example/privacy',
   },
   {
     domain: 'beta.example',
@@ -50,6 +44,7 @@ const sampleDomains: VerifiedDomain[] = [
     category: 'tools',
     boardingUrl: 'https://beta.example/post-cb',
     boardingMode: 'post',
+    termsOfServiceUrl: 'javascript:alert(1)',
   },
   {
     domain: 'legacy.example',
@@ -61,61 +56,47 @@ const sampleDomains: VerifiedDomain[] = [
   },
 ];
 
-function renderDirectory(initialHandles: { did: string; handle: string }[] = []) {
+function renderDirectory() {
   return render(
     <MantineProvider>
       <NextIntlClientProvider locale="en" messages={enMessages}>
-        <DirectoryClient
-          locale="en"
-          initialDomains={sampleDomains}
-          initialHandles={initialHandles}
-        />
+        <DirectoryClient locale="en" initialDomains={sampleDomains} />
       </NextIntlClientProvider>
     </MantineProvider>,
   );
 }
 
 describe('DirectoryClient', () => {
-  it('hides boarding buttons for 0-handle users and preserves fallback link for legacy domains', () => {
-    renderDirectory([]);
+  it('links supported apps to /authentication?boarding= and preserves fallback link for legacy domains', () => {
+    renderDirectory();
 
     expect(screen.getByText('Alpha App')).toBeInTheDocument();
     expect(screen.getByText('alpha.example')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Sign in as/i })).toBeNull();
+
+    const loginLinks = screen.getAllByRole('link', { name: enMessages.Directory.login_with_passport });
+    expect(loginLinks).toHaveLength(2);
+    expect(loginLinks[0]).toHaveAttribute('href', '/en/authentication?boarding=alpha.example');
+    expect(loginLinks[1]).toHaveAttribute('href', '/en/authentication?boarding=beta.example');
 
     const openLinks = screen.getAllByRole('link', { name: enMessages.Directory.open_app });
     expect(openLinks[0]).toHaveAttribute('href', 'https://alpha.example/home');
     expect(openLinks[2]).toHaveAttribute('href', 'https://legacy.example');
   });
 
-  it('shows a single top selector for multi-handle users and launches both postmessage and post modes', () => {
-    renderDirectory([
-      { did: 'did:plc:one', handle: 'alice.bsky.social' },
-      { did: 'did:plc:two', handle: 'bob.bsky.social' },
-    ]);
+  it('shows valid HTTPS terms of service and privacy policy links and drops unsafe URLs', () => {
+    renderDirectory();
 
-    expect(screen.getByText(enMessages.Directory.boarding_handle_label)).toBeInTheDocument();
+    const termsLinks = screen.getAllByRole('link', { name: enMessages.Directory.terms_of_service });
+    expect(termsLinks).toHaveLength(1);
+    expect(termsLinks[0]).toHaveAttribute('href', 'https://alpha.example/terms');
 
-    // legacy.example has no boardingUrl so only 2 boarding buttons appear
-    const launchButtons = screen.getAllByRole('button', { name: /Sign in as @alice\.bsky\.social/i });
-    expect(launchButtons).toHaveLength(2);
-
-    fireEvent.click(launchButtons[0]);
-    expect(launchPostMessageMock).toHaveBeenCalledWith({
-      domain: 'alpha.example',
-      did: 'did:plc:one',
-      boardingUrl: 'https://alpha.example/callback',
-    });
-
-    fireEvent.click(launchButtons[1]);
-    expect(submitPostFormMock).toHaveBeenCalledWith({
-      domain: 'beta.example',
-      did: 'did:plc:one',
-    });
+    const privacyLinks = screen.getAllByRole('link', { name: enMessages.Directory.privacy_policy });
+    expect(privacyLinks).toHaveLength(1);
+    expect(privacyLinks[0]).toHaveAttribute('href', 'https://alpha.example/privacy');
   });
 
   it('filters cards by search query', () => {
-    renderDirectory([]);
+    renderDirectory();
     const search = screen.getByLabelText(enMessages.Directory.search_placeholder);
     fireEvent.change(search, { target: { value: 'microblog' } });
 

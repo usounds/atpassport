@@ -85,7 +85,15 @@
     "choose_manually": "Annuler le Passe express",
     "express_destination": "Pour {domain}",
     "express_auto_departing": "Départ automatique avec Passe express",
-    "express_paused": "Redirection automatique en pause"
+    "express_paused": "Redirection automatique en pause",
+    "terms_of_service": "Conditions d’utilisation",
+    "privacy_policy": "Politique de confidentialité",
+    "boarding_opened": "Application ouverte dans un nouvel onglet",
+    "boarding_error_title": "Impossible de démarrer la connexion",
+    "boarding_popup_blocked": "La fenêtre contextuelle a été bloquée. Autorisez les pop-ups et réessayez.",
+    "boarding_timeout": "Délai dépassé en attendant la réponse de l’application.",
+    "boarding_window_closed": "La fenêtre de l’application a été fermée avant la fin.",
+    "boarding_failed": "Échec du démarrage de la connexion. Veuillez réessayer."
   },
   "Add": {
     "title": "Ajouter un handle",
@@ -324,6 +332,9 @@
     "register_handle_hint": "Enregistrez un handle pour vous connecter directement aux apps compatibles.",
     "register_handle_cta": "Enregistrer un handle",
     "board_button": "Se connecter en tant que {handle}",
+    "login_with_passport": "Se connecter avec @passport",
+    "terms_of_service": "Conditions d’utilisation",
+    "privacy_policy": "Politique de confidentialité",
     "open_app": "Ouvrir l’application",
     "boarding_error_title": "Impossible de démarrer la connexion",
     "boarding_popup_blocked": "La fenêtre contextuelle a été bloquée. Autorisez les pop-ups et réessayez.",

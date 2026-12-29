@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor, act } from '../../test/utils';
 import { AuthAccountList } from '../AuthAccountList';
 import { type AssociationWithProfile } from '@/lib/models';
 import * as actions from '@/lib/actions';
+import * as boardingLauncher from '@/lib/boarding-launcher';
 
 // Mock routing
 vi.mock('@/i18n/routing', () => ({
@@ -603,6 +604,71 @@ describe('AuthAccountList', () => {
       expect(screen.getByText('Authentication')).toBeInTheDocument();
       expect(screen.queryByRole('heading', { name: 'Departing for example.com' })).not.toBeInTheDocument();
       expect(window.location.replace).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('boarding mode and legal links', () => {
+    it('renders safe HTTPS legal links and launches postMessage boarding synchronously', async () => {
+      const launchSpy = vi.spyOn(boardingLauncher, 'launchPostMessageBoarding').mockResolvedValueOnce({ ok: true });
+      render(
+        <AuthAccountList
+          initialItems={[mockItems[0]]}
+          domain="app.example"
+          callback="https://app.example/callback"
+          isVerified
+          boarding={{
+            domain: 'app.example',
+            boardingUrl: 'https://app.example/callback',
+            mode: 'postmessage',
+          }}
+          termsOfServiceUrl="https://app.example/terms"
+          privacyPolicyUrl="https://app.example/privacy"
+        />,
+      );
+
+      expect(screen.getByRole('link', { name: 'terms_of_service' })).toHaveAttribute('href', 'https://app.example/terms');
+      expect(screen.getByRole('link', { name: 'privacy_policy' })).toHaveAttribute('href', 'https://app.example/privacy');
+
+      fireEvent.click(screen.getByTestId('auth-account-select'));
+      expect(launchSpy).toHaveBeenCalledWith({
+        domain: 'app.example',
+        did: mockItems[0].did,
+        boardingUrl: 'https://app.example/callback',
+      });
+      expect(await screen.findByText('boarding_opened')).toBeInTheDocument();
+      launchSpy.mockRestore();
+    });
+
+    it('submits POST boarding form in the same tab after departure delay', async () => {
+      vi.useFakeTimers();
+      const postSpy = vi.spyOn(boardingLauncher, 'submitPostBoardingForm').mockImplementation(() => {});
+      try {
+        render(
+          <AuthAccountList
+            initialItems={[mockItems[0]]}
+            domain="app.example"
+            callback="https://app.example/post-callback"
+            isVerified
+            boarding={{
+              domain: 'app.example',
+              boardingUrl: 'https://app.example/post-callback',
+              mode: 'post',
+            }}
+          />,
+        );
+
+        fireEvent.click(screen.getByTestId('auth-account-select'));
+        expect(postSpy).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1000);
+        expect(postSpy).toHaveBeenCalledWith({
+          domain: 'app.example',
+          did: mockItems[0].did,
+          target: '_self',
+        });
+      } finally {
+        postSpy.mockRestore();
+        vi.useRealTimers();
+      }
     });
   });
 });

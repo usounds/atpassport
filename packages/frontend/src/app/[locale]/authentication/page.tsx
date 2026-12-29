@@ -1,11 +1,12 @@
 import { Container, Text, Center } from '@mantine/core';
 import { getTranslations } from 'next-intl/server';
 import styles from '@/components/AssociationList.module.css';
-import { AuthAccountList } from '@/components/AuthAccountList';
+import { AuthAccountList, type AuthBoardingConfig } from '@/components/AuthAccountList';
 import { getSessionAssociationsAndSettings, type AssociationWithProfile, type ExpressDelay } from '@/lib/models';
 import { getSessionUuid } from '@/lib/session';
 import { verifyDomain, getVerifiedDomainFromDb } from '@/lib/security';
 import { getCallbackUrlError, getCancelCallbackUrl } from '@/lib/callback-url';
+import { domainSchema } from '@/lib/schemas';
 import { noIndexMetadata } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -16,42 +17,121 @@ export default async function AuthPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ callback?: string; atpstate?: string; return_errors?: string }>;
+  searchParams: Promise<{ callback?: string; atpstate?: string; return_errors?: string; boarding?: string }>;
 }) {
   const { locale } = await params;
-  const { callback, atpstate, return_errors: returnErrors } = await searchParams;
+  const { callback: rawCallback, atpstate, return_errors: returnErrors, boarding: rawBoarding } = await searchParams;
   const t = await getTranslations({ locale, namespace: 'Auth' });
 
-  if (!callback) {
-    return (
-      <Container size="sm" py="xl">
-        <Center style={{ minHeight: '60vh' }}>
-          <Text c="red" size="lg">{t('missing_callback')}</Text>
-        </Center>
-      </Container>
-    );
-  }
-
+  let callback = rawCallback ?? '';
   let domain = '';
-  const urlError = getCallbackUrlError(callback);
   let isLoopback = false;
-  try {
-    const url = new URL(callback);
-    domain = url.hostname;
-    const lowerHostname = domain.toLowerCase();
-    isLoopback = lowerHostname === 'localhost' || lowerHostname === '127.0.0.1' || lowerHostname.endsWith('.localhost');
-  } catch {
-    // getCallbackUrlError already captured this; keep domain empty for the error view.
-  }
+  let verified = false;
+  let reason: string | undefined = undefined;
+  let boardingConfig: AuthBoardingConfig | null = null;
+  let termsOfServiceUrl: string | undefined;
+  let privacyPolicyUrl: string | undefined;
+  let cancelUrl: string | null = null;
 
-  if (urlError) {
-    return (
-      <Container size="sm" py="xl">
-        <Center style={{ minHeight: '60vh' }}>
-          <Text c="red" size="lg">{urlError}</Text>
-        </Center>
-      </Container>
-    );
+  if (!rawCallback && rawBoarding) {
+    const boardingDomain = rawBoarding.trim().toLowerCase();
+    if (!domainSchema.safeParse(boardingDomain).success) {
+      return (
+        <Container size="sm" py="xl">
+          <Center style={{ minHeight: '60vh' }}>
+            <Text c="red" size="lg">{t('missing_callback')}</Text>
+          </Center>
+        </Container>
+      );
+    }
+
+    const verifiedEntry = await getVerifiedDomainFromDb(boardingDomain);
+    if (!verifiedEntry || !verifiedEntry.boardingUrl) {
+      return (
+        <Container size="sm" py="xl">
+          <Center style={{ minHeight: '60vh' }}>
+            <Text c="red" size="lg">{t('missing_callback')}</Text>
+          </Center>
+        </Container>
+      );
+    }
+
+    callback = verifiedEntry.boardingUrl;
+    domain = verifiedEntry.domain;
+    verified = true;
+    reason = 'db';
+    termsOfServiceUrl = verifiedEntry.termsOfServiceUrl ?? undefined;
+    privacyPolicyUrl = verifiedEntry.privacyPolicyUrl ?? undefined;
+    boardingConfig = {
+      domain: verifiedEntry.domain,
+      boardingUrl: verifiedEntry.boardingUrl,
+      mode: verifiedEntry.boardingMode === 'post' ? 'post' : 'postmessage',
+    };
+    cancelUrl = `/${locale}/directory`;
+
+    try {
+      const lowerHostname = new URL(callback).hostname.toLowerCase();
+      isLoopback = lowerHostname === 'localhost' || lowerHostname === '127.0.0.1' || lowerHostname.endsWith('.localhost');
+    } catch {
+      return (
+        <Container size="sm" py="xl">
+          <Center style={{ minHeight: '60vh' }}>
+            <Text c="red" size="lg">{t('missing_callback')}</Text>
+          </Center>
+        </Container>
+      );
+    }
+  } else {
+    if (!callback) {
+      return (
+        <Container size="sm" py="xl">
+          <Center style={{ minHeight: '60vh' }}>
+            <Text c="red" size="lg">{t('missing_callback')}</Text>
+          </Center>
+        </Container>
+      );
+    }
+
+    const urlError = getCallbackUrlError(callback);
+    try {
+      const url = new URL(callback);
+      domain = url.hostname;
+      const lowerHostname = domain.toLowerCase();
+      isLoopback = lowerHostname === 'localhost' || lowerHostname === '127.0.0.1' || lowerHostname.endsWith('.localhost');
+    } catch {
+      // getCallbackUrlError already captured this; keep domain empty for the error view.
+    }
+
+    if (urlError) {
+      return (
+        <Container size="sm" py="xl">
+          <Center style={{ minHeight: '60vh' }}>
+            <Text c="red" size="lg">{urlError}</Text>
+          </Center>
+        </Container>
+      );
+    }
+
+    // 1. Check if domain is already verified in DB (including parent domains)
+    const lowerDomain = domain.toLowerCase();
+    const domainParts = lowerDomain.split('.');
+    for (let i = 0; i < domainParts.length - 1; i++) {
+      const currentDomain = domainParts.slice(i).join('.');
+      const dbEntry = await getVerifiedDomainFromDb(currentDomain);
+      if (dbEntry) {
+        // file (well-known) verification: exact match only, no subdomain coverage
+        // oauth (handle) verification: subdomains are also covered
+        if (i === 0 || dbEntry.method !== 'file') {
+          verified = true;
+          reason = 'db';
+          termsOfServiceUrl = dbEntry.termsOfServiceUrl ?? undefined;
+          privacyPolicyUrl = dbEntry.privacyPolicyUrl ?? undefined;
+          break;
+        }
+      }
+    }
+
+    cancelUrl = getCancelCallbackUrl(callback, atpstate, returnErrors);
   }
 
   // Fetch associations and session settings on the server
@@ -69,28 +149,6 @@ export default async function AuthPage({
       ...assoc,
       profile: null, // Initial state, profiles will be fetched on the client
     }));
-  }
-
-  // 1. Check if domain is already verified in DB (including parent domains)
-  let verified = false;
-  let reason: string | undefined = undefined;
-
-  // Check the domain and its parent domains
-  // Check the domain and its parent domains
-  const lowerDomain = domain.toLowerCase();
-  const domainParts = lowerDomain.split('.');
-  for (let i = 0; i < domainParts.length - 1; i++) {
-    const currentDomain = domainParts.slice(i).join('.');
-    const dbEntry = await getVerifiedDomainFromDb(currentDomain);
-    if (dbEntry) {
-      // file (well-known) verification: exact match only, no subdomain coverage
-      // oauth (handle) verification: subdomains are also covered
-      if (i === 0 || dbEntry.method !== 'file') {
-        verified = true;
-        reason = 'db';
-        break;
-      }
-    }
   }
 
   // 2. If not verified in DB, check against user's current handles
@@ -125,7 +183,10 @@ export default async function AuthPage({
           expressLogin={expressLogin}
           expressTargetDid={expressTargetDid}
           expressDelay={expressDelay}
-          cancelUrl={getCancelCallbackUrl(callback, atpstate, returnErrors)}
+          cancelUrl={cancelUrl}
+          boarding={boardingConfig}
+          termsOfServiceUrl={termsOfServiceUrl}
+          privacyPolicyUrl={privacyPolicyUrl}
         />
       </Container>
     </div>

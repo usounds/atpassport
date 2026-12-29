@@ -85,7 +85,15 @@
     "choose_manually": "Cancelar Passe expresso",
     "express_destination": "Para {domain}",
     "express_auto_departing": "Partida automática com Passe expresso",
-    "express_paused": "Redirecionamento automático pausado"
+    "express_paused": "Redirecionamento automático pausado",
+    "terms_of_service": "Termos de serviço",
+    "privacy_policy": "Política de privacidade",
+    "boarding_opened": "Aplicativo aberto em uma nova aba",
+    "boarding_error_title": "Não foi possível iniciar o login",
+    "boarding_popup_blocked": "O pop-up foi bloqueado pelo navegador. Permita pop-ups e tente novamente.",
+    "boarding_timeout": "Tempo esgotado aguardando resposta do aplicativo.",
+    "boarding_window_closed": "A janela do aplicativo foi fechada antes da conclusão.",
+    "boarding_failed": "Falha ao iniciar o login. Tente novamente."
   },
   "Add": {
     "title": "Adicionar Handle",
@@ -324,6 +332,9 @@
     "register_handle_hint": "Registre um handle para entrar diretamente nos aplicativos compatíveis.",
     "register_handle_cta": "Registrar handle",
     "board_button": "Entrar como {handle}",
+    "login_with_passport": "Entrar com @passport",
+    "terms_of_service": "Termos de serviço",
+    "privacy_policy": "Política de privacidade",
     "open_app": "Abrir aplicativo",
     "boarding_error_title": "Não foi possível iniciar o login",
     "boarding_popup_blocked": "O pop-up foi bloqueado pelo navegador. Permita pop-ups e tente novamente.",

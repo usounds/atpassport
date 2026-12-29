@@ -85,7 +85,15 @@
     "choose_manually": "Cancelar Pase exprés",
     "express_destination": "Rumbo a {domain}",
     "express_auto_departing": "Salida automática con Pase exprés",
-    "express_paused": "Redirección automática en pausa"
+    "express_paused": "Redirección automática en pausa",
+    "terms_of_service": "Términos de servicio",
+    "privacy_policy": "Política de privacidad",
+    "boarding_opened": "Aplicación abierta en una nueva pestaña",
+    "boarding_error_title": "No se pudo iniciar sesión",
+    "boarding_popup_blocked": "El navegador bloqueó la ventana emergente. Permite ventanas emergentes e inténtalo de nuevo.",
+    "boarding_timeout": "Tiempo de espera agotado esperando respuesta de la aplicación.",
+    "boarding_window_closed": "La ventana de la aplicación se cerró antes de completar el proceso.",
+    "boarding_failed": "No se pudo iniciar sesión. Inténtalo de nuevo."
   },
   "Add": {
     "title": "Añadir Handle",
@@ -324,6 +332,9 @@
     "register_handle_hint": "Registra un handle para iniciar sesión directamente en apps compatibles.",
     "register_handle_cta": "Registrar handle",
     "board_button": "Iniciar sesión como {handle}",
+    "login_with_passport": "Iniciar sesión con @passport",
+    "terms_of_service": "Términos de servicio",
+    "privacy_policy": "Política de privacidad",
     "open_app": "Abrir aplicación",
     "boarding_error_title": "No se pudo iniciar sesión",
     "boarding_popup_blocked": "El navegador bloqueó la ventana emergente. Permite ventanas emergentes e inténtalo de nuevo.",

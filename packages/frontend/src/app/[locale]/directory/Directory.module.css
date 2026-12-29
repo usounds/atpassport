@@ -14,10 +14,6 @@
   border-radius: 16px;
 }
 
-.handleBar {
-  max-width: 340px;
-}
-
 .toolbar {
   display: flex;
   gap: 12px;
@@ -78,6 +74,21 @@
 .description {
   color: light-dark(#3b4f6e, #cbd5e1);
   line-height: 1.5;
+}
+
+.legalLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 10px;
+}
+
+.legalLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: light-dark(#3b567e, #a5c4f3);
 }
 
 .actions {

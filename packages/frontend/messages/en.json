@@ -85,7 +85,15 @@
     "choose_manually": "Cancel Express Pass",
     "express_destination": "For {domain}",
     "express_auto_departing": "Auto-departing with Express Pass",
-    "express_paused": "Auto-redirect paused"
+    "express_paused": "Auto-redirect paused",
+    "terms_of_service": "Terms of Service",
+    "privacy_policy": "Privacy Policy",
+    "boarding_opened": "Opened app in a new tab",
+    "boarding_error_title": "Could not start sign-in",
+    "boarding_popup_blocked": "Popup was blocked by your browser. Please allow popups and try again.",
+    "boarding_timeout": "Timed out waiting for the app to respond.",
+    "boarding_window_closed": "The app window was closed before handoff completed.",
+    "boarding_failed": "Failed to start sign-in. Please try again."
   },
   "Add": {
     "title": "Add Handle",
@@ -324,6 +332,9 @@
     "register_handle_hint": "Register a handle to sign in directly to supported apps.",
     "register_handle_cta": "Register handle",
     "board_button": "Sign in as {handle}",
+    "login_with_passport": "Login with @passport",
+    "terms_of_service": "Terms of Service",
+    "privacy_policy": "Privacy Policy",
     "open_app": "Open app",
     "boarding_error_title": "Could not start sign-in",
     "boarding_popup_blocked": "Popup was blocked by your browser. Please allow popups and try again.",

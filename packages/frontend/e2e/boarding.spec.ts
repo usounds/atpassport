@@ -206,18 +206,22 @@ test.describe('Rich Directory & Boarding Gate E2E', () => {
     );
   });
 
-  test('renders directory search, category filter, legacy fallback, and 0-handle state', async ({ page }) => {
+  test('renders directory search, category filter, legacy fallback, and @passport login links', async ({ page }) => {
     await page.goto('/ja/directory');
 
     await expect(page.getByText('PM Boarding App')).toBeVisible();
     await expect(page.getByText('POST Boarding App')).toBeVisible();
     await expect(page.getByText('legacy-rp.example').first()).toBeVisible();
 
-    // 0-handle users never see direct sign-in buttons
-    await expect(page.getByRole('button', { name: /でログイン/ })).toHaveCount(0);
+    const pmCard = page.locator('article', { hasText: 'PM Boarding App' });
+    await expect(pmCard.getByRole('link', { name: '@passportでログイン' })).toHaveAttribute(
+      'href',
+      '/ja/authentication?boarding=pm-rp.example',
+    );
 
-    // Legacy domain falls back to https://<domain>
+    // Legacy domain falls back to https://<domain> and has no direct sign-in link
     const legacyCard = page.locator('article', { hasText: 'legacy-rp.example' });
+    await expect(legacyCard.getByRole('link', { name: '@passportでログイン' })).toHaveCount(0);
     await expect(legacyCard.getByRole('link', { name: 'アプリを開く' })).toHaveAttribute(
       'href',
       'https://legacy-rp.example',
@@ -234,11 +238,11 @@ test.describe('Rich Directory & Boarding Gate E2E', () => {
     context,
   }) => {
     await registerHandleViaUi(page, 'bsky.app', true);
-    await registerHandleViaUi(page, 'atproto.com', false);
 
     await page.goto('/ja/directory');
-    // Multi-handle users get a single top selector
-    await expect(page.getByRole('combobox', { name: 'ログインに使うハンドル' })).toBeVisible();
+    const pmCard = page.locator('article', { hasText: 'PM Boarding App' });
+    await pmCard.getByRole('link', { name: '@passportでログイン' }).click();
+    await expect(page).toHaveURL(/\/ja\/authentication\?boarding=pm-rp\.example$/);
 
     // Delay /api/boarding/create to force ready-before-ticket race condition
     await page.route('**/api/boarding/create', async (route) => {
@@ -246,10 +250,9 @@ test.describe('Rich Directory & Boarding Gate E2E', () => {
       await route.continue();
     });
 
-    const pmCard = page.locator('article', { hasText: 'PM Boarding App' });
     const [popup] = await Promise.all([
       context.waitForEvent('page'),
-      pmCard.getByRole('button', { name: /でログイン/ }).click(),
+      page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ }).first().click(),
     ]);
 
     await popup.waitForLoadState('load');
@@ -279,20 +282,24 @@ test.describe('Rich Directory & Boarding Gate E2E', () => {
     await expect(directPage.locator('#status')).toContainText('boarding_unavailable');
     await directPage.close();
 
-    // Popup blocked shows notification instead of crashing
+    // Go back to chooser and test popup blocked notification
+    await page.getByRole('button', { name: 'キャンセル' }).click();
     await page.evaluate(() => {
       window.open = () => null;
     });
-    await pmCard.getByRole('button', { name: /でログイン/ }).click();
+    await page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ }).first().click();
     await expect(page.getByText(/ポップアップがブロックされました/)).toBeVisible({ timeout: 5000 });
   });
 
   test('supports cross-origin POST boarding via real SDK handleCallbackRequest() with single-origin CSP and no URL ticket exposure', async ({
     page,
-    context,
   }) => {
     await registerHandleViaUi(page, 'bsky.app', true);
     await page.goto('/ja/directory');
+
+    const postCard = page.locator('article', { hasText: 'POST Boarding App' });
+    await postCard.getByRole('link', { name: '@passportでログイン' }).click();
+    await expect(page).toHaveURL(/\/ja\/authentication\?boarding=post-rp\.example$/);
 
     let postResponseHeaders: Record<string, string> = {};
     const onResponse = (res: import('@playwright/test').Response) => {
@@ -300,17 +307,12 @@ test.describe('Rich Directory & Boarding Gate E2E', () => {
         postResponseHeaders = res.headers();
       }
     };
-    context.on('response', onResponse);
+    page.on('response', onResponse);
 
-    const postCard = page.locator('article', { hasText: 'POST Boarding App' });
-    const [popup] = await Promise.all([
-      context.waitForEvent('page'),
-      postCard.getByRole('button', { name: /でログイン/ }).click(),
-    ]);
-
-    await popup.waitForURL(`${RP_ORIGIN}/post-callback`, { timeout: 10000 });
-    context.off('response', onResponse);
-    const resultText = await popup.locator('#post-result').textContent();
+    await page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ }).first().click();
+    await page.waitForURL(`${RP_ORIGIN}/post-callback`, { timeout: 10000 });
+    page.off('response', onResponse);
+    const resultText = await page.locator('#post-result').textContent();
     const result = JSON.parse(resultText || '{}');
 
     expect(result.origin).toBe(PASSPORT_ORIGIN);
@@ -323,7 +325,6 @@ test.describe('Rich Directory & Boarding Gate E2E', () => {
     expect(postResponseHeaders['cache-control']).toContain('no-store');
     expect(postResponseHeaders['content-security-policy']).toContain(`form-action ${RP_ORIGIN}`);
     expect(postResponseHeaders['content-security-policy']).not.toContain('form-action https:');
-    await popup.close();
   });
 
   test('supports Developer Portal settings modal without manual at-store lookup', async ({ page }) => {

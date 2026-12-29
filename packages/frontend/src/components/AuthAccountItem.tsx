@@ -30,6 +30,7 @@ export function AuthAccountItem({
   selected,
   index = 0,
   hideMenu,
+  disableDefaultRedirect = false,
 }: {
   item: AssociationWithProfile;
   callback: string;
@@ -45,6 +46,7 @@ export function AuthAccountItem({
   selected?: boolean;
   index?: number;
   hideMenu?: boolean;
+  disableDefaultRedirect?: boolean;
 }) {
   const t = useTranslations('Auth');
   const topLoader = useTopLoader();
@@ -67,7 +69,9 @@ export function AuthAccountItem({
     topLoader.start();
 
     onSelect(item);
-    scheduleCallbackRedirect(callback, item, atpstate);
+    if (!disableDefaultRedirect) {
+      scheduleCallbackRedirect(callback, item, atpstate);
+    }
   };
 
   const handleRefresh = async () => {

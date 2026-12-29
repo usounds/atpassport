@@ -10,44 +10,45 @@ import {
   Select,
   Button,
   Stack,
-  Alert,
 } from '@mantine/core';
-import { notifications } from '@mantine/notifications';
 import {
   IconShieldCheck as TablerShieldCheck,
   IconSearch,
   IconExternalLink,
-  IconRocket,
-  IconInfoCircle,
+  IconFileText,
+  IconShieldLock,
 } from '@tabler/icons-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { AtPassportIcon } from '@atpassport/client/ui';
 import { CustomBadge } from '@/components/CustomBadge';
 import { useProfileStore } from '@/lib/profile-store';
-import {
-  launchPostMessageBoarding,
-  submitPostBoardingForm,
-} from '@/lib/boarding-launcher';
 import styles from './Directory.module.css';
 import type { VerifiedDomain } from '@/lib/security';
 import { categoryPathLabel, getCategorySlugs } from '@/lib/atstore-category-types';
 
-export interface DirectoryHandleOption {
-  did: string;
-  handle: string;
-}
-
 interface DirectoryClientProps {
   locale: string;
   initialDomains: VerifiedDomain[];
-  initialHandles: DirectoryHandleOption[];
+}
+
+function safeHttpsUrl(raw?: string | null): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+      return null;
+    }
+    return parsed.href;
+  } catch {
+    return null;
+  }
 }
 
 export default function DirectoryClient({
   locale,
   initialDomains,
-  initialHandles,
 }: DirectoryClientProps) {
   const t = useTranslations('Directory');
   const profiles = useProfileStore((state) => state.profiles);
@@ -55,7 +56,6 @@ export default function DirectoryClient({
 
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>('all');
-  const [selectedDid, setSelectedDid] = useState<string>(initialHandles[0]?.did ?? '');
 
   useEffect(() => {
     const dids = initialDomains.map((d) => d.verifiedByDid);
@@ -78,45 +78,10 @@ export default function DirectoryClient({
     });
   }, [initialDomains, query, category]);
 
-  const activeHandle = initialHandles.find((h) => h.did === selectedDid) ?? initialHandles[0] ?? null;
   const categoryOptions = [...new Set(initialDomains.flatMap(getCategorySlugs))].sort();
   const displayCategory = (slug: string) => ['social', 'blog', 'media', 'tools', 'other'].includes(slug)
     ? t(`category_${slug}` as Parameters<typeof t>[0])
     : categoryPathLabel(slug);
-
-  const handleBoard = (domain: VerifiedDomain) => {
-    if (!domain.boardingUrl || !activeHandle) return;
-
-    if (domain.boardingMode === 'post') {
-      submitPostBoardingForm({
-        domain: domain.domain,
-        did: activeHandle.did,
-      });
-      return;
-    }
-
-    // Launch synchronously inside click handler so Safari/iOS popup blockers allow window.open.
-    void launchPostMessageBoarding({
-      domain: domain.domain,
-      did: activeHandle.did,
-      boardingUrl: domain.boardingUrl,
-    }).then((outcome) => {
-      if (outcome.ok) return;
-      const messageKey =
-        outcome.reason === 'popup_blocked'
-          ? 'boarding_popup_blocked'
-          : outcome.reason === 'timeout'
-            ? 'boarding_timeout'
-            : outcome.reason === 'window_closed'
-              ? 'boarding_window_closed'
-              : 'boarding_failed';
-      notifications.show({
-        title: t('boarding_error_title'),
-        message: t(messageKey),
-        color: 'red',
-      });
-    });
-  };
 
   if (!initialDomains.length) {
     return <Text ta="center" py="xl">{t('no_domains')}</Text>;
@@ -124,43 +89,6 @@ export default function DirectoryClient({
 
   return (
     <Stack gap="lg">
-      {initialHandles.length === 0 ? (
-        <Alert
-          variant="light"
-          color="blue"
-          icon={<IconInfoCircle size={18} />}
-          title={t('register_handle_hint_title')}
-        >
-          <Group justify="space-between" gap="sm" wrap="wrap">
-            <Text size="sm">{t('register_handle_hint')}</Text>
-            <Button
-              component={Link}
-              href={`/${locale}/handles`}
-              size="xs"
-              variant="light"
-              radius="md"
-            >
-              {t('register_handle_cta')}
-            </Button>
-          </Group>
-        </Alert>
-      ) : initialHandles.length > 1 ? (
-        <div className={styles.handleBar}>
-          <Select
-            label={t('boarding_handle_label')}
-            value={activeHandle?.did ?? null}
-            onChange={(value) => {
-              if (value) setSelectedDid(value);
-            }}
-            data={initialHandles.map((h) => ({
-              value: h.did,
-              label: `@${h.handle}`,
-            }))}
-            allowDeselect={false}
-          />
-        </div>
-      ) : null}
-
       <div className={styles.toolbar}>
         <TextInput
           placeholder={t('search_placeholder')}
@@ -188,7 +116,9 @@ export default function DirectoryClient({
             const profile = profiles[domain.verifiedByDid];
             const appHref = domain.appUrl ?? `https://${domain.domain}`;
             const title = domain.appName || domain.domain;
-            const canBoard = Boolean(domain.boardingUrl) && activeHandle !== null;
+            const termsUrl = safeHttpsUrl(domain.termsOfServiceUrl);
+            const privacyUrl = safeHttpsUrl(domain.privacyPolicyUrl);
+            const hasLegalLinks = Boolean(termsUrl || privacyUrl);
 
             return (
               <article key={domain.domain} className={styles.card}>
@@ -222,15 +152,43 @@ export default function DirectoryClient({
                   </Text>
                 )}
 
+                {hasLegalLinks && (
+                  <div className={styles.legalLinks}>
+                    {termsUrl && (
+                      <Anchor
+                        href={termsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={styles.legalLink}
+                      >
+                        <IconFileText size={13} aria-hidden />
+                        <span>{t('terms_of_service')}</span>
+                      </Anchor>
+                    )}
+                    {privacyUrl && (
+                      <Anchor
+                        href={privacyUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={styles.legalLink}
+                      >
+                        <IconShieldLock size={13} aria-hidden />
+                        <span>{t('privacy_policy')}</span>
+                      </Anchor>
+                    )}
+                  </div>
+                )}
+
                 <Group gap="xs" mt="sm" mb="sm" wrap="wrap" className={styles.actions}>
-                  {canBoard && activeHandle && (
+                  {domain.boardingUrl && (
                     <Button
+                      component={Link}
+                      href={`/${locale}/authentication?boarding=${encodeURIComponent(domain.domain)}`}
                       size="xs"
                       radius="md"
-                      leftSection={<IconRocket size={14} />}
-                      onClick={() => handleBoard(domain)}
+                      leftSection={<AtPassportIcon size={15} />}
                     >
-                      {t('board_button', { handle: `@${activeHandle.handle}` })}
+                      {t('login_with_passport')}
                     </Button>
                   )}
                   <Button
