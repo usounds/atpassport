@@ -94,7 +94,13 @@ test.describe('Developer Portal E2E', () => {
       await route.fulfill({ status: 201, headers: cors, json: { request_uri: 'urn:ietf:params:oauth:request_uri:e2e', expires_in: 90 } });
     });
     await page.route(`${issuer}/oauth/authorize?**`, route => route.fulfill({ body: 'OAuth authorization page' }));
-    await page.goto('/ja/developers/verify');
+    await page.goto('/ja');
+    const navigation = page.waitForResponse(response => response.url().endsWith('/ja/developers/verify') && response.request().isNavigationRequest());
+    await page.getByRole('link', { name: '開発者ポータル', exact: true }).click();
+    const documentResponse = await navigation;
+    const connectSrc = documentResponse.headers()['content-security-policy'].split(';').find(directive => directive.trim().startsWith('connect-src '));
+    expect(connectSrc?.trim().split(/\s+/)).toContain('https:');
+    await expect(page).toHaveURL(/\/ja\/developers\/verify$/);
     await page.getByRole('button', { name: 'ハンドルを直接入力する' }).click();
     await page.getByRole('textbox', { name: 'ログインするハンドル' }).fill('test.bsky.social');
     await page.getByRole('button', { name: 'ログイン', exact: true }).click();
