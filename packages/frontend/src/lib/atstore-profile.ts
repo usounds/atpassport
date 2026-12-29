@@ -1,7 +1,7 @@
-import { getAppInfoSource } from './app-info-source';
+import { getExternalAppInfoSources } from './app-info-source';
 import { UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { db, VERIFIED_DOMAINS_TABLE_NAME } from './db';
-import { lookupAppInfoBySource } from './atstore';
+import { lookupAppInfoBySources } from './atstore';
 import { fetchAndValidateOAuthClientMetadata } from './oauth-client-metadata-fetch';
 import type { VerifiedDomain } from './security';
 
@@ -9,14 +9,14 @@ const TTL = 24 * 60 * 60 * 1000;
 const pending = new Map<string, Promise<VerifiedDomain>>();
 
 export function isProfileStale(domain: VerifiedDomain) {
-  const source = getAppInfoSource(domain);
+  const sources = getExternalAppInfoSources(domain);
   return (
-    source !== 'manual' &&
+    sources.length > 0 &&
     (Date.now() - (domain.atstoreProfileCheckedAt ?? 0) >= TTL ||
       domain.atstoreIconUrl === undefined ||
       domain.atstoreFullDescription === undefined ||
       domain.atstoreLocalized === undefined ||
-      (source === 'atstore' && domain.atstorePublishedByDeveloper === undefined))
+      (sources.includes('atstore') && domain.atstorePublishedByDeveloper === undefined))
   );
 }
 
@@ -31,10 +31,10 @@ export function refreshProfile(domain: VerifiedDomain): Promise<VerifiedDomain> 
 }
 
 async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
-  const source = getAppInfoSource(domain);
-  if (source === 'manual') return domain;
+  const sources = getExternalAppInfoSources(domain);
+  if (sources.length === 0) return domain;
   const method = domain.method ?? 'oauth';
-  const { data, unavailable } = await lookupAppInfoBySource(source, domain.domain, method);
+  const { data, unavailable } = await lookupAppInfoBySources(sources, domain.domain, method);
   if (unavailable) return domain;
   const now = Date.now();
   const patch: Partial<VerifiedDomain> = { atstoreProfileCheckedAt: now };
@@ -45,7 +45,7 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
     patch.atstoreIconUrl = data.iconUrl ?? null;
     patch.atstoreFullDescription = data.fullDescription ?? null;
     patch.atstoreLocalized = data.localized ?? null;
-    if (source === 'atstore') {
+    if (sources.includes('atstore')) {
       patch.atstorePublishedByDeveloper = data.publishedByDeveloper ?? null;
     }
     if (data.description && (!domain.description || domain.description === domain.atstoreDescription || domain.description === data.description)) {
@@ -55,7 +55,7 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
     if (domain.atstoreIconUrl === undefined) patch.atstoreIconUrl = null;
     if (domain.atstoreFullDescription === undefined) patch.atstoreFullDescription = null;
     if (domain.atstoreLocalized === undefined) patch.atstoreLocalized = null;
-    if (source === 'atstore' && domain.atstorePublishedByDeveloper === undefined) {
+    if (sources.includes('atstore') && domain.atstorePublishedByDeveloper === undefined) {
       patch.atstorePublishedByDeveloper = null;
     }
   }

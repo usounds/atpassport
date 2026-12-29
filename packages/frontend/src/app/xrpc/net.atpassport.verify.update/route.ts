@@ -1,5 +1,11 @@
 import { checkAppInfoSource } from '@/lib/atstore-availability';
-import { getAppInfoSource, isAppInfoSource } from '@/lib/app-info-source';
+import {
+  getExternalAppInfoSources,
+  isExternalAppInfoSource,
+  isValidAppInfoSourcesInput,
+  normalizeAppInfoSources,
+  sameAppInfoSources,
+} from '@/lib/app-info-source';
 import { NextResponse } from 'next/server';
 import { verifyServiceAuth } from '@/lib/verify-service-auth';
 import {
@@ -46,7 +52,7 @@ export async function POST(request: Request) {
     const body: NetAtpassportVerifyUpdate.Input = await request.json();
     const domain = body.domain;
     const isPublic = body.isPublic;
-    if (body.appInfoSource !== undefined && !isAppInfoSource(body.appInfoSource)) {
+    if (body.appInfoSources !== undefined && !isValidAppInfoSourcesInput(body.appInfoSources)) {
       return NextResponse.json({ success: false, error: 'invalid_request' }, { status: 400 });
     }
     if (isPublic !== undefined && typeof isPublic !== 'boolean') {
@@ -76,17 +82,20 @@ export async function POST(request: Request) {
 
     // 5. Build partial metadata patch: omitted fields stay undefined and are untouched by UpdateItem.
     const metadata: VerifiedDomainMetadata = {};
-    if (body.appInfoSource !== undefined) {
-      const currentSource = getAppInfoSource(existing);
-      const nextSource = body.appInfoSource;
-      if (nextSource !== 'manual' && nextSource !== currentSource) {
-        const error = await checkAppInfoSource(nextSource, lowerDomain, method);
-        if (error) return NextResponse.json({ success: false, error }, { status: 400 });
+    if (body.appInfoSources !== undefined) {
+      const currentExternal = getExternalAppInfoSources(existing);
+      const nextSources = normalizeAppInfoSources(body.appInfoSources);
+      const nextExternal = nextSources.filter(isExternalAppInfoSource);
+      for (const source of nextExternal) {
+        if (!currentExternal.includes(source)) {
+          const error = await checkAppInfoSource(source, lowerDomain, method);
+          if (error) return NextResponse.json({ success: false, error }, { status: 400 });
+        }
       }
-      metadata.appInfoSource = nextSource;
+      metadata.appInfoSources = nextSources;
       metadata.atstoreProfileCheckedAt = null;
       metadata.atstoreCategoriesCheckedAt = null;
-      if (nextSource === 'manual') {
+      if (nextExternal.length === 0) {
         // Keep the last visible values as editable local data.
         if (existing.atstoreCategorySlugs?.length) metadata.categorySlugs = existing.atstoreCategorySlugs;
         metadata.atstoreCategorySlugs = null;
@@ -95,7 +104,7 @@ export async function POST(request: Request) {
         metadata.atstoreIconUrl = null;
         metadata.atstoreLocalized = null;
         metadata.atstoreOAuthClientId = null;
-      } else if (nextSource !== currentSource) {
+      } else if (!sameAppInfoSources(currentExternal, nextExternal)) {
         metadata.atstoreCategorySlugs = null;
         metadata.atstoreDescription = null;
         metadata.atstoreFullDescription = null;
@@ -105,7 +114,11 @@ export async function POST(request: Request) {
         if (existing.description && existing.description === existing.atstoreDescription) {
           metadata.description = null;
         }
-        if (existing.oauthClientId && existing.oauthClientId === existing.atstoreOAuthClientId) {
+        if (
+          !nextExternal.includes('atstore') &&
+          existing.oauthClientId &&
+          existing.oauthClientId === existing.atstoreOAuthClientId
+        ) {
           metadata.oauthClientId = null;
           metadata.appName = null;
           metadata.appUrl = null;

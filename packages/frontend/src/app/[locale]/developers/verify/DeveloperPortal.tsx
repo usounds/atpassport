@@ -9,6 +9,7 @@ import { initOAuth } from '@/lib/oauth';
 import { createAuthorizationUrl, getStoredSession, listStoredSessions, deleteStoredSession, OAuthUserAgent, Session } from '@atcute/oauth-browser-client';
 import { resolveHandle } from '@/lib/actions';
 import { DomainList, type DomainSettingsPatch } from './DomainList';
+import { isExternalAppInfoSource, type AppInfoSource } from '@/lib/app-info-source';
 import { VerifyDomainStepper } from './VerifyDomainStepper';
 import Link from 'next/link';
 import { notifications } from '@mantine/notifications';
@@ -370,7 +371,7 @@ export function DeveloperPortal({
     }
   }, [handleLogin, locale]);
 
-  const handleVerifyOAuth = useCallback(async (isPublic: boolean, appInfoSource: 'manual' | 'atstore' | 'tokimeki') => {
+  const handleVerifyOAuth = useCallback(async (isPublic: boolean, appInfoSources: AppInfoSource[]) => {
     if (!session) return;
     setActionLoading(true);
     const id = notifications.show({ title: t('processing'), message: '', loading: true, autoClose: false, withCloseButton: false });
@@ -389,7 +390,7 @@ export function DeveloperPortal({
       const input: NetAtpassportVerifySubmit.Input = { 
         domain: profile?.handle || '',
         isPublic,
-        appInfoSource,
+        appInfoSources,
       };
       const { data } = await proxyClient.post('net.atpassport.verify.submit', { input }) as { data: NetAtpassportVerifySubmit.Output };
       
@@ -431,7 +432,7 @@ export function DeveloperPortal({
 
       if (errorKey) {
         try {
-          const label = appInfoSource === 'tokimeki' ? 'TOKIMEKI Atmosphere' : 'at-store';
+          const label = appInfoSources.includes('tokimeki') ? 'TOKIMEKI Atmosphere' : 'at-store';
           const translated = (errorKey === 'app_info_not_found' || errorKey === 'app_info_lookup_failed')
             ? t(errorKey as 'app_info_not_found' | 'app_info_lookup_failed', { source: label })
             : t(errorKey as Parameters<typeof t>[0]);
@@ -458,7 +459,7 @@ export function DeveloperPortal({
     }
   }, [session, profile, getProxyClient, fetchData, handleLogout, t]);
 
-  const handleVerifyFile = useCallback(async (domain: string, isPublic: boolean, appInfoSource: 'manual' | 'atstore' | 'tokimeki') => {
+  const handleVerifyFile = useCallback(async (domain: string, isPublic: boolean, appInfoSources: AppInfoSource[]) => {
     if (!session) return;
     setActionLoading(true);
     const id = notifications.show({ title: t('processing'), message: '', loading: true, autoClose: false, withCloseButton: false });
@@ -476,7 +477,7 @@ export function DeveloperPortal({
         return;
       }
 
-      const input: NetAtpassportVerifySubmit.Input = { domain, isPublic, appInfoSource };
+      const input: NetAtpassportVerifySubmit.Input = { domain, isPublic, appInfoSources };
       const { data } = await proxyClient.post('net.atpassport.verify.submit', { input }) as { data: NetAtpassportVerifySubmit.Output };
       
       if (!data.success) {
@@ -514,7 +515,7 @@ export function DeveloperPortal({
 
       if (errorKey) {
         try {
-          const label = appInfoSource === 'tokimeki' ? 'TOKIMEKI Atmosphere' : 'at-store';
+          const label = appInfoSources.includes('tokimeki') ? 'TOKIMEKI Atmosphere' : 'at-store';
           const translated = (errorKey === 'app_info_not_found' || errorKey === 'app_info_lookup_failed')
             ? t(errorKey as 'app_info_not_found' | 'app_info_lookup_failed', { source: label })
             : t(errorKey as Parameters<typeof t>[0]);
@@ -607,7 +608,7 @@ export function DeveloperPortal({
 
       const input: NetAtpassportVerifyUpdate.Input = {
         domain,
-        ...(patch.appInfoSource !== undefined ? { appInfoSource: patch.appInfoSource } : {}),
+        ...(patch.appInfoSources !== undefined ? { appInfoSources: patch.appInfoSources } : {}),
         ...(patch.isPublic !== undefined ? { isPublic: patch.isPublic } : {}),
         ...(patch.privacyPolicyUrl !== undefined ? { privacyPolicyUrl: patch.privacyPolicyUrl } : {}),
         ...(patch.termsOfServiceUrl !== undefined ? { termsOfServiceUrl: patch.termsOfServiceUrl } : {}),
@@ -627,7 +628,7 @@ export function DeveloperPortal({
       if (res.data.updatedDomain) {
         const updated = res.data.updatedDomain;
         setDomains(previous => previous.map(item => item.domain === updated.domain ? updated : item));
-        if (patch.appInfoSource && patch.appInfoSource !== 'manual') {
+        if (patch.appInfoSources && patch.appInfoSources.some(isExternalAppInfoSource)) {
           void proxyClient.get('net.atpassport.verify.list', { params: { refreshDomain: updated.domain } })
             .then(({ data }) => {
               const fresh = 'domains' in data ? data.domains[0] : undefined;
@@ -675,7 +676,7 @@ export function DeveloperPortal({
         invalid_boarding_mode: 'invalid_boarding_mode',
         conflict: 'update_conflict',
       };
-      const sourceName = patch.appInfoSource === 'tokimeki' ? 'TOKIMEKI Atmosphere' : 'at-store';
+      const sourceName = patch.appInfoSources?.includes('tokimeki') ? 'TOKIMEKI Atmosphere' : 'at-store';
       const translationKey = errorKey ? knownErrorKeys[errorKey] : undefined;
       const message = translationKey
         ? (translationKey === 'app_info_not_found' || translationKey === 'app_info_lookup_failed'

@@ -51,7 +51,7 @@ describe('VerifyDomainStepper', () => {
     expect(screen.getByText('oauth_verify_intro')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
-    expect(onVerifyOAuth).toHaveBeenCalledWith(true, 'manual');
+    expect(onVerifyOAuth).toHaveBeenCalledWith(true, ['manual']);
 
     fireEvent.click(screen.getByRole('button', { name: 'cancel' }));
     expect(screen.getByRole('button', { name: /method_file/i })).toBeInTheDocument();
@@ -76,15 +76,25 @@ describe('VerifyDomainStepper', () => {
     expect(verifyBtn).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText(/domain_to_verify/i), { target: { value: 'app.example' } });
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ found: true }));
-    fireEvent.click(screen.getByRole('radio', { name: 'TOKIMEKI Atmosphere' }));
-    expect(verifyBtn).toBeDisabled();
-    await waitFor(() => expect(screen.getByRole('radio', { name: 'TOKIMEKI Atmosphere' })).toBeChecked());
-    fetchSpy.mockRestore();
-    fireEvent.click(screen.getByRole('switch', { name: /list_in_directory/i }));
+    fireEvent.click(screen.getByRole('switch', { name: 'app_info_external_toggle' }));
+    // Option B: require at least one checkbox when external toggle is ON
+    fireEvent.click(verifyBtn);
+    expect(await screen.findByText('app_info_source_required')).toBeInTheDocument();
+    expect(onVerifyFile).not.toHaveBeenCalled();
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(Response.json({ found: true })));
+    try {
+      fireEvent.click(screen.getByRole('checkbox', { name: 'at-store' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' }));
+      expect(verifyBtn).toBeDisabled();
+      await waitFor(() => expect(screen.getByRole('checkbox', { name: 'at-store' })).toBeChecked());
+      await waitFor(() => expect(screen.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' })).toBeChecked());
+    } finally {
+      fetchSpy.mockRestore();
+    }
     expect(verifyBtn).toBeEnabled();
     fireEvent.click(verifyBtn);
 
-    expect(onVerifyFile).toHaveBeenCalledWith('app.example', false, 'tokimeki');
+    expect(onVerifyFile).toHaveBeenCalledWith('app.example', true, ['atstore', 'tokimeki']);
   });
 });

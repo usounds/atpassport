@@ -1,22 +1,30 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { after } from 'next/server';
 import {
-  lookupAppInfoBySource,
   lookupExternalDeveloperVerifications,
+  mergeAppInfoResults,
 } from '../atstore';
+import { lookupTokimekiAtmosphereByDomain } from '../tokimeki-atmosphere';
 import type { VerifiedDomain } from '../security';
 import { db } from '../db';
 import { scheduleAtStoreCategoryRefresh } from '../atstore-category-cache';
 
 vi.mock('next/server', () => ({ after: vi.fn() }));
-vi.mock('../atstore', () => ({
-  lookupAppInfoBySource: vi.fn(),
-  lookupExternalDeveloperVerifications: vi.fn(),
+vi.mock('../atstore', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../atstore')>();
+  return {
+    ...actual,
+    lookupExternalDeveloperVerifications: vi.fn(),
+    mergeAppInfoResults: vi.fn(actual.mergeAppInfoResults),
+  };
+});
+vi.mock('../tokimeki-atmosphere', () => ({
+  lookupTokimekiAtmosphereByDomain: vi.fn(),
 }));
 vi.mock('../db', () => ({ db: { send: vi.fn() }, VERIFIED_DOMAINS_TABLE_NAME: 'verified-domains' }));
 
 const domain: VerifiedDomain = {
-  appInfoSource: 'atstore',
+  appInfoSources: ['atstore'],
   domain: 'skyblur.uk',
   verifiedByDid: 'did:plc:dev',
   status: 'approved',
@@ -27,7 +35,7 @@ const domain: VerifiedDomain = {
 describe('at-store category & verification cache', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('refreshes external verifications even when appInfoSource is manual without overwriting manual fields', async () => {
+  it('refreshes external verifications even when appInfoSources is manual without overwriting manual fields', async () => {
     vi.mocked(lookupExternalDeveloperVerifications).mockResolvedValueOnce({
       atstore: true,
       tokimeki: true,
@@ -35,13 +43,13 @@ describe('at-store category & verification cache', () => {
     });
     scheduleAtStoreCategoryRefresh([{
       ...domain,
-      appInfoSource: 'manual',
+      appInfoSources: ['manual'],
       description: 'Manual description',
       categorySlugs: ['tools'],
     }]);
     const callback = vi.mocked(after).mock.calls[0][0] as () => Promise<void>;
     await callback();
-    expect(lookupAppInfoBySource).not.toHaveBeenCalled();
+    expect(lookupTokimekiAtmosphereByDomain).not.toHaveBeenCalled();
     expect(lookupExternalDeveloperVerifications).toHaveBeenCalledExactlyOnceWith('skyblur.uk', 'oauth');
     expect(db.send).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({
       Key: { domain: domain.domain },
@@ -68,34 +76,56 @@ describe('at-store category & verification cache', () => {
     expect(lookupExternalDeveloperVerifications).not.toHaveBeenCalled();
   });
 
-  it('refreshes TOKIMEKI app info independently from external verifications', async () => {
+  it('merges TOKIMEKI and at-store app info when both sources are enabled without duplicating at-store requests', async () => {
     const iconUrl = 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:dev/icon@jpeg';
     const localized = { en: { name: 'Skyblur', description: 'Spoiler guard' } };
     vi.mocked(lookupExternalDeveloperVerifications).mockResolvedValueOnce({
-      atstore: false,
+      atstore: true,
       tokimeki: true,
-      atStoreResult: { found: false, data: null },
-    });
-    vi.mocked(lookupAppInfoBySource).mockResolvedValueOnce({
-      found: true,
-      data: {
-        uri: null, name: 'Skyblur', description: 'Short', fullDescription: 'Full details',
-        iconUrl, localized, publishedByDeveloper: null, externalUrl: 'https://skyblur.uk/',
-        categorySlugs: ['social'], oauthClientId: null,
+      atStoreResult: {
+        found: true,
+        data: {
+          uri: 'at://did:plc:dev/fyi.atstore.listing.detail/skyblur',
+          name: 'Skyblur',
+          description: 'Short EN',
+          fullDescription: 'Full EN',
+          iconUrl: null,
+          localized: null,
+          publishedByDeveloper: true,
+          categorySlugs: ['apps/bluesky/moderation'],
+          oauthClientId: null,
+          externalUrl: 'https://skyblur.uk/',
+        },
       },
     });
-    scheduleAtStoreCategoryRefresh([{ ...domain, appInfoSource: 'tokimeki' }]);
+    vi.mocked(lookupTokimekiAtmosphereByDomain).mockResolvedValueOnce({
+      found: true,
+      data: {
+        uri: 'at://did:plc:dev/tech.tokimeki.atmosphere.service/r1',
+        name: 'Skyblur',
+        description: '短い説明',
+        fullDescription: '詳しい説明',
+        iconUrl,
+        localized,
+        categorySlugs: ['social'],
+        externalUrl: 'https://skyblur.uk/ja',
+        verifiedByDeveloper: true,
+      },
+    });
+    scheduleAtStoreCategoryRefresh([{ ...domain, appInfoSources: ['atstore', 'tokimeki'] }]);
     const callback = vi.mocked(after).mock.calls[0][0] as () => Promise<void>;
     await callback();
-    expect(lookupAppInfoBySource).toHaveBeenCalledExactlyOnceWith('tokimeki', 'skyblur.uk', 'oauth', false);
+    expect(lookupExternalDeveloperVerifications).toHaveBeenCalledTimes(1);
+    expect(lookupTokimekiAtmosphereByDomain).toHaveBeenCalledExactlyOnceWith('skyblur.uk', 'oauth');
+    expect(mergeAppInfoResults).toHaveBeenCalledTimes(1);
     expect(db.send).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({
       Key: { domain: domain.domain },
       ExpressionAttributeValues: expect.objectContaining({
-        ':slugs': ['social'],
+        ':slugs': ['apps/bluesky/moderation'],
         ':iconUrl': iconUrl,
-        ':fullDesc': 'Full details',
+        ':fullDesc': '詳しい説明',
         ':localized': localized,
-        ':publishedByDev': false,
+        ':publishedByDev': true,
         ':tokimekiVerified': true,
       }),
     }) }));

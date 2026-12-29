@@ -1,5 +1,9 @@
 import { checkAppInfoSource } from '@/lib/atstore-availability';
-import { isAppInfoSource, type AppInfoSource } from '@/lib/app-info-source';
+import {
+  isExternalAppInfoSource,
+  isValidAppInfoSourcesInput,
+  normalizeAppInfoSources,
+} from '@/lib/app-info-source';
 import { NextResponse } from 'next/server';
 import { verifyServiceAuth } from '@/lib/verify-service-auth';
 import { NetAtpassportVerifySubmit } from '@/lexicons/index';
@@ -33,10 +37,10 @@ export async function POST(request: Request) {
     const body: NetAtpassportVerifySubmit.Input = await request.json();
     const domain = body.domain;
     const isPublic = body.isPublic;
-    if (body.appInfoSource !== undefined && !isAppInfoSource(body.appInfoSource)) {
+    if (body.appInfoSources !== undefined && !isValidAppInfoSourcesInput(body.appInfoSources)) {
       return NextResponse.json({ success: false, error: 'invalid_request' }, { status: 400 });
     }
-    const appInfoSource: AppInfoSource = body.appInfoSource ?? 'manual';
+    const appInfoSources = normalizeAppInfoSources(body.appInfoSources);
 
     if (!domain) {
       const response = NextResponse.json({ success: false, error: 'invalid_request', message: 'Domain is required' }, { status: 400 });
@@ -54,11 +58,11 @@ export async function POST(request: Request) {
     // Resolve identity to check if it's the user's own handle for OAuth verification
     const identity = await resolveIdentity(did);
     if (identity && (identity.handle === lowerDomain || lowerDomain.endsWith('.' + identity.handle))) {
-      if (appInfoSource !== 'manual') {
-        const error = await checkAppInfoSource(appInfoSource, lowerDomain, 'oauth');
+      for (const source of appInfoSources.filter(isExternalAppInfoSource)) {
+        const error = await checkAppInfoSource(source, lowerDomain, 'oauth');
         if (error) return NextResponse.json({ success: false, error }, { status: 400 });
       }
-      await verifyDomainInDb(lowerDomain, did, isPublic, 'oauth', { appInfoSource });
+      await verifyDomainInDb(lowerDomain, did, isPublic, 'oauth', { appInfoSources });
       const output: NetAtpassportVerifySubmit.Output = { success: true };
       const response = NextResponse.json(output);
       return response;
@@ -117,11 +121,11 @@ export async function POST(request: Request) {
       }
 
       // 3. Register verified domain
-      if (appInfoSource !== 'manual') {
-        const error = await checkAppInfoSource(appInfoSource, lowerDomain, 'file');
+      for (const source of appInfoSources.filter(isExternalAppInfoSource)) {
+        const error = await checkAppInfoSource(source, lowerDomain, 'file');
         if (error) return NextResponse.json({ success: false, error }, { status: 400 });
       }
-      await verifyDomainInDb(lowerDomain, did, isPublic, 'file', { appInfoSource });
+      await verifyDomainInDb(lowerDomain, did, isPublic, 'file', { appInfoSources });
 
       const output: NetAtpassportVerifySubmit.Output = { success: true };
       const res = NextResponse.json(output);

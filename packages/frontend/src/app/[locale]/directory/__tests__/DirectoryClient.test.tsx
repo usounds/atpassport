@@ -176,20 +176,20 @@ describe('DirectoryClient', () => {
       {
         ...sampleDomains[0],
         description: undefined,
-        appInfoSource: 'manual',
+        appInfoSources: ['manual'],
         atstorePublishedByDeveloper: true,
         tokimekiVerifiedByDeveloper: true,
         atstoreFullDescription: multilineDesc,
       },
       {
         ...sampleDomains[1],
-        appInfoSource: 'atstore',
+        appInfoSources: ['atstore'],
         atstorePublishedByDeveloper: false,
         tokimekiVerifiedByDeveloper: true,
       },
       {
         ...sampleDomains[2],
-        appInfoSource: 'manual',
+        appInfoSources: ['manual'],
         atstorePublishedByDeveloper: false,
         tokimekiVerifiedByDeveloper: false,
       },
@@ -211,5 +211,39 @@ describe('DirectoryClient', () => {
       (p) => p.textContent === multilineDesc,
     );
     expect(descEl).toBeTruthy();
+  });
+
+  it('splits hierarchical category slugs into clickable tags and supports searching by them', () => {
+    const domains: VerifiedDomain[] = [
+      {
+        ...sampleDomains[0],
+        atstoreCategorySlugs: ['apps/bluesky/moderation'],
+      },
+      {
+        ...sampleDomains[1],
+        categorySlugs: ['tools/scheduling'],
+      },
+    ];
+    renderDirectory('en', domains);
+
+    expect(screen.queryByText('Apps / Bluesky / Moderation')).toBeNull();
+    const blueskyTag = screen.getByRole('button', { name: 'Bluesky' });
+    const moderationTag = screen.getByRole('button', { name: 'Moderation' });
+    expect(blueskyTag).toHaveAttribute('aria-pressed', 'false');
+    expect(moderationTag).toBeInTheDocument();
+
+    fireEvent.click(moderationTag);
+    expect(moderationTag).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Alpha App')).toBeInTheDocument();
+    expect(screen.queryByText('Beta Tool')).toBeNull();
+
+    fireEvent.click(moderationTag);
+    expect(moderationTag).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('Beta Tool')).toBeInTheDocument();
+
+    const search = screen.getByLabelText(enMessages.Directory.search_placeholder);
+    fireEvent.change(search, { target: { value: 'Bluesky' } });
+    expect(screen.getByText('Alpha App')).toBeInTheDocument();
+    expect(screen.queryByText('Beta Tool')).toBeNull();
   });
 });

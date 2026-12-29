@@ -6,8 +6,12 @@ const _domainSchema = /*#__PURE__*/ v.object({
   $type: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.literal("net.atpassport.verify.list#domain"),
   ),
-  appInfoSource: /*#__PURE__*/ v.optional(
-    /*#__PURE__*/ v.string<"atstore" | "manual" | "tokimeki" | (string & {})>(),
+  appInfoSources: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.array(
+      /*#__PURE__*/ v.string<
+        "atstore" | "manual" | "tokimeki" | (string & {})
+      >(),
+    ),
   ),
   appName: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.string()),
   appUrl: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.genericUriString()),

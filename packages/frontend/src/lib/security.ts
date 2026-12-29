@@ -31,7 +31,7 @@ export interface VerifiedDomain {
   description?: string | null;
   category?: DomainCategory | null;
   categorySlugs?: string[] | null;
-  appInfoSource?: AppInfoSource;
+  appInfoSources?: AppInfoSource[];
   atstoreProfileCheckedAt?: number;
   atstoreOAuthClientId?: string;
   atstoreDescription?: string | null;
@@ -49,7 +49,7 @@ export interface VerifiedDomain {
 }
 
 export interface VerifiedDomainMetadata {
-  appInfoSource?: AppInfoSource;
+  appInfoSources?: AppInfoSource[];
   atstoreProfileCheckedAt?: number | null;
   atstoreCategoriesCheckedAt?: number | null;
   atstoreCategorySlugs?: string[] | null;
@@ -164,7 +164,7 @@ export async function verifyDomainInDb(
     isPublic: isPublic ? "true" : "false",
     verifiedAt: new Date().toISOString(),
     method: method,
-    appInfoSource: metadata.appInfoSource ?? 'manual',
+    appInfoSources: metadata.appInfoSources ?? ['manual'],
   };
 
   // Omit null/undefined optional attributes so DynamoDB PutItem deletes cleared fields.
@@ -187,7 +187,7 @@ export async function verifyDomainInDb(
 }
 
 const METADATA_FIELDS = [
-  "appInfoSource",
+  "appInfoSources",
   "atstoreProfileCheckedAt",
   "atstoreCategoriesCheckedAt",
   "atstoreCategorySlugs",

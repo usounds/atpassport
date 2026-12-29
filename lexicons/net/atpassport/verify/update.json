@@ -35,7 +35,7 @@
       ],
       "properties": {
         "domain": { "type": "string" },
-        "appInfoSource": { "type": "string", "knownValues": ["manual", "atstore", "tokimeki"] },
+        "appInfoSources": { "type": "array", "items": { "type": "string", "knownValues": ["manual", "atstore", "tokimeki"] } },
         "isPublic": { "type": "boolean" },
         "privacyPolicyUrl": { "type": "string" },
         "termsOfServiceUrl": { "type": "string" },

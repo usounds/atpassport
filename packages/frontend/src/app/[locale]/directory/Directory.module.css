@@ -137,6 +137,19 @@
   outline-offset: 2px;
 }
 
+.categoryTagButton {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 100px;
+}
+
+.categoryTagButton:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
 .owner {
   border-top: 1px dashed light-dark(#ced5df, #5d6879);
   padding-top: 12px;

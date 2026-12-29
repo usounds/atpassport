@@ -1,113 +1,196 @@
-import { Group, Input, Loader, SegmentedControl } from '@mantine/core';
+import { Checkbox, Group, Loader, Stack, Switch, Text } from '@mantine/core';
 import { useTranslations } from 'next-intl';
-import { useEffect, useRef, useState } from 'react';
-import type { AppInfoSource } from '@/lib/app-info-source';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  EXTERNAL_APP_INFO_SOURCES,
+  type ExternalAppInfoSource,
+} from '@/lib/app-info-source';
 
 type Props = {
   domain: string;
   method: 'file' | 'oauth';
-  value: AppInfoSource;
+  externalEnabled: boolean;
+  selectedSources: ExternalAppInfoSource[];
   disabled?: boolean;
-  onChange: (source: AppInfoSource) => void;
+  validationError?: string | null;
+  onExternalEnabledChange: (enabled: boolean) => void;
+  onSelectedSourcesChange: (sources: ExternalAppInfoSource[]) => void;
   onChecking: (checking: boolean) => void;
 };
 
-type ErrorState = {
+type SourceErrorState = {
   key: 'app_info_not_found' | 'app_info_lookup_failed' | 'invalid_domain_format' | 'rate_limited';
   source?: 'at-store' | 'TOKIMEKI Atmosphere';
 };
 
-function sourceLabel(source: 'atstore' | 'tokimeki'): 'at-store' | 'TOKIMEKI Atmosphere' {
+function sourceLabel(source: ExternalAppInfoSource): 'at-store' | 'TOKIMEKI Atmosphere' {
   return source === 'tokimeki' ? 'TOKIMEKI Atmosphere' : 'at-store';
 }
 
-export function AppInfoSourceSelector({ domain, method, value, disabled, onChange, onChecking }: Props) {
+export function AppInfoSourceSelector({
+  domain,
+  method,
+  externalEnabled,
+  selectedSources,
+  disabled,
+  validationError,
+  onExternalEnabledChange,
+  onSelectedSourcesChange,
+  onChecking,
+}: Props) {
   const t = useTranslations('Developers');
-  const [error, setError] = useState<ErrorState>();
-  const [checking, setChecking] = useState(false);
-  const request = useRef<AbortController | null>(null);
+  const [checkingMap, setCheckingMap] = useState<Partial<Record<ExternalAppInfoSource, boolean>>>({});
+  const [errors, setErrors] = useState<Partial<Record<ExternalAppInfoSource, SourceErrorState>>>({});
+  const requestsRef = useRef<Partial<Record<ExternalAppInfoSource, AbortController>>>({});
+  const selectedRef = useRef<ExternalAppInfoSource[]>(selectedSources);
 
-  useEffect(() => () => {
-    request.current?.abort();
-    request.current = null;
+  useEffect(() => {
+    selectedRef.current = selectedSources;
+  }, [selectedSources]);
+
+  const notifyChecking = useCallback(
+    (nextMap: Partial<Record<ExternalAppInfoSource, boolean>>) => {
+      onChecking(Object.values(nextMap).some(Boolean));
+    },
+    [onChecking],
+  );
+
+  const abortAll = useCallback(() => {
+    for (const source of EXTERNAL_APP_INFO_SOURCES) {
+      const controller = requestsRef.current[source];
+      if (controller) {
+        controller.abort();
+        delete requestsRef.current[source];
+      }
+    }
+    setCheckingMap({});
     onChecking(false);
   }, [onChecking]);
 
-  const handleSelect = async (next: string) => {
-    const nextSource = next as AppInfoSource;
-    if (nextSource === value || request.current) return;
-    setError(undefined);
-    if (nextSource === 'manual') {
-      onChange('manual');
+  useEffect(() => () => {
+    abortAll();
+  }, [abortAll]);
+
+  const handleToggleExternal = (checked: boolean) => {
+    setErrors({});
+    if (!checked) {
+      abortAll();
+      onSelectedSourcesChange([]);
+    }
+    onExternalEnabledChange(checked);
+  };
+
+  const handleToggleSource = async (source: ExternalAppInfoSource, checked: boolean) => {
+    setErrors((prev) => ({ ...prev, [source]: undefined }));
+    if (!checked) {
+      const controller = requestsRef.current[source];
+      if (controller) {
+        controller.abort();
+        delete requestsRef.current[source];
+      }
+      setCheckingMap((prev) => {
+        const next = { ...prev, [source]: false };
+        notifyChecking(next);
+        return next;
+      });
+      const nextSources = selectedRef.current.filter((item) => item !== source);
+      selectedRef.current = nextSources;
+      onSelectedSourcesChange(nextSources);
       return;
     }
+
+    if (requestsRef.current[source]) return;
     const controller = new AbortController();
-    request.current = controller;
-    setChecking(true);
-    onChecking(true);
+    requestsRef.current[source] = controller;
+    setCheckingMap((prev) => {
+      const next = { ...prev, [source]: true };
+      notifyChecking(next);
+      return next;
+    });
     const timer = setTimeout(() => controller.abort(), 15000);
-    const label = sourceLabel(nextSource);
+    const label = sourceLabel(source);
     try {
       const response = await fetch('/api/developers/atstore-availability', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ domain, method, source: nextSource }),
+        body: JSON.stringify({ domain, method, source }),
         signal: controller.signal,
       });
       const result = await response.json();
-      if (request.current !== controller) return;
+      if (requestsRef.current[source] !== controller) return;
       if (response.ok && result.found === true) {
-        onChange(nextSource);
+        const nextSet = new Set([...selectedRef.current, source]);
+        const nextSources = EXTERNAL_APP_INFO_SOURCES.filter((item) => nextSet.has(item));
+        selectedRef.current = nextSources;
+        onSelectedSourcesChange(nextSources);
       } else if (response.status === 429) {
-        setError({ key: 'rate_limited' });
+        setErrors((prev) => ({ ...prev, [source]: { key: 'rate_limited' } }));
       } else if (response.status === 400) {
-        setError({ key: 'invalid_domain_format' });
+        setErrors((prev) => ({ ...prev, [source]: { key: 'invalid_domain_format' } }));
       } else if (response.ok && result.found === false) {
-        setError({ key: 'app_info_not_found', source: label });
+        setErrors((prev) => ({ ...prev, [source]: { key: 'app_info_not_found', source: label } }));
       } else {
-        setError({ key: 'app_info_lookup_failed', source: label });
+        setErrors((prev) => ({ ...prev, [source]: { key: 'app_info_lookup_failed', source: label } }));
       }
     } catch {
-      if (request.current === controller) {
-        setError({ key: 'app_info_lookup_failed', source: label });
+      if (requestsRef.current[source] === controller) {
+        setErrors((prev) => ({ ...prev, [source]: { key: 'app_info_lookup_failed', source: label } }));
       }
     } finally {
       clearTimeout(timer);
-      if (request.current === controller) {
-        request.current = null;
-        setChecking(false);
-        onChecking(false);
+      if (requestsRef.current[source] === controller) {
+        delete requestsRef.current[source];
+        setCheckingMap((prev) => {
+          const next = { ...prev, [source]: false };
+          notifyChecking(next);
+          return next;
+        });
       }
     }
   };
 
-  const errorMessage = error
-    ? error.source
-      ? t(error.key, { source: error.source })
-      : t(error.key)
-    : undefined;
+  const anyChecking = Object.values(checkingMap).some(Boolean);
 
   return (
-    <Input.Wrapper
-      label={t('app_info_source_label')}
-      error={errorMessage}
-    >
-      <Group gap="xs" wrap="nowrap" mt={4}>
-        <SegmentedControl
-          aria-label={t('app_info_source_label')}
-          aria-busy={checking}
-          size="xs"
-          value={value}
-          disabled={disabled || checking || !domain.trim()}
-          onChange={(next) => void handleSelect(next)}
-          data={[
-            { value: 'manual', label: t('app_info_source_manual') },
-            { value: 'atstore', label: 'at-store' },
-            { value: 'tokimeki', label: 'TOKIMEKI Atmosphere' },
-          ]}
-        />
-        {checking && <Loader size={14} />}
-      </Group>
-    </Input.Wrapper>
+    <Stack gap="xs">
+      <Switch
+        role="switch"
+        label={t('app_info_external_toggle')}
+        checked={externalEnabled}
+        disabled={disabled || anyChecking || !domain.trim()}
+        onChange={(event) => handleToggleExternal(event.currentTarget.checked)}
+      />
+      {externalEnabled && (
+        <Stack gap="xs" pl="md">
+          {EXTERNAL_APP_INFO_SOURCES.map((source) => {
+            const checking = Boolean(checkingMap[source]);
+            const errorState = errors[source];
+            const errorMessage = errorState
+              ? errorState.source
+                ? t(errorState.key, { source: errorState.source })
+                : t(errorState.key)
+              : undefined;
+            return (
+              <Group key={source} gap="xs" align="flex-start" wrap="nowrap">
+                <Checkbox
+                  label={sourceLabel(source)}
+                  checked={selectedSources.includes(source)}
+                  aria-busy={checking}
+                  disabled={disabled || checking || !domain.trim()}
+                  error={errorMessage}
+                  onChange={(event) => void handleToggleSource(source, event.currentTarget.checked)}
+                />
+                {checking && <Loader size={14} mt={2} />}
+              </Group>
+            );
+          })}
+          {validationError && (
+            <Text size="xs" c="red" role="alert">
+              {validationError}
+            </Text>
+          )}
+        </Stack>
+      )}
+    </Stack>
   );
 }

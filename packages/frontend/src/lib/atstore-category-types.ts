@@ -17,3 +17,24 @@ export function getCategorySlugs(domain: { categorySlugs?: string[] | null; atst
   if (Array.isArray(domain.categorySlugs)) return normalizeCategorySlugs(domain.categorySlugs);
   return normalizeCategorySlugs([domain.category]);
 }
+
+export function categoryTagLabel(tag: string): string {
+  return tag
+    .split('-')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
+export function getCategoryTags(domain: { categorySlugs?: string[] | null; atstoreCategorySlugs?: string[] | null; category?: string | null }): string[] {
+  const tags: string[] = [];
+  for (const slug of getCategorySlugs(domain)) {
+    const parts = slug.split('/');
+    const meaningful = parts.length > 1 && parts[0] === 'apps' ? parts.slice(1) : parts;
+    for (const part of meaningful) {
+      if (part && !tags.includes(part)) {
+        tags.push(part);
+      }
+    }
+  }
+  return tags;
+}

@@ -136,43 +136,71 @@ describe('DomainList', () => {
     });
   });
 
-  it.each([
-    ['atstore', 'manual', 'app_info_source_manual'],
-    ['manual', 'atstore', 'at-store'],
-    ['manual', 'tokimeki', 'TOKIMEKI Atmosphere'],
-  ] as const)('changes only appInfoSource from %s to %s without requiring a boarding URL', async (fromSource, toSource, radioLabel) => {
+  it('hides external source toggle when list_in_directory is off and requires at least one source when enabled', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+    render(<DomainList domains={[sampleDomains[1]]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
+    fireEvent.click(screen.getByLabelText('settings · app.example.com'));
+    await screen.findByRole('dialog');
+    expect(screen.queryByRole('switch', { name: 'app_info_external_toggle' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('switch', { name: 'list_in_directory' }));
+    const externalToggle = await screen.findByRole('switch', { name: 'app_info_external_toggle' });
+    fireEvent.click(externalToggle);
+    expect(screen.getByRole('checkbox', { name: 'at-store' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' })).toBeInTheDocument();
+
+    // Option B: block save when external toggle is ON with 0 checkboxes checked
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    expect(await screen.findByText('app_info_source_required')).toBeInTheDocument();
+    expect(onUpdateSettings).not.toHaveBeenCalled();
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(Response.json({ found: true })));
+    try {
+      fireEvent.click(screen.getByRole('checkbox', { name: 'at-store' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' }));
+      await waitFor(() => expect(screen.getByRole('checkbox', { name: 'at-store' })).toBeChecked());
+      await waitFor(() => expect(screen.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' })).toBeChecked());
+    } finally {
+      fetchSpy.mockRestore();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('app.example.com', {
+      isPublic: true,
+      appInfoSources: ['atstore', 'tokimeki'],
+    }));
+  });
+
+  it('switches from external sources back to manual when the external toggle is turned off', async () => {
     onUpdateSettings.mockResolvedValueOnce(true);
     const domain: NetAtpassportVerifyList.Domain = {
       ...sampleDomains[1],
-      appInfoSource: fromSource,
-      atstoreDescriptionManaged: fromSource !== 'manual',
+      isPublic: true,
+      appInfoSources: ['atstore'],
+      atstoreDescriptionManaged: true,
       description: 'Current',
     };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
     fireEvent.click(screen.getByLabelText('settings · app.example.com'));
-    const targetOption = await screen.findByRole('radio', { name: radioLabel });
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ found: true }));
-    fireEvent.click(targetOption);
-    if (toSource === 'manual') expect(fetchSpy).not.toHaveBeenCalled();
-    else await waitFor(() => expect(targetOption).toBeChecked());
-    fetchSpy.mockRestore();
-    if (toSource === 'manual') expect(screen.getByLabelText('description_label')).toHaveValue('Current');
-    expect(onUpdateSettings).not.toHaveBeenCalled();
+    const externalToggle = await screen.findByRole('switch', { name: 'app_info_external_toggle' });
+    expect(externalToggle).toBeChecked();
+    fireEvent.click(externalToggle);
+    expect(screen.getByLabelText('description_label')).toHaveValue('Current');
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
-    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('app.example.com', { appInfoSource: toSource }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('app.example.com', { appInfoSources: ['manual'] }));
   });
 
   it.each([[200, 'app_info_not_found'], [503, 'app_info_lookup_failed']] as const)(
-    'leaves the source on manual after lookup status %s', async (status, error) => {
+    'leaves the checkbox unchecked after lookup status %s', async (status, error) => {
       const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ found: false }, { status }));
       try {
-        render(<DomainList domains={sampleDomains} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
-        fireEvent.click(screen.getByLabelText('settings · app.example.com'));
-        const tokimekiOption = await screen.findByRole('radio', { name: 'TOKIMEKI Atmosphere' });
-        fireEvent.click(tokimekiOption);
+        render(<DomainList domains={[sampleDomains[0]]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
+        fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
+        fireEvent.click(await screen.findByRole('switch', { name: 'app_info_external_toggle' }));
+        const tokimekiCheckbox = await screen.findByRole('checkbox', { name: 'TOKIMEKI Atmosphere' });
+        fireEvent.click(tokimekiCheckbox);
         expect(screen.getByRole('button', { name: 'save' })).toBeDisabled();
         await screen.findByText(error);
-        expect(screen.getByRole('radio', { name: 'app_info_source_manual' })).toBeChecked();
+        expect(tokimekiCheckbox).not.toBeChecked();
         expect(screen.getByRole('button', { name: 'save' })).toBeEnabled();
         expect(onUpdateSettings).not.toHaveBeenCalled();
       } finally {
@@ -183,12 +211,12 @@ describe('DomainList', () => {
 
   it('uses the linked at-store profile without manual import or duplicate fields', async () => {
     const domain: NetAtpassportVerifyList.Domain = {
-      ...sampleDomains[0], appInfoSource: 'atstore', atstoreDescriptionManaged: true, atstoreOAuthManaged: true,
+      ...sampleDomains[0], appInfoSources: ['atstore'], atstoreDescriptionManaged: true, atstoreOAuthManaged: true,
       atstoreCategorySlugs: ['apps/bluesky/moderation'], oauthClientId: 'https://alice.bsky.social/client.json',
     };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
     fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
-    expect(await screen.findByRole('radio', { name: 'at-store' })).toBeChecked();
+    expect(await screen.findByRole('checkbox', { name: 'at-store' })).toBeChecked();
     expect(screen.queryByText('atstore_load')).not.toBeInTheDocument();
     expect(screen.queryByText('manual_entry')).not.toBeInTheDocument();
     for (const field of ['description_label', 'category_label', 'oauth_client_id_label', 'privacy_policy_url', 'terms_of_service_url']) {
@@ -196,8 +224,24 @@ describe('DomainList', () => {
     }
   });
 
+  it('keeps manual OAuth and policy links available when only TOKIMEKI Atmosphere is selected', async () => {
+    const domain: NetAtpassportVerifyList.Domain = {
+      ...sampleDomains[0],
+      appInfoSources: ['tokimeki'],
+      atstoreDescriptionManaged: true,
+      atstoreCategorySlugs: ['social'],
+    };
+    render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
+    fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
+    expect(await screen.findByRole('checkbox', { name: 'TOKIMEKI Atmosphere' })).toBeChecked();
+    expect(screen.getByLabelText('oauth_client_id_label')).toBeInTheDocument();
+    expect(screen.getByLabelText('privacy_policy_url')).toBeInTheDocument();
+    expect(screen.getByLabelText('terms_of_service_url')).toBeInTheDocument();
+    expect(screen.queryByLabelText('description_label')).not.toBeInTheDocument();
+  });
+
   it('ignores malformed legacy category values while opening boarding settings', async () => {
-    const domain = { ...sampleDomains[0], appInfoSource: 'atstore', atstoreCategorySlugs: [undefined, null, 'apps/bluesky/moderation'] } as unknown as NetAtpassportVerifyList.Domain;
+    const domain = { ...sampleDomains[0], appInfoSources: ['atstore'], atstoreCategorySlugs: [undefined, null, 'apps/bluesky/moderation'] } as unknown as NetAtpassportVerifyList.Domain;
     const categories = [undefined, null, { slug: 'apps' }, 'apps/bluesky/moderation'] as unknown as string[];
     render(<DomainList domains={[domain]} categories={categories} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
     fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
@@ -219,7 +263,7 @@ describe('DomainList', () => {
   });
 
   it('hides a saved at-store description but allows missing categories to be entered', async () => {
-    const domain: NetAtpassportVerifyList.Domain = { ...sampleDomains[0], description: 'Imported', appInfoSource: 'atstore', atstoreDescriptionManaged: true, atstoreCategorySlugs: [] };
+    const domain: NetAtpassportVerifyList.Domain = { ...sampleDomains[0], description: 'Imported', appInfoSources: ['atstore'], atstoreDescriptionManaged: true, atstoreCategorySlugs: [] };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
     fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
     await screen.findByRole('dialog');

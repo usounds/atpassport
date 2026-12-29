@@ -28,7 +28,7 @@ import { CustomBadge } from '@/components/CustomBadge';
 import { useProfileStore } from '@/lib/profile-store';
 import styles from './Directory.module.css';
 import type { LocalizedAppMetadata, VerifiedDomain } from '@/lib/security';
-import { categoryPathLabel, getCategorySlugs } from '@/lib/atstore-category-types';
+import { categoryTagLabel, getCategoryTags } from '@/lib/atstore-category-types';
 
 const KANA_PATTERN = /[\u3040-\u30FF]/;
 
@@ -117,10 +117,19 @@ export default function DirectoryClient({
     void fetchProfiles(dids);
   }, [initialDomains, fetchProfiles]);
 
+  const displayTag = useMemo(
+    () => (tag: string) =>
+      ['social', 'blog', 'media', 'tools', 'other'].includes(tag)
+        ? t(`category_${tag}` as Parameters<typeof t>[0])
+        : categoryTagLabel(tag),
+    [t],
+  );
+
   const filteredDomains = useMemo(() => {
     const q = query.trim().toLowerCase();
     return initialDomains.filter((domain) => {
-      if (category !== 'all' && !getCategorySlugs(domain).some((slug) => slug === category || slug.startsWith(`${category}/`))) {
+      const domainTags = getCategoryTags(domain);
+      if (category !== 'all' && !domainTags.includes(category)) {
         return false;
       }
       if (!q) return true;
@@ -134,6 +143,8 @@ export default function DirectoryClient({
         domain.domain,
         domain.description,
         domain.atstoreFullDescription,
+        ...domainTags,
+        ...domainTags.map(displayTag),
         ...localizedTexts,
       ]
         .filter((v): v is string => typeof v === 'string' && v.length > 0)
@@ -141,12 +152,9 @@ export default function DirectoryClient({
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [initialDomains, query, category]);
+  }, [initialDomains, query, category, displayTag]);
 
-  const categoryOptions = [...new Set(initialDomains.flatMap(getCategorySlugs))].sort();
-  const displayCategory = (slug: string) => ['social', 'blog', 'media', 'tools', 'other'].includes(slug)
-    ? t(`category_${slug}` as Parameters<typeof t>[0])
-    : categoryPathLabel(slug);
+  const categoryOptions = [...new Set(initialDomains.flatMap(getCategoryTags))].sort();
 
   if (!initialDomains.length) {
     return <Text ta="center" py="xl">{t('no_domains')}</Text>;
@@ -167,7 +175,7 @@ export default function DirectoryClient({
           aria-label={t('category_filter_label')}
           value={category}
           onChange={(value) => setCategory(value || 'all')}
-          data={[{ value: 'all', label: t('category_all') }, ...categoryOptions.map((value) => ({ value, label: displayCategory(value) }))]}
+          data={[{ value: 'all', label: t('category_all') }, ...categoryOptions.map((value) => ({ value, label: displayTag(value) }))]}
           allowDeselect={false}
           className={styles.categorySelect}
         />
@@ -185,7 +193,7 @@ export default function DirectoryClient({
             const termsUrl = safeHttpsUrl(domain.termsOfServiceUrl);
             const privacyUrl = safeHttpsUrl(domain.privacyPolicyUrl);
             const hasLegalLinks = Boolean(termsUrl || privacyUrl);
-            const categorySlugs = getCategorySlugs(domain);
+            const categoryTags = getCategoryTags(domain);
             const verifiedSources: string[] = [];
             if (domain.atstorePublishedByDeveloper === true) verifiedSources.push('at-store');
             if (domain.tokimekiVerifiedByDeveloper === true) verifiedSources.push('TOKIMEKI Atmosphere');
@@ -246,13 +254,24 @@ export default function DirectoryClient({
                   )}
                 </Group>
 
-                {categorySlugs.length > 0 && (
+                {categoryTags.length > 0 && (
                   <Group gap={6} mb="xs">
-                    {categorySlugs.map((slug) => (
-                      <CustomBadge key={slug} variant="light" color="blue">
-                        {displayCategory(slug)}
-                      </CustomBadge>
-                    ))}
+                    {categoryTags.map((tag) => {
+                      const active = category === tag;
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          className={styles.categoryTagButton}
+                          aria-pressed={active}
+                          onClick={() => setCategory((prev) => (prev === tag ? 'all' : tag))}
+                        >
+                          <CustomBadge variant={active ? 'filled' : 'light'} color="blue">
+                            {displayTag(tag)}
+                          </CustomBadge>
+                        </button>
+                      );
+                    })}
                   </Group>
                 )}
 

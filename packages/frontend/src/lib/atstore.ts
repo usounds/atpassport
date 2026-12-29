@@ -11,7 +11,11 @@ import {
   sanitizePlainText,
 } from "./oauth-client-metadata-fetch";
 import { isAtStoreCategorySlug } from './atstore-category-types';
-import { checkTokimekiVerification, lookupTokimekiAtmosphereByDomain } from "./tokimeki-atmosphere";
+import {
+  checkTokimekiVerification,
+  lookupTokimekiAtmosphereByDomain,
+  type TokimekiLookupResult,
+} from "./tokimeki-atmosphere";
 import type { LocalizedAppMetadata } from "./security";
 import type { ExternalAppInfoSource } from "./app-info-source";
 
@@ -19,6 +23,7 @@ export { MAX_FULL_DESCRIPTION_LENGTH, normalizeAtStoreIconUrl };
 
 const ATSTORE_XRPC_BASE = "https://atstore.fyi/xrpc";
 const MAX_DETAIL_LOOKUPS = 3;
+const KANA_PATTERN = /[\u3040-\u30FF]/;
 
 const atStoreListingSchema = z.object({
   uri: z.string().optional(),
@@ -264,38 +269,86 @@ export async function lookupAtStoreByDomain(
   return lookupAtStoreOnly(lowerDomain, method, includeOAuth);
 }
 
+export function mergeAppInfoResults(
+  atStoreRes: AtStoreLookupResult | null,
+  tokimekiRes: TokimekiLookupResult | null,
+): AtStoreLookupResult {
+  const atStore = atStoreRes?.found ? atStoreRes.data : null;
+  const tokimeki = tokimekiRes?.found ? tokimekiRes.data : null;
+
+  if (!atStore && !tokimeki) {
+    const unavailable = Boolean(atStoreRes?.unavailable || tokimekiRes?.unavailable);
+    return { found: false, data: null, ...(unavailable ? { unavailable: true } : {}) };
+  }
+
+  let localized: Record<string, LocalizedAppMetadata> | null = tokimeki?.localized
+    ? { ...tokimeki.localized }
+    : null;
+  const hasEn = localized
+    ? Object.keys(localized).some((lang) => lang === "en" || lang.startsWith("en-"))
+    : false;
+
+  if (
+    tokimeki &&
+    atStore &&
+    !hasEn &&
+    KANA_PATTERN.test(tokimeki.fullDescription ?? tokimeki.description ?? "")
+  ) {
+    const enEntry: LocalizedAppMetadata = {};
+    if (atStore.name && !KANA_PATTERN.test(atStore.name)) enEntry.name = atStore.name;
+    if (atStore.description && !KANA_PATTERN.test(atStore.description)) enEntry.description = atStore.description;
+    if (atStore.fullDescription && !KANA_PATTERN.test(atStore.fullDescription)) enEntry.fullDescription = atStore.fullDescription;
+    if (enEntry.description || enEntry.fullDescription) {
+      localized = { ...(localized ?? {}), en: enEntry };
+    }
+  }
+
+  const categorySlugs = atStore?.categorySlugs.length
+    ? atStore.categorySlugs
+    : (tokimeki?.categorySlugs ?? []);
+
+  return {
+    found: true,
+    data: {
+      uri: atStore?.uri ?? tokimeki?.uri ?? null,
+      name: tokimeki?.name ?? atStore?.name ?? null,
+      description: tokimeki?.description ?? atStore?.description ?? null,
+      fullDescription: tokimeki?.fullDescription ?? atStore?.fullDescription ?? null,
+      iconUrl: tokimeki?.iconUrl ?? atStore?.iconUrl ?? null,
+      localized,
+      publishedByDeveloper: atStore?.publishedByDeveloper ?? null,
+      categorySlugs,
+      oauthClientId: atStore?.oauthClientId ?? null,
+      externalUrl: (atStore?.externalUrl ?? tokimeki?.externalUrl)!,
+    },
+  };
+}
+
+export async function lookupAppInfoBySources(
+  sources: readonly ExternalAppInfoSource[],
+  verifiedDomain: string,
+  method: "oauth" | "file" = "oauth",
+  includeOAuth = true,
+): Promise<AtStoreLookupResult> {
+  const wantAtStore = sources.includes("atstore");
+  const wantTokimeki = sources.includes("tokimeki");
+  if (!wantAtStore && !wantTokimeki) {
+    return { found: false, data: null };
+  }
+  const [atStoreRes, tokimekiRes] = await Promise.all([
+    wantAtStore ? lookupAtStoreByDomain(verifiedDomain, method, includeOAuth) : Promise.resolve(null),
+    wantTokimeki ? lookupTokimekiAtmosphereByDomain(verifiedDomain, method) : Promise.resolve(null),
+  ]);
+  return mergeAppInfoResults(atStoreRes, tokimekiRes);
+}
+
 export async function lookupAppInfoBySource(
   source: ExternalAppInfoSource,
   verifiedDomain: string,
   method: "oauth" | "file" = "oauth",
   includeOAuth = true,
 ): Promise<AtStoreLookupResult> {
-  if (source === "atstore") {
-    return lookupAtStoreByDomain(verifiedDomain, method, includeOAuth);
-  }
-  const tokimeki = await lookupTokimekiAtmosphereByDomain(verifiedDomain, method);
-  if (!tokimeki.found || !tokimeki.data) {
-    return {
-      found: false,
-      data: null,
-      ...(tokimeki.unavailable ? { unavailable: true } : {}),
-    };
-  }
-  return {
-    found: true,
-    data: {
-      uri: tokimeki.data.uri,
-      name: tokimeki.data.name,
-      description: tokimeki.data.description,
-      fullDescription: tokimeki.data.fullDescription,
-      iconUrl: tokimeki.data.iconUrl,
-      localized: tokimeki.data.localized,
-      publishedByDeveloper: null,
-      categorySlugs: tokimeki.data.categorySlugs,
-      oauthClientId: null,
-      externalUrl: tokimeki.data.externalUrl,
-    },
-  };
+  return lookupAppInfoBySources([source], verifiedDomain, method, includeOAuth);
 }
 
 export async function lookupExternalDeveloperVerifications(

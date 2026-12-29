@@ -1,5 +1,12 @@
 import { AppInfoSourceSelector } from './AppInfoSourceSelector';
-import { getAppInfoSource, type AppInfoSource } from '@/lib/app-info-source';
+import {
+  getAppInfoSources,
+  getExternalAppInfoSources,
+  normalizeAppInfoSources,
+  sameAppInfoSources,
+  type AppInfoSource,
+  type ExternalAppInfoSource,
+} from '@/lib/app-info-source';
 import styles from './Portal.module.css';
 import { useRef, useState } from 'react';
 import {
@@ -36,7 +43,7 @@ import { NetAtpassportVerifyList } from '@/lexicons/index';
 import { categoryPathLabel, getCategorySlugs, normalizeCategorySlugs } from '@/lib/atstore-category-types';
 
 export interface DomainSettingsPatch {
-  appInfoSource?: AppInfoSource;
+  appInfoSources?: AppInfoSource[];
   isPublic?: boolean;
   privacyPolicyUrl?: string | null;
   termsOfServiceUrl?: string | null;
@@ -77,7 +84,9 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
   const [editingDomain, setEditingDomain] = useState<NetAtpassportVerifyList.Domain | null>(null);
   const [publishDomain, setPublishDomain] = useState<string | null>(null);
   const [checkingSource, setCheckingSource] = useState(false);
-  const [appInfoSource, setAppInfoSource] = useState<AppInfoSource>('manual');
+  const [externalEnabled, setExternalEnabled] = useState(false);
+  const [selectedSources, setSelectedSources] = useState<ExternalAppInfoSource[]>([]);
+  const [sourceValidationError, setSourceValidationError] = useState<string | null>(null);
   const [isPublic, setIsPublic] = useState(false);
   const [disableGate, setDisableGate] = useState(false);
   const [withdrawDomain, setWithdrawDomain] = useState<string | null>(null);
@@ -97,7 +106,10 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
   const openSettingsModal = (domain: NetAtpassportVerifyList.Domain) => {
     setEditingDomain(domain);
     setIsPublic(!!domain.isPublic);
-    setAppInfoSource(getAppInfoSource(domain));
+    const existingExternal = getExternalAppInfoSources(domain);
+    setExternalEnabled(existingExternal.length > 0);
+    setSelectedSources(existingExternal);
+    setSourceValidationError(null);
     setDisableGate(false);
     setDescriptionManaged(!!domain.atstoreDescriptionManaged);
     setPrivacyPolicyUrl(domain.privacyPolicyUrl ?? '');
@@ -125,9 +137,16 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
     const isOauthManaged = trimmedOauthClientId !== '';
     const trimmedBoardingUrl = boardingUrl.trim();
 
+    if (isPublic && externalEnabled && selectedSources.length === 0) {
+      setSourceValidationError(t('app_info_source_required'));
+      return;
+    }
+
     const patch: DomainSettingsPatch = {};
-    const prevSource = getAppInfoSource(editingDomain);
-    if (appInfoSource !== prevSource) patch.appInfoSource = appInfoSource;
+    const prevSources = getAppInfoSources(editingDomain);
+    const nextSources: AppInfoSource[] =
+      isPublic && externalEnabled ? normalizeAppInfoSources(selectedSources) : ['manual'];
+    if (!sameAppInfoSources(nextSources, prevSources)) patch.appInfoSources = nextSources;
     if (isPublic !== !!editingDomain.isPublic) patch.isPublic = isPublic;
 
     const nextOauthClientId = toChangedNullableUpdate(oauthClientId, editingDomain.oauthClientId);
@@ -137,8 +156,9 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
     if (nextDescription !== undefined) patch.description = nextDescription;
 
     const prevSlugs = getCategorySlugs(editingDomain);
-    const isExternalSource = appInfoSource !== 'manual';
-    if ((!isExternalSource || !atstoreCategoriesManaged) && JSON.stringify(categorySlugs) !== JSON.stringify(prevSlugs)) patch.categorySlugs = categorySlugs;
+    const isExternalSource = isPublic && externalEnabled && selectedSources.length > 0;
+    const sourcesUnchanged = sameAppInfoSources(nextSources, prevSources);
+    if ((!isExternalSource || (sourcesUnchanged && !atstoreCategoriesManaged)) && JSON.stringify(categorySlugs) !== JSON.stringify(prevSlugs)) patch.categorySlugs = categorySlugs;
 
     const nextBoardingUrl = toChangedNullableUpdate(boardingUrl, editingDomain.boardingUrl);
     if (nextBoardingUrl !== undefined) patch.boardingUrl = nextBoardingUrl;
@@ -160,7 +180,7 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
     }
 
     const independentSettings = patch.boardingUrl === undefined
-      && !editingDomain.boardingUrl && (patch.isPublic !== undefined || patch.appInfoSource !== undefined)
+      && !editingDomain.boardingUrl && (patch.isPublic !== undefined || patch.appInfoSources !== undefined)
       && boardingMode === (editingDomain.boardingMode ?? 'postmessage');
     if (!disableGate && !independentSettings) {
       let validBoardingUrl = false;
@@ -210,9 +230,14 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
   }
 
   const isOauthManaged = oauthClientId.trim() !== '';
-  const editingSource = editingDomain ? getAppInfoSource(editingDomain) : 'manual';
-  const isExternalSelected = appInfoSource !== 'manual';
-  const wasExternalSaved = editingSource !== 'manual';
+  const savedSources = editingDomain ? getAppInfoSources(editingDomain) : (['manual'] as AppInfoSource[]);
+  const savedExternal = editingDomain ? getExternalAppInfoSources(editingDomain) : ([] as ExternalAppInfoSource[]);
+  const savedHasAtStore = savedExternal.includes('atstore');
+  const currentSources: AppInfoSource[] =
+    isPublic && externalEnabled ? normalizeAppInfoSources(selectedSources) : ['manual'];
+  const isExternalSelected = isPublic && externalEnabled && selectedSources.length > 0;
+  const hasAtStoreSelected = isPublic && externalEnabled && selectedSources.includes('atstore');
+  const sourcesUnchanged = sameAppInfoSources(currentSources, savedSources);
   return (
     <Box style={{ position: 'relative' }}>
       <LoadingOverlay
@@ -333,12 +358,38 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
         centered
       >
         <Stack gap="xl">
-          <SettingsSection title={t('app_basics')}>
-            {editingDomain?.appName && <Text size="sm" fw={500}>{editingDomain.appName}</Text>}
-            {editingDomain && <AppInfoSourceSelector key={editingDomain.domain} domain={editingDomain.domain}
-              method={editingDomain.method === 'file' ? 'file' : 'oauth'} value={appInfoSource}
-              disabled={loading} onChange={setAppInfoSource} onChecking={setCheckingSource} />}
-            {(!isExternalSelected || (wasExternalSaved && appInfoSource === editingSource && !descriptionManaged)) && (
+          <SettingsSection title={t('directory_listing_section')}>
+            <Switch
+              role="switch"
+              label={t('list_in_directory')}
+              checked={isPublic}
+              onChange={(event) => {
+                const checked = event.currentTarget.checked;
+                setIsPublic(checked);
+                if (!checked) setSourceValidationError(null);
+              }}
+            />
+            {isPublic && editingDomain && (
+              <AppInfoSourceSelector
+                key={editingDomain.domain}
+                domain={editingDomain.domain}
+                method={editingDomain.method === 'file' ? 'file' : 'oauth'}
+                externalEnabled={externalEnabled}
+                selectedSources={selectedSources}
+                disabled={loading}
+                validationError={sourceValidationError}
+                onExternalEnabledChange={(enabled) => {
+                  setExternalEnabled(enabled);
+                  setSourceValidationError(null);
+                }}
+                onSelectedSourcesChange={(sources) => {
+                  setSelectedSources(sources);
+                  if (sources.length > 0) setSourceValidationError(null);
+                }}
+                onChecking={setCheckingSource}
+              />
+            )}
+            {isPublic && (!isExternalSelected || (sourcesUnchanged && !descriptionManaged)) && (
               <Textarea
                 label={t('description_label')}
                 description={`${description.length} / ${MAX_DESCRIPTION_LENGTH}`}
@@ -351,8 +402,7 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
                 maxRows={4}
               />
             )}
-
-            {(!isExternalSelected || (wasExternalSaved && appInfoSource === editingSource && !atstoreCategoriesManaged)) && (
+            {isPublic && (!isExternalSelected || (sourcesUnchanged && !atstoreCategoriesManaged)) && (
               <MultiSelect
                 label={t('category_label')}
                 placeholder={t('category_placeholder')}
@@ -367,7 +417,11 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
                 }))}
               />
             )}
-            {(!isExternalSelected || appInfoSource !== 'atstore' || (editingSource === 'atstore' && !editingDomain?.atstoreOAuthManaged)) && (manual ? (
+          </SettingsSection>
+
+          <SettingsSection title={t('app_basics')}>
+            {editingDomain?.appName && <Text size="sm" fw={500}>{editingDomain.appName}</Text>}
+            {(!hasAtStoreSelected || (savedHasAtStore && !editingDomain?.atstoreOAuthManaged)) && (manual ? (
               <Stack gap="sm">
                 <Group align="flex-end" gap="xs" wrap="nowrap">
                   <TextInput
@@ -391,7 +445,7 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
                 {t('manual_entry')}
               </Button>
             ))}
-            {(!isExternalSelected || appInfoSource !== 'atstore' || editingSource === 'atstore') && !isOauthManaged && (
+            {(!hasAtStoreSelected || savedHasAtStore) && !isOauthManaged && (
               <Stack gap="sm">
                 <TextInput
                   label={t('privacy_policy_url')}
@@ -413,11 +467,6 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
             )}
           </SettingsSection>
 
-          <SettingsSection title={t('directory_listing_section')}>
-            <Switch role="switch" label={t('list_in_directory')} checked={isPublic}
-              onChange={(event) => setIsPublic(event.currentTarget.checked)} />
-          </SettingsSection>
-
           <SettingsSection title={t('boarding_section')}>
             {editingDomain?.boardingUrl && (
               <Switch role="switch" label={t('boarding_disable')} checked={disableGate} onChange={(event) => {
@@ -434,7 +483,7 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
               data-autofocus={!editingDomain?.boardingUrl || undefined}
               ref={boardingUrlRef}
               disabled={disableGate}
-              required={!disableGate && appInfoSource === editingSource && isPublic === !!editingDomain?.isPublic}
+              required={!disableGate && sourcesUnchanged && isPublic === !!editingDomain?.isPublic}
               error={boardingUrlError}
               value={boardingUrl}
               onChange={(event) => { setBoardingUrl(event.currentTarget.value); setBoardingUrlError(null); }}

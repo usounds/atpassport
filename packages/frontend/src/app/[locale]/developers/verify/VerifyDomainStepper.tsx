@@ -1,7 +1,11 @@
 'use client';
 
 import { AppInfoSourceSelector } from './AppInfoSourceSelector';
-import type { AppInfoSource } from '@/lib/app-info-source';
+import {
+  normalizeAppInfoSources,
+  type AppInfoSource,
+  type ExternalAppInfoSource,
+} from '@/lib/app-info-source';
 import { SimpleGrid, Stepper, Button, Group, TextInput, Text, Stack, Paper, Box, Alert, Code, CopyButton, ActionIcon, Tooltip, Switch } from '@mantine/core';
 import { IconCircleCheck, IconFileCheck, IconCopy, IconCheck, IconInfoCircle } from '@tabler/icons-react';
 import { useState } from 'react';
@@ -12,8 +16,8 @@ interface VerifyDomainStepperProps {
   did: string;
   handle?: string;
   isHandleVerified?: boolean;
-  onVerifyOAuth: (isPublic: boolean, appInfoSource: AppInfoSource) => void;
-  onVerifyFile: (domain: string, isPublic: boolean, appInfoSource: AppInfoSource) => void;
+  onVerifyOAuth: (isPublic: boolean, appInfoSources: AppInfoSource[]) => void;
+  onVerifyFile: (domain: string, isPublic: boolean, appInfoSources: AppInfoSource[]) => void;
   loading?: boolean;
 }
 
@@ -23,14 +27,22 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
   const [method, setMethod] = useState<'oauth' | 'file' | null>(null);
   const [domain, setDomain] = useState('');
   const [checkingSource, setCheckingSource] = useState(false);
-  const [appInfoSource, setAppInfoSource] = useState<AppInfoSource>('manual');
+  const [externalEnabled, setExternalEnabled] = useState(false);
+  const [selectedSources, setSelectedSources] = useState<ExternalAppInfoSource[]>([]);
+  const [sourceError, setSourceError] = useState<string | null>(null);
   const [isPublic, setIsPublic] = useState(true);
 
   const nextStep = () => setActive((current) => (current < 2 ? current + 1 : current));
   const prevStep = () => setActive((current) => (current > 0 ? current - 1 : current));
 
+  const resetSources = () => {
+    setExternalEnabled(false);
+    setSelectedSources([]);
+    setSourceError(null);
+  };
+
   const handleSelectMethod = (m: 'oauth' | 'file') => {
-    setAppInfoSource('manual');
+    resetSources();
     setMethod(m);
     if (m === 'oauth' && handle) {
       setDomain(handle);
@@ -108,7 +120,7 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
                   label={t('domain_to_verify')}
                   placeholder={t('domain_placeholder')}
                   value={domain}
-                  onChange={(e) => { setAppInfoSource('manual'); setDomain(e.currentTarget.value); }}
+                  onChange={(e) => { resetSources(); setDomain(e.currentTarget.value); }}
                   required
                 />
                 
@@ -157,18 +169,49 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
               </Box>
             )}
 
-            <AppInfoSourceSelector key={method + ':' + domain} domain={domain} method={method ?? 'file'}
-              value={appInfoSource} disabled={loading} onChange={setAppInfoSource} onChecking={setCheckingSource} />
             <Switch role="switch"
               label={t('list_in_directory')}
               checked={isPublic}
-              onChange={(e) => setIsPublic(e.currentTarget.checked)}
+              onChange={(e) => {
+                const checked = e.currentTarget.checked;
+                setIsPublic(checked);
+                if (!checked) resetSources();
+              }}
             />
+            {isPublic && (
+              <AppInfoSourceSelector
+                key={method + ':' + domain}
+                domain={domain}
+                method={method ?? 'file'}
+                externalEnabled={externalEnabled}
+                selectedSources={selectedSources}
+                disabled={loading}
+                validationError={sourceError}
+                onExternalEnabledChange={(enabled) => {
+                  setExternalEnabled(enabled);
+                  setSourceError(null);
+                }}
+                onSelectedSourcesChange={(sources) => {
+                  setSelectedSources(sources);
+                  if (sources.length > 0) setSourceError(null);
+                }}
+                onChecking={setCheckingSource}
+              />
+            )}
 
             <Group justify="flex-end">
               <Button variant="subtle" onClick={prevStep}>{t('cancel')}</Button>
               <Button 
-                onClick={() => method === 'oauth' ? onVerifyOAuth(isPublic, appInfoSource) : onVerifyFile(domain, isPublic, appInfoSource)}
+                onClick={() => {
+                  if (isPublic && externalEnabled && selectedSources.length === 0) {
+                    setSourceError(t('app_info_source_required'));
+                    return;
+                  }
+                  const appInfoSources: AppInfoSource[] =
+                    isPublic && externalEnabled ? normalizeAppInfoSources(selectedSources) : ['manual'];
+                  if (method === 'oauth') onVerifyOAuth(isPublic, appInfoSources);
+                  else onVerifyFile(domain, isPublic, appInfoSources);
+                }}
                 loading={loading}
                 disabled={
                   checkingSource || (method === 'oauth' && (!handle || isHandleVerified)) ||

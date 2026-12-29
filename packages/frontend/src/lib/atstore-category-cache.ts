@@ -1,11 +1,12 @@
-import { getAppInfoSource } from './app-info-source';
+import { getExternalAppInfoSources } from './app-info-source';
 import { after } from 'next/server';
 import { UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import {
-  lookupAppInfoBySource,
   lookupExternalDeveloperVerifications,
+  mergeAppInfoResults,
   type AtStoreLookupResult,
 } from './atstore';
+import { lookupTokimekiAtmosphereByDomain } from './tokimeki-atmosphere';
 import type { VerifiedDomain } from './security';
 import { db, VERIFIED_DOMAINS_TABLE_NAME } from './db';
 
@@ -23,7 +24,7 @@ function needsRichBackfill(domain: VerifiedDomain): boolean {
 
 function needsAppInfoRefresh(domain: VerifiedDomain, now: number): boolean {
   return (
-    getAppInfoSource(domain) !== 'manual' &&
+    getExternalAppInfoSources(domain).length > 0 &&
     (now - (domain.atstoreCategoriesCheckedAt ?? 0) >= CACHE_AGE_MS || needsRichBackfill(domain))
   );
 }
@@ -41,8 +42,8 @@ export async function cacheAtStoreCategories(
   result: AtStoreLookupResult | null,
   verifications?: { atstore?: boolean; tokimeki?: boolean },
 ): Promise<void> {
-  const source = getAppInfoSource(domain);
-  const shouldWriteAppInfo = source !== 'manual' && result !== null;
+  const sources = getExternalAppInfoSources(domain);
+  const shouldWriteAppInfo = sources.length > 0 && result !== null;
   if (!shouldWriteAppInfo && !verifications) return;
 
   const now = Date.now();
@@ -148,16 +149,21 @@ export function scheduleAtStoreCategoryRefresh(domains: VerifiedDomain[]): void 
       if (pending.has(domain.domain)) return;
       pending.add(domain.domain);
       try {
-        const source = getAppInfoSource(domain);
+        const sources = getExternalAppInfoSources(domain);
         const method = domain.method ?? 'oauth';
         const refreshApp = needsAppInfoRefresh(domain, Date.now());
         const [verifications, tokimekiResult] = await Promise.all([
           lookupExternalDeveloperVerifications(domain.domain, method),
-          refreshApp && source === 'tokimeki'
-            ? lookupAppInfoBySource('tokimeki', domain.domain, method, false)
+          refreshApp && sources.includes('tokimeki')
+            ? lookupTokimekiAtmosphereByDomain(domain.domain, method)
             : Promise.resolve(null),
         ]);
-        const appResult = refreshApp ? (tokimekiResult ?? verifications.atStoreResult) : null;
+        const appResult = refreshApp
+          ? mergeAppInfoResults(
+              sources.includes('atstore') ? verifications.atStoreResult : null,
+              sources.includes('tokimeki') ? tokimekiResult : null,
+            )
+          : null;
         await cacheAtStoreCategories(domain, appResult, {
           atstore: verifications.atstore,
           tokimeki: verifications.tokimeki,

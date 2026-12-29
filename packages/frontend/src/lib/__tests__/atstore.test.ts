@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import {
-  lookupAppInfoBySource,
+  lookupAppInfoBySources,
   lookupAtStoreByDomain,
   lookupExternalDeveloperVerifications,
 } from "../atstore";
@@ -130,7 +130,7 @@ describe("atstore lookup", () => {
     });
   });
 
-  it("queries only TOKIMEKI Atmosphere when lookupAppInfoBySource('tokimeki') is called", async () => {
+  it("queries only TOKIMEKI Atmosphere when lookupAppInfoBySources(['tokimeki']) is called", async () => {
     vi.mocked(lookupTokimekiAtmosphereByDomain).mockResolvedValueOnce({
       found: true,
       data: {
@@ -146,7 +146,7 @@ describe("atstore lookup", () => {
       },
     });
 
-    const result = await lookupAppInfoBySource("tokimeki", "toki.example", "oauth", false);
+    const result = await lookupAppInfoBySources(["tokimeki"], "toki.example", "oauth", false);
     expect(fetchPinnedJson).not.toHaveBeenCalled();
     expect(result.found).toBe(true);
     expect(result.data).toMatchObject({
@@ -157,6 +157,68 @@ describe("atstore lookup", () => {
       categorySlugs: ["tools"],
       oauthClientId: null,
       externalUrl: "https://toki.example/",
+    });
+  });
+
+  it("merges TOKIMEKI text/icon with at-store OAuth/categories when both sources are enabled", async () => {
+    vi.mocked(fetchPinnedJson)
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          isStoreManaged: false,
+          listing: {
+            uri: "at://did:plc:abc123/fyi.atstore.listing.detail/skyblur",
+            name: "Skyblur",
+            tagline: "Post spoiler-protected content.",
+            description: "Full English description from at-store.",
+            iconUrl: "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:abc123/atstore@png",
+            externalUrl: "https://skyblur.uk/",
+            categorySlugs: ["apps/bluesky/moderation"],
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          clientMetadataUrl: "https://skyblur.uk/oauth-client-metadata.json",
+        },
+      });
+    vi.mocked(lookupTokimekiAtmosphereByDomain).mockResolvedValueOnce({
+      found: true,
+      data: {
+        uri: "at://did:plc:abc123/tech.tokimeki.atmosphere.service/rkey1",
+        name: "Skyblur",
+        description: "伏せ字をポストできます。",
+        fullDescription: "SkyblurはBlueskyの投稿を伏せ字にします。",
+        iconUrl: "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:abc123/tokimeki@jpeg",
+        localized: null,
+        categorySlugs: ["social"],
+        externalUrl: "https://skyblur.uk/ja",
+        verifiedByDeveloper: true,
+      },
+    });
+
+    const result = await lookupAppInfoBySources(["atstore", "tokimeki"], "skyblur.uk", "oauth");
+    expect(result).toEqual({
+      found: true,
+      data: {
+        uri: "at://did:plc:abc123/fyi.atstore.listing.detail/skyblur",
+        name: "Skyblur",
+        description: "伏せ字をポストできます。",
+        fullDescription: "SkyblurはBlueskyの投稿を伏せ字にします。",
+        iconUrl: "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:abc123/tokimeki@jpeg",
+        localized: {
+          en: {
+            name: "Skyblur",
+            description: "Post spoiler-protected content.",
+            fullDescription: "Full English description from at-store.",
+          },
+        },
+        publishedByDeveloper: true,
+        categorySlugs: ["apps/bluesky/moderation"],
+        oauthClientId: "https://skyblur.uk/oauth-client-metadata.json",
+        externalUrl: "https://skyblur.uk/",
+      },
     });
   });
 

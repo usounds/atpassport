@@ -36,22 +36,36 @@ describe('XRPC: net.atpassport.verify.update', () => {
     vi.mocked(updateVerifiedDomainInDb).mockResolvedValue({ domain, verifiedByDid: mockDid, status: 'approved', verifiedAt: '2026-12-29T00:00:00.000Z', method: 'oauth', isPublic: 'true' });
   });
 
-  it('switches appInfoSource to manual while preserving visible categories and external verifications', async () => {
+  it('switches appInfoSources to manual while preserving visible categories and external verifications', async () => {
     vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
     vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
       domain, verifiedByDid: mockDid, status: 'approved', verifiedAt: 'v1',
-      appInfoSource: 'atstore', atstoreCategorySlugs: ['tools'], atstoreDescription: 'Current',
+      appInfoSources: ['atstore'], atstoreCategorySlugs: ['tools'], atstoreDescription: 'Current',
       atstorePublishedByDeveloper: true, tokimekiVerifiedByDeveloper: true,
     });
     const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
-      method: 'POST', body: JSON.stringify({ domain, appInfoSource: 'manual' }),
+      method: 'POST', body: JSON.stringify({ domain, appInfoSources: ['manual'] }),
     }));
     expect(response.status).toBe(200);
     expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(domain, mockDid, undefined, {
-      appInfoSource: 'manual', categorySlugs: ['tools'], atstoreCategorySlugs: null, atstoreDescription: null,
+      appInfoSources: ['manual'], categorySlugs: ['tools'], atstoreCategorySlugs: null, atstoreDescription: null,
       atstoreFullDescription: null, atstoreIconUrl: null, atstoreLocalized: null,
       atstoreOAuthClientId: null, atstoreProfileCheckedAt: null, atstoreCategoriesCheckedAt: null,
     }, 'v1');
+  });
+
+  it('rejects empty appInfoSources or mixing manual with external sources', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      domain, verifiedByDid: mockDid, status: 'approved', verifiedAt: 'v1',
+    });
+    for (const bad of [[], ['manual', 'atstore']]) {
+      const res = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+        method: 'POST', body: JSON.stringify({ domain, appInfoSources: bad }),
+      }));
+      expect(res.status).toBe(400);
+    }
+    expect(updateVerifiedDomainInDb).not.toHaveBeenCalled();
   });
 
   it('should return 401 if unauthorized', async () => {
