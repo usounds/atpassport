@@ -24,6 +24,7 @@
       "type": "object",
       "required": ["domain"],
       "nullable": [
+        "appName",
         "privacyPolicyUrl",
         "termsOfServiceUrl",
         "oauthClientId",
@@ -35,6 +36,7 @@
       "properties": {
         "domain": { "type": "string" },
         "appInfoSources": { "type": "array", "items": { "type": "string", "knownValues": ["manual", "atstore", "tokimeki"] } },
+        "appName": { "type": "string" },
         "isPublic": { "type": "boolean" },
         "privacyPolicyUrl": { "type": "string" },
         "termsOfServiceUrl": { "type": "string" },

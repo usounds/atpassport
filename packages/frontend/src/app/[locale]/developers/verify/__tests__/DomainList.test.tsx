@@ -377,4 +377,50 @@ describe('DomainList', () => {
     expect(screen.getByLabelText('boarding_url_label')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'cancel' })).toBeDisabled();
   });
+
+  it('supports manual appName editing and 600-character descriptions, hiding appName when external sources are enabled', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+
+    render(
+      <DomainList
+        domains={[
+          {
+            ...sampleDomains[0],
+            appName: 'Initial Name',
+            manualAppName: 'Initial Name',
+            description: 'Short',
+          },
+        ]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+      />,
+    );
+
+    const appNameInput = screen.getByLabelText('app_name_label');
+    const descriptionInput = screen.getByLabelText('description_label');
+    expect(appNameInput).toHaveValue('Initial Name');
+    expect(screen.getByText('5 / 600')).toBeInTheDocument();
+
+    const longDesc = 'b'.repeat(250);
+    fireEvent.change(appNameInput, { target: { value: 'Updated App' } });
+    fireEvent.change(descriptionInput, { target: { value: longDesc } });
+    expect(screen.getByText('250 / 600')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'cancel' }));
+    expect(screen.getByLabelText('app_name_label')).toHaveValue('Initial Name');
+    expect(screen.getByLabelText('description_label')).toHaveValue('Short');
+
+    fireEvent.change(screen.getByLabelText('app_name_label'), { target: { value: 'Saved App' } });
+    fireEvent.change(screen.getByLabelText('description_label'), { target: { value: longDesc } });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => {
+      expect(onUpdateSettings).toHaveBeenCalledWith('alice.bsky.social', {
+        appName: 'Saved App',
+        description: longDesc,
+      });
+    });
+
+    fireEvent.click(screen.getByRole('switch', { name: 'app_info_external_toggle' }));
+    expect(screen.queryByLabelText('app_name_label')).not.toBeInTheDocument();
+  });
 });

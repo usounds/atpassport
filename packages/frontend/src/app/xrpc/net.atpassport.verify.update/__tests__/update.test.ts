@@ -362,4 +362,62 @@ describe('XRPC: net.atpassport.verify.update', () => {
       '2026-01-01T00:00:00.000Z',
     );
   });
+
+  it('sanitizes and saves manual appName, clears on null/empty, and allows descriptions up to 600 chars', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      domain,
+      verifiedByDid: mockDid,
+      status: 'approved',
+      verifiedAt: '2026-01-01T00:00:00.000Z',
+      method: 'oauth',
+    });
+
+    const longDescription = 'a'.repeat(420);
+    const saveRes = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain,
+        appName: '  My\u202E App Name  ',
+        description: longDescription,
+      }),
+    }));
+    expect(saveRes.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenLastCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      {
+        appName: 'My App Name',
+        description: longDescription,
+      },
+      '2026-01-01T00:00:00.000Z',
+    );
+
+    const clearRes = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({ domain, appName: null }),
+    }));
+    expect(clearRes.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenLastCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      { appName: null },
+      '2026-01-01T00:00:00.000Z',
+    );
+
+    const emptyRes = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({ domain, appName: '   ' }),
+    }));
+    expect(emptyRes.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenLastCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      { appName: null },
+      '2026-01-01T00:00:00.000Z',
+    );
+  });
 });

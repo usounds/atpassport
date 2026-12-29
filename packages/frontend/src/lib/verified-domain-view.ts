@@ -17,6 +17,7 @@ export function toVerifiedDomainView(d: VerifiedDomain): NetAtpassportVerifyList
     ...(d.termsOfServiceUrl ? { termsOfServiceUrl: d.termsOfServiceUrl as NetAtpassportVerifyList.Domain['termsOfServiceUrl'] } : {}),
     ...(d.oauthClientId ? { oauthClientId: d.oauthClientId as NetAtpassportVerifyList.Domain['oauthClientId'] } : {}),
     ...(display.appName ? { appName: display.appName } : {}),
+    ...(d.appName ? { manualAppName: d.appName } : {}),
     ...(d.appUrl ? { appUrl: d.appUrl as NetAtpassportVerifyList.Domain['appUrl'] } : {}),
     ...(d.description ? { description: d.description } : {}),
     ...(d.atstoreOAuthClientId ? { atstoreOAuthManaged: true } : {}),

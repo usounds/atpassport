@@ -26,13 +26,13 @@ const _domainSchema = /*#__PURE__*/ v.object({
     /*#__PURE__*/ v.array(/*#__PURE__*/ v.string()),
   ),
   /**
-   * @maxLength 640
-   * @maxGraphemes 160
+   * @maxLength 2400
+   * @maxGraphemes 600
    */
   description: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.constrain(/*#__PURE__*/ v.string(), [
-      /*#__PURE__*/ v.stringLength(0, 640),
-      /*#__PURE__*/ v.stringGraphemes(0, 160),
+      /*#__PURE__*/ v.stringLength(0, 2400),
+      /*#__PURE__*/ v.stringGraphemes(0, 600),
     ]),
   ),
   domain: /*#__PURE__*/ v.actorIdentifierString(),
@@ -41,6 +41,7 @@ const _domainSchema = /*#__PURE__*/ v.object({
   ),
   externalAppInfoStale: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.boolean()),
   isPublic: /*#__PURE__*/ v.boolean(),
+  manualAppName: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.string()),
   metadataSyncedAt: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.datetimeString()),
   method: /*#__PURE__*/ v.string<"file" | "oauth" | (string & {})>(),
   oauthClientId: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.genericUriString()),

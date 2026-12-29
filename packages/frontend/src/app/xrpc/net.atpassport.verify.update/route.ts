@@ -21,9 +21,11 @@ import { toVerifiedDomainView } from '@/lib/verified-domain-view';
 import {
   DOMAIN_CATEGORIES,
   fetchAndValidateOAuthClientMetadata,
+  MAX_APP_NAME_LENGTH,
   MAX_DESCRIPTION_LENGTH,
   normalizeVerifiedDomainUrl,
   sanitizeMultilineText,
+  sanitizePlainText,
   type DomainCategory,
 } from '@/lib/oauth-client-metadata-fetch';
 
@@ -119,6 +121,17 @@ export async function POST(request: Request) {
       metadata.privacyPolicyUrl = syncResult.metadata.privacyPolicyUrl;
       metadata.termsOfServiceUrl = syncResult.metadata.termsOfServiceUrl;
       metadata.metadataSyncedAt = syncResult.metadata.metadataSyncedAt;
+    }
+
+    if (body.appName !== undefined && !shouldSyncOAuth) {
+      if (body.appName === null) {
+        metadata.appName = null;
+      } else if (typeof body.appName === 'string') {
+        const sanitized = sanitizePlainText(body.appName, MAX_APP_NAME_LENGTH);
+        metadata.appName = sanitized || null;
+      } else {
+        return NextResponse.json({ success: false, error: 'invalid_request' }, { status: 400 });
+      }
     }
 
     // Policy URLs are read-only while synced with oauthClientId (unless cleared)

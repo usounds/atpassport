@@ -659,6 +659,7 @@ export function DeveloperPortal({
       const input: NetAtpassportVerifyUpdate.Input = {
         domain,
         ...(patch.appInfoSources !== undefined ? { appInfoSources: patch.appInfoSources } : {}),
+        ...(patch.appName !== undefined ? { appName: patch.appName } : {}),
         ...(patch.isPublic !== undefined ? { isPublic: patch.isPublic } : {}),
         ...(patch.privacyPolicyUrl !== undefined ? { privacyPolicyUrl: patch.privacyPolicyUrl } : {}),
         ...(patch.termsOfServiceUrl !== undefined ? { termsOfServiceUrl: patch.termsOfServiceUrl } : {}),

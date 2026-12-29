@@ -35,9 +35,11 @@ import { useTranslations } from 'next-intl';
 import { CustomBadge } from '@/components/CustomBadge';
 import { NetAtpassportVerifyList } from '@/lexicons/index';
 import { categoryPathLabel, getCategorySlugs, normalizeCategorySlugs } from '@/lib/atstore-category-types';
+import { MAX_APP_NAME_LENGTH, MAX_DESCRIPTION_LENGTH } from '@/lib/oauth-client-metadata-fetch';
 
 export interface DomainSettingsPatch {
   appInfoSources?: AppInfoSource[];
+  appName?: string | null;
   isPublic?: boolean;
   privacyPolicyUrl?: string | null;
   termsOfServiceUrl?: string | null;
@@ -62,8 +64,6 @@ interface DomainListProps {
   selectedDomainName?: string | null;
   onSelectDomain?: (domain: string) => void;
 }
-
-const MAX_DESCRIPTION_LENGTH = 160;
 
 function SettingsSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -104,6 +104,7 @@ function DomainSettingsPanel({
   const savedManualCategorySlugs = Array.isArray(domain.categorySlugs)
     ? normalizeCategorySlugs(domain.categorySlugs)
     : normalizeCategorySlugs([domain.category]);
+  const savedManualAppName = domain.manualAppName ?? (savedExternal.length === 0 ? (domain.appName ?? '') : '');
 
   const [checkingSource, setCheckingSource] = useState(false);
   const [externalEnabled, setExternalEnabled] = useState(savedExternal.length > 0);
@@ -112,6 +113,7 @@ function DomainSettingsPanel({
   const [sourceValidationError, setSourceValidationError] = useState<string | null>(null);
   const [isPublic, setIsPublic] = useState(!!domain.isPublic);
   const [boardingEnabled, setBoardingEnabled] = useState(Boolean(domain.boardingUrl));
+  const [appName, setAppName] = useState(savedManualAppName);
   const [privacyPolicyUrl, setPrivacyPolicyUrl] = useState(domain.privacyPolicyUrl ?? '');
   const [termsOfServiceUrl, setTermsOfServiceUrl] = useState(domain.termsOfServiceUrl ?? '');
   const [oauthClientId, setOauthClientId] = useState(domain.oauthClientId ?? '');
@@ -128,6 +130,7 @@ function DomainSettingsPanel({
     setSourceValidationError(null);
     setIsPublic(!!domain.isPublic);
     setBoardingEnabled(Boolean(domain.boardingUrl));
+    setAppName(savedManualAppName);
     setPrivacyPolicyUrl(domain.privacyPolicyUrl ?? '');
     setTermsOfServiceUrl(domain.termsOfServiceUrl ?? '');
     setOauthClientId(domain.oauthClientId ?? '');
@@ -153,6 +156,9 @@ function DomainSettingsPanel({
 
     const nextOauthClientId = toChangedNullableUpdate(oauthClientId, domain.oauthClientId);
     if (nextOauthClientId !== undefined) patch.oauthClientId = nextOauthClientId;
+
+    const nextAppName = toChangedNullableUpdate(appName, savedManualAppName);
+    if (nextAppName !== undefined) patch.appName = nextAppName;
 
     const nextDescription = toChangedNullableUpdate(description, domain.description);
     if (nextDescription !== undefined) patch.description = nextDescription;
@@ -274,6 +280,17 @@ function DomainSettingsPanel({
             />
           )}
           {showManualDirectoryFields && (
+            <TextInput
+              label={t('app_name_label')}
+              description={`${appName.length} / ${MAX_APP_NAME_LENGTH}`}
+              placeholder={t('app_name_placeholder')}
+              value={appName}
+              disabled={loading}
+              onChange={(event) => setAppName(event.currentTarget.value.slice(0, MAX_APP_NAME_LENGTH))}
+              maxLength={MAX_APP_NAME_LENGTH}
+            />
+          )}
+          {showManualDirectoryFields && (
             <Textarea
               label={t('description_label')}
               description={`${description.length} / ${MAX_DESCRIPTION_LENGTH}`}
@@ -283,8 +300,8 @@ function DomainSettingsPanel({
               onChange={(event) => setDescription(event.currentTarget.value.slice(0, MAX_DESCRIPTION_LENGTH))}
               maxLength={MAX_DESCRIPTION_LENGTH}
               autosize
-              minRows={2}
-              maxRows={4}
+              minRows={3}
+              maxRows={8}
             />
           )}
           {showManualDirectoryFields && (
