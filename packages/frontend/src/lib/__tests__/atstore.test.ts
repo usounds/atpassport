@@ -88,6 +88,27 @@ describe("atstore lookup", () => {
     });
   });
 
+  it("resolves search results without externalUrl using the listing detail response", async () => {
+    const uri = "at://did:plc:abc123/fyi.atstore.listing.detail/skyblur";
+    const listing = { uri, name: "Skyblur", tagline: "Spoiler protection", categorySlug: "apps/bluesky/moderation" };
+    vi.mocked(fetchPinnedJson)
+      .mockResolvedValueOnce({ ok: false, error: "unreachable_url", message: "404" })
+      .mockResolvedValueOnce({ ok: true, data: { listings: [listing] } })
+      .mockResolvedValueOnce({ ok: true, data: { listing, externalUrl: "https://skyblur.uk/" } })
+      .mockResolvedValueOnce({ ok: true, data: { clientMetadataUrl: "https://skyblur.uk/oauth-client-metadata.json" } });
+
+    expect(await lookupAtStoreByDomain("skyblur.uk")).toMatchObject({
+      found: true,
+      data: {
+        name: "Skyblur",
+        description: "Spoiler protection",
+        externalUrl: "https://skyblur.uk/",
+        oauthClientId: "https://skyblur.uk/oauth-client-metadata.json",
+      },
+    });
+    expect(fetchPinnedJson).toHaveBeenNthCalledWith(3, expect.stringContaining(`getListing?uri=${encodeURIComponent(uri)}`), expect.anything());
+  });
+
   it("returns found: false safely when at-store is unreachable", async () => {
     vi.mocked(fetchPinnedJson)
       .mockResolvedValueOnce({ ok: false, error: "connection_failed", message: "timeout" })

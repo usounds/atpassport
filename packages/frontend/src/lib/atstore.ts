@@ -23,6 +23,7 @@ const atStoreListingSchema = z.object({
 
 const atStoreGetListingResponseSchema = z.object({
   listing: atStoreListingSchema.optional(),
+  externalUrl: z.string().optional(),
 }).passthrough();
 
 const atStoreSearchResponseSchema = z.object({
@@ -93,7 +94,10 @@ function inferCategory(listing: AtStoreListing): DomainCategory | null {
 function extractListingFromGetResponse(data: unknown): AtStoreListing | null {
   const wrapped = atStoreGetListingResponseSchema.safeParse(data);
   if (wrapped.success && wrapped.data.listing) {
-    return wrapped.data.listing;
+    return {
+      ...wrapped.data.listing,
+      externalUrl: wrapped.data.externalUrl ?? wrapped.data.listing.externalUrl,
+    };
   }
   const direct = atStoreListingSchema.safeParse(data);
   if (direct.success && (direct.data.externalUrl || direct.data.uri || direct.data.name)) {
@@ -138,9 +142,20 @@ export async function lookupAtStoreByDomain(
         ? (parsedSearch.data.listings ?? parsedSearch.data.items ?? [])
         : [];
       for (const candidate of candidates) {
-        const validExternal = isExternalUrlAllowed(candidate.externalUrl, lowerDomain, method);
+        let listing = candidate;
+        if (!listing.externalUrl && listing.uri?.startsWith("at://")) {
+          const detail = await fetchPinnedJson(
+            `${ATSTORE_XRPC_BASE}/fyi.atstore.directory.getListing?uri=${encodeURIComponent(listing.uri)}`,
+            { timeoutMs: 5000 },
+          );
+          if (!detail.ok) continue;
+          const resolved = extractListingFromGetResponse(detail.data);
+          if (!resolved) continue;
+          listing = resolved;
+        }
+        const validExternal = isExternalUrlAllowed(listing.externalUrl, lowerDomain, method);
         if (validExternal) {
-          matchedListing = candidate;
+          matchedListing = listing;
           matchedExternalUrl = validExternal;
           break;
         }

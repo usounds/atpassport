@@ -96,26 +96,47 @@ describe('DomainList', () => {
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
-    // Clearing a previously-set field sends null only for that field
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
-    });
-    fireEvent.click(await screen.findByText('fedcm_settings'));
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    onUpdateSettings.mockResolvedValueOnce(true);
-    fireEvent.change(screen.getByLabelText('terms_of_service_url'), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'save' }));
-    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledTimes(4));
-    expect(onUpdateSettings).toHaveBeenNthCalledWith(4, 'alice.bsky.social', {
-      isPublic: true,
-      termsOfServiceUrl: null,
-    });
-
     // Open menu for second domain and withdraw
     await act(async () => {
       fireEvent.click(screen.getByLabelText('settings · app.example.com'));
     });
     fireEvent.click(await screen.findByText('cancel_verification'));
     expect(onWithdraw).toHaveBeenCalledWith('app.example.com');
+  });
+
+  it('sends null only for the cleared field and skips saving when nothing changed', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+
+    render(
+      <DomainList
+        domains={sampleDomains}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+      />,
+    );
+
+    // Save without changing anything -> closes without calling onUpdateSettings
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
+    });
+    fireEvent.click(await screen.findByText('fedcm_settings'));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(onUpdateSettings).not.toHaveBeenCalled();
+
+    // Clear only termsOfServiceUrl -> sends null only for termsOfServiceUrl
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
+    });
+    fireEvent.click(await screen.findByText('fedcm_settings'));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('terms_of_service_url'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledTimes(1));
+    expect(onUpdateSettings).toHaveBeenCalledWith('alice.bsky.social', {
+      isPublic: true,
+      termsOfServiceUrl: null,
+    });
   });
 });

@@ -337,7 +337,7 @@ test.describe('Rich Directory & Boarding Gate E2E', () => {
           data: {
             description: 'Loaded from at-store',
             category: 'tools',
-            clientMetadataUrl: 'https://test.bsky.social/client-metadata.json',
+            oauthClientId: 'https://test.bsky.social/client-metadata.json',
           },
         }),
       });

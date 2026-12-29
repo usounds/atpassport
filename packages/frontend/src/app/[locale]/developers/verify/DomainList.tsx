@@ -168,7 +168,7 @@ export function DomainList({ domains, onWithdraw, onUpdateSettings, loading, lis
         data?: {
           description?: string | null;
           category?: string | null;
-          clientMetadataUrl?: string | null;
+          oauthClientId?: string | null;
         } | null;
       };
 
@@ -181,8 +181,8 @@ export function DomainList({ domains, onWithdraw, onUpdateSettings, loading, lis
         return;
       }
 
-      if (payload.data.clientMetadataUrl) {
-        setOauthClientId(payload.data.clientMetadataUrl);
+      if (payload.data.oauthClientId) {
+        setOauthClientId(payload.data.oauthClientId);
       }
       if (payload.data.description) {
         setDescription(payload.data.description.slice(0, MAX_DESCRIPTION_LENGTH));
