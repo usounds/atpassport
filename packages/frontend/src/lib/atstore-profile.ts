@@ -1,23 +1,43 @@
 import { getExternalAppInfoSources } from './app-info-source';
 import { UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { db, VERIFIED_DOMAINS_TABLE_NAME } from './db';
-import { lookupAppInfoBySources } from './atstore';
+import { lookupAppInfoBySources, type AtStoreLookupData } from './atstore';
 import { fetchAndValidateOAuthClientMetadata } from './oauth-client-metadata-fetch';
 import type { VerifiedDomain } from './security';
 
 const TTL = 24 * 60 * 60 * 1000;
 const pending = new Map<string, Promise<VerifiedDomain>>();
 
-export function isProfileStale(domain: VerifiedDomain) {
+function isExternalStale(domain: VerifiedDomain): boolean {
   const sources = getExternalAppInfoSources(domain);
+  const sourcesKey = sources.join(',');
   return (
     sources.length > 0 &&
-    (Date.now() - (domain.atstoreProfileCheckedAt ?? 0) >= TTL ||
+    (domain.atstoreProfileSourcesKey !== sourcesKey ||
+      Date.now() - (domain.atstoreProfileCheckedAt ?? 0) >= TTL ||
       domain.atstoreIconUrl === undefined ||
       domain.atstoreFullDescription === undefined ||
       domain.atstoreLocalized === undefined ||
-      (sources.includes('atstore') && domain.atstorePublishedByDeveloper === undefined))
+      (sources.includes('atstore') &&
+        (domain.atstorePublishedByDeveloper === undefined || domain.atstoreOAuthClientId === undefined)))
   );
+}
+
+function isManualOAuthStale(domain: VerifiedDomain): boolean {
+  if (!domain.oauthClientId) return false;
+  const syncedAt = domain.metadataSyncedAt ? Date.parse(domain.metadataSyncedAt) : NaN;
+  return !Number.isFinite(syncedAt) || Date.now() - syncedAt >= TTL;
+}
+
+function isAtStoreOAuthStale(domain: VerifiedDomain): boolean {
+  const sources = getExternalAppInfoSources(domain);
+  if (!sources.includes('atstore') || !domain.atstoreOAuthClientId) return false;
+  const syncedAt = domain.atstoreOAuthSyncedAt ? Date.parse(domain.atstoreOAuthSyncedAt) : NaN;
+  return !Number.isFinite(syncedAt) || Date.now() - syncedAt >= TTL;
+}
+
+export function isProfileStale(domain: VerifiedDomain) {
+  return isExternalStale(domain) || isManualOAuthStale(domain) || isAtStoreOAuthStale(domain);
 }
 
 export function refreshProfile(domain: VerifiedDomain): Promise<VerifiedDomain> {
@@ -32,47 +52,81 @@ export function refreshProfile(domain: VerifiedDomain): Promise<VerifiedDomain> 
 
 async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
   const sources = getExternalAppInfoSources(domain);
-  if (sources.length === 0) return domain;
+  const sourcesKey = sources.join(',');
+  const externalStale = isExternalStale(domain);
+  const manualOAuthStale = isManualOAuthStale(domain);
+  const atstoreOAuthStale = isAtStoreOAuthStale(domain);
+  if (!externalStale && !manualOAuthStale && !atstoreOAuthStale) return domain;
+
   const method = domain.method ?? 'oauth';
-  const { data, unavailable } = await lookupAppInfoBySources(sources, domain.domain, method);
-  if (unavailable) return domain;
+  let data: AtStoreLookupData | null = null;
   const now = Date.now();
-  const patch: Partial<VerifiedDomain> = { atstoreProfileCheckedAt: now };
-  if (data) {
-    if (data.name && !domain.oauthClientId) patch.appName = data.name;
-    patch.atstoreCategoriesCheckedAt = now;
-    patch.atstoreCategorySlugs = data.categorySlugs;
-    patch.atstoreIconUrl = data.iconUrl ?? null;
-    patch.atstoreFullDescription = data.fullDescription ?? null;
-    patch.atstoreLocalized = data.localized ?? null;
-    if (sources.includes('atstore')) {
-      patch.atstorePublishedByDeveloper = data.publishedByDeveloper ?? null;
-    }
-    if (data.description && (!domain.description || domain.description === domain.atstoreDescription || domain.description === data.description)) {
-      patch.description = patch.atstoreDescription = data.description;
-    }
-  } else {
-    if (domain.atstoreIconUrl === undefined) patch.atstoreIconUrl = null;
-    if (domain.atstoreFullDescription === undefined) patch.atstoreFullDescription = null;
-    if (domain.atstoreLocalized === undefined) patch.atstoreLocalized = null;
-    if (sources.includes('atstore') && domain.atstorePublishedByDeveloper === undefined) {
-      patch.atstorePublishedByDeveloper = null;
+  const nextCheckedAt = Math.max(now, (domain.atstoreProfileCheckedAt ?? 0) + 1);
+  const patch: Partial<VerifiedDomain> = { atstoreProfileCheckedAt: nextCheckedAt };
+
+  if (externalStale) {
+    const res = await lookupAppInfoBySources(sources, domain.domain, method);
+    if (res.unavailable) return domain;
+    data = res.data;
+    patch.atstoreProfileSourcesKey = sourcesKey;
+    if (data) {
+      patch.atstoreCategoriesCheckedAt = now;
+      patch.atstoreCategorySlugs = data.categorySlugs;
+      patch.atstoreAppName = data.name ?? null;
+      patch.atstoreAppUrl = data.externalUrl ?? null;
+      patch.atstoreIconUrl = data.iconUrl ?? null;
+      patch.atstoreFullDescription = data.fullDescription ?? null;
+      patch.atstoreLocalized = data.localized ?? null;
+      if (data.description) patch.atstoreDescription = data.description;
+      if (sources.includes('atstore')) {
+        patch.atstorePublishedByDeveloper = data.publishedByDeveloper ?? null;
+        patch.atstoreOAuthClientId = data.oauthClientId ?? null;
+      }
+    } else {
+      if (domain.atstoreIconUrl === undefined) patch.atstoreIconUrl = null;
+      if (domain.atstoreFullDescription === undefined) patch.atstoreFullDescription = null;
+      if (domain.atstoreLocalized === undefined) patch.atstoreLocalized = null;
+      if (sources.includes('atstore')) {
+        if (domain.atstorePublishedByDeveloper === undefined) patch.atstorePublishedByDeveloper = null;
+        patch.atstoreOAuthClientId = null;
+      }
     }
   }
-  const managed = domain.oauthClientId && domain.oauthClientId === domain.atstoreOAuthClientId;
-  const hasManualLinks = !domain.oauthClientId && (domain.privacyPolicyUrl || domain.termsOfServiceUrl);
-  const clientId = managed ? data?.oauthClientId ?? domain.oauthClientId : domain.oauthClientId ?? data?.oauthClientId;
-  if (clientId && !hasManualLinks) {
-    const result = await fetchAndValidateOAuthClientMetadata(clientId, domain.domain, method);
+
+  if (sources.includes('atstore')) {
+    const targetAtStoreClientId = externalStale
+      ? (data?.oauthClientId ?? null)
+      : (domain.atstoreOAuthClientId ?? null);
+    if (targetAtStoreClientId && (targetAtStoreClientId !== domain.atstoreOAuthClientId || atstoreOAuthStale)) {
+      const result = await fetchAndValidateOAuthClientMetadata(targetAtStoreClientId, domain.domain, method);
+      if (result.ok) {
+        patch.atstoreOAuthClientId = result.metadata.oauthClientId;
+        patch.atstoreAppName = result.metadata.appName ?? data?.name ?? domain.atstoreAppName ?? null;
+        patch.atstoreAppUrl = result.metadata.appUrl ?? data?.externalUrl ?? domain.atstoreAppUrl ?? null;
+        patch.atstorePrivacyPolicyUrl = result.metadata.privacyPolicyUrl;
+        patch.atstoreTermsOfServiceUrl = result.metadata.termsOfServiceUrl;
+        patch.atstoreOAuthSyncedAt = result.metadata.metadataSyncedAt;
+      } else {
+        // Retry failed metadata sooner without removing the last valid links.
+        patch.atstoreProfileCheckedAt = now - TTL + 5 * 60 * 1000;
+      }
+    } else if (externalStale && !targetAtStoreClientId) {
+      patch.atstoreOAuthClientId = null;
+      patch.atstorePrivacyPolicyUrl = null;
+      patch.atstoreTermsOfServiceUrl = null;
+      patch.atstoreOAuthSyncedAt = null;
+    }
+  }
+
+  if (manualOAuthStale) {
+    const result = await fetchAndValidateOAuthClientMetadata(domain.oauthClientId!, domain.domain, method);
     if (result.ok) {
       Object.assign(patch, result.metadata);
-      if (!result.metadata.appName && data?.name) patch.appName = data.name;
-      if (clientId === data?.oauthClientId) patch.atstoreOAuthClientId = result.metadata.oauthClientId;
     } else {
-      // Retry failed metadata sooner without removing the last valid links.
       patch.atstoreProfileCheckedAt = now - TTL + 5 * 60 * 1000;
     }
   }
+
   const names: Record<string, string> = { '#owner': 'verifiedByDid', '#version': 'verifiedAt' };
   const values: Record<string, unknown> = { ':expectedDid': domain.verifiedByDid, ':expectedVerifiedAt': domain.verifiedAt };
   const assignments = Object.entries(patch).map(([field, value]) => {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@/test/utils';
+import { render, screen, fireEvent, waitFor, act, within } from '@/test/utils';
 import { DeveloperPortal } from '../DeveloperPortal';
 import { getStoredSession, listStoredSessions, deleteStoredSession, createAuthorizationUrl } from '@atcute/oauth-browser-client';
 import { resolveHandle } from '@/lib/actions';
@@ -111,10 +111,10 @@ describe('DeveloperPortal', () => {
     expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ color: 'red' }));
 
     fireEvent.click(screen.getByRole('button', { name: /Skip Login/i }));
-    expect(await screen.findByText('test.bsky.social')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'test.bsky.social' })).toBeInTheDocument();
 
-    // Switch to New Domain tab and attempt file verify with invalid domain
-    fireEvent.click(screen.getByRole('tab', { name: 'new_domain_tab' }));
+    // Switch to New App Registration view and attempt file verify with invalid domain
+    fireEvent.click(screen.getByRole('button', { name: 'new_app_registration' }));
     fireEvent.click(await screen.findByRole('button', { name: /method_file/i }));
     fireEvent.change(screen.getByLabelText(/domain_to_verify/i), { target: { value: 'bad domain!' } });
     fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
@@ -141,15 +141,12 @@ describe('DeveloperPortal', () => {
     const refresh = Promise.withResolvers<unknown>();
     clientGetMock.mockReturnValueOnce(refresh.promise);
     fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
-    expect(await screen.findByText('valid.example')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'valid.example' })).toBeInTheDocument();
 
     await waitFor(() => expect(clientGetMock).toHaveBeenCalledWith('net.atpassport.verify.list', { params: { refreshDomain: 'valid.example' } }));
 
-    // Update settings (invalid_policy_url error, then success)
+    // Update settings (invalid_policy_url error, then success) directly in the right pane
     clientPostMock.mockRejectedValueOnce({ kind: 'net.atpassport.verify.update#invalid_policy_url' });
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText('settings · valid.example'));
-    });
     fireEvent.click(await screen.findByRole('switch', { name: 'list_in_directory' }));
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => {
@@ -163,8 +160,7 @@ describe('DeveloperPortal', () => {
       },
     });
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    fireEvent.click(screen.getByLabelText('settings · valid.example'));
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'list_in_directory' })).not.toBeChecked());
 
     // Save boarding settings from the authoritative update response without reading the eventually consistent index.
     const listCalls = clientGetMock.mock.calls.length;
@@ -172,18 +168,18 @@ describe('DeveloperPortal', () => {
       domain: 'valid.example', isPublic: false, method: 'file', status: 'approved',
       verifiedAt: '2026-12-29T00:00:00Z', boardingUrl: 'https://valid.example/callback', boardingMode: 'postmessage',
     } } });
+    fireEvent.click(await screen.findByRole('switch', { name: 'boarding_enable_toggle' }));
     fireEvent.change(await screen.findByLabelText('boarding_url_label'), { target: { value: 'https://valid.example/callback' } });
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
-    await waitFor(() => expect(screen.getByText('boarding_configured')).toBeInTheDocument());
+    const sidebarNav = within(screen.getByRole('navigation', { name: 'dashboard_tab' }));
+    await waitFor(() => expect(sidebarNav.getByText('boarding_enabled_badge')).toBeInTheDocument());
     expect(clientGetMock).toHaveBeenCalledTimes(listCalls);
     await act(async () => {
       refresh.resolve({ data: { domains: [{ domain: 'valid.example', appName: 'Stale app' }] } });
       await refresh.promise;
     });
     expect(screen.queryByText('Stale app')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText('settings · valid.example'));
-    expect(await screen.findByLabelText('boarding_url_label')).toHaveValue('https://valid.example/callback');
-    fireEvent.click(screen.getByRole('button', { name: 'cancel' }));
+    expect(screen.getByLabelText('boarding_url_label')).toHaveValue('https://valid.example/callback');
 
     // Withdraw domain
     clientPostMock.mockResolvedValueOnce({ data: {} });
@@ -210,7 +206,7 @@ describe('DeveloperPortal', () => {
     await waitFor(() => expect(screen.getByText('Alice')).toBeInTheDocument());
 
     // OAuth verify flow
-    fireEvent.click(screen.getByRole('tab', { name: 'new_domain_tab' }));
+    fireEvent.click(screen.getByRole('button', { name: 'new_app_registration' }));
     fireEvent.click(await screen.findByRole('button', { name: /method_oauth/i }));
     clientPostMock.mockResolvedValueOnce({ data: { success: true } });
     clientGetMock.mockResolvedValueOnce({
@@ -219,7 +215,7 @@ describe('DeveloperPortal', () => {
       },
     });
     fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
-    expect(await screen.findByText('alice.example')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'alice.example' })).toBeInTheDocument();
 
     // 401 on withdraw triggers logout
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});

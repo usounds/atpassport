@@ -33,7 +33,13 @@ export interface VerifiedDomain {
   categorySlugs?: string[] | null;
   appInfoSources?: AppInfoSource[];
   atstoreProfileCheckedAt?: number;
-  atstoreOAuthClientId?: string;
+  atstoreProfileSourcesKey?: string | null;
+  atstoreOAuthClientId?: string | null;
+  atstoreOAuthSyncedAt?: string | null;
+  atstoreAppName?: string | null;
+  atstoreAppUrl?: string | null;
+  atstorePrivacyPolicyUrl?: string | null;
+  atstoreTermsOfServiceUrl?: string | null;
   atstoreDescription?: string | null;
   atstoreFullDescription?: string | null;
   atstoreIconUrl?: string | null;
@@ -51,8 +57,13 @@ export interface VerifiedDomain {
 export interface VerifiedDomainMetadata {
   appInfoSources?: AppInfoSource[];
   atstoreProfileCheckedAt?: number | null;
+  atstoreProfileSourcesKey?: string | null;
   atstoreCategoriesCheckedAt?: number | null;
   atstoreCategorySlugs?: string[] | null;
+  atstoreAppName?: string | null;
+  atstoreAppUrl?: string | null;
+  atstorePrivacyPolicyUrl?: string | null;
+  atstoreTermsOfServiceUrl?: string | null;
   atstoreDescription?: string | null;
   atstoreFullDescription?: string | null;
   atstoreIconUrl?: string | null;
@@ -61,6 +72,7 @@ export interface VerifiedDomainMetadata {
   tokimekiVerifiedByDeveloper?: boolean | null;
   externalVerificationsCheckedAt?: number | null;
   atstoreOAuthClientId?: string | null;
+  atstoreOAuthSyncedAt?: string | null;
   privacyPolicyUrl?: string | null;
   termsOfServiceUrl?: string | null;
   oauthClientId?: string | null;
@@ -189,8 +201,13 @@ export async function verifyDomainInDb(
 const METADATA_FIELDS = [
   "appInfoSources",
   "atstoreProfileCheckedAt",
+  "atstoreProfileSourcesKey",
   "atstoreCategoriesCheckedAt",
   "atstoreCategorySlugs",
+  "atstoreAppName",
+  "atstoreAppUrl",
+  "atstorePrivacyPolicyUrl",
+  "atstoreTermsOfServiceUrl",
   "atstoreDescription",
   "atstoreFullDescription",
   "atstoreIconUrl",
@@ -199,6 +216,7 @@ const METADATA_FIELDS = [
   "tokimekiVerifiedByDeveloper",
   "externalVerificationsCheckedAt",
   "atstoreOAuthClientId",
+  "atstoreOAuthSyncedAt",
   "privacyPolicyUrl",
   "termsOfServiceUrl",
   "oauthClientId",

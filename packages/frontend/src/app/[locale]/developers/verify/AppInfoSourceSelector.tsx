@@ -15,6 +15,7 @@ type Props = {
   validationError?: string | null;
   onExternalEnabledChange: (enabled: boolean) => void;
   onSelectedSourcesChange: (sources: ExternalAppInfoSource[]) => void;
+  onAtStoreOAuthAvailability?: (hasOAuth: boolean) => void;
   onChecking: (checking: boolean) => void;
 };
 
@@ -36,6 +37,7 @@ export function AppInfoSourceSelector({
   validationError,
   onExternalEnabledChange,
   onSelectedSourcesChange,
+  onAtStoreOAuthAvailability,
   onChecking,
 }: Props) {
   const t = useTranslations('Developers');
@@ -48,12 +50,11 @@ export function AppInfoSourceSelector({
     selectedRef.current = selectedSources;
   }, [selectedSources]);
 
-  const notifyChecking = useCallback(
-    (nextMap: Partial<Record<ExternalAppInfoSource, boolean>>) => {
-      onChecking(Object.values(nextMap).some(Boolean));
-    },
-    [onChecking],
-  );
+  const anyChecking = Object.values(checkingMap).some(Boolean);
+
+  useEffect(() => {
+    onChecking(anyChecking);
+  }, [anyChecking, onChecking]);
 
   const abortAll = useCallback(() => {
     for (const source of EXTERNAL_APP_INFO_SOURCES) {
@@ -64,18 +65,19 @@ export function AppInfoSourceSelector({
       }
     }
     setCheckingMap({});
-    onChecking(false);
-  }, [onChecking]);
+  }, []);
 
   useEffect(() => () => {
     abortAll();
-  }, [abortAll]);
+    onChecking(false);
+  }, [abortAll, onChecking]);
 
   const handleToggleExternal = (checked: boolean) => {
     setErrors({});
     if (!checked) {
       abortAll();
       onSelectedSourcesChange([]);
+      onAtStoreOAuthAvailability?.(false);
     }
     onExternalEnabledChange(checked);
   };
@@ -88,25 +90,20 @@ export function AppInfoSourceSelector({
         controller.abort();
         delete requestsRef.current[source];
       }
-      setCheckingMap((prev) => {
-        const next = { ...prev, [source]: false };
-        notifyChecking(next);
-        return next;
-      });
+      setCheckingMap((prev) => ({ ...prev, [source]: false }));
       const nextSources = selectedRef.current.filter((item) => item !== source);
       selectedRef.current = nextSources;
       onSelectedSourcesChange(nextSources);
+      if (source === 'atstore') {
+        onAtStoreOAuthAvailability?.(false);
+      }
       return;
     }
 
     if (requestsRef.current[source]) return;
     const controller = new AbortController();
     requestsRef.current[source] = controller;
-    setCheckingMap((prev) => {
-      const next = { ...prev, [source]: true };
-      notifyChecking(next);
-      return next;
-    });
+    setCheckingMap((prev) => ({ ...prev, [source]: true }));
     const timer = setTimeout(() => controller.abort(), 15000);
     const label = sourceLabel(source);
     try {
@@ -123,6 +120,9 @@ export function AppInfoSourceSelector({
         const nextSources = EXTERNAL_APP_INFO_SOURCES.filter((item) => nextSet.has(item));
         selectedRef.current = nextSources;
         onSelectedSourcesChange(nextSources);
+        if (source === 'atstore') {
+          onAtStoreOAuthAvailability?.(result.hasOAuth === true);
+        }
       } else if (response.status === 429) {
         setErrors((prev) => ({ ...prev, [source]: { key: 'rate_limited' } }));
       } else if (response.status === 400) {
@@ -140,16 +140,10 @@ export function AppInfoSourceSelector({
       clearTimeout(timer);
       if (requestsRef.current[source] === controller) {
         delete requestsRef.current[source];
-        setCheckingMap((prev) => {
-          const next = { ...prev, [source]: false };
-          notifyChecking(next);
-          return next;
-        });
+        setCheckingMap((prev) => ({ ...prev, [source]: false }));
       }
     }
   };
-
-  const anyChecking = Object.values(checkingMap).some(Boolean);
 
   return (
     <Stack gap="xs">

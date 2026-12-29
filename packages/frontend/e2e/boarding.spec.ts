@@ -344,9 +344,10 @@ test.describe('Rich Directory & Boarding Gate E2E', () => {
     await page.getByRole('button', { name: /ハンドルを直接入力する/ }).click();
     await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
 
-    await page.getByRole('button', { name: '設定 · test.bsky.social' }).click();
+    await expect(page.getByRole('heading', { name: 'test.bsky.social' })).toBeVisible();
 
     await expect(page.getByRole('button', { name: /at-store/ })).toHaveCount(0);
+    await page.getByRole('switch', { name: '直接ログインを有効にする' }).click();
     await page.getByLabel('コールバック URL').fill('https://test.bsky.social/callback');
 
     await page.getByRole('button', { name: '保存' }).click();

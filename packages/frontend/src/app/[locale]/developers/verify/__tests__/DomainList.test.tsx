@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@/test/utils';
+import { render, screen, fireEvent, waitFor, within } from '@/test/utils';
 import { DomainList } from '../DomainList';
 import type { NetAtpassportVerifyList } from '@/lexicons/index';
 
@@ -53,8 +53,8 @@ describe('DomainList', () => {
     expect(screen.getByText('empty_domains')).toBeInTheDocument();
   });
 
-  it('renders domain rows and supports visibility toggle, FedCM settings modal, and withdraw', async () => {
-    onUpdateSettings.mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  it('selects the first domain inline, switches domains from the sidebar, supports diff-only saves and withdraw', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
 
     render(
       <DomainList
@@ -64,46 +64,47 @@ describe('DomainList', () => {
       />,
     );
 
-    expect(screen.getByText('alice.bsky.social')).toBeInTheDocument();
-    expect(screen.getByText('app.example.com')).toBeInTheDocument();
-    expect(screen.getByText('boarding_not_configured')).toBeInTheDocument();
-    expect(screen.getByText('boarding_enabled_badge')).toBeInTheDocument();
+    const nav = within(screen.getByRole('navigation', { name: 'dashboard_tab' }));
+    const aliceBtn = nav.getByRole('button', { name: /alice\.bsky\.social/ });
+    const appBtn = nav.getByRole('button', { name: /app\.example\.com/ });
+    expect(aliceBtn).toHaveAttribute('aria-current', 'true');
+    expect(appBtn).not.toHaveAttribute('aria-current');
+    expect(nav.getByText('boarding_not_configured_badge')).toBeInTheDocument();
+    expect(nav.getByText('boarding_enabled_badge')).toBeInTheDocument();
 
-    // Open menu for first domain and toggle visibility
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
-    });
-    fireEvent.click(await screen.findByRole('switch', { name: 'list_in_directory' }));
+    // First domain settings are already inline without a modal
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'list_in_directory' }));
     expect(onUpdateSettings).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     expect(onUpdateSettings).toHaveBeenCalledWith('alice.bsky.social', { isPublic: false });
-
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
 
     const privacyInput = screen.getByLabelText('privacy_policy_url');
     fireEvent.change(privacyInput, { target: { value: 'https://alice.example/p2' } });
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledTimes(2));
-    // Only the changed field should be sent to avoid overwriting concurrent updates.
     expect(onUpdateSettings).toHaveBeenNthCalledWith(2, 'alice.bsky.social', {
+      isPublic: false,
       privacyPolicyUrl: 'https://alice.example/p2',
     });
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'save' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    // Reset button reverts unsaved edits
+    fireEvent.click(screen.getByRole('button', { name: 'cancel' }));
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveValue('https://alice.example/privacy');
 
+    // Withdraw confirmation modal
     fireEvent.click(screen.getByLabelText('cancel_verification · alice.bsky.social'));
     await screen.findByText('withdraw_confirm');
-    fireEvent.click(screen.getByRole('button', { name: 'cancel' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(onWithdraw).not.toHaveBeenCalled();
+
+    // Switch sidebar selection to second domain
+    fireEvent.click(appBtn);
+    expect(appBtn).toHaveAttribute('aria-current', 'true');
     fireEvent.click(screen.getByLabelText('cancel_verification · app.example.com'));
     await screen.findByText('withdraw_confirm');
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'cancel_verification' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'cancel_verification' }));
     expect(onWithdraw).toHaveBeenCalledExactlyOnceWith('app.example.com');
   });
 
@@ -112,22 +113,17 @@ describe('DomainList', () => {
 
     render(
       <DomainList
-        domains={sampleDomains}
+        domains={[sampleDomains[0]]}
         onWithdraw={onWithdraw}
         onUpdateSettings={onUpdateSettings}
       />,
     );
 
-    // Save without changing anything -> closes without calling onUpdateSettings
-    fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    // Save without changing anything -> does not call onUpdateSettings
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(onUpdateSettings).not.toHaveBeenCalled();
 
     // Clear only termsOfServiceUrl -> sends null only for termsOfServiceUrl
-    fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('terms_of_service_url'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledTimes(1));
@@ -136,25 +132,27 @@ describe('DomainList', () => {
     });
   });
 
-  it('hides external source toggle when list_in_directory is off and requires at least one source when enabled', async () => {
+  it('hides manual description and category whenever external toggle is ON, even with zero sources checked', async () => {
     onUpdateSettings.mockResolvedValueOnce(true);
     render(<DomainList domains={[sampleDomains[1]]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
-    fireEvent.click(screen.getByLabelText('settings · app.example.com'));
-    await screen.findByRole('dialog');
     expect(screen.queryByRole('switch', { name: 'app_info_external_toggle' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('switch', { name: 'list_in_directory' }));
+    expect(screen.getByLabelText('description_label')).toBeInTheDocument();
     const externalToggle = await screen.findByRole('switch', { name: 'app_info_external_toggle' });
     fireEvent.click(externalToggle);
     expect(screen.getByRole('checkbox', { name: 'at-store' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('description_label')).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('category_placeholder')).not.toBeInTheDocument();
 
     // Option B: block save when external toggle is ON with 0 checkboxes checked
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     expect(await screen.findByText('app_info_source_required')).toBeInTheDocument();
+    expect(screen.queryByLabelText('description_label')).not.toBeInTheDocument();
     expect(onUpdateSettings).not.toHaveBeenCalled();
 
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(Response.json({ found: true })));
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(Response.json({ found: true, hasOAuth: true })));
     try {
       fireEvent.click(screen.getByRole('checkbox', { name: 'at-store' }));
       fireEvent.click(screen.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' }));
@@ -163,10 +161,28 @@ describe('DomainList', () => {
     } finally {
       fetchSpy.mockRestore();
     }
+    // Option 2: OAuth section hides immediately when at-store reports hasOAuth: true and manual OAuth is empty
+    expect(screen.queryByRole('region', { name: 'oauth_metadata_section' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('app.example.com', {
       isPublic: true,
       appInfoSources: ['atstore', 'tokimeki'],
+    }));
+  });
+
+  it('preserves appInfoSources and does not send manual switch when list_in_directory is turned off', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+    const domain: NetAtpassportVerifyList.Domain = {
+      ...sampleDomains[0],
+      appInfoSources: ['atstore', 'tokimeki'],
+      atstoreOAuthManaged: true,
+    };
+    render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
+    expect(screen.queryByRole('region', { name: 'oauth_metadata_section' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'list_in_directory' }));
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', {
+      isPublic: false,
     }));
   });
 
@@ -180,8 +196,7 @@ describe('DomainList', () => {
       description: 'Current',
     };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
-    fireEvent.click(screen.getByLabelText('settings · app.example.com'));
-    const externalToggle = await screen.findByRole('switch', { name: 'app_info_external_toggle' });
+    const externalToggle = screen.getByRole('switch', { name: 'app_info_external_toggle' });
     expect(externalToggle).toBeChecked();
     fireEvent.click(externalToggle);
     expect(screen.getByLabelText('description_label')).toHaveValue('Current');
@@ -194,14 +209,13 @@ describe('DomainList', () => {
       const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ found: false }, { status }));
       try {
         render(<DomainList domains={[sampleDomains[0]]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
-        fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
-        fireEvent.click(await screen.findByRole('switch', { name: 'app_info_external_toggle' }));
+        fireEvent.click(screen.getByRole('switch', { name: 'app_info_external_toggle' }));
         const tokimekiCheckbox = await screen.findByRole('checkbox', { name: 'TOKIMEKI Atmosphere' });
         fireEvent.click(tokimekiCheckbox);
-        expect(screen.getByRole('button', { name: 'save' })).toBeDisabled();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeDisabled());
         await screen.findByText(error);
         expect(tokimekiCheckbox).not.toBeChecked();
-        expect(screen.getByRole('button', { name: 'save' })).toBeEnabled();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled());
         expect(onUpdateSettings).not.toHaveBeenCalled();
       } finally {
         fetchSpy.mockRestore();
@@ -209,14 +223,17 @@ describe('DomainList', () => {
     },
   );
 
-  it('uses the linked at-store profile without manual import or duplicate fields', async () => {
+  it('hides the OAuth section completely when at-store provides OAuth and no manual oauthClientId is set', () => {
     const domain: NetAtpassportVerifyList.Domain = {
-      ...sampleDomains[0], appInfoSources: ['atstore'], atstoreDescriptionManaged: true, atstoreOAuthManaged: true,
-      atstoreCategorySlugs: ['apps/bluesky/moderation'], oauthClientId: 'https://alice.bsky.social/client.json',
+      ...sampleDomains[0],
+      appInfoSources: ['atstore'],
+      atstoreOAuthManaged: true,
+      atstoreCategorySlugs: ['apps/bluesky/moderation'],
+      oauthClientId: undefined,
     };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
-    fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
-    expect(await screen.findByRole('checkbox', { name: 'at-store' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'at-store' })).toBeChecked();
+    expect(screen.queryByRole('region', { name: 'oauth_metadata_section' })).not.toBeInTheDocument();
     expect(screen.queryByText('atstore_load')).not.toBeInTheDocument();
     expect(screen.queryByText('manual_entry')).not.toBeInTheDocument();
     for (const field of ['description_label', 'category_label', 'oauth_client_id_label', 'privacy_policy_url', 'terms_of_service_url']) {
@@ -224,95 +241,143 @@ describe('DomainList', () => {
     }
   });
 
-  it('keeps manual OAuth and policy links available when only TOKIMEKI Atmosphere is selected', async () => {
+  it('keeps manual OAuth and policy links available when only TOKIMEKI Atmosphere is selected', () => {
     const domain: NetAtpassportVerifyList.Domain = {
       ...sampleDomains[0],
       appInfoSources: ['tokimeki'],
-      atstoreDescriptionManaged: true,
       atstoreCategorySlugs: ['social'],
     };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
-    fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
-    expect(await screen.findByRole('checkbox', { name: 'TOKIMEKI Atmosphere' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' })).toBeChecked();
     expect(screen.getByLabelText('oauth_client_id_label')).toBeInTheDocument();
     expect(screen.getByLabelText('privacy_policy_url')).toBeInTheDocument();
     expect(screen.getByLabelText('terms_of_service_url')).toBeInTheDocument();
     expect(screen.queryByLabelText('description_label')).not.toBeInTheDocument();
   });
 
-  it('ignores malformed legacy category values while opening boarding settings', async () => {
-    const domain = { ...sampleDomains[0], appInfoSources: ['atstore'], atstoreCategorySlugs: [undefined, null, 'apps/bluesky/moderation'] } as unknown as NetAtpassportVerifyList.Domain;
-    const categories = [undefined, null, { slug: 'apps' }, 'apps/bluesky/moderation'] as unknown as string[];
-    render(<DomainList domains={[domain]} categories={categories} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
-    fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    expect(screen.queryByLabelText('category_label')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('description_label')).toBeInTheDocument();
-  });
-
-  it('confirms listing independently of an unconfigured boarding gate', async () => {
-    onUpdateSettings.mockResolvedValueOnce(true);
-    render(<DomainList domains={sampleDomains} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
-    fireEvent.click(screen.getByRole('button', { name: 'list_in_directory' }));
-    expect(await screen.findByRole('dialog')).toHaveTextContent('app.example.com');
-    expect(screen.queryByLabelText('boarding_url_label')).not.toBeInTheDocument();
-    expect(onUpdateSettings).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'make_public' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('app.example.com', { isPublic: true });
-  });
-
-  it('hides a saved at-store description but allows missing categories to be entered', async () => {
-    const domain: NetAtpassportVerifyList.Domain = { ...sampleDomains[0], description: 'Imported', appInfoSources: ['atstore'], atstoreDescriptionManaged: true, atstoreCategorySlugs: [] };
+  it('never shows manual description or category while external source is active even if fields are empty', () => {
+    const domain: NetAtpassportVerifyList.Domain = {
+      ...sampleDomains[0],
+      appInfoSources: ['atstore'],
+      atstoreCategorySlugs: [],
+    };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
-    fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
-    await screen.findByRole('dialog');
     expect(screen.queryByLabelText('description_label')).not.toBeInTheDocument();
-    expect(screen.getByPlaceholderText('category_placeholder')).toBeEnabled();
+    expect(screen.queryByPlaceholderText('category_placeholder')).not.toBeInTheDocument();
   });
 
-  it('keeps saved OAuth fields collapsed when reopening settings', async () => {
+  it('shows saved OAuth client_id directly without manual_entry toggle', () => {
     const domain: NetAtpassportVerifyList.Domain = { ...sampleDomains[0], oauthClientId: 'https://alice.bsky.social/client.json' };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
-    fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
-    const manual = await screen.findByText('manual_entry');
-    expect(screen.queryByLabelText('oauth_client_id_label')).not.toBeInTheDocument();
-    fireEvent.click(manual);
+    expect(screen.queryByText('manual_entry')).not.toBeInTheDocument();
     expect(screen.getByLabelText('oauth_client_id_label')).toHaveValue(domain.oauthClientId);
   });
 
-  it('requires a valid boarding URL before saving and keeps the dialog open', async () => {
-    onUpdateSettings.mockResolvedValueOnce(true);
-    render(<DomainList domains={sampleDomains} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
-    fireEvent.click(screen.getByLabelText('settings · app.example.com'));
-    fireEvent.click(await screen.findByRole('button', { name: 'save' }));
-    expect(screen.getByText('boarding_url_required')).toBeInTheDocument();
-    expect(onUpdateSettings).not.toHaveBeenCalled();
+  it('keeps a manually set OAuth client_id visible even when at-store is selected', () => {
+    const domain: NetAtpassportVerifyList.Domain = {
+      ...sampleDomains[0],
+      appInfoSources: ['atstore'],
+      atstoreOAuthManaged: false,
+      oauthClientId: 'https://alice.bsky.social/manual-client.json',
+    };
+    render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
+    expect(screen.getByRole('checkbox', { name: 'at-store' })).toBeChecked();
+    expect(screen.getByRole('region', { name: 'oauth_metadata_section' })).toBeInTheDocument();
+    expect(screen.getByLabelText('oauth_client_id_label')).toHaveValue('https://alice.bsky.social/manual-client.json');
+  });
+
+  it('keeps boarding inputs hidden when disabled and validates boarding URL when enabled', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
+    render(<DomainList domains={[sampleDomains[1]]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
+    const toggle = screen.getByRole('switch', { name: 'boarding_enable_toggle' });
+    expect(toggle).not.toBeChecked();
+    expect(screen.queryByLabelText('boarding_url_label')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('switch', { name: 'list_in_directory' }));
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('app.example.com', { isPublic: true }));
+
+    fireEvent.click(toggle);
     const input = screen.getByLabelText('boarding_url_label');
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    expect(screen.getByText('boarding_url_required')).toBeInTheDocument();
+    expect(onUpdateSettings).toHaveBeenCalledTimes(1);
+
     fireEvent.change(input, { target: { value: 'https://unrelated.example/callback' } });
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     expect(screen.getByText('invalid_boarding_url')).toBeInTheDocument();
-    expect(onUpdateSettings).not.toHaveBeenCalled();
+    expect(onUpdateSettings).toHaveBeenCalledTimes(1);
+
     fireEvent.change(input, { target: { value: 'https://app.example.com/callback' } });
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
-    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('app.example.com', { boardingUrl: 'https://app.example.com/callback', boardingMode: 'postmessage' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledTimes(2));
+    expect(onUpdateSettings).toHaveBeenLastCalledWith('app.example.com', {
+      isPublic: true,
+      boardingUrl: 'https://app.example.com/callback',
+      boardingMode: 'postmessage',
+    });
   });
 
-  it('disables an existing boarding gate using the explicit disable action', async () => {
+  it('disables an existing boarding gate using the enable toggle', async () => {
     onUpdateSettings.mockResolvedValueOnce(true);
-    render(<DomainList domains={sampleDomains} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
-    fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
-    fireEvent.click(await screen.findByRole('switch', { name: 'boarding_disable' }));
+    render(<DomainList domains={[sampleDomains[0]]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
+    const toggle = screen.getByRole('switch', { name: 'boarding_enable_toggle' });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    expect(screen.queryByLabelText('boarding_url_label')).not.toBeInTheDocument();
     expect(onUpdateSettings).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', { boardingUrl: null, boardingMode: null }));
   });
 
-  it('opens the settings dialog from the boarding configure button', async () => {
-    render(<DomainList domains={sampleDomains} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
-    fireEvent.click(screen.getByRole('button', { name: 'boarding_configure' }));
-    expect(await screen.findByRole('dialog')).toHaveTextContent('app.example.com');
-    expect(screen.getByLabelText('boarding_url_label')).toBeInTheDocument();
+  it('switches the right pane to addNewView from the sidebar and returns when selecting a domain', () => {
+    render(
+      <DomainList
+        domains={sampleDomains}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+        addNewView={<div>add-new-stepper</div>}
+      />,
+    );
+    const nav = within(screen.getByRole('navigation', { name: 'dashboard_tab' }));
+    const addBtn = nav.getByRole('button', { name: 'new_app_registration' });
+    fireEvent.click(addBtn);
+    expect(screen.getByText('add-new-stepper')).toBeInTheDocument();
+    expect(addBtn).toHaveAttribute('aria-current', 'page');
+
+    const aliceBtn = nav.getByRole('button', { name: /alice\.bsky\.social/ });
+    fireEvent.click(aliceBtn);
+    expect(screen.queryByText('add-new-stepper')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'alice.bsky.social' })).toBeInTheDocument();
+  });
+
+  it('disables all form controls and sidebar navigation while saving', () => {
+    render(
+      <DomainList
+        domains={sampleDomains}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+        addNewView={<div>add-new-stepper</div>}
+        loading
+      />,
+    );
+
+    const nav = within(screen.getByRole('navigation', { name: 'dashboard_tab' }));
+    expect(nav.getByRole('button', { name: /alice\.bsky\.social/ })).toBeDisabled();
+    expect(nav.getByRole('button', { name: /app\.example\.com/ })).toBeDisabled();
+    expect(nav.getByRole('button', { name: 'new_app_registration' })).toBeDisabled();
+
+    expect(screen.getByLabelText('cancel_verification · alice.bsky.social')).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'list_in_directory' })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'app_info_external_toggle' })).toBeDisabled();
+    expect(screen.getByLabelText('description_label')).toBeDisabled();
+    expect(screen.getByPlaceholderText('category_placeholder')).toBeDisabled();
+    expect(screen.getByLabelText('oauth_client_id_label')).toBeDisabled();
+    expect(screen.getByLabelText('privacy_policy_url')).toBeDisabled();
+    expect(screen.getByLabelText('terms_of_service_url')).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'boarding_enable_toggle' })).toBeDisabled();
+    expect(screen.getByLabelText('boarding_url_label')).toBeDisabled();
+    expect(screen.getByLabelText('boarding_mode_label', { selector: 'input' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'cancel' })).toBeDisabled();
   });
 });

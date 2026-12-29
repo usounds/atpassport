@@ -29,6 +29,7 @@ import { useProfileStore } from '@/lib/profile-store';
 import styles from './Directory.module.css';
 import type { LocalizedAppMetadata, VerifiedDomain } from '@/lib/security';
 import { categoryTagLabel, getCategoryTags } from '@/lib/atstore-category-types';
+import { resolveDomainDisplay } from '@/lib/domain-display';
 
 const KANA_PATTERN = /[\u3040-\u30FF]/;
 
@@ -84,19 +85,29 @@ function findLocalizedEntry(
 }
 
 function resolveLocalizedCardText(domain: VerifiedDomain, locale: string): { title: string; description: string | null } {
+  const display = resolveDomainDisplay(domain);
+  if (!display.usesExternal) {
+    return {
+      title: display.appName || domain.domain,
+      description: domain.description || null,
+    };
+  }
   const baseLocale = locale.toLowerCase().split('-')[0];
   let localized = findLocalizedEntry(domain.atstoreLocalized, locale);
   if (!localized && baseLocale !== 'ja') {
-    const defaultText = domain.atstoreFullDescription ?? domain.description ?? '';
+    const defaultText = domain.atstoreFullDescription ?? domain.atstoreDescription ?? domain.description ?? '';
     if (KANA_PATTERN.test(defaultText)) {
       localized = findLocalizedEntry(domain.atstoreLocalized, 'en');
     }
   }
-  const catalogDescManaged = !domain.description || domain.description === domain.atstoreDescription;
-  const title = localized?.name || domain.appName || domain.domain;
-  const description = catalogDescManaged
-    ? (localized?.fullDescription || localized?.description || domain.atstoreFullDescription || domain.description || null)
-    : (domain.description || null);
+  const title = localized?.name || display.appName || domain.domain;
+  const description =
+    localized?.fullDescription ||
+    localized?.description ||
+    domain.atstoreFullDescription ||
+    domain.atstoreDescription ||
+    domain.description ||
+    null;
   return { title, description };
 }
 
@@ -133,16 +144,19 @@ export default function DirectoryClient({
         return false;
       }
       if (!q) return true;
-      const localizedTexts = Object.values(domain.atstoreLocalized ?? {}).flatMap((entry) => [
-        entry.name,
-        entry.description,
-        entry.fullDescription,
-      ]);
+      const display = resolveDomainDisplay(domain);
+      const localizedTexts = display.usesExternal
+        ? Object.values(domain.atstoreLocalized ?? {}).flatMap((entry) => [
+            entry.name,
+            entry.description,
+            entry.fullDescription,
+          ])
+        : [];
       const haystack = [
-        domain.appName,
+        display.appName,
         domain.domain,
         domain.description,
-        domain.atstoreFullDescription,
+        ...(display.usesExternal ? [domain.atstoreFullDescription, domain.atstoreDescription] : []),
         ...domainTags,
         ...domainTags.map(displayTag),
         ...localizedTexts,
@@ -187,11 +201,12 @@ export default function DirectoryClient({
         <div className={styles.grid}>
           {filteredDomains.map((domain) => {
             const profile = profiles[domain.verifiedByDid];
-            const appHref = safeHttpsUrl(domain.appUrl) ?? `https://${domain.domain}`;
+            const display = resolveDomainDisplay(domain);
+            const appHref = safeHttpsUrl(display.appUrl) ?? `https://${domain.domain}`;
             const { title, description: displayDescription } = resolveLocalizedCardText(domain, locale);
-            const iconUrl = safeBskyCdnUrl(domain.atstoreIconUrl);
-            const termsUrl = safeHttpsUrl(domain.termsOfServiceUrl);
-            const privacyUrl = safeHttpsUrl(domain.privacyPolicyUrl);
+            const iconUrl = safeBskyCdnUrl(display.iconUrl);
+            const termsUrl = safeHttpsUrl(display.termsOfServiceUrl);
+            const privacyUrl = safeHttpsUrl(display.privacyPolicyUrl);
             const hasLegalLinks = Boolean(termsUrl || privacyUrl);
             const categoryTags = getCategoryTags(domain);
             const verifiedSources: string[] = [];

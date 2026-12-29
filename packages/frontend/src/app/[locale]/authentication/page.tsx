@@ -5,6 +5,7 @@ import { AuthAccountList, type AuthBoardingConfig } from '@/components/AuthAccou
 import { getSessionAssociationsAndSettings, type AssociationWithProfile, type ExpressDelay } from '@/lib/models';
 import { getSessionUuid } from '@/lib/session';
 import { verifyDomain, getVerifiedDomainFromDb } from '@/lib/security';
+import { resolveDomainDisplay } from '@/lib/domain-display';
 import { getCallbackUrlError, getCancelCallbackUrl } from '@/lib/callback-url';
 import { domainSchema } from '@/lib/schemas';
 import { noIndexMetadata } from '@/lib/seo';
@@ -60,8 +61,9 @@ export default async function AuthPage({
     domain = verifiedEntry.domain;
     verified = true;
     reason = 'db';
-    termsOfServiceUrl = verifiedEntry.termsOfServiceUrl ?? undefined;
-    privacyPolicyUrl = verifiedEntry.privacyPolicyUrl ?? undefined;
+    const verifiedDisplay = resolveDomainDisplay(verifiedEntry);
+    termsOfServiceUrl = verifiedDisplay.termsOfServiceUrl ?? undefined;
+    privacyPolicyUrl = verifiedDisplay.privacyPolicyUrl ?? undefined;
     boardingConfig = {
       domain: verifiedEntry.domain,
       boardingUrl: verifiedEntry.boardingUrl,
@@ -124,8 +126,9 @@ export default async function AuthPage({
         if (i === 0 || dbEntry.method !== 'file') {
           verified = true;
           reason = 'db';
-          termsOfServiceUrl = dbEntry.termsOfServiceUrl ?? undefined;
-          privacyPolicyUrl = dbEntry.privacyPolicyUrl ?? undefined;
+          const dbDisplay = resolveDomainDisplay(dbEntry);
+          termsOfServiceUrl = dbDisplay.termsOfServiceUrl ?? undefined;
+          privacyPolicyUrl = dbDisplay.privacyPolicyUrl ?? undefined;
           break;
         }
       }

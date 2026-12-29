@@ -59,7 +59,7 @@ export async function POST(request: Request) {
     const identity = await resolveIdentity(did);
     if (identity && (identity.handle === lowerDomain || lowerDomain.endsWith('.' + identity.handle))) {
       for (const source of appInfoSources.filter(isExternalAppInfoSource)) {
-        const error = await checkAppInfoSource(source, lowerDomain, 'oauth');
+        const { error } = await checkAppInfoSource(source, lowerDomain, 'oauth');
         if (error) return NextResponse.json({ success: false, error }, { status: 400 });
       }
       await verifyDomainInDb(lowerDomain, did, isPublic, 'oauth', { appInfoSources });
@@ -122,7 +122,7 @@ export async function POST(request: Request) {
 
       // 3. Register verified domain
       for (const source of appInfoSources.filter(isExternalAppInfoSource)) {
-        const error = await checkAppInfoSource(source, lowerDomain, 'file');
+        const { error } = await checkAppInfoSource(source, lowerDomain, 'file');
         if (error) return NextResponse.json({ success: false, error }, { status: 400 });
       }
       await verifyDomainInDb(lowerDomain, did, isPublic, 'file', { appInfoSources });

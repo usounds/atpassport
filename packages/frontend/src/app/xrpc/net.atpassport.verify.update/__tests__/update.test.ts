@@ -36,7 +36,7 @@ describe('XRPC: net.atpassport.verify.update', () => {
     vi.mocked(updateVerifiedDomainInDb).mockResolvedValue({ domain, verifiedByDid: mockDid, status: 'approved', verifiedAt: '2026-12-29T00:00:00.000Z', method: 'oauth', isPublic: 'true' });
   });
 
-  it('switches appInfoSources to manual while preserving visible categories and external verifications', async () => {
+  it('switches appInfoSources to manual without wiping cached external fields or manual values', async () => {
     vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
     vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
       domain, verifiedByDid: mockDid, status: 'approved', verifiedAt: 'v1',
@@ -48,9 +48,7 @@ describe('XRPC: net.atpassport.verify.update', () => {
     }));
     expect(response.status).toBe(200);
     expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(domain, mockDid, undefined, {
-      appInfoSources: ['manual'], categorySlugs: ['tools'], atstoreCategorySlugs: null, atstoreDescription: null,
-      atstoreFullDescription: null, atstoreIconUrl: null, atstoreLocalized: null,
-      atstoreOAuthClientId: null, atstoreProfileCheckedAt: null, atstoreCategoriesCheckedAt: null,
+      appInfoSources: ['manual'],
     }, 'v1');
   });
 
@@ -351,5 +349,32 @@ describe('XRPC: net.atpassport.verify.update', () => {
     const response = await POST(request);
     expect(response.status).toBe(409);
     await expect(response.json()).resolves.toEqual({ success: false, error: 'conflict' });
+  });
+
+  it('preserves both manual oauthClientId and cached external fields when removing at-store source', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      domain,
+      verifiedByDid: mockDid,
+      status: 'approved',
+      verifiedAt: '2026-01-01T00:00:00.000Z',
+      method: 'oauth',
+      appInfoSources: ['atstore', 'tokimeki'],
+      oauthClientId: 'https://example.com/manual-oauth.json',
+      atstoreOAuthClientId: 'https://example.com/oauth.json',
+    });
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({ domain, appInfoSources: ['tokimeki'] }),
+    }));
+    expect(response.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      { appInfoSources: ['tokimeki'] },
+      '2026-01-01T00:00:00.000Z',
+    );
   });
 });

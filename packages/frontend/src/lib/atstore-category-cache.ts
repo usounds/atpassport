@@ -23,9 +23,12 @@ function needsRichBackfill(domain: VerifiedDomain): boolean {
 }
 
 function needsAppInfoRefresh(domain: VerifiedDomain, now: number): boolean {
+  const sources = getExternalAppInfoSources(domain);
   return (
-    getExternalAppInfoSources(domain).length > 0 &&
-    (now - (domain.atstoreCategoriesCheckedAt ?? 0) >= CACHE_AGE_MS || needsRichBackfill(domain))
+    sources.length > 0 &&
+    (domain.atstoreProfileSourcesKey !== sources.join(',') ||
+      now - (domain.atstoreCategoriesCheckedAt ?? 0) >= CACHE_AGE_MS ||
+      needsRichBackfill(domain))
   );
 }
 
@@ -60,6 +63,10 @@ export async function cacheAtStoreCategories(
     values[':checkedAt'] = now;
     set.push('#checkedAt = :checkedAt');
 
+    names['#sourcesKey'] = 'atstoreProfileSourcesKey';
+    values[':sourcesKey'] = sources.join(',');
+    set.push('#sourcesKey = :sourcesKey');
+
     if (result && result.found && result.data) {
       names['#slugs'] = 'atstoreCategorySlugs';
       values[':slugs'] = result.data.categorySlugs;
@@ -77,12 +84,22 @@ export async function cacheAtStoreCategories(
       values[':localized'] = result.data.localized ?? null;
       set.push('#localized = :localized');
 
-      if (result.data.description && (!domain.description || domain.description === domain.atstoreDescription)) {
-        names['#desc'] = 'description';
+      if (result.data.name) {
+        names['#atstoreAppName'] = 'atstoreAppName';
+        values[':atstoreAppName'] = result.data.name;
+        set.push('#atstoreAppName = :atstoreAppName');
+      }
+
+      if (result.data.externalUrl) {
+        names['#atstoreAppUrl'] = 'atstoreAppUrl';
+        values[':atstoreAppUrl'] = result.data.externalUrl;
+        set.push('#atstoreAppUrl = :atstoreAppUrl');
+      }
+
+      if (result.data.description) {
         names['#atstoreDesc'] = 'atstoreDescription';
-        values[':desc'] = result.data.description;
         values[':atstoreDesc'] = result.data.description;
-        set.push('#desc = :desc', '#atstoreDesc = :atstoreDesc');
+        set.push('#atstoreDesc = :atstoreDesc');
       }
     } else if (result && !result.unavailable) {
       if (domain.atstoreIconUrl === undefined) {

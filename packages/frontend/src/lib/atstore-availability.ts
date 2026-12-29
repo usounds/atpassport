@@ -1,24 +1,20 @@
 import { lookupAppInfoBySource } from './atstore';
 import type { ExternalAppInfoSource } from './app-info-source';
 
-// Reuse a successful source check on submission. Cold instances verify again.
-const confirmed = new Map<string, number>();
-
 export async function checkAppInfoSource(
   source: ExternalAppInfoSource,
   domain: string,
   method: 'oauth' | 'file',
-) {
-  const key = source + ':' + method + ':' + domain;
-  if ((confirmed.get(key) ?? 0) > Date.now()) return null;
+): Promise<{ error: string | null; hasOAuth: boolean }> {
   try {
-    const result = await lookupAppInfoBySource(source, domain, method, false);
-    if (result.unavailable) return 'app_info_lookup_failed';
-    if (!result.found || !result.data) return 'app_info_not_found';
-    if (confirmed.size >= 256) confirmed.delete(confirmed.keys().next().value!);
-    confirmed.set(key, Date.now() + 60_000);
-    return null;
+    const result = await lookupAppInfoBySource(source, domain, method, source === 'atstore');
+    if (result.unavailable) return { error: 'app_info_lookup_failed', hasOAuth: false };
+    if (!result.found || !result.data) return { error: 'app_info_not_found', hasOAuth: false };
+    return {
+      error: null,
+      hasOAuth: source === 'atstore' && Boolean(result.data.oauthClientId),
+    };
   } catch {
-    return 'app_info_lookup_failed';
+    return { error: 'app_info_lookup_failed', hasOAuth: false };
   }
 }

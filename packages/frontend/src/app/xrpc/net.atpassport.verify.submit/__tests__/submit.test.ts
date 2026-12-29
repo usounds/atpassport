@@ -1,4 +1,4 @@
-vi.mock('@/lib/atstore-availability', () => ({ checkAppInfoSource: vi.fn().mockResolvedValue(null) }));
+vi.mock('@/lib/atstore-availability', () => ({ checkAppInfoSource: vi.fn().mockResolvedValue({ error: null, hasOAuth: false }) }));
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { POST } from '../route';
 import { verifyServiceAuth } from '@/lib/verify-service-auth';

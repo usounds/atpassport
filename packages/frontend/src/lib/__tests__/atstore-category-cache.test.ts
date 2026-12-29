@@ -64,6 +64,7 @@ describe('at-store category & verification cache', () => {
   it('does not fetch when both app info and external verifications are fresh', () => {
     scheduleAtStoreCategoryRefresh([{
       ...domain,
+      atstoreProfileSourcesKey: 'atstore',
       atstoreCategoriesCheckedAt: Date.now(),
       externalVerificationsCheckedAt: Date.now(),
       atstoreIconUrl: null,
@@ -150,7 +151,7 @@ describe('at-store category & verification cache', () => {
     await callback();
     expect(db.send).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({
       Key: { domain: domain.domain },
-      UpdateExpression: 'SET #checkedAt = :checkedAt, #verCheckedAt = :verCheckedAt',
+      UpdateExpression: 'SET #checkedAt = :checkedAt, #sourcesKey = :sourcesKey, #verCheckedAt = :verCheckedAt',
     }) }));
   });
 });

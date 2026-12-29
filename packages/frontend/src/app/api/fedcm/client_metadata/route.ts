@@ -4,6 +4,7 @@ import {
   isFedCmRequest,
   validateFedCmClient,
 } from "@/lib/fedcm";
+import { resolveDomainDisplay } from "@/lib/domain-display";
 
 export const dynamic = "force-dynamic";
 
@@ -25,11 +26,14 @@ export async function GET(request: Request) {
   }
 
   const metadata: Record<string, string> = {};
-  if (client.registration?.privacyPolicyUrl) {
-    metadata.privacy_policy_url = client.registration.privacyPolicyUrl;
-  }
-  if (client.registration?.termsOfServiceUrl) {
-    metadata.terms_of_service_url = client.registration.termsOfServiceUrl;
+  if (client.registration) {
+    const display = resolveDomainDisplay(client.registration);
+    if (display.privacyPolicyUrl) {
+      metadata.privacy_policy_url = display.privacyPolicyUrl;
+    }
+    if (display.termsOfServiceUrl) {
+      metadata.terms_of_service_url = display.termsOfServiceUrl;
+    }
   }
 
   return NextResponse.json(metadata, {

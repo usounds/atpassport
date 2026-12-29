@@ -1,7 +1,7 @@
 'use client';
 
-import { Stack, Title, Text, Button, Group, Box, Paper, Avatar, Loader, Tabs, TextInput, Center } from '@mantine/core';
-import { IconPlus, IconLayoutDashboard, IconLogin, IconCode, IconExternalLink, IconLogout, IconShieldCheck, IconArrowLeft } from '@tabler/icons-react';
+import { Stack, Title, Text, Button, Group, Box, Paper, Avatar, Loader, TextInput, Center } from '@mantine/core';
+import { IconLogin, IconCode, IconExternalLink, IconLogout, IconShieldCheck, IconArrowLeft } from '@tabler/icons-react';
 import styles from './Portal.module.css';
 import { useState, useEffect, useCallback, ChangeEvent, useRef } from 'react';
 import { useTranslations } from 'next-intl';
@@ -59,7 +59,8 @@ export function DeveloperPortal({
   const [actionLoading, setActionLoading] = useState(false);
   const [domains, setDomains] = useState<NetAtpassportVerifyList.Domain[]>([]);
   const [handleInput, setHandleInput] = useState('');
-  const [activeTab, setActiveTab] = useState<string | null>('dashboard');
+  const [isAdding, setIsAdding] = useState(false);
+  const [selectedDomainName, setSelectedDomainName] = useState<string | null>(null);
   const [showManualInput, setShowManualInput] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [listLoading, setListLoading] = useState(false);
@@ -102,6 +103,8 @@ export function DeveloperPortal({
     setSession(null);
     setProfile(null);
     setDomains([]);
+    setSelectedDomainName(null);
+    setIsAdding(false);
   }, [session]);
 
   const fetchData = useCallback(async (s: Session, options: { skipProfile?: boolean } = {}) => {
@@ -275,7 +278,9 @@ export function DeveloperPortal({
     ]);
 
     setLoading(false);
-    setActiveTab('dashboard');
+    setActionLoading(false);
+    setSelectedDomainName('test.bsky.social');
+    setIsAdding(false);
   }, []);
 
   const fetchDataRef = useRef(fetchData);
@@ -334,9 +339,9 @@ export function DeveloperPortal({
 
 
   useEffect(() => {
-    // Reset action loading when switching tabs to prevent spinners from sticking
+    // Reset action loading when switching views to prevent spinners from sticking
     setTimeout(() => setActionLoading(false), 0);
-  }, [activeTab]);
+  }, [isAdding]);
   const handlePassportLogin = useCallback(async () => {
     setActionLoading(true);
     const atp = new AtPassport({
@@ -400,7 +405,8 @@ export function DeveloperPortal({
 
       await fetchData(session, { skipProfile: true });
       notifications.update({ id, title: t('success_title'), message: t('success_message', { domain: profile?.handle || '' }), color: 'green', loading: false, autoClose: true, withCloseButton: true });
-      setActiveTab('dashboard');
+      setSelectedDomainName(profile?.handle || null);
+      setIsAdding(false);
     } catch (error: unknown) {
       console.error('[Verify Proxy] Error:', error);
       if (isSessionExpiredError(error)) {
@@ -486,7 +492,8 @@ export function DeveloperPortal({
 
       await fetchData(session, { skipProfile: true });
       notifications.update({ id, title: t('success_title'), message: t('success_message', { domain }), color: 'green', loading: false, autoClose: true, withCloseButton: true });
-      setActiveTab('dashboard');
+      setSelectedDomainName(domain.trim().toLowerCase());
+      setIsAdding(false);
     } catch (error: unknown) {
       console.error('[Verify File] Error:', error);
       if (isSessionExpiredError(error)) {
@@ -834,73 +841,66 @@ export function DeveloperPortal({
           </Link>
         </Group>
       </Group>
-      <Paper withBorder radius="lg" shadow="sm" className={styles.dashboard}>
-        <Box className={styles.account}>
-          <Group justify="space-between" align="center" wrap="nowrap" gap="md">
-            <Group wrap="nowrap" gap="md" align="center" style={{ flex: 1, minWidth: 0 }}>
-              <Avatar src={profile?.avatar} radius="xl" size={40} />
-              <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
-                <Text fw={600} size="sm" truncate>
-                  {profile?.displayName || profile?.handle || session.info.sub}
+      <Box className={styles.accountBar}>
+        <Group justify="space-between" align="center" wrap="nowrap" gap="md">
+          <Group wrap="nowrap" gap="sm" align="center" style={{ flex: 1, minWidth: 0 }}>
+            <Avatar src={profile?.avatar} radius="xl" size={34} />
+            <Group gap="xs" wrap="wrap" align="baseline" style={{ flex: 1, minWidth: 0 }}>
+              <Text fw={600} size="sm" truncate>
+                {profile?.displayName || profile?.handle || session.info.sub}
+              </Text>
+              <Text size="xs" c="dimmed" truncate>
+                @{profile?.handle || session.info.sub}
+              </Text>
+              {profile?.pdsUrl && (
+                <Text size="xs" c="dimmed" truncate>
+                  PDS · {new URL(profile.pdsUrl).hostname}
                 </Text>
-                <Text size="xs" truncate>
-                  @{profile?.handle || session.info.sub}
-                </Text>
-                <Text size="xs" truncate style={{ opacity: 0.85 }}>
-                  PDS · {profile?.pdsUrl ? new URL(profile.pdsUrl).hostname : ''}
-                </Text>
-              </Stack>
+              )}
             </Group>
-            <Button
-              variant="default"
-              size="xs"
-              aria-label={t('logout')}
-              className={styles.logout}
-              onClick={handleLogout}
-              leftSection={<IconLogout size={14} />}
-              style={{ flexShrink: 0 }}
-            >
-              {t('logout')}
-            </Button>
           </Group>
-        </Box>
+          <Button
+            variant="default"
+            size="xs"
+            aria-label={t('logout')}
+            className={styles.logout}
+            onClick={handleLogout}
+            leftSection={<IconLogout size={14} />}
+            style={{ flexShrink: 0 }}
+          >
+            {t('logout')}
+          </Button>
+        </Group>
+      </Box>
 
-        <Tabs value={activeTab} onChange={setActiveTab} classNames={{ tab: styles.tab, panel: styles.panel }}>
-          <Tabs.List>
-            <Tabs.Tab value="dashboard" leftSection={<IconLayoutDashboard size={18} />}>
-              {t('dashboard_tab')}
-            </Tabs.Tab>
-            <Tabs.Tab value="add" leftSection={<IconPlus size={18} />}>
-              {t('new_domain_tab')}
-            </Tabs.Tab>
-          </Tabs.List>
-
-          <Tabs.Panel value="dashboard">
-            <DomainList
-              domains={domains}
-              categories={categories}
-              onWithdraw={handleWithdraw}
-              onUpdateSettings={handleUpdateSettings}
+      <DomainList
+        domains={domains}
+        categories={categories}
+        onWithdraw={handleWithdraw}
+        onUpdateSettings={handleUpdateSettings}
+        loading={actionLoading}
+        listLoading={listLoading}
+        selectedDomainName={selectedDomainName}
+        onSelectDomain={setSelectedDomainName}
+        isAdding={isAdding}
+        onAddNewChange={setIsAdding}
+        addNewView={
+          <Stack gap="lg">
+            <div className={styles.detailHeader}>
+              <Title order={2} size="h3">{t('new_app_registration')}</Title>
+            </div>
+            <VerifyDomainStepper
+              key={isAdding ? 'active-add' : 'inactive-add'}
+              did={session.info.sub}
+              handle={profile?.handle || undefined}
+              isHandleVerified={domains.some(d => d.domain === profile?.handle)}
+              onVerifyOAuth={handleVerifyOAuth}
+              onVerifyFile={handleVerifyFile}
               loading={actionLoading}
-              listLoading={listLoading}
             />
-          </Tabs.Panel>
-
-          <Tabs.Panel value="add">
-            <Stack gap="lg">
-              <VerifyDomainStepper
-                key={activeTab === 'add' ? 'active-add' : 'inactive-add'}
-                did={session.info.sub}
-                handle={profile?.handle || undefined}
-                isHandleVerified={domains.some(d => d.domain === profile?.handle)}
-                onVerifyOAuth={handleVerifyOAuth}
-                onVerifyFile={handleVerifyFile}
-                loading={actionLoading}
-              />
-            </Stack>
-          </Tabs.Panel>
-        </Tabs>
-      </Paper>
+          </Stack>
+        }
+      />
     </Stack>
   );
 }

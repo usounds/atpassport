@@ -62,7 +62,7 @@ test.describe('Developer Portal E2E', () => {
       await page.goto('/ja/developers/verify');
       await page.getByRole('button', { name: 'ハンドルを直接入力する' }).click();
       await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
-      await page.getByRole('tab', { name: '新規ドメイン確認' }).click();
+      await page.getByRole('button', { name: '新規アプリ登録' }).click();
       const card = page.getByRole('button', { name: /ハンドルのドメインで検証/ });
       await expect(card).toBeDisabled();
       await expect(card).toHaveCSS('color-scheme', theme);
@@ -75,20 +75,20 @@ test.describe('Developer Portal E2E', () => {
     await page.getByRole('button', { name: /ハンドルを直接入力する/ }).click();
     await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
 
-    await expect(page.getByText('test.bsky.social', { exact: true })).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText('公開', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'test.bsky.social' })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('公開', { exact: true }).first()).toBeVisible();
   });
 
-  test('should allow navigating between tabs', async ({ page }) => {
+  test('should allow navigating between registration and domains in the sidebar', async ({ page }) => {
     await page.goto('/ja/developers/verify');
     await page.getByRole('button', { name: /ハンドルを直接入力する/ }).click();
     await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
 
-    await page.getByRole('tab', { name: /^新規ドメイン確認$/ }).click();
+    await page.getByRole('button', { name: '新規アプリ登録' }).click();
     await expect(page.getByText('方法を選択')).toBeVisible();
 
-    await page.getByRole('tab', { name: /^ドメイン$/ }).click();
-    await expect(page.getByText('test.bsky.social', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /test\.bsky\.social/ }).click();
+    await expect(page.getByRole('heading', { name: 'test.bsky.social' })).toBeVisible();
   });
 
   test('should handle file verification process and show in list', async ({ page }) => {
@@ -96,7 +96,7 @@ test.describe('Developer Portal E2E', () => {
     await page.getByRole('button', { name: /ハンドルを直接入力する/ }).click();
     await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
 
-    await page.getByRole('tab', { name: /^新規ドメイン確認$/ }).click();
+    await page.getByRole('button', { name: '新規アプリ登録' }).click();
     await page.getByText('ファイル配置で検証').click();
     await page.getByPlaceholder('example.com').fill('e2e-test.com');
     
@@ -139,11 +139,9 @@ test.describe('Developer Portal E2E', () => {
     await page.locator('button:has-text("今すぐ検証する")').last().click();
     await expect(page.getByText('ドメイン e2e-test.com の所有権を確認しました。')).toBeVisible({ timeout: 10000 });
 
-    // Go back to domains tab
-    await page.getByRole('tab', { name: /^ドメイン$/ }).click();
-    
-    // Check if the new domain is visible
-    await expect(page.getByText('e2e-test.com', { exact: true })).toBeVisible();
+    // Newly verified domain is selected automatically and visible in the sidebar
+    await expect(page.getByRole('button', { name: /e2e-test\.com/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'e2e-test.com' })).toBeVisible();
   });
 
   test('should pass the handle selected through FedCM to OAuth login', async ({ page, browserName }) => {

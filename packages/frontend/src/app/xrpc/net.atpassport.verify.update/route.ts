@@ -4,7 +4,6 @@ import {
   isExternalAppInfoSource,
   isValidAppInfoSourcesInput,
   normalizeAppInfoSources,
-  sameAppInfoSources,
 } from '@/lib/app-info-source';
 import { NextResponse } from 'next/server';
 import { verifyServiceAuth } from '@/lib/verify-service-auth';
@@ -88,43 +87,11 @@ export async function POST(request: Request) {
       const nextExternal = nextSources.filter(isExternalAppInfoSource);
       for (const source of nextExternal) {
         if (!currentExternal.includes(source)) {
-          const error = await checkAppInfoSource(source, lowerDomain, method);
+          const { error } = await checkAppInfoSource(source, lowerDomain, method);
           if (error) return NextResponse.json({ success: false, error }, { status: 400 });
         }
       }
       metadata.appInfoSources = nextSources;
-      metadata.atstoreProfileCheckedAt = null;
-      metadata.atstoreCategoriesCheckedAt = null;
-      if (nextExternal.length === 0) {
-        // Keep the last visible values as editable local data.
-        if (existing.atstoreCategorySlugs?.length) metadata.categorySlugs = existing.atstoreCategorySlugs;
-        metadata.atstoreCategorySlugs = null;
-        metadata.atstoreDescription = null;
-        metadata.atstoreFullDescription = null;
-        metadata.atstoreIconUrl = null;
-        metadata.atstoreLocalized = null;
-        metadata.atstoreOAuthClientId = null;
-      } else if (!sameAppInfoSources(currentExternal, nextExternal)) {
-        metadata.atstoreCategorySlugs = null;
-        metadata.atstoreDescription = null;
-        metadata.atstoreFullDescription = null;
-        metadata.atstoreIconUrl = null;
-        metadata.atstoreLocalized = null;
-        metadata.atstoreOAuthClientId = null;
-        if (existing.description && existing.description === existing.atstoreDescription) {
-          metadata.description = null;
-        }
-        if (
-          !nextExternal.includes('atstore') &&
-          existing.oauthClientId &&
-          existing.oauthClientId === existing.atstoreOAuthClientId
-        ) {
-          metadata.oauthClientId = null;
-          metadata.appName = null;
-          metadata.appUrl = null;
-          metadata.metadataSyncedAt = null;
-        }
-      }
     }
 
     const clearingOAuthClientId =

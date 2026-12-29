@@ -19,6 +19,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'invalid_domain_format' }, { status: 400 });
   }
   // Before verification only query the public directory, never the submitted host.
-  const error = await checkAppInfoSource(source, domain, body.method);
-  return NextResponse.json({ found: !error, error }, { status: error === 'app_info_lookup_failed' ? 503 : 200 });
+  const { error, hasOAuth } = await checkAppInfoSource(source, domain, body.method);
+  return NextResponse.json(
+    { found: !error, error, hasOAuth },
+    { status: error === 'app_info_lookup_failed' ? 503 : 200 },
+  );
 }
