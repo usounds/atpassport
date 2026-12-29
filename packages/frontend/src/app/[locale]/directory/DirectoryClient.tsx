@@ -210,7 +210,7 @@ export default function DirectoryClient({
             const hasLegalLinks = Boolean(termsUrl || privacyUrl);
             const categoryTags = getCategoryTags(domain);
             const verifiedSources: string[] = [];
-            if (domain.atstorePublishedByDeveloper === true) verifiedSources.push('at-store');
+            if (domain.atstorePublishedByDeveloper === true) verifiedSources.push('AT Store');
             if (domain.tokimekiVerifiedByDeveloper === true) verifiedSources.push('TOKIMEKI Atmosphere');
 
             return (

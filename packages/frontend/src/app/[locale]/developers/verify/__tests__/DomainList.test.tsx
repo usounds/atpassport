@@ -141,7 +141,7 @@ describe('DomainList', () => {
     expect(screen.getByLabelText('description_label')).toBeInTheDocument();
     const externalToggle = await screen.findByRole('switch', { name: 'app_info_external_toggle' });
     fireEvent.click(externalToggle);
-    expect(screen.getByRole('checkbox', { name: 'at-store' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'AT Store' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' })).toBeInTheDocument();
     expect(screen.queryByLabelText('description_label')).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText('category_placeholder')).not.toBeInTheDocument();
@@ -154,9 +154,9 @@ describe('DomainList', () => {
 
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(Response.json({ found: true, hasOAuth: true })));
     try {
-      fireEvent.click(screen.getByRole('checkbox', { name: 'at-store' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'AT Store' }));
       fireEvent.click(screen.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' }));
-      await waitFor(() => expect(screen.getByRole('checkbox', { name: 'at-store' })).toBeChecked());
+      await waitFor(() => expect(screen.getByRole('checkbox', { name: 'AT Store' })).toBeChecked());
       await waitFor(() => expect(screen.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' })).toBeChecked());
     } finally {
       fetchSpy.mockRestore();
@@ -231,7 +231,7 @@ describe('DomainList', () => {
       oauthClientId: undefined,
     };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
-    expect(screen.getByRole('checkbox', { name: 'at-store' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'AT Store' })).toBeChecked();
     expect(screen.queryByRole('region', { name: 'oauth_metadata_section' })).not.toBeInTheDocument();
     expect(screen.queryByText('atstore_load')).not.toBeInTheDocument();
     expect(screen.queryByText('manual_entry')).not.toBeInTheDocument();
@@ -280,7 +280,7 @@ describe('DomainList', () => {
       oauthClientId: 'https://alice.bsky.social/manual-client.json',
     };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
-    expect(screen.getByRole('checkbox', { name: 'at-store' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'AT Store' })).toBeChecked();
     expect(screen.getByRole('region', { name: 'oauth_metadata_section' })).toBeInTheDocument();
     expect(screen.getByLabelText('oauth_client_id_label')).toHaveValue('https://alice.bsky.social/manual-client.json');
   });

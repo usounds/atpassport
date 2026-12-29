@@ -178,7 +178,7 @@ test.describe('Developer Portal E2E', () => {
     await page.getByText('ファイル配置で検証').click();
     await page.getByPlaceholder('example.com').fill('e2e-test.com');
     await page.getByRole('switch', { name: 'アプリ情報を外部から取得する' }).click();
-    const atstore = page.getByRole('checkbox', { name: 'at-store' });
+    const atstore = page.getByRole('checkbox', { name: 'AT Store' });
     const tokimeki = page.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' });
     await atstore.click();
     await expect(atstore).toBeChecked();

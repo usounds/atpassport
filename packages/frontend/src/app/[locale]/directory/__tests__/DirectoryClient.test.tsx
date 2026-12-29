@@ -201,7 +201,7 @@ describe('DirectoryClient', () => {
     expect(verifiedButtons).toHaveLength(2);
     expect(verifiedButtons[0]).toHaveAttribute(
       'aria-label',
-      'Verified by the developer: at-store, TOKIMEKI Atmosphere',
+      'Verified by the developer: AT Store, TOKIMEKI Atmosphere',
     );
     expect(verifiedButtons[1]).toHaveAttribute(
       'aria-label',
