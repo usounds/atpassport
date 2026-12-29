@@ -284,7 +284,7 @@ describe('DeveloperPortal', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.mocked(listStoredSessions).mockReturnValue(['did:plc:alice' as any]);
     vi.mocked(getStoredSession).mockReturnValue({ info: { sub: 'did:plc:alice', aud: 'https://pds.example' } } as any);
-    vi.mocked(resolveHandle).mockResolvedValue({ did: 'did:plc:alice', handle: 'alice.example', pdsUrl: 'https://pds.example' });
+    vi.mocked(resolveHandle).mockResolvedValue({ did: 'did:plc:alice', handle: 'alice-new.example', pdsUrl: 'https://pds.example' });
     vi.mocked(getProfile).mockRejectedValueOnce(new Error('bsky down'));
     clientGetMock.mockRejectedValueOnce(new Error('server error'));
 
@@ -307,7 +307,7 @@ describe('DeveloperPortal', () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.mocked(listStoredSessions).mockReturnValue(['did:plc:alice' as any]);
     vi.mocked(getStoredSession).mockReturnValue({ info: { sub: 'did:plc:alice', aud: 'https://pds.example' } } as any);
-    vi.mocked(resolveHandle).mockResolvedValue({ did: 'did:plc:alice', handle: 'alice.example', pdsUrl: 'https://pds.example' });
+    vi.mocked(resolveHandle).mockResolvedValue({ did: 'did:plc:alice', handle: 'alice-new.example', pdsUrl: 'https://pds.example' });
     vi.mocked(getProfile).mockResolvedValue({ did: 'did:plc:alice', handle: 'alice.example', displayName: 'Alice' } as any);
     clientGetMock.mockResolvedValueOnce({
       data: {
