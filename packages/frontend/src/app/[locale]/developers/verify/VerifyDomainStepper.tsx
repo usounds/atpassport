@@ -61,7 +61,7 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
 
   return (
     <Box>
-      <Stepper active={active} onStepClick={setActive} allowNextStepsSelect={false}>
+      <Stepper active={active} onStepClick={loading ? undefined : setActive} allowNextStepsSelect={false}>
         <Stepper.Step label={t('step_method')} description={t('method_label')} icon={<IconInfoCircle size={18} />}>
           <Stack gap="md" mt="xl">
             <SimpleGrid cols={{ base: 1, sm: 2 }}>
@@ -117,6 +117,7 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
                   label={t('domain_to_verify')}
                   placeholder={t('domain_placeholder')}
                   value={domain}
+                  disabled={loading}
                   onChange={(e) => { resetSources(); setDomain(e.currentTarget.value); }}
                   required
                 />
@@ -155,6 +156,7 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
                 label={t('domain_to_verify')}
                 description={t('oauth_verify_intro', { handle: handle || '' })}
                 value={domain}
+                disabled={loading}
                 onChange={(event) => { resetSources(); setDomain(event.currentTarget.value); }}
                 error={oauthDomainError}
                 required
@@ -164,6 +166,7 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
             <Switch role="switch"
               label={t('list_in_directory')}
               checked={isPublic}
+              disabled={loading}
               onChange={(e) => {
                 const checked = e.currentTarget.checked;
                 setIsPublic(checked);
@@ -192,7 +195,7 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
             )}
 
             <Group justify="flex-end">
-              <Button variant="subtle" onClick={prevStep}>{t('cancel')}</Button>
+              <Button variant="subtle" disabled={loading} onClick={prevStep}>{t('cancel')}</Button>
               <Button 
                 onClick={() => {
                   if (isPublic && externalEnabled && selectedSources.length === 0) {

@@ -402,7 +402,7 @@ export function DeveloperPortal({
         throw { kind: data.error, message: data.error };
       }
 
-      await fetchData(session);
+      await fetchData(session, { silentList: true });
       notifications.update({ id, title: t('success_title'), message: t('success_message', { domain }), color: 'green', loading: false, autoClose: true, withCloseButton: true });
       setSelectedDomainName(domain);
       setIsAdding(false);
@@ -489,7 +489,7 @@ export function DeveloperPortal({
         throw { kind: data.error, message: data.error };
       }
 
-      await fetchData(session);
+      await fetchData(session, { silentList: true });
       notifications.update({ id, title: t('success_title'), message: t('success_message', { domain }), color: 'green', loading: false, autoClose: true, withCloseButton: true });
       setSelectedDomainName(domain.trim().toLowerCase());
       setIsAdding(false);
@@ -556,7 +556,7 @@ export function DeveloperPortal({
 
       const input: NetAtpassportVerifyWithdraw.Input = { domain };
       await proxyClient.post('net.atpassport.verify.withdraw', { input });
-      await fetchData(session);
+      await fetchData(session, { silentList: true });
       notifications.update({ id, title: t('success_title'), message: t('withdraw_success'), color: 'blue', loading: false, autoClose: true, withCloseButton: true });
     } catch (error: unknown) {
       console.error('[Withdraw Proxy] Error:', error);
@@ -642,7 +642,7 @@ export function DeveloperPortal({
             }).catch(() => { /* Revalidate when the list is opened again. */ });
         }
       } else {
-        await fetchData(session);
+        await fetchData(session, { silentList: true });
       }
       notifications.update({ id, title: t('success_title'), message: t('update_success'), color: 'green', loading: false, autoClose: true, withCloseButton: true });
       return true;
@@ -690,7 +690,7 @@ export function DeveloperPortal({
             : t(translationKey as Parameters<typeof t>[0]))
         : t('failed_to_update_settings');
       if (errorKey === 'conflict') {
-        await fetchData(session);
+        await fetchData(session, { silentList: true });
       }
       notifications.update({ id, title: t('error_title'), message, color: 'red', loading: false, autoClose: true, withCloseButton: true });
       return false;

@@ -107,4 +107,22 @@ describe('VerifyDomainStepper', () => {
 
     expect(onVerifyFile).toHaveBeenCalledWith('app.example', true, ['atstore', 'tokimeki']);
   });
+
+  it('disables domain input, directory switch, external source selector, and cancel button while loading', () => {
+    const props = {
+      did: 'did:plc:alice',
+      handle: 'alice.bsky.social',
+      registeredDomains: [],
+      onVerifyOAuth,
+      onVerifyFile,
+    };
+    const { rerender } = render(<VerifyDomainStepper {...props} loading={false} />);
+    fireEvent.click(screen.getByRole('button', { name: /method_oauth/i }));
+
+    rerender(<VerifyDomainStepper {...props} loading />);
+    expect(screen.getByLabelText(/domain_to_verify/i)).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'list_in_directory' })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'app_info_external_toggle' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'cancel' })).toBeDisabled();
+  });
 });
