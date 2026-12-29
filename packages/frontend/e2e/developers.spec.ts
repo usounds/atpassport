@@ -70,6 +70,42 @@ test.describe('Developer Portal E2E', () => {
     });
   }
 
+  test('starts OAuth from a manually entered handle using the real browser client', async ({ page }) => {
+    const issuer = 'https://bsky.social';
+    const cors = { 'access-control-allow-origin': '*' };
+    await page.route(`${issuer}/.well-known/oauth-protected-resource`, route => route.fulfill({
+      headers: cors, json: { resource: issuer, authorization_servers: [issuer] },
+    }));
+    await page.route(`${issuer}/.well-known/oauth-authorization-server`, route => route.fulfill({
+      headers: cors,
+      json: {
+        issuer, authorization_endpoint: `${issuer}/oauth/authorize`,
+        token_endpoint: `${issuer}/oauth/token`, pushed_authorization_request_endpoint: `${issuer}/oauth/par`,
+        client_id_metadata_document_supported: true, response_types_supported: ['code'],
+      },
+    }));
+    let authorizationParams: URLSearchParams | undefined;
+    await page.route(`${issuer}/oauth/par`, async route => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type,dpop' } });
+        return;
+      }
+      authorizationParams = new URLSearchParams(route.request().postData() ?? '');
+      await route.fulfill({ status: 201, headers: cors, json: { request_uri: 'urn:ietf:params:oauth:request_uri:e2e', expires_in: 90 } });
+    });
+    await page.route(`${issuer}/oauth/authorize?**`, route => route.fulfill({ body: 'OAuth authorization page' }));
+    await page.goto('/ja/developers/verify');
+    await page.getByRole('button', { name: 'ハンドルを直接入力する' }).click();
+    await page.getByRole('textbox', { name: 'ログインするハンドル' }).fill('test.bsky.social');
+    await page.getByRole('button', { name: 'ログイン', exact: true }).click();
+    await expect(page).toHaveURL(/^https:\/\/bsky\.social\/oauth\/authorize\?/);
+    expect(authorizationParams?.get('login_hint')).toBe('test.bsky.social');
+    expect(authorizationParams?.get('client_id')).toBe('http://localhost:3111/oauth-client-metadata.json');
+    expect(authorizationParams?.get('redirect_uri')).toBe('http://localhost:3111/ja/developers/verify/callback');
+    expect(authorizationParams?.get('code_challenge_method')).toBe('S256');
+    expect(new URL(page.url()).searchParams.get('request_uri')).toBe('urn:ietf:params:oauth:request_uri:e2e');
+  });
+
   test('should login via Skip Auth mock and show dashboard', async ({ page }) => {
     await page.goto('/ja/developers/verify');
     await page.getByRole('button', { name: /ハンドルを直接入力する/ }).click();

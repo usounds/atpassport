@@ -49,7 +49,8 @@ function isBackForwardNavigation(): boolean {
     return false;
   }
   const entry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-  return entry?.type === 'back_forward';
+  // Navigation timing describes the loaded document, even after client-side routing.
+  return entry?.type === 'back_forward' && entry.name === window.location.href.split('#')[0];
 }
 
 function formatDepartureDate(): string {
@@ -179,7 +180,7 @@ export function AuthAccountList({
       delayElapsed = true;
       timer = undefined;
       if (!cancelled && redirectUrl) {
-        window.location.assign(redirectUrl);
+        window.location.replace(redirectUrl);
       }
     }, DEPARTURE_DELAY_MS);
 
@@ -208,7 +209,7 @@ export function AuthAccountList({
         if (cancelled) return;
         redirectUrl = data.redirectUrl;
         if (delayElapsed) {
-          window.location.assign(redirectUrl);
+          window.location.replace(redirectUrl);
         }
       })
       .catch(() => {

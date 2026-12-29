@@ -427,7 +427,7 @@ describe('AuthAccountList', () => {
       vi.useFakeTimers();
       const getEntriesSpy = vi
         .spyOn(performance, 'getEntriesByType')
-        .mockReturnValue([{ type: 'back_forward' } as PerformanceNavigationTiming]);
+        .mockReturnValue([{ type: 'back_forward', name: window.location.href } as PerformanceNavigationTiming]);
       try {
         render(
           <AuthAccountList
@@ -450,6 +450,24 @@ describe('AuthAccountList', () => {
 
         vi.advanceTimersByTime(3000);
         expect(window.location.replace).not.toHaveBeenCalled();
+      } finally {
+        getEntriesSpy.mockRestore();
+        vi.useRealTimers();
+      }
+    });
+
+    it('does not cancel a new sign-in because an earlier document was restored through history', () => {
+      vi.useFakeTimers();
+      const getEntriesSpy = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
+        { type: 'back_forward', name: 'https://atpassport.net/ja/directory' } as PerformanceNavigationTiming,
+      ]);
+      try {
+        render(<AuthAccountList initialItems={[mockItems[0]]} domain="example.com"
+          callback="https://example.com/cb" isVerified expressLogin />);
+        expect(screen.getByRole('button', { name: 'Choose manually' })).toBeVisible();
+        act(() => { vi.advanceTimersByTime(2000); });
+        act(() => { vi.advanceTimersByTime(500); });
+        expect(window.location.replace).toHaveBeenCalledWith(expect.stringContaining('username=user1.test'));
       } finally {
         getEntriesSpy.mockRestore();
         vi.useRealTimers();
@@ -646,7 +664,8 @@ describe('AuthAccountList', () => {
           }),
         );
         await waitFor(() => {
-          expect(window.location.assign).toHaveBeenCalledWith('https://app.example/auth/atpassport');
+          expect(window.location.replace).toHaveBeenCalledWith('https://app.example/auth/atpassport');
+          expect(window.location.assign).not.toHaveBeenCalled();
         });
       } finally {
         fetchSpy.mockRestore();
@@ -692,7 +711,8 @@ describe('AuthAccountList', () => {
           await Promise.resolve();
           vi.advanceTimersByTime(500);
         });
-        expect(window.location.assign).toHaveBeenCalledWith('https://app.example/auth/atpassport');
+        expect(window.location.replace).toHaveBeenCalledWith('https://app.example/auth/atpassport');
+        expect(window.location.assign).not.toHaveBeenCalled();
       } finally {
         fetchSpy.mockRestore();
         vi.useRealTimers();

@@ -38,3 +38,5 @@ overrides:
   vite: ^8.4.5
   vitest: ^4.1.12
   yaml: 2.8.3
+patchedDependencies:
+  '@atcute/oauth-browser-client@7.0.3': patches/@atcute__oauth-browser-client@7.0.3.patch

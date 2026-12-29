@@ -20,16 +20,20 @@ async function registerHandleViaUi(
   if (first) {
     const handleInput = page.getByPlaceholder('example.bsky.social');
     await expect(handleInput).toBeVisible({ timeout: 10000 });
-    await handleInput.fill(handle);
-    await expect(handleInput).toHaveValue(handle);
+    await expect(async () => {
+      await handleInput.fill(handle);
+      await expect(handleInput).toHaveValue(handle, { timeout: 500 });
+    }).toPass({ timeout: 10000 });
     await page.getByRole('checkbox').check();
     await page.getByRole('button', { name: 'ハンドルを登録して始める' }).click();
   } else {
     await page.getByRole('button', { name: /ハンドルを追加/ }).click();
     const handleInput = page.getByPlaceholder('example.bsky.social').last();
     await expect(handleInput).toBeVisible({ timeout: 10000 });
-    await handleInput.fill(handle);
-    await expect(handleInput).toHaveValue(handle);
+    await expect(async () => {
+      await handleInput.fill(handle);
+      await expect(handleInput).toHaveValue(handle, { timeout: 500 });
+    }).toPass({ timeout: 10000 });
     await page.getByRole('button', { name: '追加する', exact: true }).click();
   }
   await expect(page.locator('.picker-item').getByText(`@${handle}`, { exact: true }).first()).toBeVisible({
@@ -211,6 +215,9 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     expect(payload.username).toBe('bsky.app');
     expect(payload.returnTo).toBe('/home');
     expect(payload.atpstateVerified).toBe(true);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/ja\/directory$/);
   });
 
   test('supports same-tab SPA direct sign-in via startIfRequested() and parseCallback()', async ({ page }) => {
@@ -228,6 +235,9 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     const payload = JSON.parse((await page.locator('#spa-result').textContent()) || '{}');
     expect(payload.username).toBe('bsky.app');
     expect(payload.flow).toBe('spa');
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/ja\/directory$/);
   });
 
   test('uses the issuer and handle hint and falls back for unknown accounts', async ({ page }) => {
@@ -268,6 +278,31 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     expect(new URL(page.url()).searchParams.get('login_hint')).toBe('jay.bsky.social');
   });
 
+  test('cancelling Express Pass only cancels the current sign-in attempt', async ({ page }) => {
+    await registerHandleViaUi(page, 'bsky.app', true);
+    await page.getByText('エクスプレスパス', { exact: true }).click();
+    await expect(page.getByRole('switch', { name: 'エクスプレスパス' })).toBeChecked();
+    await page.route('https://express-rp.example/callback?**', route => route.fulfill({ body: 'Direct login started' }));
+    await page.goto('/ja/directory');
+    const login = page.locator('article', { hasText: 'Express Boarding App' })
+      .getByRole('link', { name: 'atpassportでログイン' });
+    await login.click();
+    const cancel = page.getByRole('button', { name: 'エクスプレスパスをキャンセル' });
+    await cancel.click();
+    await expect(page.getByTestId('auth-account-select')).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/ja\/directory$/);
+    await login.click();
+    await expect(cancel).toBeVisible();
+    await page.waitForURL('https://express-rp.example/callback?**', { timeout: 15000 });
+    expect(new URL(page.url()).searchParams.get('login_hint')).toBe('bsky.app');
+    await page.goBack();
+    await expect(page).toHaveURL(/\/ja\/directory$/);
+    await login.click();
+    await expect(cancel).toBeVisible();
+    await page.waitForURL('https://express-rp.example/callback?**', { timeout: 15000 });
+  });
+
   test('supports Developer Portal settings with sign-in initiation URL only', async ({ page }) => {
     let lastUpdatePayload: Record<string, unknown> | null = null;
 
@@ -286,7 +321,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
 
     await expect(page.getByRole('heading', { name: 'test.bsky.social' })).toBeVisible();
     await page.getByRole('switch', { name: '直接ログインを有効にする' }).click();
-    await page.getByLabel('ログイン URL').fill('https://test.bsky.social/callback');
+    await page.getByLabel('atpassport callback URL').fill('https://test.bsky.social/callback');
 
     await page.getByRole('button', { name: '保存' }).click();
     await expect.poll(() => lastUpdatePayload).not.toBeNull();

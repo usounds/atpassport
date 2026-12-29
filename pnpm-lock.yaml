@@ -33,6 +33,11 @@ overrides:
   vitest: ^4.1.12
   yaml: 2.8.3
 
+patchedDependencies:
+  '@atcute/oauth-browser-client@7.0.3':
+    hash: f385469a743ed8525913c01e5f931de194e4d296037d3fdbfd911d6aa04b0588
+    path: patches/@atcute__oauth-browser-client@7.0.3.patch
+
 importers:
 
   .:
@@ -196,7 +201,7 @@ importers:
         version: 3.0.2
       '@atcute/oauth-browser-client':
         specifier: ^7.0.3
-        version: 7.0.3(@atcute/identity-resolver@3.0.2(@atcute/identity@3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)(typescript@6.0.3)
+        version: 7.0.3(patch_hash=f385469a743ed8525913c01e5f931de194e4d296037d3fdbfd911d6aa04b0588)(@atcute/identity-resolver@3.0.2(@atcute/identity@3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)(typescript@6.0.3)
       '@atpassport/client':
         specifier: workspace:*
         version: link:../atpassport-client
@@ -5889,7 +5894,7 @@ snapshots:
     dependencies:
       '@atcute/uint8array': 1.2.2
 
-  '@atcute/oauth-browser-client@7.0.3(@atcute/identity-resolver@3.0.2(@atcute/identity@3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)(typescript@6.0.3)':
+  '@atcute/oauth-browser-client@7.0.3(patch_hash=f385469a743ed8525913c01e5f931de194e4d296037d3fdbfd911d6aa04b0588)(@atcute/identity-resolver@3.0.2(@atcute/identity@3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)(typescript@6.0.3)':
     dependencies:
       '@atcute/client': 6.0.0(@atcute/lexicons@3.0.2)(typescript@6.0.3)
       '@atcute/identity-resolver': 3.0.2(@atcute/identity@3.0.2(@atcute/lexicons@3.0.2)(typescript@6.0.3))(@atcute/lexicons@3.0.2)(typescript@6.0.3)

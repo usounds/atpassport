@@ -9,7 +9,10 @@ if (!process.env.E2E_TEST) {
 
 const webServerCommand = process.env.E2E_COVERAGE === 'true'
   ? 'E2E_TEST=true E2E_COVERAGE=true pnpm exec next dev -p 3111 -H 0.0.0.0 --webpack'
-  : 'E2E_TEST=true pnpm run dev --port 3111';
+  : process.env.E2E_PRODUCTION === 'true'
+    // Use a local unreachable endpoint for the production OAuth regression test, which needs no database.
+    ? 'E2E_TEST=true DYNAMODB_ENDPOINT=http://127.0.0.1:1 AWS_ACCESS_KEY_ID=e2e AWS_SECRET_ACCESS_KEY=e2e AWS_MAX_ATTEMPTS=1 pnpm exec next start -p 3111 -H 0.0.0.0'
+    : 'E2E_TEST=true pnpm run dev --port 3111';
 
 export default defineConfig({
   testDir: './e2e',
