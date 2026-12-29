@@ -1,7 +1,8 @@
-import React, { useState, type ButtonHTMLAttributes, type CSSProperties, type SVGProps } from "react";
+import React, { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type SVGProps } from "react";
 import { ICON_PATH_1, ICON_PATH_2 } from "./brand";
 import type {
   AtPassport,
+  AtPassportAutoStartOptions,
   AtPassportCustomParams,
   AtPassportLang,
   AtPassportStartOptions,
@@ -68,6 +69,11 @@ export interface AtPassportButtonProps<R extends string = never>
   fallbackUrl?: string;
   /** Optional input element to auto-fill when FedCM succeeds. */
   targetInput?: HTMLInputElement;
+  /**
+   * Automatically starts a direct redirect login when the page URL contains
+   * `?<param>=1`. Pass `true` to use the default `atpstart`, or a custom parameter name.
+   */
+  autoStart?: boolean | string;
   /** Label language override (defaults to `passport.lang` or `"en"`). */
   lang?: AtPassportLang;
   /** Visual variant. Defaults to `"filled"`. */
@@ -116,6 +122,7 @@ export function AtPassportButton<R extends string = never>({
   customParams,
   fallbackUrl,
   targetInput,
+  autoStart,
   lang,
   variant = "filled",
   iconSize = 20,
@@ -126,9 +133,27 @@ export function AtPassportButton<R extends string = never>({
   ...rest
 }: AtPassportButtonProps<R>) {
   const [pending, setPending] = useState(false);
+  const autoStartedRef = useRef(false);
   const resolvedLang = lang ?? passport.lang ?? "en";
   const label = children ?? AtPassportUI[resolvedLang].title;
   const isDisabled = Boolean(disabled) || pending;
+
+  useEffect(() => {
+    if (!autoStart || autoStartedRef.current) return;
+    try {
+      const autoStartOptions = {
+        param: typeof autoStart === "string" ? autoStart : undefined,
+        customParams,
+        fallbackUrl,
+      } as AtPassportAutoStartOptions<R>;
+      const started = passport.autoStart(...([autoStartOptions] as Parameters<AtPassport<R>["autoStart"]>));
+      if (started) {
+        autoStartedRef.current = true;
+      }
+    } catch (error) {
+      onError?.(error);
+    }
+  }, [autoStart, passport, customParams, fallbackUrl, onError]);
 
   const handleClick = async () => {
     if (isDisabled) return;

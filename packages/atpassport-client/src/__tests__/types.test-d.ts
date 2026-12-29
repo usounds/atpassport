@@ -8,7 +8,6 @@ import {
   type AtPassportCallbackResult,
   type AtPassportErrorCode,
   type AtPassportLang,
-  type AtPassportResolvedResult,
   AtPassportUI,
 } from '../index';
 
@@ -71,17 +70,9 @@ expectTypeOf<TranslatedLang>().toEqualTypeOf<AtPassportLang>();
 // --- error codes are a closed union ---
 expectTypeOf<'state_mismatch'>().toExtend<AtPassportErrorCode>();
 expectTypeOf<'access_denied'>().toExtend<AtPassportErrorCode>();
-expectTypeOf<'boarding_unavailable'>().toExtend<AtPassportErrorCode>();
-expectTypeOf<'boarding_timeout'>().toExtend<AtPassportErrorCode>();
-expectTypeOf<'invalid_ticket'>().toExtend<AtPassportErrorCode>();
-expectTypeOf<'invalid_origin'>().toExtend<AtPassportErrorCode>();
 expectTypeOf<'method_not_allowed'>().toExtend<AtPassportErrorCode>();
 // @ts-expect-error "error" is a reserved callback parameter
 plain.generateAuthUrl({ error: 'x' });
-// @ts-expect-error "atpboarding" is a reserved callback parameter
-plain.generateAuthUrl({ atpboarding: '1' });
-// @ts-expect-error "atpboarding" is a reserved callback parameter
-void plain.start({ customParams: { atpboarding: '1' } });
 // @ts-expect-error unknown error code
 const unknownCode: AtPassportErrorCode = 'whatever';
 void unknownCode;
@@ -97,24 +88,21 @@ void strict.start();
 // @ts-expect-error tenant is missing when no fallbackUrl is provided
 void strict.start({ customParams: { returnTo: '/' } });
 
+expectTypeOf(plain.autoStart()).toEqualTypeOf<boolean>();
+expectTypeOf(plain.autoStart({ param: 'via', fallbackUrl: '/api/login' })).toEqualTypeOf<boolean>();
+expectTypeOf(strict.autoStart({ customParams: { returnTo: '/', tenant: 't' } })).toEqualTypeOf<boolean>();
+expectTypeOf(strict.autoStart({ fallbackUrl: '/api/login' })).toEqualTypeOf<boolean>();
+// @ts-expect-error strict client requires customParams or fallbackUrl
+strict.autoStart();
+
 plain.createLoginRedirect();
 plain.createLoginRedirect({ any: 'value' });
 strict.createLoginRedirect({ returnTo: '/', tenant: 't' });
 // @ts-expect-error customParams is required
 strict.createLoginRedirect();
 
-async function checkResolved(resolved: AtPassportResolvedResult<'returnTo' | 'tenant'>) {
-  expectTypeOf(resolved.username).toEqualTypeOf<string>();
-  expectTypeOf(resolved.did).toEqualTypeOf<string>();
-  expectTypeOf(resolved.customParams.returnTo).toEqualTypeOf<string | undefined>();
-  if (resolved.source === 'callback') {
-    expectTypeOf(resolved.pdsUrl).toEqualTypeOf<string>();
-    expectTypeOf(resolved.customParams.returnTo).toEqualTypeOf<string>();
-  } else {
-    expectTypeOf(resolved.source).toEqualTypeOf<'boarding'>();
-    expectTypeOf(resolved.pdsUrl).toEqualTypeOf<null>();
-    expectTypeOf(resolved.atpstate).toEqualTypeOf<null>();
-    expectTypeOf(resolved.customParams.returnTo).toEqualTypeOf<string | undefined>();
-  }
-}
-void checkResolved;
+const resolved = strict.resolveCallback();
+expectTypeOf(resolved).toEqualTypeOf<AtPassportCallbackResult<'returnTo' | 'tenant'>>();
+const handled = strict.handleCallbackRequest(new Request(callbackUrl));
+expectTypeOf(handled.result).toEqualTypeOf<AtPassportCallbackResult<'returnTo' | 'tenant'>>();
+expectTypeOf(handled.setCookie).toEqualTypeOf<string>();

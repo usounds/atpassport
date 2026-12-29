@@ -7,8 +7,8 @@ Using this client library, you can integrate a @passport-powered "handle input a
 
 ## Features
 - **React-free core** (`@atpassport/client` works in Node, edge runtimes, and browsers; React components live in `@atpassport/client/ui`)
-- **High-level v1.1.0 helpers** (`start`, `resolveCallback`, `createLoginRedirect`, `handleCallbackRequest`, `<AtPassportButton />`)
-- **Boarding Gate support** (1-click launch from `atpassport.net/directory` via `postMessage` or server-side `POST`)
+- **High-level v1.1.0 helpers** (`start`, `autoStart`, `resolveCallback`, `createLoginRedirect`, `handleCallbackRequest`, `<AtPassportButton />`)
+- **Direct sign-in compatible with existing callbacks** (no callback changes required; works with `parseCallback()` and GET handlers)
 - **Typed errors** (`AtPassportError` with a machine-readable `code`)
 - **atpstate cookie helpers** for server (`HttpOnly`) and browser
 - **Cancel handling** (`access_denied` when the user cancels on @passport)
@@ -191,7 +191,7 @@ Every error thrown by this library is an `AtPassportError`. Branch on `error.cod
 | `code` | When |
 | :--- | :--- |
 | `invalid_options` | `callbackUrl`, `baseUrl`, or a FedCM `configURL` is not an `https:` URL (`http:` is allowed only on localhost); `lang` is unsupported; `generateAddUrl` got something other than a handle or DID; or a cookie helper got an invalid option |
-| `reserved_param` | `username`, `handle`, `did`, `pdsurl`, `atpstate`, `error`, or `atpboarding` was used as a custom parameter |
+| `reserved_param` | `username`, `handle`, `did`, `pdsurl`, `atpstate`, or `error` was used as a custom parameter |
 | `missing_params` | A `requiredParams` entry is missing or empty |
 | `callback_mismatch` | The callback origin or pathname does not match `callbackUrl` |
 | `missing_state` | `atpstate` is missing from the URL, or `expectedState` was empty |
@@ -201,11 +201,7 @@ Every error thrown by this library is an `AtPassportError`. Branch on `error.cod
 | `invalid_callback` | The URL passed to `parseCallback` is not absolute; `username`/`handle`, `did`, or `pdsurl` is missing or invalid (see [Basic Parameters](#basic-parameters-automatically-extracted-by-parsecallback)) |
 | `invalid_token` | A FedCM handle-assist token could not be parsed, or its `username`/`did` fails the same rules as `parseCallback` |
 | `crypto_unavailable` | The Web Crypto API is unavailable |
-| `boarding_unavailable` | Boarding Gate handshake could not start (`window.opener` missing or closed) |
-| `boarding_timeout` | Timed out waiting for the Boarding Gate `postMessage` ticket |
-| `invalid_ticket` | Boarding Gate ticket is missing, expired, already consumed, or malformed |
-| `invalid_origin` | Request `Origin` or `Sec-Fetch-*` header did not match the configured @passport origin |
-| `method_not_allowed` | `handleCallbackRequest()` received an HTTP method other than `GET` or `POST` |
+| `method_not_allowed` | `handleCallbackRequest()` received an HTTP method other than `GET` |
 
 ## High-Level API (v1.1.0)
 
@@ -223,8 +219,12 @@ const passport = new AtPassport({
 const picked = await passport.start();
 if (picked) await oauthClient.signIn(picked.username);
 
-// /callback page (handles both ?atpboarding=1 and standard redirect callbacks)
-const result = await passport.resolveCallback();
+// Login page supporting direct sign-in initiation from @passport Apps (?atpstart=1)
+// (Skips FedCM and lets @passport auto-return to your existing /callback URL)
+passport.autoStart();
+
+// /callback page (100% compatible with existing parseCallback())
+const result = passport.resolveCallback();
 await oauthClient.signIn(result.username);
 ```
 
@@ -235,23 +235,21 @@ await oauthClient.signIn(result.username);
 const picked = await passport.start({ fallbackUrl: '/api/atpassport/login' });
 if (picked) await startOAuth(picked.username);
 
-// GET /api/atpassport/login
+// GET /api/atpassport/login (also register this URL in the Developer Portal for direct sign-in)
 export const GET = () => passport.createLoginRedirect();
 
-// GET / POST /api/atpassport/callback
-async function handle(req: Request) {
-  const { result, setCookie } = await passport.handleCallbackRequest(req);
+// GET /api/atpassport/callback (existing GET callback handlers work unchanged)
+export async function GET(req: Request) {
+  const { result, setCookie } = passport.handleCallbackRequest(req);
   const authUrl = await oauthClient.authorize(result.username);
   return new Response(null, {
     status: 303,
     headers: {
       Location: authUrl.toString(),
-      ...(setCookie ? { 'Set-Cookie': setCookie } : {}),
+      'Set-Cookie': setCookie,
     },
   });
 }
-export const GET = handle;
-export const POST = handle;
 ```
 
 ### Drop-in React Button (`@atpassport/client/ui`)
@@ -261,6 +259,7 @@ import { AtPassportButton } from '@atpassport/client/ui';
 
 <AtPassportButton
   passport={passport}
+  autoStart // Automatically redirects when opened with ?atpstart=1
   onSelect={(result) => oauthClient.signIn(result.username)}
 />
 ```

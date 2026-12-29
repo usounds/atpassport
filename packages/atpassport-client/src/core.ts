@@ -14,10 +14,6 @@ import {
   parseServiceUrl,
 } from "./validation";
 
-const BOARDING_READY_MESSAGE_TYPE = "atpassport:boarding-ready";
-const BOARDING_TICKET_MESSAGE_TYPE = "atpassport:boarding-ticket";
-const DEFAULT_BOARDING_TIMEOUT_MS = 10_000;
-
 /**
  * Represents a Decentralized Identifier (DID).
  */
@@ -234,7 +230,7 @@ export async function requestHandleAssist(
 /** `error` values exposed via `AtPassportError#serviceError`: lowercase codes like `server_error`. */
 const SERVICE_ERROR_PATTERN = /^[a-z0-9_]{1,64}$/;
 
-const RESERVED_CALLBACK_PARAM_KEYS = ["username", "handle", "did", "pdsurl", "atpstate", "error", "atpboarding"] as const;
+const RESERVED_CALLBACK_PARAM_KEYS = ["username", "handle", "did", "pdsurl", "atpstate", "error"] as const;
 
 type ReservedCallbackParamKey = typeof RESERVED_CALLBACK_PARAM_KEYS[number];
 
@@ -304,41 +300,6 @@ export interface AtPassportOptions<R extends string = never> {
 }
 
 /**
- * Result returned when a user arrives through the @passport Boarding Gate
- * (`/directory` 1-click launch).
- *
- * **Not authentication.** Use `username` only as an input hint for atproto
- * OAuth and trust only the identity OAuth returns.
- */
-export interface AtPassportBoardingResult<R extends string = never> {
-  /** Indicates the result came from the Boarding Gate rather than a redirect callback. */
-  source: "boarding";
-  /** Selected handle, lowercased (e.g. `alice.bsky.social`). */
-  username: string;
-  /** Alias of `username`. */
-  handle: string;
-  /** DID associated with the handle. Unverified until OAuth completes. */
-  did: string;
-  /** Boarding Gate does not pass a PDS URL; OAuth resolves the PDS directly. */
-  pdsUrl: null;
-  /** Boarding Gate uses one-time tickets instead of `atpstate`. */
-  atpstate: null;
-  /** Boarding Gate launches do not carry RP-supplied custom parameters. */
-  customParams: Partial<Record<R, string>>;
-}
-
-/**
- * Discriminated union returned by {@link AtPassport.resolveCallback} and
- * {@link AtPassport.handleCallbackRequest}.
- *
- * Narrow on `result.source === "callback"` when accessing `requiredParams` or
- * `pdsUrl`, or provide a fallback (e.g. `result.customParams.returnTo ?? "/"`).
- */
-export type AtPassportResolvedResult<R extends string = never> =
-  | ({ source: "callback" } & AtPassportCallbackResult<R>)
-  | AtPassportBoardingResult<R>;
-
-/**
  * Options for {@link AtPassport.start}.
  */
 export type AtPassportStartOptions<R extends string = never> = [R] extends [never]
@@ -367,32 +328,48 @@ export type AtPassportStartArg<R extends string> = [R] extends [never]
   : [options: AtPassportStartOptions<R>];
 
 /**
+ * Options for {@link AtPassport.autoStart}.
+ */
+export type AtPassportAutoStartOptions<R extends string = never> = [R] extends [never]
+  ? {
+      param?: string;
+      currentUrl?: string | URL;
+      customParams?: AtPassportCustomParams;
+      fallbackUrl?: string;
+    }
+  :
+      | {
+          param?: string;
+          currentUrl?: string | URL;
+          customParams: AtPassportCustomParams & Record<R, string>;
+          fallbackUrl?: string;
+        }
+      | {
+          param?: string;
+          currentUrl?: string | URL;
+          fallbackUrl: string;
+          customParams?: AtPassportCustomParams;
+        };
+
+export type AtPassportAutoStartArg<R extends string> = [R] extends [never]
+  ? [options?: AtPassportAutoStartOptions<R>]
+  : [options: AtPassportAutoStartOptions<R>];
+
+/**
  * Options for {@link AtPassport.resolveCallback}.
  */
 export interface AtPassportResolveCallbackOptions {
   /** Override the current callback URL (defaults to `window.location.href`). */
   currentUrl?: string | URL;
-  /** Timeout in milliseconds while waiting for the Boarding Gate `postMessage`. Defaults to 10000. */
-  timeoutMs?: number;
-  /** Custom `fetch` implementation (useful for testing). */
-  fetch?: typeof globalThis.fetch;
-}
-
-/**
- * Options for {@link AtPassport.handleCallbackRequest}.
- */
-export interface AtPassportHandleCallbackOptions {
-  /** Custom `fetch` implementation (useful for testing). */
-  fetch?: typeof globalThis.fetch;
 }
 
 /**
  * Return value of {@link AtPassport.handleCallbackRequest}.
  */
 export interface AtPassportHandleCallbackResult<R extends string = never> {
-  result: AtPassportResolvedResult<R>;
-  /** `Set-Cookie` header to clear `atpstate` on GET callbacks, or `null` for POST boarding. */
-  setCookie: string | null;
+  result: AtPassportCallbackResult<R>;
+  /** `Set-Cookie` header to clear the one-time `atpstate` cookie. */
+  setCookie: string;
 }
 
 function resolveSameOriginFallbackUrl(fallbackUrl: string): string {
@@ -499,7 +476,6 @@ function generateUuid(): string {
  */
 export class AtPassport<R extends string = never> {
   private readonly baseUrl: string;
-  private readonly baseUrlOrigin: string;
   private readonly callbackUrl: URL;
   readonly lang?: AtPassportLang;
   private readonly requiredKeys: readonly string[];
@@ -534,7 +510,6 @@ export class AtPassport<R extends string = never> {
     }
 
     this.baseUrl = parseServiceUrl("baseUrl", options.baseUrl || AT_PASSPORT_MAINNET).toString().replace(/\/$/, "");
-    this.baseUrlOrigin = new URL(this.baseUrl).origin;
     this.callbackUrl = callbackUrl;
     this.lang = options.lang;
     this.requiredKeys = [...requiredKeys];
@@ -765,84 +740,6 @@ export class AtPassport<R extends string = never> {
     };
   }
 
-  private async _redeemBoardingTicket(
-    ticket: string,
-    serverOrigin: string | undefined,
-    fetchImpl?: typeof globalThis.fetch,
-  ): Promise<AtPassportBoardingResult<R>> {
-    const trimmedTicket = typeof ticket === "string" ? ticket.trim() : "";
-    if (!trimmedTicket) {
-      throw new AtPassportError("invalid_ticket", "Missing boarding ticket.");
-    }
-
-    const doFetch = fetchImpl ?? globalThis.fetch;
-    if (typeof doFetch !== "function") {
-      throw new AtPassportError("invalid_ticket", "fetch API is required to redeem boarding tickets.");
-    }
-
-    let response: Response;
-    try {
-      const init: RequestInit = {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          serverOrigin === undefined
-            ? { ticket: trimmedTicket }
-            : { ticket: trimmedTicket, origin: serverOrigin },
-        ),
-      };
-      if (serverOrigin === undefined) {
-        init.credentials = "omit";
-      }
-      response = await doFetch(`${this.baseUrl}/api/boarding/redeem`, init);
-    } catch (cause) {
-      throw new AtPassportError("invalid_ticket", "Failed to redeem boarding ticket.", { cause });
-    }
-
-    let payload: unknown = null;
-    try {
-      payload = await response.json();
-    } catch {
-      payload = null;
-    }
-
-    if (!response.ok) {
-      const errorCode =
-        typeof payload === "object" && payload !== null && "error" in payload
-          ? String((payload as { error?: unknown }).error)
-          : "";
-      if (response.status === 403 && errorCode === "invalid_origin") {
-        throw new AtPassportError("invalid_origin", "Boarding ticket origin was rejected by @passport.");
-      }
-      throw new AtPassportError("invalid_ticket", "Boarding ticket was rejected or already used.");
-    }
-
-    const devLoopback = isLoopbackHost(this.callbackUrl.hostname);
-    if (
-      typeof payload !== "object" ||
-      payload === null ||
-      !("username" in payload) ||
-      typeof payload.username !== "string" ||
-      !isAllowedHandle(payload.username) ||
-      !("did" in payload) ||
-      typeof payload.did !== "string" ||
-      !isAllowedDid(payload.did, devLoopback)
-    ) {
-      throw new AtPassportError("invalid_ticket", "Boarding redeem response was malformed.");
-    }
-
-    const username = payload.username.toLowerCase();
-    return {
-      source: "boarding",
-      username,
-      handle: username,
-      did: payload.did,
-      pdsUrl: null,
-      atpstate: null,
-      customParams: {} as Partial<Record<R, string>>,
-    };
-  }
-
   /**
    * Starts handle selection in the browser.
    *
@@ -890,13 +787,57 @@ export class AtPassport<R extends string = never> {
   }
 
   /**
-   * Resolves a browser callback page from either:
-   * - the @passport Boarding Gate (`?atpboarding=1` via `window.opener` `postMessage` + ticket redeem), or
-   * - a standard redirect callback (reading and clearing the `atpstate` cookie, then calling `parseCallback`).
+   * Automatically starts a redirect login flow when the current URL contains
+   * `?<param>=1` (default: `atpstart=1`).
+   *
+   * Designed for SPAs acting as a direct sign-in initiation URL from the
+   * @passport Apps directory: skips FedCM so @passport can immediately return
+   * the user's pre-selected handle back to the app's existing callback URL.
+   *
+   * @returns `true` if a redirect was initiated, `false` otherwise.
    */
-  async resolveCallback(
+  autoStart(...[options]: AtPassportAutoStartArg<R>): boolean {
+    if (typeof window === "undefined") {
+      return false;
+    }
+
+    const rawUrl = options?.currentUrl ?? window.location.href;
+    let url: URL;
+    try {
+      url = new URL(rawUrl as string | URL);
+    } catch {
+      return false;
+    }
+
+    const paramName = options?.param?.trim() || "atpstart";
+    if (url.searchParams.get(paramName) !== "1") {
+      return false;
+    }
+
+    if (options?.fallbackUrl !== undefined) {
+      const resolvedFallback = resolveSameOriginFallbackUrl(options.fallbackUrl);
+      window.location.replace(resolvedFallback);
+      return true;
+    }
+
+    this._validateCustomParams(options?.customParams);
+    const { url: authUrl, atpstate } = this._buildUrl("authentication", options?.customParams);
+    setAtpstateCookie(atpstate, this.cookieOptions);
+    window.location.replace(authUrl);
+    return true;
+  }
+
+  /**
+   * Convenience helper for browser callback pages: reads and clears the
+   * `atpstate` cookie, then validates the callback with {@link parseCallback}.
+   */
+  resolveCallback(
     options: AtPassportResolveCallbackOptions = {},
-  ): Promise<AtPassportResolvedResult<R>> {
+  ): AtPassportCallbackResult<R> {
+    if (typeof document === "undefined") {
+      throw new AtPassportError("invalid_options", "resolveCallback requires document.");
+    }
+
     const rawUrl = options.currentUrl ?? (typeof window !== "undefined" ? window.location.href : undefined);
     let url: URL;
     try {
@@ -909,107 +850,12 @@ export class AtPassport<R extends string = never> {
       );
     }
 
-    if (url.searchParams.get("atpboarding") === "1") {
-      if (url.origin !== this.callbackUrl.origin || url.pathname !== this.callbackUrl.pathname) {
-        throw new AtPassportError(
-          "callback_mismatch",
-          `Callback URL mismatch. Expected: ${this.callbackUrl.origin}${this.callbackUrl.pathname}`,
-        );
-      }
-
-      const timeoutMs = options.timeoutMs ?? DEFAULT_BOARDING_TIMEOUT_MS;
-      if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
-        throw new AtPassportError("invalid_options", "timeoutMs must be a positive finite number.");
-      }
-
-      if (typeof window === "undefined" || !window.opener || window.opener.closed) {
-        throw new AtPassportError(
-          "boarding_unavailable",
-          "Boarding Gate requires an open window.opener reference from @passport.",
-        );
-      }
-
-      const opener = window.opener as Window;
-      const nonce = generateUuid();
-
-      const ticket = await new Promise<string>((resolve, reject) => {
-        let settled = false;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-
-        const cleanup = () => {
-          window.removeEventListener("message", onMessage);
-          if (timer !== undefined) {
-            clearTimeout(timer);
-            timer = undefined;
-          }
-        };
-
-        const finishResolve = (value: string) => {
-          if (settled) return;
-          settled = true;
-          cleanup();
-          resolve(value);
-        };
-
-        const finishReject = (err: unknown) => {
-          if (settled) return;
-          settled = true;
-          cleanup();
-          reject(err);
-        };
-
-        const onMessage = (event: MessageEvent) => {
-          if (event.source !== opener || event.origin !== this.baseUrlOrigin) {
-            return;
-          }
-          const data: unknown = event.data;
-          if (
-            typeof data !== "object" ||
-            data === null ||
-            !("type" in data) ||
-            data.type !== BOARDING_TICKET_MESSAGE_TYPE ||
-            !("nonce" in data) ||
-            data.nonce !== nonce ||
-            !("ticket" in data) ||
-            typeof data.ticket !== "string" ||
-            data.ticket.trim() === ""
-          ) {
-            return;
-          }
-          finishResolve(data.ticket);
-        };
-
-        // Register listener and timer BEFORE signaling ready to avoid racing the response.
-        window.addEventListener("message", onMessage);
-        timer = setTimeout(() => {
-          finishReject(
-            new AtPassportError("boarding_timeout", "Timed out waiting for Boarding Gate ticket."),
-          );
-        }, timeoutMs);
-
-        try {
-          opener.postMessage({ type: BOARDING_READY_MESSAGE_TYPE, nonce }, this.baseUrlOrigin);
-        } catch (cause) {
-          finishReject(
-            new AtPassportError("boarding_unavailable", "Failed to notify @passport opener window.", { cause }),
-          );
-        }
-      });
-
-      return await this._redeemBoardingTicket(ticket, undefined, options.fetch);
-    }
-
-    if (typeof document === "undefined") {
-      throw new AtPassportError("invalid_options", "resolveCallback requires document for standard callbacks.");
-    }
-
     const expectedState = readAtpstateCookie(document.cookie, this.cookieOptions);
     if (expectedState !== "") {
       const secure = this.cookieOptions?.secure ?? (typeof location !== "undefined" && location.protocol === "https:");
       document.cookie = clearAtpstateCookie({ ...this.cookieOptions, httpOnly: false, secure });
     }
-    const parsed = this.parseCallback(url, expectedState);
-    return { source: "callback", ...parsed };
+    return this.parseCallback(url, expectedState);
   }
 
   /**
@@ -1029,74 +875,23 @@ export class AtPassport<R extends string = never> {
   }
 
   /**
-   * Handles both standard `GET` redirect callbacks and server-side `POST`
-   * Boarding Gate launches from a single route handler.
+   * Handles a standard `GET` redirect callback on the server, returning the
+   * parsed result and a `Set-Cookie` header that clears the one-time `atpstate` cookie.
    */
-  async handleCallbackRequest(
-    req: Request,
-    options: AtPassportHandleCallbackOptions = {},
-  ): Promise<AtPassportHandleCallbackResult<R>> {
+  handleCallbackRequest(req: Request): AtPassportHandleCallbackResult<R> {
     const method = req.method.toUpperCase();
-
-    if (method === "GET") {
-      const expectedState = readAtpstateCookie(req.headers.get("cookie"), this.cookieOptions);
-      const parsed = this.parseCallback(req, expectedState);
-      return {
-        result: { source: "callback", ...parsed },
-        setCookie: clearAtpstateCookie(this.cookieOptions),
-      };
+    if (method !== "GET") {
+      throw new AtPassportError(
+        "method_not_allowed",
+        `Unsupported callback HTTP method: ${method}. Use GET.`,
+      );
     }
 
-    if (method === "POST") {
-      let url: URL;
-      try {
-        url = new URL(req.url);
-      } catch (cause) {
-        throw new AtPassportError("invalid_callback", "handleCallbackRequest needs an absolute request URL.", { cause });
-      }
-
-      if (url.origin !== this.callbackUrl.origin || url.pathname !== this.callbackUrl.pathname) {
-        throw new AtPassportError(
-          "callback_mismatch",
-          `Callback URL mismatch. Expected: ${this.callbackUrl.origin}${this.callbackUrl.pathname}`,
-        );
-      }
-
-      const originHeader = req.headers.get("origin");
-      if (originHeader !== this.baseUrlOrigin) {
-        throw new AtPassportError("invalid_origin", `POST boarding Origin must match ${this.baseUrlOrigin}.`);
-      }
-
-      const fetchMode = req.headers.get("sec-fetch-mode");
-      if (fetchMode !== null && fetchMode.toLowerCase() !== "navigate") {
-        throw new AtPassportError("invalid_origin", "Invalid Sec-Fetch-Mode header for POST boarding.");
-      }
-
-      const fetchDest = req.headers.get("sec-fetch-dest");
-      if (fetchDest !== null && fetchDest.toLowerCase() !== "document") {
-        throw new AtPassportError("invalid_origin", "Invalid Sec-Fetch-Dest header for POST boarding.");
-      }
-
-      let formData: FormData;
-      try {
-        formData = await req.formData();
-      } catch (cause) {
-        throw new AtPassportError("invalid_ticket", "Failed to parse boarding POST form body.", { cause });
-      }
-
-      const rawTicket = formData.get("atpticket");
-      const ticket = typeof rawTicket === "string" ? rawTicket.trim() : "";
-      if (!ticket) {
-        throw new AtPassportError("invalid_ticket", "Missing atpticket in boarding POST body.");
-      }
-
-      const result = await this._redeemBoardingTicket(ticket, this.callbackUrl.origin, options.fetch);
-      return { result, setCookie: null };
-    }
-
-    throw new AtPassportError(
-      "method_not_allowed",
-      `Unsupported callback HTTP method: ${method}. Use GET or POST.`,
-    );
+    const expectedState = readAtpstateCookie(req.headers.get("cookie"), this.cookieOptions);
+    const result = this.parseCallback(req, expectedState);
+    return {
+      result,
+      setCookie: clearAtpstateCookie(this.cookieOptions),
+    };
   }
 }

@@ -25,15 +25,7 @@ export type AtPassportErrorCode =
   | "invalid_token"
   /** The Web Crypto API needed to generate `atpstate` is unavailable. */
   | "crypto_unavailable"
-  /** Boarding Gate handshake could not start (e.g. `window.opener` is missing or closed). */
-  | "boarding_unavailable"
-  /** Boarding Gate timed out waiting for the ticket message from @passport. */
-  | "boarding_timeout"
-  /** Boarding Gate ticket is missing, malformed, expired, already consumed, or invalid. */
-  | "invalid_ticket"
-  /** Request `Origin` or `Sec-Fetch-*` header did not match the configured @passport origin. */
-  | "invalid_origin"
-  /** Callback request used an HTTP method other than GET or POST. */
+  /** Callback request used an HTTP method other than GET. */
   | "method_not_allowed";
 
 /**

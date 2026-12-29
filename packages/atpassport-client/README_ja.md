@@ -7,8 +7,8 @@
 
 ## 特徴
 - React非依存のコア（`@atpassport/client` は Node・エッジランタイム・ブラウザで動作。Reactコンポーネントは `@atpassport/client/ui` から）
-- v1.1.0 高レベル API（`start`、`resolveCallback`、`createLoginRedirect`、`handleCallbackRequest`、`<AtPassportButton />`）
-- 搭乗ゲート対応（`atpassport.net/directory` からの 1 クリック起動：`postMessage` / サーバー向け `POST`）
+- v1.1.0 高レベル API（`start`、`autoStart`、`resolveCallback`、`createLoginRedirect`、`handleCallbackRequest`、`<AtPassportButton />`）
+- 既存 callback 完全互換の直接ログイン（`parseCallback()` や GET ハンドラーを無変更で利用可能）
 - 型付きエラー（機械判定用の `code` を持つ `AtPassportError`）
 - サーバー用（`HttpOnly`）とブラウザ用の atpstate cookie ヘルパー
 - キャンセルへの対応（@passport でキャンセルされると `access_denied`）
@@ -191,7 +191,7 @@ function safeReturnTo(value: string): string {
 | `code` | 発生条件 |
 | :--- | :--- |
 | `invalid_options` | `callbackUrl`・`baseUrl`・FedCM の `configURL` が `https:` の URL ではない（`http:` は localhost のみ可）、`lang` が未対応、`generateAddUrl` にハンドルでも DID でもない値を渡した、または cookie ヘルパーのオプションが不正 |
-| `reserved_param` | `username`・`handle`・`did`・`pdsurl`・`atpstate`・`error`・`atpboarding` をカスタムパラメータに使用した |
+| `reserved_param` | `username`・`handle`・`did`・`pdsurl`・`atpstate`・`error` をカスタムパラメータに使用した |
 | `missing_params` | `requiredParams` のパラメータが欠けている、または空 |
 | `callback_mismatch` | コールバックのオリジンまたはパスが `callbackUrl` と一致しない |
 | `missing_state` | URLに `atpstate` がない、または `expectedState` が空 |
@@ -201,11 +201,7 @@ function safeReturnTo(value: string): string {
 | `invalid_callback` | `parseCallback` に渡した URL が絶対URLではない、または `username`/`handle`・`did`・`pdsurl` が欠けている・規則に合わない（[基本パラメータ](#基本パラメータparsecallback-で自動取得されるもの) を参照） |
 | `invalid_token` | FedCMの入力補助トークンを解析できない、またはその `username`・`did` が `parseCallback` と同じ規則に合わない |
 | `crypto_unavailable` | Web Crypto API が利用できない |
-| `boarding_unavailable` | 搭乗ゲートを開始できない（`window.opener` がない、または閉じられている） |
-| `boarding_timeout` | 搭乗ゲートの `postMessage` チケット待機がタイムアウトした |
-| `invalid_ticket` | 搭乗チケットが欠落・期限切れ・使用済み・不正 |
-| `invalid_origin` | リクエストの `Origin` または `Sec-Fetch-*` ヘッダーが @passport のオリジンと一致しない |
-| `method_not_allowed` | `handleCallbackRequest()` が `GET` / `POST` 以外の HTTP メソッドを受け取った |
+| `method_not_allowed` | `handleCallbackRequest()` が `GET` 以外の HTTP メソッドを受け取った |
 
 ## 高レベル API（v1.1.0）
 
@@ -223,8 +219,12 @@ const passport = new AtPassport({
 const picked = await passport.start();
 if (picked) await oauthClient.signIn(picked.username);
 
-// /callback ページ（搭乗ゲート ?atpboarding=1 と通常リダイレクト帰りを自動判別）
-const result = await passport.resolveCallback();
+// @passport 対応アプリ一覧からの直接ログイン開始（?atpstart=1 で自動開始）
+// FedCM をスキップし、@passport が既存の /callback へ自動帰還します
+passport.autoStart();
+
+// /callback ページ（既存の parseCallback() とそのまま互換）
+const result = passport.resolveCallback();
 await oauthClient.signIn(result.username);
 ```
 
@@ -235,23 +235,21 @@ await oauthClient.signIn(result.username);
 const picked = await passport.start({ fallbackUrl: '/api/atpassport/login' });
 if (picked) await startOAuth(picked.username);
 
-// GET /api/atpassport/login
+// GET /api/atpassport/login（開発者ポータルの「ログイン開始 URL」にこの URL を登録）
 export const GET = () => passport.createLoginRedirect();
 
-// GET / POST /api/atpassport/callback
-async function handle(req: Request) {
-  const { result, setCookie } = await passport.handleCallbackRequest(req);
+// GET /api/atpassport/callback（既存の GET ハンドラーのまま利用可能）
+export async function GET(req: Request) {
+  const { result, setCookie } = passport.handleCallbackRequest(req);
   const authUrl = await oauthClient.authorize(result.username);
   return new Response(null, {
     status: 303,
     headers: {
       Location: authUrl.toString(),
-      ...(setCookie ? { 'Set-Cookie': setCookie } : {}),
+      'Set-Cookie': setCookie,
     },
   });
 }
-export const GET = handle;
-export const POST = handle;
 ```
 
 ### React ドロップインボタン（`@atpassport/client/ui`）
@@ -261,6 +259,7 @@ import { AtPassportButton } from '@atpassport/client/ui';
 
 <AtPassportButton
   passport={passport}
+  autoStart // ?atpstart=1 付きで開かれたときに自動リダイレクト
   onSelect={(result) => oauthClient.signIn(result.username)}
 />
 ```

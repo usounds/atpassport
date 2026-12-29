@@ -4,19 +4,19 @@ This package follows [Semantic Versioning](https://semver.org/). The public API 
 
 ## 1.1.0
 
-Backward-compatible feature release adding high-level helpers for FedCM, standard redirects, and the @passport Boarding Gate.
+Backward-compatible feature release adding high-level helpers for FedCM, standard redirects, and direct sign-in initiation URLs (100% compatible with existing `parseCallback()` and `GET` callback handlers).
 
 ### Added
 
 - `cookie` constructor option on `AtPassport` to share `atpstate` cookie defaults across high-level helpers.
 - `AtPassport#start(options?)`: tries FedCM first (when enabled), returns `null` on user dismissal, and redirects via same-origin `fallbackUrl` or `generateAuthUrl` + `setAtpstateCookie` on unsupported browsers or recoverable errors.
-- `AtPassport#resolveCallback(options?)`: handles both Boarding Gate launches (`?atpboarding=1` via `window.opener` `postMessage` + `POST /api/boarding/redeem` with `credentials: 'omit'`) and standard redirect callbacks (cookie read + clear + `parseCallback`).
+- `AtPassport#autoStart(options?)`: skips FedCM and immediately redirects via `window.location.replace` with a fresh `atpstate` cookie when the page URL contains `?<param>=1` (default: `atpstart=1`), allowing SPAs to act as direct sign-in initiation URLs while keeping existing callbacks unchanged.
+- `AtPassport#resolveCallback(options?)`: synchronous browser helper that reads and clears the `atpstate` cookie, then validates the callback with `parseCallback()`.
 - `AtPassport#createLoginRedirect(customParams?)`: builds a `302` `Response` with `Location` and `HttpOnly` `Set-Cookie`.
-- `AtPassport#handleCallbackRequest(req, options?)`: handles both `GET` redirect callbacks and server-side `POST` Boarding Gate launches in one handler.
-- `<AtPassportButton />` component exported from `@atpassport/client/ui` (inline-styled baseline, no external CSS import required; `.` and `./core` remain React-free).
-- `AtPassportBoardingResult<R>`, `AtPassportResolvedResult<R>` (discriminated union on `source: 'callback' | 'boarding'`), `AtPassportStartOptions<R>`, `AtPassportResolveCallbackOptions`, `AtPassportHandleCallbackOptions`, and `AtPassportHandleCallbackResult<R>`.
-- Five new `AtPassportErrorCode` values: `boarding_unavailable`, `boarding_timeout`, `invalid_ticket`, `invalid_origin`, and `method_not_allowed`.
-- `atpboarding` is now a reserved callback parameter name (rejected with `reserved_param` in `requiredParams` and `customParams`, and excluded from `parseCallback().customParams`).
+- `AtPassport#handleCallbackRequest(req)`: synchronous `GET` callback handler returning `{ result, setCookie }`.
+- `<AtPassportButton />` component exported from `@atpassport/client/ui` with optional `autoStart` prop (`boolean | string`, inline-styled baseline, no external CSS import required; `.` and `./core` remain React-free).
+- `AtPassportAutoStartOptions<R>`, `AtPassportResolveCallbackOptions`, and `AtPassportHandleCallbackResult<R>`.
+- `method_not_allowed` `AtPassportErrorCode` value.
 
 ## 1.0.1
 

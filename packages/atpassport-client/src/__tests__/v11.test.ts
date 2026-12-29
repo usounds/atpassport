@@ -11,7 +11,6 @@ function expectCode(err: unknown, code: string) {
 
 describe("AtPassport v1.1.0 high-level API", () => {
   const originalLocation = window.location;
-  const originalOpener = window.opener;
   const originalIdentityCredential = (window as unknown as { IdentityCredential?: unknown }).IdentityCredential;
   const originalCredentials = navigator.credentials;
 
@@ -25,18 +24,14 @@ describe("AtPassport v1.1.0 high-level API", () => {
         protocol: "https:",
         hostname: "rp.example",
         assign: vi.fn(),
+        replace: vi.fn(),
       },
-    });
-    Object.defineProperty(window, "opener", {
-      configurable: true,
-      value: null,
     });
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
     Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
-    Object.defineProperty(window, "opener", { configurable: true, value: originalOpener });
     Object.defineProperty(window, "IdentityCredential", { configurable: true, value: originalIdentityCredential });
     Object.defineProperty(navigator, "credentials", { configurable: true, value: originalCredentials });
   });
@@ -129,33 +124,6 @@ describe("AtPassport v1.1.0 high-level API", () => {
       }
     });
 
-    it("rejects atpboarding as a reserved callback parameter", async () => {
-      expect(() => new AtPassport({
-        baseUrl: BASE_URL,
-        callbackUrl: CALLBACK_URL,
-        requiredParams: ["atpboarding"],
-      })).toThrow(AtPassportError);
-
-      const passport = new AtPassport({ baseUrl: BASE_URL, callbackUrl: CALLBACK_URL });
-      // @ts-expect-error atpboarding is reserved
-      expect(() => passport.generateAuthUrl({ atpboarding: "1" })).toThrow(
-        expect.objectContaining({ code: "reserved_param" }),
-      );
-      await expect(
-        // @ts-expect-error atpboarding is reserved
-        passport.start({ customParams: { atpboarding: "1" } }),
-      ).rejects.toSatisfy((e) => {
-        expectCode(e, "reserved_param");
-        return true;
-      });
-
-      const parsed = passport.parseCallback(
-        `${CALLBACK_URL}?username=alice.bsky.social&did=did:plc:alice123&pdsurl=https://bsky.social&atpstate=atpstate-1&atpboarding=1&foo=bar`,
-        "atpstate-1",
-      );
-      expect(parsed.customParams).toEqual({ foo: "bar" });
-    });
-
     it("enforces requiredParams at runtime when no fallbackUrl is passed", async () => {
       const passport = new AtPassport({
         baseUrl: BASE_URL,
@@ -172,8 +140,80 @@ describe("AtPassport v1.1.0 high-level API", () => {
     });
   });
 
+  describe("autoStart()", () => {
+    it("returns false without redirecting when ?atpstart=1 is absent", () => {
+      const passport = new AtPassport({
+        baseUrl: BASE_URL,
+        callbackUrl: CALLBACK_URL,
+        cookie: { name: "atpstate", secure: false },
+      });
+
+      expect(passport.autoStart({ currentUrl: "https://rp.example/login" })).toBe(false);
+      expect(window.location.replace).not.toHaveBeenCalled();
+    });
+
+    it("skips FedCM and redirects via location.replace with atpstate cookie when ?atpstart=1", () => {
+      const credSpy = vi.fn();
+      Object.defineProperty(window, "IdentityCredential", { configurable: true, value: class IdentityCredential {} });
+      Object.defineProperty(navigator, "credentials", {
+        configurable: true,
+        value: { get: credSpy },
+      });
+
+      const passport = new AtPassport({
+        baseUrl: BASE_URL,
+        callbackUrl: CALLBACK_URL,
+        fedcm: true,
+        cookie: { name: "atpstate", secure: false },
+      });
+
+      const started = passport.autoStart({
+        currentUrl: "https://rp.example/login?atpstart=1",
+        customParams: { returnTo: "/dashboard" },
+      });
+      expect(started).toBe(true);
+      expect(credSpy).not.toHaveBeenCalled();
+      expect(document.cookie).toContain("atpstate=atpstate-");
+      expect(window.location.replace).toHaveBeenCalledTimes(1);
+      const target = (window.location.replace as ReturnType<typeof vi.fn>).mock.calls[0][0] as string;
+      expect(target).toContain(`${BASE_URL}/authentication?`);
+      expect(target).toContain("returnTo%3D%252Fdashboard");
+    });
+
+    it("supports custom param name and same-origin fallbackUrl", () => {
+      const passport = new AtPassport({
+        baseUrl: BASE_URL,
+        callbackUrl: CALLBACK_URL,
+      });
+
+      expect(
+        passport.autoStart({
+          param: "via",
+          currentUrl: "https://rp.example/login?via=1",
+          fallbackUrl: "/api/atpassport/login",
+        }),
+      ).toBe(true);
+      expect(window.location.replace).toHaveBeenCalledWith("/api/atpassport/login");
+    });
+
+    it("enforces requiredParams when no fallbackUrl is provided", () => {
+      const passport = new AtPassport({
+        baseUrl: BASE_URL,
+        callbackUrl: CALLBACK_URL,
+        requiredParams: ["returnTo"],
+      });
+
+      expect(() =>
+        passport.autoStart({
+          currentUrl: "https://rp.example/login?atpstart=1",
+          customParams: {} as { returnTo: string },
+        }),
+      ).toThrow(expect.objectContaining({ code: "missing_params" }));
+    });
+  });
+
   describe("resolveCallback()", () => {
-    it("reads and clears the atpstate cookie for normal redirect callbacks", async () => {
+    it("reads and clears the atpstate cookie and parses standard callbacks synchronously", () => {
       const passport = new AtPassport({
         baseUrl: BASE_URL,
         callbackUrl: CALLBACK_URL,
@@ -184,168 +224,12 @@ describe("AtPassport v1.1.0 high-level API", () => {
       const callback =
         `${CALLBACK_URL}?username=Alice.Bsky.Social&did=did:plc:alice123&pdsurl=https://bsky.social&atpstate=atpstate-123&returnTo=/home`;
 
-      const result = await passport.resolveCallback({ currentUrl: callback });
-      expect(result.source).toBe("callback");
+      const result = passport.resolveCallback({ currentUrl: callback });
       expect(result.username).toBe("alice.bsky.social");
       expect(result.did).toBe("did:plc:alice123");
-      if (result.source === "callback") {
-        expect(result.pdsUrl).toBe("https://bsky.social");
-        expect(result.customParams.returnTo).toBe("/home");
-      }
+      expect(result.pdsUrl).toBe("https://bsky.social");
+      expect(result.customParams.returnTo).toBe("/home");
       expect(document.cookie).not.toContain("atpstate-123");
-    });
-
-    it("throws boarding_unavailable when window.opener is missing", async () => {
-      const passport = new AtPassport({ baseUrl: BASE_URL, callbackUrl: CALLBACK_URL });
-      await expect(
-        passport.resolveCallback({ currentUrl: `${CALLBACK_URL}?atpboarding=1` }),
-      ).rejects.toSatisfy((e) => {
-        expectCode(e, "boarding_unavailable");
-        return true;
-      });
-    });
-
-    it("registers message listener BEFORE posting ready, ignores spoofed events, and redeems with credentials: omit", async () => {
-      const events: string[] = [];
-      let capturedNonce = "";
-
-      const origAddEventListener = window.addEventListener.bind(window);
-      const addSpy = vi.spyOn(window, "addEventListener").mockImplementation((type, listener, options) => {
-        if (type === "message") {
-          events.push("addEventListener");
-        }
-        return origAddEventListener(type, listener, options);
-      });
-      const removeSpy = vi.spyOn(window, "removeEventListener");
-
-      const opener = {
-        closed: false,
-        postMessage: vi.fn((message: { type: string; nonce: string }, targetOrigin: string) => {
-          events.push("postMessage");
-          expect(message.type).toBe("atpassport:boarding-ready");
-          expect(targetOrigin).toBe(BASE_URL);
-          capturedNonce = message.nonce;
-
-          // Wrong source
-          window.dispatchEvent(
-            new MessageEvent("message", {
-              origin: BASE_URL,
-              source: window,
-              data: { type: "atpassport:boarding-ticket", nonce: capturedNonce, ticket: "wrong-source" },
-            }),
-          );
-          // Wrong origin
-          window.dispatchEvent(
-            new MessageEvent("message", {
-              origin: "https://evil.example",
-              source: opener as unknown as Window,
-              data: { type: "atpassport:boarding-ticket", nonce: capturedNonce, ticket: "wrong-origin" },
-            }),
-          );
-          // Wrong nonce
-          window.dispatchEvent(
-            new MessageEvent("message", {
-              origin: BASE_URL,
-              source: opener as unknown as Window,
-              data: { type: "atpassport:boarding-ticket", nonce: "wrong-nonce", ticket: "wrong-nonce" },
-            }),
-          );
-          // Valid message
-          window.dispatchEvent(
-            new MessageEvent("message", {
-              origin: BASE_URL,
-              source: opener as unknown as Window,
-              data: { type: "atpassport:boarding-ticket", nonce: capturedNonce, ticket: "valid-ticket" },
-            }),
-          );
-        }),
-      };
-
-      Object.defineProperty(window, "opener", { configurable: true, value: opener });
-
-      const fetchMock = vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ username: "Alice.Bsky.Social", did: "did:plc:alice123" }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      );
-
-      const passport = new AtPassport({ baseUrl: BASE_URL, callbackUrl: CALLBACK_URL });
-      const result = await passport.resolveCallback({
-        currentUrl: `${CALLBACK_URL}?atpboarding=1`,
-        fetch: fetchMock,
-      });
-
-      expect(events).toEqual(["addEventListener", "postMessage"]);
-      expect(addSpy).toHaveBeenCalledWith("message", expect.any(Function));
-      expect(removeSpy).toHaveBeenCalledWith("message", expect.any(Function));
-      expect(fetchMock).toHaveBeenCalledWith(
-        `${BASE_URL}/api/boarding/redeem`,
-        expect.objectContaining({
-          method: "POST",
-          credentials: "omit",
-          body: JSON.stringify({ ticket: "valid-ticket" }),
-        }),
-      );
-      expect(result).toEqual({
-        source: "boarding",
-        username: "alice.bsky.social",
-        handle: "alice.bsky.social",
-        did: "did:plc:alice123",
-        pdsUrl: null,
-        atpstate: null,
-        customParams: {},
-      });
-    });
-
-    it("times out with boarding_timeout and removes message listener", async () => {
-      const removeSpy = vi.spyOn(window, "removeEventListener");
-      const opener = {
-        closed: false,
-        postMessage: vi.fn(),
-      };
-      Object.defineProperty(window, "opener", { configurable: true, value: opener });
-
-      const passport = new AtPassport({ baseUrl: BASE_URL, callbackUrl: CALLBACK_URL });
-      await expect(
-        passport.resolveCallback({
-          currentUrl: `${CALLBACK_URL}?atpboarding=1`,
-          timeoutMs: 25,
-        }),
-      ).rejects.toSatisfy((e) => {
-        expectCode(e, "boarding_timeout");
-        return true;
-      });
-      expect(removeSpy).toHaveBeenCalledWith("message", expect.any(Function));
-    });
-
-    it("throws invalid_ticket when redeem returns an error or invalid payload", async () => {
-      const opener = {
-        closed: false,
-        postMessage: vi.fn((message: { nonce: string }) => {
-          window.dispatchEvent(
-            new MessageEvent("message", {
-              origin: BASE_URL,
-              source: opener as unknown as Window,
-              data: { type: "atpassport:boarding-ticket", nonce: message.nonce, ticket: "bad-ticket" },
-            }),
-          );
-        }),
-      };
-      Object.defineProperty(window, "opener", { configurable: true, value: opener });
-
-      const passport = new AtPassport({ baseUrl: BASE_URL, callbackUrl: CALLBACK_URL });
-      await expect(
-        passport.resolveCallback({
-          currentUrl: `${CALLBACK_URL}?atpboarding=1`,
-          fetch: vi.fn().mockResolvedValue(
-            new Response(JSON.stringify({ error: "invalid_ticket" }), { status: 400 }),
-          ),
-        }),
-      ).rejects.toSatisfy((e) => {
-        expectCode(e, "invalid_ticket");
-        return true;
-      });
     });
   });
 
@@ -367,7 +251,7 @@ describe("AtPassport v1.1.0 high-level API", () => {
   });
 
   describe("handleCallbackRequest()", () => {
-    it("handles GET callback and returns clear cookie header", async () => {
+    it("handles GET callback synchronously and returns clear cookie header", () => {
       const passport = new AtPassport({
         baseUrl: BASE_URL,
         callbackUrl: CALLBACK_URL,
@@ -381,79 +265,18 @@ describe("AtPassport v1.1.0 high-level API", () => {
         },
       );
 
-      const { result, setCookie } = await passport.handleCallbackRequest(req);
-      expect(result.source).toBe("callback");
+      const { result, setCookie } = passport.handleCallbackRequest(req);
       expect(result.username).toBe("alice.bsky.social");
+      expect(result.pdsUrl).toBe("https://bsky.social");
       expect(setCookie).toContain("Max-Age=0");
     });
 
-    it("handles POST boarding request with server-to-server origin redeem", async () => {
-      const fetchMock = vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ username: "alice.bsky.social", did: "did:plc:alice123" }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
+    it("rejects non-GET methods with method_not_allowed", () => {
+      const passport = new AtPassport({ baseUrl: BASE_URL, callbackUrl: CALLBACK_URL });
+      const req = new Request(CALLBACK_URL, { method: "POST" });
+      expect(() => passport.handleCallbackRequest(req)).toThrow(
+        expect.objectContaining({ code: "method_not_allowed" }),
       );
-      const passport = new AtPassport({ baseUrl: BASE_URL, callbackUrl: CALLBACK_URL });
-      const body = new URLSearchParams({ atpticket: "ticket-abc" });
-      const req = new Request(CALLBACK_URL, {
-        method: "POST",
-        headers: {
-          Origin: BASE_URL,
-          "Content-Type": "application/x-www-form-urlencoded",
-          "Sec-Fetch-Mode": "navigate",
-          "Sec-Fetch-Dest": "document",
-        },
-        body,
-      });
-
-      const { result, setCookie } = await passport.handleCallbackRequest(req, { fetch: fetchMock });
-      expect(setCookie).toBeNull();
-      expect(result.source).toBe("boarding");
-      expect(result.username).toBe("alice.bsky.social");
-      expect(fetchMock).toHaveBeenCalledWith(
-        `${BASE_URL}/api/boarding/redeem`,
-        expect.objectContaining({
-          method: "POST",
-          body: JSON.stringify({ ticket: "ticket-abc", origin: "https://rp.example" }),
-        }),
-      );
-    });
-
-    it("rejects POST boarding with invalid Origin or Sec-Fetch headers", async () => {
-      const passport = new AtPassport({ baseUrl: BASE_URL, callbackUrl: CALLBACK_URL });
-      const badOriginReq = new Request(CALLBACK_URL, {
-        method: "POST",
-        headers: { Origin: "https://evil.example", "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ atpticket: "ticket-abc" }),
-      });
-      await expect(passport.handleCallbackRequest(badOriginReq)).rejects.toSatisfy((e) => {
-        expectCode(e, "invalid_origin");
-        return true;
-      });
-
-      const badFetchDestReq = new Request(CALLBACK_URL, {
-        method: "POST",
-        headers: {
-          Origin: BASE_URL,
-          "Sec-Fetch-Dest": "iframe",
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: new URLSearchParams({ atpticket: "ticket-abc" }),
-      });
-      await expect(passport.handleCallbackRequest(badFetchDestReq)).rejects.toSatisfy((e) => {
-        expectCode(e, "invalid_origin");
-        return true;
-      });
-    });
-
-    it("rejects unsupported HTTP methods with method_not_allowed", async () => {
-      const passport = new AtPassport({ baseUrl: BASE_URL, callbackUrl: CALLBACK_URL });
-      const req = new Request(CALLBACK_URL, { method: "PUT" });
-      await expect(passport.handleCallbackRequest(req)).rejects.toSatisfy((e) => {
-        expectCode(e, "method_not_allowed");
-        return true;
-      });
     });
   });
 });

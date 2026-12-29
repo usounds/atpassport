@@ -106,4 +106,40 @@ describe('AtPassportButton', () => {
       expect(button).not.toBeDisabled();
     });
   });
+
+  it('calls passport.autoStart once on mount when autoStart prop is set', () => {
+    const passport = new AtPassport({
+      callbackUrl: 'https://app.example/callback',
+    });
+    const autoStartSpy = vi.spyOn(passport, 'autoStart').mockReturnValueOnce(true);
+
+    const { rerender } = render(
+      <AtPassportButton passport={passport} autoStart customParams={{ returnTo: '/home' }} />,
+    );
+    expect(autoStartSpy).toHaveBeenCalledTimes(1);
+    expect(autoStartSpy).toHaveBeenCalledWith({
+      param: undefined,
+      customParams: { returnTo: '/home' },
+      fallbackUrl: undefined,
+    });
+
+    rerender(
+      <AtPassportButton passport={passport} autoStart="via" fallbackUrl="/api/login" />,
+    );
+    expect(autoStartSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('forwards custom autoStart parameter name', () => {
+    const passport = new AtPassport({
+      callbackUrl: 'https://app.example/callback',
+    });
+    const autoStartSpy = vi.spyOn(passport, 'autoStart').mockReturnValueOnce(false);
+
+    render(<AtPassportButton passport={passport} autoStart="via" fallbackUrl="/api/login" />);
+    expect(autoStartSpy).toHaveBeenCalledWith({
+      param: 'via',
+      customParams: undefined,
+      fallbackUrl: '/api/login',
+    });
+  });
 });
