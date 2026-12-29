@@ -6,6 +6,9 @@ const _domainSchema = /*#__PURE__*/ v.object({
   $type: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.literal("net.atpassport.verify.list#domain"),
   ),
+  appInfoSource: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.string<"atstore" | "manual" | "tokimeki" | (string & {})>(),
+  ),
   appName: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.string()),
   appUrl: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.genericUriString()),
   atstoreCategorySlugs: /*#__PURE__*/ v.optional(
@@ -14,7 +17,6 @@ const _domainSchema = /*#__PURE__*/ v.object({
   atstoreDescriptionManaged: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.boolean(),
   ),
-  atstoreLinked: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.boolean()),
   atstoreOAuthManaged: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.boolean()),
   atstoreStale: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.boolean()),
   boardingMode: /*#__PURE__*/ v.optional(

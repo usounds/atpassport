@@ -24,7 +24,7 @@
       "type": "object",
       "required": ["isPublic", "domain"],
       "properties": {
-        "atstoreLinked": { "type": "boolean" },
+        "appInfoSource": { "type": "string", "knownValues": ["manual", "atstore", "tokimeki"] },
         "isPublic": { "type": "boolean" },
         "domain": { "type": "string" }
       }

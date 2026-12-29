@@ -1,6 +1,7 @@
 'use client';
 
-import { AtStoreSwitch } from './AtStoreSwitch';
+import { AppInfoSourceSelector } from './AppInfoSourceSelector';
+import type { AppInfoSource } from '@/lib/app-info-source';
 import { SimpleGrid, Stepper, Button, Group, TextInput, Text, Stack, Paper, Box, Alert, Code, CopyButton, ActionIcon, Tooltip, Switch } from '@mantine/core';
 import { IconCircleCheck, IconFileCheck, IconCopy, IconCheck, IconInfoCircle } from '@tabler/icons-react';
 import { useState } from 'react';
@@ -11,8 +12,8 @@ interface VerifyDomainStepperProps {
   did: string;
   handle?: string;
   isHandleVerified?: boolean;
-  onVerifyOAuth: (isPublic: boolean, atstoreLinked: boolean) => void;
-  onVerifyFile: (domain: string, isPublic: boolean, atstoreLinked: boolean) => void;
+  onVerifyOAuth: (isPublic: boolean, appInfoSource: AppInfoSource) => void;
+  onVerifyFile: (domain: string, isPublic: boolean, appInfoSource: AppInfoSource) => void;
   loading?: boolean;
 }
 
@@ -21,15 +22,15 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
   const [active, setActive] = useState(0);
   const [method, setMethod] = useState<'oauth' | 'file' | null>(null);
   const [domain, setDomain] = useState('');
-  const [checkingAtStore, setCheckingAtStore] = useState(false);
-  const [atstoreLinked, setAtstoreLinked] = useState(false);
+  const [checkingSource, setCheckingSource] = useState(false);
+  const [appInfoSource, setAppInfoSource] = useState<AppInfoSource>('manual');
   const [isPublic, setIsPublic] = useState(true);
 
   const nextStep = () => setActive((current) => (current < 2 ? current + 1 : current));
   const prevStep = () => setActive((current) => (current > 0 ? current - 1 : current));
 
   const handleSelectMethod = (m: 'oauth' | 'file') => {
-    setAtstoreLinked(false);
+    setAppInfoSource('manual');
     setMethod(m);
     if (m === 'oauth' && handle) {
       setDomain(handle);
@@ -107,7 +108,7 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
                   label={t('domain_to_verify')}
                   placeholder={t('domain_placeholder')}
                   value={domain}
-                  onChange={(e) => { setAtstoreLinked(false); setDomain(e.currentTarget.value); }}
+                  onChange={(e) => { setAppInfoSource('manual'); setDomain(e.currentTarget.value); }}
                   required
                 />
                 
@@ -156,8 +157,8 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
               </Box>
             )}
 
-            <AtStoreSwitch key={method + ':' + domain} domain={domain} method={method ?? 'file'}
-              checked={atstoreLinked} disabled={loading} onChange={setAtstoreLinked} onChecking={setCheckingAtStore} />
+            <AppInfoSourceSelector key={method + ':' + domain} domain={domain} method={method ?? 'file'}
+              value={appInfoSource} disabled={loading} onChange={setAppInfoSource} onChecking={setCheckingSource} />
             <Switch role="switch"
               label={t('list_in_directory')}
               checked={isPublic}
@@ -167,10 +168,10 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
             <Group justify="flex-end">
               <Button variant="subtle" onClick={prevStep}>{t('cancel')}</Button>
               <Button 
-                onClick={() => method === 'oauth' ? onVerifyOAuth(isPublic, atstoreLinked) : onVerifyFile(domain, isPublic, atstoreLinked)}
+                onClick={() => method === 'oauth' ? onVerifyOAuth(isPublic, appInfoSource) : onVerifyFile(domain, isPublic, appInfoSource)}
                 loading={loading}
                 disabled={
-                  checkingAtStore || (method === 'oauth' && (!handle || isHandleVerified)) ||
+                  checkingSource || (method === 'oauth' && (!handle || isHandleVerified)) ||
                   (method === 'file' && !domain.trim())
                 }
                 leftSection={<IconCircleCheck size={16} />}

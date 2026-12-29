@@ -10,9 +10,11 @@ import {
   Select,
   Button,
   Stack,
+  Tooltip,
 } from '@mantine/core';
 import {
   IconCheck,
+  IconShieldCheck,
   IconSearch,
   IconExternalLink,
   IconFileText,
@@ -27,7 +29,6 @@ import { useProfileStore } from '@/lib/profile-store';
 import styles from './Directory.module.css';
 import type { LocalizedAppMetadata, VerifiedDomain } from '@/lib/security';
 import { categoryPathLabel, getCategorySlugs } from '@/lib/atstore-category-types';
-import { isAtStoreLinked } from '@/lib/atstore-link';
 
 const KANA_PATTERN = /[\u3040-\u30FF]/;
 
@@ -185,7 +186,9 @@ export default function DirectoryClient({
             const privacyUrl = safeHttpsUrl(domain.privacyPolicyUrl);
             const hasLegalLinks = Boolean(termsUrl || privacyUrl);
             const categorySlugs = getCategorySlugs(domain);
-            const showAtStoreDeveloperBadge = isAtStoreLinked(domain) && domain.atstorePublishedByDeveloper === true;
+            const verifiedSources: string[] = [];
+            if (domain.atstorePublishedByDeveloper === true) verifiedSources.push('at-store');
+            if (domain.tokimekiVerifiedByDeveloper === true) verifiedSources.push('TOKIMEKI Atmosphere');
 
             return (
               <article key={domain.domain} className={styles.card}>
@@ -215,21 +218,41 @@ export default function DirectoryClient({
                       {domain.domain}
                     </Text>
                   </Stack>
+                  {verifiedSources.length > 0 && (
+                    <Tooltip
+                      withArrow
+                      multiline
+                      events={{ hover: true, focus: true, touch: true }}
+                      label={
+                        <Stack gap={2}>
+                          <Text size="xs" fw={600}>{t('developer_verified_title')}</Text>
+                          {verifiedSources.map((src) => (
+                            <Group key={src} gap={4} wrap="nowrap">
+                              <IconCheck size={12} aria-hidden />
+                              <Text size="xs">{src}</Text>
+                            </Group>
+                          ))}
+                        </Stack>
+                      }
+                    >
+                      <button
+                        type="button"
+                        className={styles.verifiedBadge}
+                        aria-label={t('developer_verified_aria', { sources: verifiedSources.join(', ') })}
+                      >
+                        <IconShieldCheck size={18} aria-hidden />
+                      </button>
+                    </Tooltip>
+                  )}
                 </Group>
 
-                {(categorySlugs.length > 0 || showAtStoreDeveloperBadge) && (
+                {categorySlugs.length > 0 && (
                   <Group gap={6} mb="xs">
                     {categorySlugs.map((slug) => (
                       <CustomBadge key={slug} variant="light" color="blue">
                         {displayCategory(slug)}
                       </CustomBadge>
                     ))}
-                    {showAtStoreDeveloperBadge && (
-                      <CustomBadge variant="light" color="teal" style={{ gap: 4 }}>
-                        <IconCheck size={12} aria-hidden />
-                        <span>{t('atstore_published_by_developer')}</span>
-                      </CustomBadge>
-                    )}
                   </Group>
                 )}
 

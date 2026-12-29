@@ -118,6 +118,25 @@
   margin-top: auto;
 }
 
+.verifiedBadge {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid light-dark(rgba(15, 118, 110, 0.28), rgba(94, 234, 212, 0.35));
+  background: light-dark(rgba(20, 184, 166, 0.1), rgba(45, 212, 191, 0.12));
+  color: light-dark(#0f766e, #5eead4);
+  cursor: pointer;
+}
+
+.verifiedBadge:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
 .owner {
   border-top: 1px dashed light-dark(#ced5df, #5d6879);
   padding-top: 12px;

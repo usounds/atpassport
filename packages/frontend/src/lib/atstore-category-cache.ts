@@ -1,7 +1,11 @@
-import { isAtStoreLinked } from './atstore-link';
+import { getAppInfoSource } from './app-info-source';
 import { after } from 'next/server';
 import { UpdateCommand } from '@aws-sdk/lib-dynamodb';
-import { lookupAtStoreByDomain, type AtStoreLookupResult } from './atstore';
+import {
+  lookupAppInfoBySource,
+  lookupExternalDeveloperVerifications,
+  type AtStoreLookupResult,
+} from './atstore';
 import type { VerifiedDomain } from './security';
 import { db, VERIFIED_DOMAINS_TABLE_NAME } from './db';
 
@@ -13,70 +17,110 @@ function needsRichBackfill(domain: VerifiedDomain): boolean {
   return (
     domain.atstoreIconUrl === undefined ||
     domain.atstoreFullDescription === undefined ||
-    domain.atstoreLocalized === undefined ||
-    domain.atstorePublishedByDeveloper === undefined
+    domain.atstoreLocalized === undefined
   );
 }
 
-export async function cacheAtStoreCategories(domain: VerifiedDomain, result: AtStoreLookupResult): Promise<void> {
-  if (!isAtStoreLinked(domain)) return;
+function needsAppInfoRefresh(domain: VerifiedDomain, now: number): boolean {
+  return (
+    getAppInfoSource(domain) !== 'manual' &&
+    (now - (domain.atstoreCategoriesCheckedAt ?? 0) >= CACHE_AGE_MS || needsRichBackfill(domain))
+  );
+}
+
+function needsVerificationRefresh(domain: VerifiedDomain, now: number): boolean {
+  return (
+    now - (domain.externalVerificationsCheckedAt ?? 0) >= CACHE_AGE_MS ||
+    domain.atstorePublishedByDeveloper === undefined ||
+    domain.tokimekiVerifiedByDeveloper === undefined
+  );
+}
+
+export async function cacheAtStoreCategories(
+  domain: VerifiedDomain,
+  result: AtStoreLookupResult | null,
+  verifications?: { atstore?: boolean; tokimeki?: boolean },
+): Promise<void> {
+  const source = getAppInfoSource(domain);
+  const shouldWriteAppInfo = source !== 'manual' && result !== null;
+  if (!shouldWriteAppInfo && !verifications) return;
+
+  const now = Date.now();
   const names: Record<string, string> = {
-    '#domain': 'domain', '#owner': 'verifiedByDid', '#verifiedAt': 'verifiedAt', '#checkedAt': 'atstoreCategoriesCheckedAt',
+    '#domain': 'domain', '#owner': 'verifiedByDid', '#verifiedAt': 'verifiedAt',
   };
   const values: Record<string, unknown> = {
-    ':expectedDid': domain.verifiedByDid, ':expectedVerifiedAt': domain.verifiedAt, ':checkedAt': Date.now(),
+    ':expectedDid': domain.verifiedByDid, ':expectedVerifiedAt': domain.verifiedAt,
   };
-  const set = ['#checkedAt = :checkedAt'];
-  if (result.found && result.data) {
-    names['#slugs'] = 'atstoreCategorySlugs';
-    values[':slugs'] = result.data.categorySlugs;
-    set.push('#slugs = :slugs');
+  const set: string[] = [];
 
-    names['#iconUrl'] = 'atstoreIconUrl';
-    values[':iconUrl'] = result.data.iconUrl ?? null;
-    set.push('#iconUrl = :iconUrl');
+  if (shouldWriteAppInfo) {
+    names['#checkedAt'] = 'atstoreCategoriesCheckedAt';
+    values[':checkedAt'] = now;
+    set.push('#checkedAt = :checkedAt');
 
-    names['#fullDesc'] = 'atstoreFullDescription';
-    values[':fullDesc'] = result.data.fullDescription ?? null;
-    set.push('#fullDesc = :fullDesc');
+    if (result && result.found && result.data) {
+      names['#slugs'] = 'atstoreCategorySlugs';
+      values[':slugs'] = result.data.categorySlugs;
+      set.push('#slugs = :slugs');
 
-    names['#localized'] = 'atstoreLocalized';
-    values[':localized'] = result.data.localized ?? null;
-    set.push('#localized = :localized');
-
-    names['#publishedByDev'] = 'atstorePublishedByDeveloper';
-    values[':publishedByDev'] = result.data.publishedByDeveloper ?? null;
-    set.push('#publishedByDev = :publishedByDev');
-
-    if (result.data.description && (!domain.description || domain.description === domain.atstoreDescription)) {
-      names['#desc'] = 'description';
-      names['#atstoreDesc'] = 'atstoreDescription';
-      values[':desc'] = result.data.description;
-      values[':atstoreDesc'] = result.data.description;
-      set.push('#desc = :desc', '#atstoreDesc = :atstoreDesc');
-    }
-  } else if (!result.unavailable) {
-    if (domain.atstoreIconUrl === undefined) {
       names['#iconUrl'] = 'atstoreIconUrl';
-      values[':iconUrl'] = null;
+      values[':iconUrl'] = result.data.iconUrl ?? null;
       set.push('#iconUrl = :iconUrl');
-    }
-    if (domain.atstoreFullDescription === undefined) {
+
       names['#fullDesc'] = 'atstoreFullDescription';
-      values[':fullDesc'] = null;
+      values[':fullDesc'] = result.data.fullDescription ?? null;
       set.push('#fullDesc = :fullDesc');
-    }
-    if (domain.atstoreLocalized === undefined) {
+
       names['#localized'] = 'atstoreLocalized';
-      values[':localized'] = null;
+      values[':localized'] = result.data.localized ?? null;
       set.push('#localized = :localized');
-    }
-    if (domain.atstorePublishedByDeveloper === undefined) {
-      names['#publishedByDev'] = 'atstorePublishedByDeveloper';
-      values[':publishedByDev'] = null;
-      set.push('#publishedByDev = :publishedByDev');
+
+      if (result.data.description && (!domain.description || domain.description === domain.atstoreDescription)) {
+        names['#desc'] = 'description';
+        names['#atstoreDesc'] = 'atstoreDescription';
+        values[':desc'] = result.data.description;
+        values[':atstoreDesc'] = result.data.description;
+        set.push('#desc = :desc', '#atstoreDesc = :atstoreDesc');
+      }
+    } else if (result && !result.unavailable) {
+      if (domain.atstoreIconUrl === undefined) {
+        names['#iconUrl'] = 'atstoreIconUrl';
+        values[':iconUrl'] = null;
+        set.push('#iconUrl = :iconUrl');
+      }
+      if (domain.atstoreFullDescription === undefined) {
+        names['#fullDesc'] = 'atstoreFullDescription';
+        values[':fullDesc'] = null;
+        set.push('#fullDesc = :fullDesc');
+      }
+      if (domain.atstoreLocalized === undefined) {
+        names['#localized'] = 'atstoreLocalized';
+        values[':localized'] = null;
+        set.push('#localized = :localized');
+      }
     }
   }
+
+  if (verifications) {
+    names['#verCheckedAt'] = 'externalVerificationsCheckedAt';
+    values[':verCheckedAt'] = now;
+    set.push('#verCheckedAt = :verCheckedAt');
+
+    if (verifications.atstore !== undefined) {
+      names['#publishedByDev'] = 'atstorePublishedByDeveloper';
+      values[':publishedByDev'] = verifications.atstore;
+      set.push('#publishedByDev = :publishedByDev');
+    }
+    if (verifications.tokimeki !== undefined) {
+      names['#tokimekiVerified'] = 'tokimekiVerifiedByDeveloper';
+      values[':tokimekiVerified'] = verifications.tokimeki;
+      set.push('#tokimekiVerified = :tokimekiVerified');
+    }
+  }
+
+  if (!set.length) return;
+
   await db.send(new UpdateCommand({
     TableName: VERIFIED_DOMAINS_TABLE_NAME,
     Key: { domain: domain.domain },
@@ -88,8 +132,14 @@ export async function cacheAtStoreCategories(domain: VerifiedDomain, result: AtS
 }
 
 export function scheduleAtStoreCategoryRefresh(domains: VerifiedDomain[]): void {
-  const stale = domains.filter((domain) => isAtStoreLinked(domain) && (Date.now() - (domain.atstoreCategoriesCheckedAt ?? 0) >= CACHE_AGE_MS || needsRichBackfill(domain)) && !pending.has(domain.domain))
-    .sort((a, b) => (a.atstoreCategoriesCheckedAt ?? 0) - (b.atstoreCategoriesCheckedAt ?? 0))
+  const now = Date.now();
+  const stale = domains
+    .filter(
+      (domain) =>
+        (needsAppInfoRefresh(domain, now) || needsVerificationRefresh(domain, now)) &&
+        !pending.has(domain.domain),
+    )
+    .sort((a, b) => (a.externalVerificationsCheckedAt ?? a.atstoreCategoriesCheckedAt ?? 0) - (b.externalVerificationsCheckedAt ?? b.atstoreCategoriesCheckedAt ?? 0))
     .slice(0, MAX_REFRESH_PER_REQUEST);
   if (!stale.length) return;
 
@@ -98,10 +148,22 @@ export function scheduleAtStoreCategoryRefresh(domains: VerifiedDomain[]): void 
       if (pending.has(domain.domain)) return;
       pending.add(domain.domain);
       try {
-        const result = await lookupAtStoreByDomain(domain.domain, domain.method ?? 'oauth', false);
-        await cacheAtStoreCategories(domain, result);
+        const source = getAppInfoSource(domain);
+        const method = domain.method ?? 'oauth';
+        const refreshApp = needsAppInfoRefresh(domain, Date.now());
+        const [verifications, tokimekiResult] = await Promise.all([
+          lookupExternalDeveloperVerifications(domain.domain, method),
+          refreshApp && source === 'tokimeki'
+            ? lookupAppInfoBySource('tokimeki', domain.domain, method, false)
+            : Promise.resolve(null),
+        ]);
+        const appResult = refreshApp ? (tokimekiResult ?? verifications.atStoreResult) : null;
+        await cacheAtStoreCategories(domain, appResult, {
+          atstore: verifications.atstore,
+          tokimeki: verifications.tokimeki,
+        });
       } catch {
-        // Preserve the existing category cache on network or concurrent update failures.
+        // Preserve the existing cache on network or concurrent update failures.
       } finally {
         pending.delete(domain.domain);
       }

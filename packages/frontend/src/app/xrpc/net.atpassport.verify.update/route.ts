@@ -1,4 +1,5 @@
-import { checkAtStore } from '@/lib/atstore-availability';
+import { checkAppInfoSource } from '@/lib/atstore-availability';
+import { getAppInfoSource, isAppInfoSource } from '@/lib/app-info-source';
 import { NextResponse } from 'next/server';
 import { verifyServiceAuth } from '@/lib/verify-service-auth';
 import {
@@ -45,7 +46,7 @@ export async function POST(request: Request) {
     const body: NetAtpassportVerifyUpdate.Input = await request.json();
     const domain = body.domain;
     const isPublic = body.isPublic;
-    if (body.atstoreLinked !== undefined && typeof body.atstoreLinked !== 'boolean') {
+    if (body.appInfoSource !== undefined && !isAppInfoSource(body.appInfoSource)) {
       return NextResponse.json({ success: false, error: 'invalid_request' }, { status: 400 });
     }
     if (isPublic !== undefined && typeof isPublic !== 'boolean') {
@@ -75,15 +76,17 @@ export async function POST(request: Request) {
 
     // 5. Build partial metadata patch: omitted fields stay undefined and are untouched by UpdateItem.
     const metadata: VerifiedDomainMetadata = {};
-    if (body.atstoreLinked !== undefined) {
-      if (body.atstoreLinked && !existing.atstoreLinked) {
-        const error = await checkAtStore(lowerDomain, method);
+    if (body.appInfoSource !== undefined) {
+      const currentSource = getAppInfoSource(existing);
+      const nextSource = body.appInfoSource;
+      if (nextSource !== 'manual' && nextSource !== currentSource) {
+        const error = await checkAppInfoSource(nextSource, lowerDomain, method);
         if (error) return NextResponse.json({ success: false, error }, { status: 400 });
       }
-      metadata.atstoreLinked = body.atstoreLinked;
+      metadata.appInfoSource = nextSource;
       metadata.atstoreProfileCheckedAt = null;
       metadata.atstoreCategoriesCheckedAt = null;
-      if (!body.atstoreLinked) {
+      if (nextSource === 'manual') {
         // Keep the last visible values as editable local data.
         if (existing.atstoreCategorySlugs?.length) metadata.categorySlugs = existing.atstoreCategorySlugs;
         metadata.atstoreCategorySlugs = null;
@@ -91,8 +94,23 @@ export async function POST(request: Request) {
         metadata.atstoreFullDescription = null;
         metadata.atstoreIconUrl = null;
         metadata.atstoreLocalized = null;
-        metadata.atstorePublishedByDeveloper = null;
         metadata.atstoreOAuthClientId = null;
+      } else if (nextSource !== currentSource) {
+        metadata.atstoreCategorySlugs = null;
+        metadata.atstoreDescription = null;
+        metadata.atstoreFullDescription = null;
+        metadata.atstoreIconUrl = null;
+        metadata.atstoreLocalized = null;
+        metadata.atstoreOAuthClientId = null;
+        if (existing.description && existing.description === existing.atstoreDescription) {
+          metadata.description = null;
+        }
+        if (existing.oauthClientId && existing.oauthClientId === existing.atstoreOAuthClientId) {
+          metadata.oauthClientId = null;
+          metadata.appName = null;
+          metadata.appUrl = null;
+          metadata.metadataSyncedAt = null;
+        }
       }
     }
 

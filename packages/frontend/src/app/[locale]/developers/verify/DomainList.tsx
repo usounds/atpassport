@@ -1,4 +1,5 @@
-import { AtStoreSwitch } from './AtStoreSwitch';
+import { AppInfoSourceSelector } from './AppInfoSourceSelector';
+import { getAppInfoSource, type AppInfoSource } from '@/lib/app-info-source';
 import styles from './Portal.module.css';
 import { useRef, useState } from 'react';
 import {
@@ -35,7 +36,7 @@ import { NetAtpassportVerifyList } from '@/lexicons/index';
 import { categoryPathLabel, getCategorySlugs, normalizeCategorySlugs } from '@/lib/atstore-category-types';
 
 export interface DomainSettingsPatch {
-  atstoreLinked?: boolean;
+  appInfoSource?: AppInfoSource;
   isPublic?: boolean;
   privacyPolicyUrl?: string | null;
   termsOfServiceUrl?: string | null;
@@ -75,8 +76,8 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
   const t = useTranslations('Developers');
   const [editingDomain, setEditingDomain] = useState<NetAtpassportVerifyList.Domain | null>(null);
   const [publishDomain, setPublishDomain] = useState<string | null>(null);
-  const [checkingAtStore, setCheckingAtStore] = useState(false);
-  const [atstoreLinked, setAtstoreLinked] = useState(false);
+  const [checkingSource, setCheckingSource] = useState(false);
+  const [appInfoSource, setAppInfoSource] = useState<AppInfoSource>('manual');
   const [isPublic, setIsPublic] = useState(false);
   const [disableGate, setDisableGate] = useState(false);
   const [withdrawDomain, setWithdrawDomain] = useState<string | null>(null);
@@ -96,7 +97,7 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
   const openSettingsModal = (domain: NetAtpassportVerifyList.Domain) => {
     setEditingDomain(domain);
     setIsPublic(!!domain.isPublic);
-    setAtstoreLinked(!!domain.atstoreLinked);
+    setAppInfoSource(getAppInfoSource(domain));
     setDisableGate(false);
     setDescriptionManaged(!!domain.atstoreDescriptionManaged);
     setPrivacyPolicyUrl(domain.privacyPolicyUrl ?? '');
@@ -125,7 +126,8 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
     const trimmedBoardingUrl = boardingUrl.trim();
 
     const patch: DomainSettingsPatch = {};
-    if (atstoreLinked !== !!editingDomain.atstoreLinked) patch.atstoreLinked = atstoreLinked;
+    const prevSource = getAppInfoSource(editingDomain);
+    if (appInfoSource !== prevSource) patch.appInfoSource = appInfoSource;
     if (isPublic !== !!editingDomain.isPublic) patch.isPublic = isPublic;
 
     const nextOauthClientId = toChangedNullableUpdate(oauthClientId, editingDomain.oauthClientId);
@@ -135,7 +137,8 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
     if (nextDescription !== undefined) patch.description = nextDescription;
 
     const prevSlugs = getCategorySlugs(editingDomain);
-    if ((!atstoreLinked || !atstoreCategoriesManaged) && JSON.stringify(categorySlugs) !== JSON.stringify(prevSlugs)) patch.categorySlugs = categorySlugs;
+    const isExternalSource = appInfoSource !== 'manual';
+    if ((!isExternalSource || !atstoreCategoriesManaged) && JSON.stringify(categorySlugs) !== JSON.stringify(prevSlugs)) patch.categorySlugs = categorySlugs;
 
     const nextBoardingUrl = toChangedNullableUpdate(boardingUrl, editingDomain.boardingUrl);
     if (nextBoardingUrl !== undefined) patch.boardingUrl = nextBoardingUrl;
@@ -157,7 +160,7 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
     }
 
     const independentSettings = patch.boardingUrl === undefined
-      && !editingDomain.boardingUrl && (patch.isPublic !== undefined || patch.atstoreLinked !== undefined)
+      && !editingDomain.boardingUrl && (patch.isPublic !== undefined || patch.appInfoSource !== undefined)
       && boardingMode === (editingDomain.boardingMode ?? 'postmessage');
     if (!disableGate && !independentSettings) {
       let validBoardingUrl = false;
@@ -207,6 +210,9 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
   }
 
   const isOauthManaged = oauthClientId.trim() !== '';
+  const editingSource = editingDomain ? getAppInfoSource(editingDomain) : 'manual';
+  const isExternalSelected = appInfoSource !== 'manual';
+  const wasExternalSaved = editingSource !== 'manual';
   return (
     <Box style={{ position: 'relative' }}>
       <LoadingOverlay
@@ -329,10 +335,10 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
         <Stack gap="xl">
           <SettingsSection title={t('app_basics')}>
             {editingDomain?.appName && <Text size="sm" fw={500}>{editingDomain.appName}</Text>}
-            {editingDomain && <AtStoreSwitch key={editingDomain.domain} domain={editingDomain.domain}
-              method={editingDomain.method === 'file' ? 'file' : 'oauth'} checked={atstoreLinked}
-              disabled={loading} onChange={setAtstoreLinked} onChecking={setCheckingAtStore} />}
-            {(!atstoreLinked || (editingDomain?.atstoreLinked && !descriptionManaged)) && (
+            {editingDomain && <AppInfoSourceSelector key={editingDomain.domain} domain={editingDomain.domain}
+              method={editingDomain.method === 'file' ? 'file' : 'oauth'} value={appInfoSource}
+              disabled={loading} onChange={setAppInfoSource} onChecking={setCheckingSource} />}
+            {(!isExternalSelected || (wasExternalSaved && appInfoSource === editingSource && !descriptionManaged)) && (
               <Textarea
                 label={t('description_label')}
                 description={`${description.length} / ${MAX_DESCRIPTION_LENGTH}`}
@@ -346,7 +352,7 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
               />
             )}
 
-            {(!atstoreLinked || (editingDomain?.atstoreLinked && !atstoreCategoriesManaged)) && (
+            {(!isExternalSelected || (wasExternalSaved && appInfoSource === editingSource && !atstoreCategoriesManaged)) && (
               <MultiSelect
                 label={t('category_label')}
                 placeholder={t('category_placeholder')}
@@ -361,7 +367,7 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
                 }))}
               />
             )}
-            {(!atstoreLinked || (editingDomain?.atstoreLinked && !editingDomain.atstoreOAuthManaged)) && (manual ? (
+            {(!isExternalSelected || appInfoSource !== 'atstore' || (editingSource === 'atstore' && !editingDomain?.atstoreOAuthManaged)) && (manual ? (
               <Stack gap="sm">
                 <Group align="flex-end" gap="xs" wrap="nowrap">
                   <TextInput
@@ -385,7 +391,7 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
                 {t('manual_entry')}
               </Button>
             ))}
-            {(!atstoreLinked || editingDomain?.atstoreLinked) && !isOauthManaged && (
+            {(!isExternalSelected || appInfoSource !== 'atstore' || editingSource === 'atstore') && !isOauthManaged && (
               <Stack gap="sm">
                 <TextInput
                   label={t('privacy_policy_url')}
@@ -428,7 +434,7 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
               data-autofocus={!editingDomain?.boardingUrl || undefined}
               ref={boardingUrlRef}
               disabled={disableGate}
-              required={!disableGate && atstoreLinked === !!editingDomain?.atstoreLinked && isPublic === !!editingDomain?.isPublic}
+              required={!disableGate && appInfoSource === editingSource && isPublic === !!editingDomain?.isPublic}
               error={boardingUrlError}
               value={boardingUrl}
               onChange={(event) => { setBoardingUrl(event.currentTarget.value); setBoardingUrlError(null); }}
@@ -452,7 +458,7 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
             <Button variant="default" onClick={() => setEditingDomain(null)}>
               {t('cancel')}
             </Button>
-            <Button onClick={() => void saveSettings()} loading={loading} disabled={checkingAtStore}>
+            <Button onClick={() => void saveSettings()} loading={loading} disabled={checkingSource}>
               {t('save')}
             </Button>
           </Group>

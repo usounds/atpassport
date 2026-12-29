@@ -1,6 +1,7 @@
 import { db, VERIFIED_DOMAINS_TABLE_NAME } from "./db";
 import { GetCommand, PutCommand, QueryCommand, DeleteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import type { BoardingMode, DomainCategory } from "./oauth-client-metadata-fetch";
+import type { AppInfoSource } from "./app-info-source";
 
 export class DomainUpdateConflictError extends Error {
   constructor(message = "Domain settings were modified concurrently.") {
@@ -30,7 +31,7 @@ export interface VerifiedDomain {
   description?: string | null;
   category?: DomainCategory | null;
   categorySlugs?: string[] | null;
-  atstoreLinked?: boolean;
+  appInfoSource?: AppInfoSource;
   atstoreProfileCheckedAt?: number;
   atstoreOAuthClientId?: string;
   atstoreDescription?: string | null;
@@ -38,6 +39,8 @@ export interface VerifiedDomain {
   atstoreIconUrl?: string | null;
   atstoreLocalized?: Record<string, LocalizedAppMetadata> | null;
   atstorePublishedByDeveloper?: boolean | null;
+  tokimekiVerifiedByDeveloper?: boolean | null;
+  externalVerificationsCheckedAt?: number | null;
   atstoreCategorySlugs?: string[] | null;
   atstoreCategoriesCheckedAt?: number;
   boardingUrl?: string | null;
@@ -46,7 +49,7 @@ export interface VerifiedDomain {
 }
 
 export interface VerifiedDomainMetadata {
-  atstoreLinked?: boolean;
+  appInfoSource?: AppInfoSource;
   atstoreProfileCheckedAt?: number | null;
   atstoreCategoriesCheckedAt?: number | null;
   atstoreCategorySlugs?: string[] | null;
@@ -55,6 +58,8 @@ export interface VerifiedDomainMetadata {
   atstoreIconUrl?: string | null;
   atstoreLocalized?: Record<string, LocalizedAppMetadata> | null;
   atstorePublishedByDeveloper?: boolean | null;
+  tokimekiVerifiedByDeveloper?: boolean | null;
+  externalVerificationsCheckedAt?: number | null;
   atstoreOAuthClientId?: string | null;
   privacyPolicyUrl?: string | null;
   termsOfServiceUrl?: string | null;
@@ -159,7 +164,7 @@ export async function verifyDomainInDb(
     isPublic: isPublic ? "true" : "false",
     verifiedAt: new Date().toISOString(),
     method: method,
-    atstoreLinked: metadata.atstoreLinked ?? false,
+    appInfoSource: metadata.appInfoSource ?? 'manual',
   };
 
   // Omit null/undefined optional attributes so DynamoDB PutItem deletes cleared fields.
@@ -182,7 +187,7 @@ export async function verifyDomainInDb(
 }
 
 const METADATA_FIELDS = [
-  "atstoreLinked",
+  "appInfoSource",
   "atstoreProfileCheckedAt",
   "atstoreCategoriesCheckedAt",
   "atstoreCategorySlugs",
@@ -191,6 +196,8 @@ const METADATA_FIELDS = [
   "atstoreIconUrl",
   "atstoreLocalized",
   "atstorePublishedByDeveloper",
+  "tokimekiVerifiedByDeveloper",
+  "externalVerificationsCheckedAt",
   "atstoreOAuthClientId",
   "privacyPolicyUrl",
   "termsOfServiceUrl",

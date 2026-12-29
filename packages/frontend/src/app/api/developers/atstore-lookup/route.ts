@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { isAtStoreLinked } from '@/lib/atstore-link';
+import { getAppInfoSource } from '@/lib/app-info-source';
 import { domainSchema } from "@/lib/schemas";
 import { getVerifiedDomainFromDb } from "@/lib/security";
 import { getClientIp, isRateLimited } from "@/lib/rate-limit";
-import { lookupAtStoreByDomain } from "@/lib/atstore";
+import { lookupAppInfoBySource } from "@/lib/atstore";
 import { fetchAndValidateOAuthClientMetadata } from "@/lib/oauth-client-metadata-fetch";
 import { cacheAtStoreCategories } from '@/lib/atstore-category-cache';
 
@@ -30,7 +30,8 @@ export async function POST(request: Request) {
     }
 
     const existing = await getVerifiedDomainFromDb(rawDomain);
-    if (!existing || !isAtStoreLinked(existing)) {
+    const source = existing ? getAppInfoSource(existing) : 'manual';
+    if (!existing || source === 'manual') {
       return NextResponse.json({ success: false, error: "not_found" }, { status: 404 });
     }
 
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: "rate_limited" }, { status: 429 });
     }
 
-    const result = await lookupAtStoreByDomain(rawDomain, existing.method || "oauth");
+    const result = await lookupAppInfoBySource(source, rawDomain, existing.method || "oauth");
     await cacheAtStoreCategories(existing, result).catch(() => undefined);
     const metadata = result.data?.oauthClientId
       ? await fetchAndValidateOAuthClientMetadata(result.data.oauthClientId, rawDomain, existing.method || "oauth")

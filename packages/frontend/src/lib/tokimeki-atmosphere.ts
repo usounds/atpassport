@@ -29,6 +29,7 @@ const tokimekiServiceSummarySchema = z.object({
   rkey: z.string(),
   host: z.string(),
   pds: z.string(),
+  verifiedBy: z.string().nullable().optional(),
   visible: z.boolean().optional(),
 });
 
@@ -76,6 +77,7 @@ export interface TokimekiLookupData {
   iconUrl: string | null;
   categorySlugs: string[];
   externalUrl: string;
+  verifiedByDeveloper: boolean;
 }
 
 export interface TokimekiLookupResult {
@@ -207,17 +209,12 @@ function parseLocalizedMap(
   return Object.keys(result).length > 0 ? result : null;
 }
 
-export async function lookupTokimekiAtmosphereByDomain(
-  verifiedDomain: string,
-  method: "oauth" | "file" = "oauth",
-): Promise<TokimekiLookupResult> {
-  const lowerDomain = verifiedDomain.trim().toLowerCase();
-  const listRes = await fetchAllServices();
-  if (!listRes.ok) {
-    return { found: false, unavailable: true, data: null };
-  }
-
-  const candidates = listRes.services
+function findMatchingServices(
+  services: TokimekiServiceSummary[],
+  lowerDomain: string,
+  method: "oauth" | "file",
+): TokimekiServiceSummary[] {
+  return services
     .filter((service) => {
       if (service.visible === false) return false;
       const host = service.host.trim().toLowerCase();
@@ -228,6 +225,39 @@ export async function lookupTokimekiAtmosphereByDomain(
       const bExact = b.host.trim().toLowerCase() === lowerDomain ? 0 : 1;
       return aExact - bExact;
     });
+}
+
+function isServiceVerified(service: TokimekiServiceSummary): boolean {
+  return typeof service.verifiedBy === "string" && service.verifiedBy.trim().length > 0;
+}
+
+export async function checkTokimekiVerification(
+  verifiedDomain: string,
+  method: "oauth" | "file" = "oauth",
+): Promise<{ checked: boolean; verified: boolean }> {
+  const lowerDomain = verifiedDomain.trim().toLowerCase();
+  const listRes = await fetchAllServices();
+  if (!listRes.ok) {
+    return { checked: false, verified: false };
+  }
+  const matches = findMatchingServices(listRes.services, lowerDomain, method);
+  return {
+    checked: true,
+    verified: matches.some(isServiceVerified),
+  };
+}
+
+export async function lookupTokimekiAtmosphereByDomain(
+  verifiedDomain: string,
+  method: "oauth" | "file" = "oauth",
+): Promise<TokimekiLookupResult> {
+  const lowerDomain = verifiedDomain.trim().toLowerCase();
+  const listRes = await fetchAllServices();
+  if (!listRes.ok) {
+    return { found: false, unavailable: true, data: null };
+  }
+
+  const candidates = findMatchingServices(listRes.services, lowerDomain, method);
 
   let unavailable = false;
 
@@ -289,6 +319,7 @@ export async function lookupTokimekiAtmosphereByDomain(
         iconUrl,
         categorySlugs,
         externalUrl,
+        verifiedByDeveloper: isServiceVerified(service),
       },
     };
   }

@@ -175,6 +175,7 @@ describe('DirectoryClient', () => {
     const domains: VerifiedDomain[] = [
       {
         ...sampleDomains[0],
+        description: undefined,
         atstoreLinked: true,
         atstorePublishedByDeveloper: true,
         atstoreFullDescription: multilineDesc,
@@ -199,5 +200,51 @@ describe('DirectoryClient', () => {
       (p) => p.textContent === multilineDesc,
     );
     expect(descEl).toBeTruthy();
+  });
+
+  it('splits hierarchical category slugs into clickable tags and supports searching and selecting them', () => {
+    const domains: VerifiedDomain[] = [
+      {
+        ...sampleDomains[0],
+        atstoreCategorySlugs: ['apps/bluesky/moderation'],
+      },
+      {
+        ...sampleDomains[1],
+        categorySlugs: ['tools/scheduling'],
+      },
+    ];
+    renderDirectory('en', domains);
+
+    expect(screen.queryByText('Apps / Bluesky / Moderation')).toBeNull();
+    const blueskyTag = screen.getByRole('button', { name: 'Bluesky' });
+    const moderationTag = screen.getByRole('button', { name: 'Moderation' });
+    expect(blueskyTag).toHaveAttribute('aria-pressed', 'false');
+    expect(moderationTag).toBeInTheDocument();
+
+    // Clicking a tag filters cards and toggles active state
+    fireEvent.click(moderationTag);
+    expect(moderationTag).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Alpha App')).toBeInTheDocument();
+    expect(screen.queryByText('Beta Tool')).toBeNull();
+
+    // Clicking again clears the filter
+    fireEvent.click(moderationTag);
+    expect(moderationTag).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('Beta Tool')).toBeInTheDocument();
+
+    // Searching by decomposed category tag works
+    const search = screen.getByLabelText(enMessages.Directory.search_placeholder);
+    fireEvent.change(search, { target: { value: 'Bluesky' } });
+    expect(screen.getByText('Alpha App')).toBeInTheDocument();
+    expect(screen.queryByText('Beta Tool')).toBeNull();
+    fireEvent.change(search, { target: { value: '' } });
+
+    // Category Select uses "All categories" placeholder and filters when selecting an option
+    const categorySelect = screen.getByRole('textbox', { name: enMessages.Directory.category_filter_label });
+    expect(categorySelect).toHaveAttribute('placeholder', enMessages.Directory.category_all);
+    fireEvent.click(categorySelect);
+    fireEvent.click(screen.getByRole('option', { name: 'Scheduling' }));
+    expect(screen.getByText('Beta Tool')).toBeInTheDocument();
+    expect(screen.queryByText('Alpha App')).toBeNull();
   });
 });

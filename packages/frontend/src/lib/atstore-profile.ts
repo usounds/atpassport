@@ -1,7 +1,7 @@
-import { isAtStoreLinked } from './atstore-link';
+import { getAppInfoSource } from './app-info-source';
 import { UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { db, VERIFIED_DOMAINS_TABLE_NAME } from './db';
-import { lookupAtStoreByDomain } from './atstore';
+import { lookupAppInfoBySource } from './atstore';
 import { fetchAndValidateOAuthClientMetadata } from './oauth-client-metadata-fetch';
 import type { VerifiedDomain } from './security';
 
@@ -9,13 +9,14 @@ const TTL = 24 * 60 * 60 * 1000;
 const pending = new Map<string, Promise<VerifiedDomain>>();
 
 export function isProfileStale(domain: VerifiedDomain) {
+  const source = getAppInfoSource(domain);
   return (
-    isAtStoreLinked(domain) &&
+    source !== 'manual' &&
     (Date.now() - (domain.atstoreProfileCheckedAt ?? 0) >= TTL ||
       domain.atstoreIconUrl === undefined ||
       domain.atstoreFullDescription === undefined ||
       domain.atstoreLocalized === undefined ||
-      domain.atstorePublishedByDeveloper === undefined)
+      (source === 'atstore' && domain.atstorePublishedByDeveloper === undefined))
   );
 }
 
@@ -30,8 +31,10 @@ export function refreshProfile(domain: VerifiedDomain): Promise<VerifiedDomain> 
 }
 
 async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
+  const source = getAppInfoSource(domain);
+  if (source === 'manual') return domain;
   const method = domain.method ?? 'oauth';
-  const { data, unavailable } = await lookupAtStoreByDomain(domain.domain, method);
+  const { data, unavailable } = await lookupAppInfoBySource(source, domain.domain, method);
   if (unavailable) return domain;
   const now = Date.now();
   const patch: Partial<VerifiedDomain> = { atstoreProfileCheckedAt: now };
@@ -42,7 +45,9 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
     patch.atstoreIconUrl = data.iconUrl ?? null;
     patch.atstoreFullDescription = data.fullDescription ?? null;
     patch.atstoreLocalized = data.localized ?? null;
-    patch.atstorePublishedByDeveloper = data.publishedByDeveloper ?? null;
+    if (source === 'atstore') {
+      patch.atstorePublishedByDeveloper = data.publishedByDeveloper ?? null;
+    }
     if (data.description && (!domain.description || domain.description === domain.atstoreDescription || domain.description === data.description)) {
       patch.description = patch.atstoreDescription = data.description;
     }
@@ -50,7 +55,9 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
     if (domain.atstoreIconUrl === undefined) patch.atstoreIconUrl = null;
     if (domain.atstoreFullDescription === undefined) patch.atstoreFullDescription = null;
     if (domain.atstoreLocalized === undefined) patch.atstoreLocalized = null;
-    if (domain.atstorePublishedByDeveloper === undefined) patch.atstorePublishedByDeveloper = null;
+    if (source === 'atstore' && domain.atstorePublishedByDeveloper === undefined) {
+      patch.atstorePublishedByDeveloper = null;
+    }
   }
   const managed = domain.oauthClientId && domain.oauthClientId === domain.atstoreOAuthClientId;
   const hasManualLinks = !domain.oauthClientId && (domain.privacyPolicyUrl || domain.termsOfServiceUrl);

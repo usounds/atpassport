@@ -36,7 +36,7 @@
         "domain": { "type": "string", "format": "at-identifier" },
         "status": { "type": "string", "knownValues": ["approved", "pending", "rejected"] },
         "verifiedAt": { "type": "string", "format": "datetime" },
-        "atstoreLinked": { "type": "boolean" },
+        "appInfoSource": { "type": "string", "knownValues": ["manual", "atstore", "tokimeki"] },
         "isPublic": { "type": "boolean" },
         "method": { "type": "string", "knownValues": ["oauth", "file"] },
         "privacyPolicyUrl": { "type": "string", "format": "uri" },

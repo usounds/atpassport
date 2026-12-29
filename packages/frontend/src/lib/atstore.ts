@@ -11,14 +11,14 @@ import {
   sanitizePlainText,
 } from "./oauth-client-metadata-fetch";
 import { isAtStoreCategorySlug } from './atstore-category-types';
-import { lookupTokimekiAtmosphereByDomain } from "./tokimeki-atmosphere";
+import { checkTokimekiVerification, lookupTokimekiAtmosphereByDomain } from "./tokimeki-atmosphere";
 import type { LocalizedAppMetadata } from "./security";
+import type { ExternalAppInfoSource } from "./app-info-source";
 
 export { MAX_FULL_DESCRIPTION_LENGTH, normalizeAtStoreIconUrl };
 
 const ATSTORE_XRPC_BASE = "https://atstore.fyi/xrpc";
 const MAX_DETAIL_LOOKUPS = 3;
-const KANA_PATTERN = /[\u3040-\u30FF]/;
 
 const atStoreListingSchema = z.object({
   uri: z.string().optional(),
@@ -117,6 +117,7 @@ async function lookupAtStoreOnly(
   let unavailable = false;
   let matchedListing: AtStoreListing | null = null;
   let matchedExternalUrl: string | null = null;
+  let fetchedDetail = false;
 
   // 1. Try exact externalUrl lookup first
   const getRes = await fetchPinnedJson(
@@ -129,6 +130,7 @@ async function lookupAtStoreOnly(
     if (candidate && validExternal) {
       matchedListing = candidate;
       matchedExternalUrl = validExternal;
+      fetchedDetail = true;
     }
   }
 
@@ -161,6 +163,7 @@ async function lookupAtStoreOnly(
           }
           const resolved = extractListingFromGetResponse(detail.data);
           if (!resolved) continue;
+          fetchedDetail = true;
           listing = resolved;
         }
         const validExternal = isExternalUrlAllowed(listing.externalUrl, lowerDomain, method);
@@ -178,7 +181,7 @@ async function lookupAtStoreOnly(
   }
 
   // If matched via searchListings without fetching detail, resolve isStoreManaged (and sourceFullDescription) once.
-  if (matchedListing.isStoreManaged === undefined && matchedListing.uri?.startsWith("at://")) {
+  if (!fetchedDetail && matchedListing.isStoreManaged === undefined && matchedListing.uri?.startsWith("at://")) {
     const detailRes = await fetchPinnedJson(
       `${ATSTORE_XRPC_BASE}/fyi.atstore.directory.getListing?uri=${encodeURIComponent(matchedListing.uri)}`,
       { timeoutMs: 5000 },
@@ -258,58 +261,62 @@ export async function lookupAtStoreByDomain(
   includeOAuth = true,
 ): Promise<AtStoreLookupResult> {
   const lowerDomain = verifiedDomain.trim().toLowerCase();
-  const [atStoreRes, tokimekiRes] = await Promise.all([
-    lookupAtStoreOnly(lowerDomain, method, includeOAuth),
-    lookupTokimekiAtmosphereByDomain(lowerDomain, method),
-  ]);
+  return lookupAtStoreOnly(lowerDomain, method, includeOAuth);
+}
 
-  const atStore = atStoreRes.found ? atStoreRes.data : null;
-  const tokimeki = tokimekiRes.found ? tokimekiRes.data : null;
-
-  if (!atStore && !tokimeki) {
-    const unavailable = Boolean(atStoreRes.unavailable || tokimekiRes.unavailable);
-    return { found: false, data: null, ...(unavailable ? { unavailable: true } : {}) };
+export async function lookupAppInfoBySource(
+  source: ExternalAppInfoSource,
+  verifiedDomain: string,
+  method: "oauth" | "file" = "oauth",
+  includeOAuth = true,
+): Promise<AtStoreLookupResult> {
+  if (source === "atstore") {
+    return lookupAtStoreByDomain(verifiedDomain, method, includeOAuth);
   }
-
-  let localized: Record<string, LocalizedAppMetadata> | null = tokimeki?.localized
-    ? { ...tokimeki.localized }
-    : null;
-  const hasEn = localized
-    ? Object.keys(localized).some((lang) => lang === "en" || lang.startsWith("en-"))
-    : false;
-
-  if (
-    tokimeki &&
-    atStore &&
-    !hasEn &&
-    KANA_PATTERN.test(tokimeki.fullDescription ?? tokimeki.description ?? "")
-  ) {
-    const enEntry: LocalizedAppMetadata = {};
-    if (atStore.name && !KANA_PATTERN.test(atStore.name)) enEntry.name = atStore.name;
-    if (atStore.description && !KANA_PATTERN.test(atStore.description)) enEntry.description = atStore.description;
-    if (atStore.fullDescription && !KANA_PATTERN.test(atStore.fullDescription)) enEntry.fullDescription = atStore.fullDescription;
-    if (enEntry.description || enEntry.fullDescription) {
-      localized = { ...(localized ?? {}), en: enEntry };
-    }
+  const tokimeki = await lookupTokimekiAtmosphereByDomain(verifiedDomain, method);
+  if (!tokimeki.found || !tokimeki.data) {
+    return {
+      found: false,
+      data: null,
+      ...(tokimeki.unavailable ? { unavailable: true } : {}),
+    };
   }
-
-  const categorySlugs = atStore?.categorySlugs.length
-    ? atStore.categorySlugs
-    : (tokimeki?.categorySlugs ?? []);
-
   return {
     found: true,
     data: {
-      uri: atStore?.uri ?? tokimeki?.uri ?? null,
-      name: tokimeki?.name ?? atStore?.name ?? null,
-      description: tokimeki?.description ?? atStore?.description ?? null,
-      fullDescription: tokimeki?.fullDescription ?? atStore?.fullDescription ?? null,
-      iconUrl: tokimeki?.iconUrl ?? atStore?.iconUrl ?? null,
-      localized,
-      publishedByDeveloper: atStore?.publishedByDeveloper ?? null,
-      categorySlugs,
-      oauthClientId: atStore?.oauthClientId ?? null,
-      externalUrl: (atStore?.externalUrl ?? tokimeki?.externalUrl)!,
+      uri: tokimeki.data.uri,
+      name: tokimeki.data.name,
+      description: tokimeki.data.description,
+      fullDescription: tokimeki.data.fullDescription,
+      iconUrl: tokimeki.data.iconUrl,
+      localized: tokimeki.data.localized,
+      publishedByDeveloper: null,
+      categorySlugs: tokimeki.data.categorySlugs,
+      oauthClientId: null,
+      externalUrl: tokimeki.data.externalUrl,
     },
   };
+}
+
+export async function lookupExternalDeveloperVerifications(
+  verifiedDomain: string,
+  method: "oauth" | "file" = "oauth",
+): Promise<{
+  atstore: boolean | undefined;
+  tokimeki: boolean | undefined;
+  atStoreResult: AtStoreLookupResult;
+}> {
+  const [atStoreResult, tokimekiResult] = await Promise.all([
+    lookupAtStoreByDomain(verifiedDomain, method, false),
+    checkTokimekiVerification(verifiedDomain, method),
+  ]);
+
+  const atstore = atStoreResult.unavailable
+    ? undefined
+    : atStoreResult.found
+      ? atStoreResult.data?.publishedByDeveloper ?? false
+      : false;
+  const tokimeki = tokimekiResult.checked ? tokimekiResult.verified : undefined;
+
+  return { atstore, tokimeki, atStoreResult };
 }

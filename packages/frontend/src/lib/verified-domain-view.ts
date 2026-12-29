@@ -1,11 +1,11 @@
-import { isAtStoreLinked } from './atstore-link';
+import { getAppInfoSource } from './app-info-source';
 import type { NetAtpassportVerifyList } from '@/lexicons/index';
 import type { VerifiedDomain } from './security';
 import { normalizeCategorySlugs } from './atstore-category-types';
 
 export function toVerifiedDomainView(d: VerifiedDomain): NetAtpassportVerifyList.Domain {
   return {
-    atstoreLinked: isAtStoreLinked(d),
+    appInfoSource: getAppInfoSource(d),
     domain: d.domain as NetAtpassportVerifyList.Domain['domain'],
     status: d.status,
     verifiedAt: d.verifiedAt,

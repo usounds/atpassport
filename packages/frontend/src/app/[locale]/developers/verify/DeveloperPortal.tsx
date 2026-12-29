@@ -370,7 +370,7 @@ export function DeveloperPortal({
     }
   }, [handleLogin, locale]);
 
-  const handleVerifyOAuth = useCallback(async (isPublic: boolean, atstoreLinked: boolean) => {
+  const handleVerifyOAuth = useCallback(async (isPublic: boolean, appInfoSource: 'manual' | 'atstore' | 'tokimeki') => {
     if (!session) return;
     setActionLoading(true);
     const id = notifications.show({ title: t('processing'), message: '', loading: true, autoClose: false, withCloseButton: false });
@@ -388,7 +388,8 @@ export function DeveloperPortal({
 
       const input: NetAtpassportVerifySubmit.Input = { 
         domain: profile?.handle || '',
-        isPublic, atstoreLinked,
+        isPublic,
+        appInfoSource,
       };
       const { data } = await proxyClient.post('net.atpassport.verify.submit', { input }) as { data: NetAtpassportVerifySubmit.Output };
       
@@ -430,8 +431,10 @@ export function DeveloperPortal({
 
       if (errorKey) {
         try {
-          // Try to translate the key directly
-          const translated = t(errorKey as Parameters<typeof t>[0]);
+          const label = appInfoSource === 'tokimeki' ? 'TOKIMEKI Atmosphere' : 'at-store';
+          const translated = (errorKey === 'app_info_not_found' || errorKey === 'app_info_lookup_failed')
+            ? t(errorKey as 'app_info_not_found' | 'app_info_lookup_failed', { source: label })
+            : t(errorKey as Parameters<typeof t>[0]);
           if (translated && translated !== errorKey) {
             displayMessage = translated;
           } else {
@@ -455,7 +458,7 @@ export function DeveloperPortal({
     }
   }, [session, profile, getProxyClient, fetchData, handleLogout, t]);
 
-  const handleVerifyFile = useCallback(async (domain: string, isPublic: boolean, atstoreLinked: boolean) => {
+  const handleVerifyFile = useCallback(async (domain: string, isPublic: boolean, appInfoSource: 'manual' | 'atstore' | 'tokimeki') => {
     if (!session) return;
     setActionLoading(true);
     const id = notifications.show({ title: t('processing'), message: '', loading: true, autoClose: false, withCloseButton: false });
@@ -473,7 +476,7 @@ export function DeveloperPortal({
         return;
       }
 
-      const input: NetAtpassportVerifySubmit.Input = { domain, isPublic, atstoreLinked };
+      const input: NetAtpassportVerifySubmit.Input = { domain, isPublic, appInfoSource };
       const { data } = await proxyClient.post('net.atpassport.verify.submit', { input }) as { data: NetAtpassportVerifySubmit.Output };
       
       if (!data.success) {
@@ -511,14 +514,10 @@ export function DeveloperPortal({
 
       if (errorKey) {
         try {
-          const translated = t(errorKey as Parameters<typeof t>[0]);
-          if (translated && translated !== errorKey) {
-            displayMessage = translated;
-          } else {
-            if (errorKey === 'verification_mismatch') displayMessage = t('verification_mismatch');
-            else if (errorKey === 'unreachable_url') displayMessage = t('unreachable_url');
-            else if (errorKey === 'connection_failed') displayMessage = t('connection_failed');
-          }
+          const label = appInfoSource === 'tokimeki' ? 'TOKIMEKI Atmosphere' : 'at-store';
+          const translated = (errorKey === 'app_info_not_found' || errorKey === 'app_info_lookup_failed')
+            ? t(errorKey as 'app_info_not_found' | 'app_info_lookup_failed', { source: label })
+            : t(errorKey as Parameters<typeof t>[0]);
         } catch {
           if (errorKey === 'verification_mismatch') displayMessage = t('verification_mismatch');
           else if (errorKey === 'unreachable_url') displayMessage = t('unreachable_url');
@@ -601,7 +600,7 @@ export function DeveloperPortal({
 
       const input: NetAtpassportVerifyUpdate.Input = {
         domain,
-        ...(patch.atstoreLinked !== undefined ? { atstoreLinked: patch.atstoreLinked } : {}),
+        ...(patch.appInfoSource !== undefined ? { appInfoSource: patch.appInfoSource } : {}),
         ...(patch.isPublic !== undefined ? { isPublic: patch.isPublic } : {}),
         ...(patch.privacyPolicyUrl !== undefined ? { privacyPolicyUrl: patch.privacyPolicyUrl } : {}),
         ...(patch.termsOfServiceUrl !== undefined ? { termsOfServiceUrl: patch.termsOfServiceUrl } : {}),
@@ -621,7 +620,7 @@ export function DeveloperPortal({
       if (res.data.updatedDomain) {
         const updated = res.data.updatedDomain;
         setDomains(previous => previous.map(item => item.domain === updated.domain ? updated : item));
-        if (patch.atstoreLinked) {
+        if (patch.appInfoSource && patch.appInfoSource !== 'manual') {
           void proxyClient.get('net.atpassport.verify.list', { params: { refreshDomain: updated.domain } })
             .then(({ data }) => {
               const fresh = 'domains' in data ? data.domains[0] : undefined;
@@ -654,6 +653,8 @@ export function DeveloperPortal({
         errorKey = errorKey.split('#')[1];
       }
       const knownErrorKeys: Record<string, string> = {
+        app_info_not_found: 'app_info_not_found',
+        app_info_lookup_failed: 'app_info_lookup_failed',
         atstore_not_found: 'atstore_not_found',
         atstore_lookup_failed: 'atstore_lookup_failed',
         invalid_policy_url: 'invalid_policy_url',
@@ -667,9 +668,12 @@ export function DeveloperPortal({
         invalid_boarding_mode: 'invalid_boarding_mode',
         conflict: 'update_conflict',
       };
+      const sourceName = patch.appInfoSource === 'tokimeki' ? 'TOKIMEKI Atmosphere' : 'at-store';
       const translationKey = errorKey ? knownErrorKeys[errorKey] : undefined;
       const message = translationKey
-        ? t(translationKey as Parameters<typeof t>[0])
+        ? (translationKey === 'app_info_not_found' || translationKey === 'app_info_lookup_failed'
+            ? t(translationKey as 'app_info_not_found' | 'app_info_lookup_failed', { source: sourceName })
+            : t(translationKey as Parameters<typeof t>[0]))
         : t('failed_to_update_settings');
       if (errorKey === 'conflict') {
         await fetchData(session, { skipProfile: true });
