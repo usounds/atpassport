@@ -16,11 +16,12 @@ async function registerHandleViaUi(
   handle: string,
   first = true,
 ) {
-  await page.goto('/ja/handles');
+  await page.goto('/ja/handles', { waitUntil: 'networkidle' });
   if (first) {
     const handleInput = page.getByPlaceholder('example.bsky.social');
     await expect(handleInput).toBeVisible({ timeout: 10000 });
     await handleInput.fill(handle);
+    await expect(handleInput).toHaveValue(handle);
     await page.getByRole('checkbox').check();
     await page.getByRole('button', { name: 'ハンドルを登録して始める' }).click();
   } else {
@@ -28,7 +29,8 @@ async function registerHandleViaUi(
     const handleInput = page.getByPlaceholder('example.bsky.social').last();
     await expect(handleInput).toBeVisible({ timeout: 10000 });
     await handleInput.fill(handle);
-    await page.getByRole('button', { name: '追加', exact: true }).click();
+    await expect(handleInput).toHaveValue(handle);
+    await page.getByRole('button', { name: '追加する', exact: true }).click();
   }
   await expect(page.locator('.picker-item').getByText(`@${handle}`, { exact: true }).first()).toBeVisible({
     timeout: 20000,
@@ -236,7 +238,7 @@ test.describe('Rich Directory & Boarding Gate E2E', () => {
 
     await page.goto('/ja/directory');
     // Multi-handle users get a single top selector
-    await expect(page.getByLabel('搭乗に使うハンドル')).toBeVisible();
+    await expect(page.getByRole('combobox', { name: '搭乗に使うハンドル' })).toBeVisible();
 
     // Delay /api/boarding/create to force ready-before-ticket race condition
     await page.route('**/api/boarding/create', async (route) => {

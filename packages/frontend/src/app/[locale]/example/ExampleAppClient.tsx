@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, Container, Title, Text, Stack, TextInput, ActionIcon, Group, Button, Paper, Divider, Table, Box, Tabs } from '@mantine/core';
 import { IconPlus, IconTrash, IconUserCircle, IconUserPlus, IconSettings, IconRefresh, IconAlertTriangle } from '@tabler/icons-react';
 import { useTranslations } from 'next-intl';
@@ -27,6 +27,8 @@ interface ExampleAppClientProps {
   /** AtPassportError code from parsing the callback, if it failed. */
   initialError?: string | null;
 }
+
+const emptySubscribe = () => () => {};
 
 function toSameOriginPath(rawUrl: string): string | null {
   try {
@@ -60,11 +62,12 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
   const assistedHandleRef = useRef<HTMLInputElement>(null);
   const [result, setResult] = useState<AuthResult | null>(initialResult || null);
   const [boardingError, setBoardingError] = useState<string | null>(null);
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const boardingPromiseRef = useRef<Promise<AtPassportResolvedResult> | null>(null);
   const callbackError = boardingError ?? initialError;
 
   const demoPassport = useMemo(() => {
-    if (typeof window === 'undefined') return null;
+    if (!mounted) return null;
     return new AtPassport({
       callbackUrl: window.location.origin + pathname,
       baseUrl: window.location.origin,
@@ -72,7 +75,7 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
       fedcm: true,
       cookie: atpstateCookieOptions(window.location.protocol),
     });
-  }, [locale, pathname]);
+  }, [mounted, locale, pathname]);
 
   useEffect(() => {
     if (result || typeof window === 'undefined') return;

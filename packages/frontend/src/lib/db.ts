@@ -276,6 +276,11 @@ async function handleStubCommand(command: StubCommand) {
 const createStub = (originalClient: DynamoDBDocumentClient) => {
   return {
     send: async <T>(command: StubCommand): Promise<T> => {
+      // Keep local Playwright E2E runs strictly isolated from real AWS DynamoDB.
+      if (process.env.E2E_TEST === "true" && process.env.NODE_ENV !== "production") {
+        return handleStubCommand(command) as unknown as T;
+      }
+
       const isLocalDev = process.env.NODE_ENV === "development" && !process.env.USE_AWS_REAL_DB;
 
       if (!isLocalDev) {
