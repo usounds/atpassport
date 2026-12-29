@@ -74,6 +74,15 @@ function SettingsSection({ title, children }: { title: string; children: React.R
   );
 }
 
+function stripHttpsPrefix(value: string): string {
+  return value.replace(/^https:\/\//i, '');
+}
+
+function toHttpsUrl(value: string): string {
+  const trimmed = value.trim();
+  return trimmed ? `https://${stripHttpsPrefix(trimmed)}` : '';
+}
+
 function toChangedNullableUpdate(nextVal: string, prevVal?: string): string | null | undefined {
   const next = nextVal.trim();
   const prev = (prevVal ?? '').trim();
@@ -105,6 +114,8 @@ function DomainSettingsPanel({
     ? normalizeCategorySlugs(domain.categorySlugs)
     : normalizeCategorySlugs([domain.category]);
   const savedManualAppName = domain.manualAppName ?? (savedExternal.length === 0 ? (domain.appName ?? '') : '');
+  const savedOauthClientId = stripHttpsPrefix(domain.oauthClientId ?? '');
+  const savedBoardingUrl = stripHttpsPrefix(domain.boardingUrl ?? '');
 
   const [checkingSource, setCheckingSource] = useState(false);
   const [externalEnabled, setExternalEnabled] = useState(savedExternal.length > 0);
@@ -116,10 +127,10 @@ function DomainSettingsPanel({
   const [appName, setAppName] = useState(savedManualAppName);
   const [privacyPolicyUrl, setPrivacyPolicyUrl] = useState(domain.privacyPolicyUrl ?? '');
   const [termsOfServiceUrl, setTermsOfServiceUrl] = useState(domain.termsOfServiceUrl ?? '');
-  const [oauthClientId, setOauthClientId] = useState(domain.oauthClientId ?? '');
+  const [oauthClientId, setOauthClientId] = useState(savedOauthClientId);
   const [description, setDescription] = useState(domain.description ?? '');
   const [categorySlugs, setCategorySlugs] = useState<string[]>(savedManualCategorySlugs);
-  const [boardingUrl, setBoardingUrl] = useState(domain.boardingUrl ?? '');
+  const [boardingUrl, setBoardingUrl] = useState(savedBoardingUrl);
   const [boardingUrlError, setBoardingUrlError] = useState<string | null>(null);
   const boardingUrlRef = useRef<HTMLInputElement>(null);
 
@@ -133,10 +144,10 @@ function DomainSettingsPanel({
     setAppName(savedManualAppName);
     setPrivacyPolicyUrl(domain.privacyPolicyUrl ?? '');
     setTermsOfServiceUrl(domain.termsOfServiceUrl ?? '');
-    setOauthClientId(domain.oauthClientId ?? '');
+    setOauthClientId(savedOauthClientId);
     setDescription(domain.description ?? '');
     setCategorySlugs(savedManualCategorySlugs);
-    setBoardingUrl(domain.boardingUrl ?? '');
+    setBoardingUrl(savedBoardingUrl);
     setBoardingUrlError(null);
   };
 
@@ -154,7 +165,7 @@ function DomainSettingsPanel({
     if (isPublic && !sameAppInfoSources(currentSources, savedSources)) patch.appInfoSources = currentSources;
     if (isPublic !== !!domain.isPublic) patch.isPublic = isPublic;
 
-    const nextOauthClientId = toChangedNullableUpdate(oauthClientId, domain.oauthClientId);
+    const nextOauthClientId = toChangedNullableUpdate(toHttpsUrl(oauthClientId), domain.oauthClientId);
     if (nextOauthClientId !== undefined) patch.oauthClientId = nextOauthClientId;
 
     const nextAppName = toChangedNullableUpdate(appName, savedManualAppName);
@@ -172,7 +183,7 @@ function DomainSettingsPanel({
         patch.boardingUrl = null;
       }
     } else {
-      const nextBoardingUrl = toChangedNullableUpdate(boardingUrl, domain.boardingUrl);
+      const nextBoardingUrl = toChangedNullableUpdate(toHttpsUrl(boardingUrl), domain.boardingUrl);
       if (nextBoardingUrl !== undefined) patch.boardingUrl = nextBoardingUrl;
     }
 
@@ -199,23 +210,26 @@ function DomainSettingsPanel({
       return;
     }
 
-    const trimmedBoardingUrl = boardingUrl.trim();
+    const trimmedBoardingInput = boardingUrl.trim();
+    const fullBoardingUrl = toHttpsUrl(boardingUrl);
     const patch = buildPatch();
 
     if (boardingEnabled) {
       let validBoardingUrl = false;
       try {
-        const url = new URL(trimmedBoardingUrl);
-        const lowerDomain = domain.domain.toLowerCase();
-        const hostname = url.hostname.toLowerCase();
-        validBoardingUrl = trimmedBoardingUrl.length <= 2048 && url.protocol === 'https:' &&
-          !hasReservedBoardingParam(url) && !url.username && !url.password && !trimmedBoardingUrl.includes('#') &&
-          (hostname === lowerDomain || (domain.method === 'oauth' && hostname.endsWith(`.${lowerDomain}`)));
+        if (trimmedBoardingInput !== '' && !/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmedBoardingInput)) {
+          const url = new URL(fullBoardingUrl);
+          const lowerDomain = domain.domain.toLowerCase();
+          const hostname = url.hostname.toLowerCase();
+          validBoardingUrl = fullBoardingUrl.length <= 2048 && url.protocol === 'https:' &&
+            !hasReservedBoardingParam(url) && !url.username && !url.password && !fullBoardingUrl.includes('#') &&
+            (hostname === lowerDomain || (domain.method === 'oauth' && hostname.endsWith(`.${lowerDomain}`)));
+        }
       } catch {
         // Empty and malformed URLs are handled by the field error below.
       }
       if (!validBoardingUrl) {
-        setBoardingUrlError(t(trimmedBoardingUrl ? 'invalid_boarding_url' : 'boarding_url_required'));
+        setBoardingUrlError(t(trimmedBoardingInput ? 'invalid_boarding_url' : 'boarding_url_required'));
         boardingUrlRef.current?.focus();
         return;
       }
@@ -223,6 +237,22 @@ function DomainSettingsPanel({
 
     if (Object.keys(patch).length === 0) return;
     await onUpdateSettings(domain.domain, patch);
+  };
+
+  const httpsPrefixProps = {
+    leftSection: (
+      <Text size="sm" c="dimmed" style={{ userSelect: 'none' }}>
+        https://
+      </Text>
+    ),
+    leftSectionWidth: 64,
+    leftSectionPointerEvents: 'none' as const,
+    leftSectionProps: { style: { justifyContent: 'flex-start', paddingLeft: 12 } },
+    type: 'text' as const,
+    inputMode: 'url' as const,
+    autoCapitalize: 'none',
+    autoCorrect: 'off',
+    spellCheck: false,
   };
 
   return (
@@ -326,14 +356,14 @@ function DomainSettingsPanel({
           <SettingsSection title={t('oauth_metadata_section')}>
             <Group align="flex-end" gap="xs" wrap="nowrap">
               <TextInput
+                {...httpsPrefixProps}
                 style={{ flex: 1 }}
                 label={t('oauth_client_id_label')}
                 description={t('oauth_client_id_description')}
-                placeholder="https://example.com/client-metadata.json"
+                placeholder="example.com/client-metadata.json"
                 value={oauthClientId}
                 disabled={loading}
-                onChange={(event) => setOauthClientId(event.currentTarget.value)}
-                type="url"
+                onChange={(event) => setOauthClientId(stripHttpsPrefix(event.currentTarget.value))}
               />
               {oauthClientId && (
                 <Button variant="subtle" color="gray" size="sm" disabled={loading} onClick={() => setOauthClientId('')}>
@@ -380,17 +410,17 @@ function DomainSettingsPanel({
 
           {boardingEnabled && (
             <TextInput
+              {...httpsPrefixProps}
               label={t('boarding_url_label')}
               aria-label={t('boarding_url_label')}
               description={t('boarding_url_description')}
-              placeholder="https://example.com/callback"
+              placeholder="example.com/callback"
               ref={boardingUrlRef}
               disabled={loading}
               required
               error={boardingUrlError}
               value={boardingUrl}
-              onChange={(event) => { setBoardingUrl(event.currentTarget.value); setBoardingUrlError(null); }}
-              type="url"
+              onChange={(event) => { setBoardingUrl(stripHttpsPrefix(event.currentTarget.value)); setBoardingUrlError(null); }}
             />
           )}
         </SettingsSection>

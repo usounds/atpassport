@@ -195,7 +195,7 @@ describe('DeveloperPortal', () => {
       await refresh.promise;
     });
     expect(screen.queryByText('Stale app')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('boarding_url_label')).toHaveValue('https://valid.example/auth/atpassport');
+    expect(screen.getByLabelText('boarding_url_label')).toHaveValue('valid.example/auth/atpassport');
 
     // Withdraw domain
     clientPostMock.mockResolvedValueOnce({ data: {} });

@@ -265,11 +265,28 @@ describe('DomainList', () => {
     expect(screen.queryByPlaceholderText('category_placeholder')).not.toBeInTheDocument();
   });
 
-  it('shows saved OAuth client_id directly without manual_entry toggle', () => {
+  it('shows saved OAuth client_id directly without manual_entry toggle and strips https:// prefix', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
     const domain: NetAtpassportVerifyList.Domain = { ...sampleDomains[0], oauthClientId: 'https://alice.bsky.social/client.json' };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
     expect(screen.queryByText('manual_entry')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('oauth_client_id_label')).toHaveValue(domain.oauthClientId);
+    const input = screen.getByLabelText('oauth_client_id_label');
+    expect(input).toHaveValue('alice.bsky.social/client.json');
+
+    // Editing without https:// submits full https:// URL
+    fireEvent.change(input, { target: { value: 'alice.bsky.social/oauth.json' } });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledWith('alice.bsky.social', {
+      oauthClientId: 'https://alice.bsky.social/oauth.json',
+    }));
+
+    // Pasting with https:// strips prefix in input and still submits normalized https:// URL
+    fireEvent.change(input, { target: { value: 'https://alice.bsky.social/pasted.json' } });
+    expect(input).toHaveValue('alice.bsky.social/pasted.json');
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenLastCalledWith('alice.bsky.social', {
+      oauthClientId: 'https://alice.bsky.social/pasted.json',
+    }));
   });
 
   it('keeps a manually set OAuth client_id visible even when at-store is selected', () => {
@@ -282,7 +299,7 @@ describe('DomainList', () => {
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
     expect(screen.getByRole('checkbox', { name: 'AT Store' })).toBeChecked();
     expect(screen.getByRole('region', { name: 'oauth_metadata_section' })).toBeInTheDocument();
-    expect(screen.getByLabelText('oauth_client_id_label')).toHaveValue('https://alice.bsky.social/manual-client.json');
+    expect(screen.getByLabelText('oauth_client_id_label')).toHaveValue('alice.bsky.social/manual-client.json');
   });
 
   it('keeps boarding inputs hidden when disabled and validates boarding URL when enabled', async () => {
@@ -302,12 +319,17 @@ describe('DomainList', () => {
     expect(screen.getByText('boarding_url_required')).toBeInTheDocument();
     expect(onUpdateSettings).toHaveBeenCalledTimes(1);
 
-    fireEvent.change(input, { target: { value: 'https://unrelated.example/callback' } });
+    fireEvent.change(input, { target: { value: 'http://app.example.com/callback' } });
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     expect(screen.getByText('invalid_boarding_url')).toBeInTheDocument();
     expect(onUpdateSettings).toHaveBeenCalledTimes(1);
 
-    fireEvent.change(input, { target: { value: 'https://app.example.com/callback' } });
+    fireEvent.change(input, { target: { value: 'unrelated.example/callback' } });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    expect(screen.getByText('invalid_boarding_url')).toBeInTheDocument();
+    expect(onUpdateSettings).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(input, { target: { value: 'app.example.com/callback' } });
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledTimes(2));
     expect(onUpdateSettings).toHaveBeenLastCalledWith('app.example.com', {
