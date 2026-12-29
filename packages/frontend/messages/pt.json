@@ -88,6 +88,7 @@
     "express_paused": "Redirecionamento automático pausado",
     "terms_of_service": "Termos de serviço",
     "privacy_policy": "Política de privacidade",
+    "legal_notice": "Consulte as políticas de {domain} antes de continuar.",
     "boarding_opened": "Aplicativo aberto em uma nova aba",
     "boarding_error_title": "Não foi possível iniciar o login",
     "boarding_popup_blocked": "O pop-up foi bloqueado pelo navegador. Permita pop-ups e tente novamente.",

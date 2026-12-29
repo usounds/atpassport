@@ -88,6 +88,7 @@
     "express_paused": "Redirection automatique en pause",
     "terms_of_service": "Conditions d’utilisation",
     "privacy_policy": "Politique de confidentialité",
+    "legal_notice": "Consultez les politiques de {domain} avant de continuer.",
     "boarding_opened": "Application ouverte dans un nouvel onglet",
     "boarding_error_title": "Impossible de démarrer la connexion",
     "boarding_popup_blocked": "La fenêtre contextuelle a été bloquée. Autorisez les pop-ups et réessayez.",

@@ -88,6 +88,7 @@
     "express_paused": "Automatische Weiterleitung pausiert",
     "terms_of_service": "Nutzungsbedingungen",
     "privacy_policy": "Datenschutzerklärung",
+    "legal_notice": "Prüfe vor dem Fortfahren die Richtlinien von {domain}.",
     "boarding_opened": "App in einem neuen Tab geöffnet",
     "boarding_error_title": "Anmeldung konnte nicht gestartet werden",
     "boarding_popup_blocked": "Pop-up wurde blockiert. Bitte erlaube Pop-ups und versuche es erneut.",

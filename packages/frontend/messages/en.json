@@ -88,6 +88,7 @@
     "express_paused": "Auto-redirect paused",
     "terms_of_service": "Terms of Service",
     "privacy_policy": "Privacy Policy",
+    "legal_notice": "Review {domain}'s policies before continuing.",
     "boarding_opened": "Opened app in a new tab",
     "boarding_error_title": "Could not start sign-in",
     "boarding_popup_blocked": "Popup was blocked by your browser. Please allow popups and try again.",

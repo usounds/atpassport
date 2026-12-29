@@ -122,6 +122,70 @@
   border-bottom: 1px dashed light-dark(#dfbd91, #896243);
 }
 
+.legalBar {
+  padding: 12px clamp(16px, 4vw, 28px);
+  background: light-dark(#f6f1e6, #22262e);
+  border-bottom: 1px dashed light-dark(#bdcadb, #5d6879);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.legalNotice {
+  color: light-dark(#44556b, #b6c3d6);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.legalLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.expressLegalLinks {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.legalLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid light-dark(rgba(29, 63, 114, 0.2), rgba(165, 196, 243, 0.25));
+  background: light-dark(#ffffff, #2c323d);
+  color: light-dark(#1d3f72, #c8ddff);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.legalLink:hover {
+  border-color: light-dark(#1d3f72, #8ab4f8);
+  background: light-dark(#eef4ff, #353d4b);
+  text-decoration: none;
+}
+
+.legalLinkIcon {
+  display: block;
+  flex: none;
+}
+
+.legalLinkExternal {
+  display: block;
+  flex: none;
+  opacity: 0.65;
+}
+
 .departureStub {
   padding: 18px 18px 18px;
   border-top: 1px dashed light-dark(rgba(29, 63, 114, 0.2), rgba(255, 255, 255, 0.16));

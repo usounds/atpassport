@@ -1,6 +1,6 @@
 ---
 title: "atpassportをatprotoアプリに実装する"
-last_updated: "2026-12-27"
+last_updated: "2026-12-29"
 ---
 
 atpassportは、atprotoアプリ向けに「atpassport連携」と「ブラウザ拡張機能による入力アシスト」の2つのハンドル入力方法を提供します。
@@ -170,6 +170,7 @@ RPのOriginがclient IDになります。事前にatpassportのドメイン確�
 - **外部アプリ情報の取得**: `AT Store` / `TOKIMEKI Atmosphere` の公式 API（スクレイピング不使用）から説明文・アイコン・多言語情報・カテゴリを自動取得・キャッシュします。
 - **OAuth `client_id` URL**: IP ピニング付きで OAuth client metadata JSON を取得し、`client_name` / `client_uri` / `policy_uri` / `tos_uri` を同期します（`logo_uri` は無視します）。
 - **ログイン URL**: 既存のコールバック URL（`startIfRequested()` / `createStartRedirectIfRequested()` を先頭で呼び出す URL）または既存のログイン開始 URL を登録します。遷移時に `iss` / `login_hint` が自動付与され、該当するアカウントがセッションに存在しない場合は通常の認証フローに戻り、エクスプレスパスが有効なら自動選択されます。
+- **利用規約・プライバシーポリシーの同意管理**: atpassport の認証画面および対応アプリ一覧では登録された利用規約・プライバシーポリシーへのリンクを表示しますが、法的な同意の取得・証跡の記録・規約改定時の再同意管理は各アプリ側で行ってください。
 
 ## 2. 拡張機能による入力アシスト
 

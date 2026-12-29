@@ -1,7 +1,7 @@
 'use client';
 
 import { Globe, Plane } from 'lucide-react';
-import { Text, Stack, Box, Alert, Avatar, Button, VisuallyHidden, Group, Anchor } from '@mantine/core';
+import { Text, Stack, Box, Alert, Avatar, Button, VisuallyHidden, Anchor } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { AuthAccountItem } from "./AuthAccountItem";
 import { RegisterForm } from "./RegisterForm";
@@ -23,7 +23,7 @@ import visual from './PassportVisual.module.css';
 import { PassportBook } from './PassportBook';
 import { BrandIcon } from './BrandIcon';
 import styles from './AssociationList.module.css';
-import { IconAlertTriangle, IconArrowLeft, IconFileText, IconShieldLock } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowLeft, IconExternalLink, IconFileText, IconShieldLock } from '@tabler/icons-react';
 import { useProfileStore } from '@/lib/profile-store';
 
 export interface AuthBoardingConfig {
@@ -406,6 +406,40 @@ export function AuthAccountList({
       }
     : null;
 
+  const safeTerms = safeHttpsUrl(termsOfServiceUrl);
+  const safePrivacy = safeHttpsUrl(privacyPolicyUrl);
+  const hasLegalLinks = Boolean(safeTerms || safePrivacy);
+  const legalLinkItems = (
+    <>
+      {safeTerms && (
+        <Anchor
+          href={safeTerms}
+          target="_blank"
+          rel="noopener noreferrer"
+          lh={1}
+          className={styles.legalLink}
+        >
+          <IconFileText size={14} className={styles.legalLinkIcon} aria-hidden />
+          <span>{t('terms_of_service')}</span>
+          <IconExternalLink size={12} className={styles.legalLinkExternal} aria-hidden />
+        </Anchor>
+      )}
+      {safePrivacy && (
+        <Anchor
+          href={safePrivacy}
+          target="_blank"
+          rel="noopener noreferrer"
+          lh={1}
+          className={styles.legalLink}
+        >
+          <IconShieldLock size={14} className={styles.legalLinkIcon} aria-hidden />
+          <span>{t('privacy_policy')}</span>
+          <IconExternalLink size={12} className={styles.legalLinkExternal} aria-hidden />
+        </Anchor>
+      )}
+    </>
+  );
+
   if (departureDate && activeSelectedItem) {
     const pds = normalizePds(activeSelectedItem.pdsUrl);
     const pdsHostname = (() => {
@@ -489,6 +523,11 @@ export function AuthAccountList({
             }
           />
         </div>
+        {hasLegalLinks && (
+          <div className={styles.expressLegalLinks}>
+            {legalLinkItems}
+          </div>
+        )}
       </div>
     );
   }
@@ -508,6 +547,17 @@ export function AuthAccountList({
               {isLoopback ? t('loopback_warning_message') : t('unverified_domain_message', { domain })}
             </Text>
           </Alert>
+        )}
+
+        {hasLegalLinks && (
+          <div className={styles.legalBar}>
+            <Text size="xs" className={styles.legalNotice}>
+              {t('legal_notice', { domain })}
+            </Text>
+            <div className={styles.legalLinks}>
+              {legalLinkItems}
+            </div>
+          </div>
         )}
 
         {items.length === 0 ? (
@@ -545,42 +595,6 @@ export function AuthAccountList({
           </>
         )}
       </PassportBook>
-
-      {(() => {
-        const safeTerms = safeHttpsUrl(termsOfServiceUrl);
-        const safePrivacy = safeHttpsUrl(privacyPolicyUrl);
-        if (!safeTerms && !safePrivacy) return null;
-        return (
-          <Group justify="center" gap="md" wrap="wrap">
-            {safeTerms && (
-              <Anchor
-                href={safeTerms}
-                target="_blank"
-                rel="noopener noreferrer"
-                size="xs"
-                c="dimmed"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-              >
-                <IconFileText size={13} aria-hidden />
-                <span>{t('terms_of_service')}</span>
-              </Anchor>
-            )}
-            {safePrivacy && (
-              <Anchor
-                href={safePrivacy}
-                target="_blank"
-                rel="noopener noreferrer"
-                size="xs"
-                c="dimmed"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-              >
-                <IconShieldLock size={13} aria-hidden />
-                <span>{t('privacy_policy')}</span>
-              </Anchor>
-            )}
-          </Group>
-        );
-      })()}
 
       {cancelUrl && (
         <CancelReturnLink href={cancelUrl} label={t('cancel_and_return')} />

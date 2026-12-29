@@ -88,6 +88,7 @@
     "express_paused": "Redirección automática en pausa",
     "terms_of_service": "Términos de servicio",
     "privacy_policy": "Política de privacidad",
+    "legal_notice": "Revisa las políticas de {domain} antes de continuar.",
     "boarding_opened": "Aplicación abierta en una nueva pestaña",
     "boarding_error_title": "No se pudo iniciar sesión",
     "boarding_popup_blocked": "El navegador bloqueó la ventana emergente. Permite ventanas emergentes e inténtalo de nuevo.",

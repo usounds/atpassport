@@ -628,8 +628,13 @@ describe('AuthAccountList', () => {
           />,
         );
 
-        expect(screen.getByRole('link', { name: 'terms_of_service' })).toHaveAttribute('href', 'https://app.example/terms');
-        expect(screen.getByRole('link', { name: 'privacy_policy' })).toHaveAttribute('href', 'https://app.example/privacy');
+        expect(screen.getByText('legal_notice')).toBeInTheDocument();
+        const termsLink = screen.getByRole('link', { name: 'terms_of_service' });
+        const privacyLink = screen.getByRole('link', { name: 'privacy_policy' });
+        const selectButton = screen.getByTestId('auth-account-select');
+        expect(termsLink).toHaveAttribute('href', 'https://app.example/terms');
+        expect(privacyLink).toHaveAttribute('href', 'https://app.example/privacy');
+        expect(termsLink.compareDocumentPosition(selectButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
         fireEvent.click(screen.getByTestId('auth-account-select'));
         expect(fetchSpy).toHaveBeenCalledWith(
@@ -665,8 +670,13 @@ describe('AuthAccountList', () => {
               domain: 'app.example',
               boardingUrl: 'https://app.example/auth/atpassport',
             }}
+            termsOfServiceUrl="https://app.example/terms"
+            privacyPolicyUrl="https://app.example/privacy"
           />,
         );
+
+        expect(screen.getByRole('link', { name: 'terms_of_service' })).toHaveAttribute('href', 'https://app.example/terms');
+        expect(screen.getByRole('link', { name: 'privacy_policy' })).toHaveAttribute('href', 'https://app.example/privacy');
 
         act(() => {
           vi.advanceTimersByTime(2000);

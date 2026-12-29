@@ -88,6 +88,7 @@
     "express_paused": "自動移動を一時停止中",
     "terms_of_service": "利用規約",
     "privacy_policy": "プライバシーポリシー",
+    "legal_notice": "続行前に {domain} の規約・ポリシーを確認できます。",
     "boarding_opened": "新しいタブでアプリを開きました",
     "boarding_error_title": "ログインを開始できませんでした",
     "boarding_popup_blocked": "ポップアップがブロックされました。ポップアップを許可してからもう一度お試しください。",
