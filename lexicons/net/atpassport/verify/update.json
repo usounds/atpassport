@@ -23,11 +23,26 @@
     "input": {
       "type": "object",
       "required": ["domain", "isPublic"],
+      "nullable": [
+        "privacyPolicyUrl",
+        "termsOfServiceUrl",
+        "oauthClientId",
+        "description",
+        "category",
+        "boardingUrl",
+        "boardingMode"
+      ],
       "properties": {
         "domain": { "type": "string" },
         "isPublic": { "type": "boolean" },
         "privacyPolicyUrl": { "type": "string" },
-        "termsOfServiceUrl": { "type": "string" }
+        "termsOfServiceUrl": { "type": "string" },
+        "oauthClientId": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "boardingUrl": { "type": "string" },
+        "boardingMode": { "type": "string" },
+        "syncMetadata": { "type": "boolean" }
       }
     },
     "output": {

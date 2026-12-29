@@ -32,6 +32,24 @@ export async function GET(request: Request) {
         ...(d.termsOfServiceUrl
           ? { termsOfServiceUrl: d.termsOfServiceUrl as NetAtpassportVerifyList.Domain['termsOfServiceUrl'] }
           : {}),
+        ...(d.oauthClientId
+          ? { oauthClientId: d.oauthClientId as NetAtpassportVerifyList.Domain['oauthClientId'] }
+          : {}),
+        ...(d.appName ? { appName: d.appName } : {}),
+        ...(d.appUrl ? { appUrl: d.appUrl as NetAtpassportVerifyList.Domain['appUrl'] } : {}),
+        ...(d.description ? { description: d.description } : {}),
+        ...(d.category
+          ? { category: d.category as NetAtpassportVerifyList.Domain['category'] }
+          : {}),
+        ...(d.boardingUrl
+          ? { boardingUrl: d.boardingUrl as NetAtpassportVerifyList.Domain['boardingUrl'] }
+          : {}),
+        ...(d.boardingMode
+          ? { boardingMode: d.boardingMode as NetAtpassportVerifyList.Domain['boardingMode'] }
+          : {}),
+        ...(d.metadataSyncedAt
+          ? { metadataSyncedAt: d.metadataSyncedAt as NetAtpassportVerifyList.Domain['metadataSyncedAt'] }
+          : {}),
       }))
     };
     

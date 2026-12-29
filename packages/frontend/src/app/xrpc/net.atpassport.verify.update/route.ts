@@ -1,48 +1,32 @@
 import { NextResponse } from 'next/server';
 import { verifyServiceAuth } from '@/lib/verify-service-auth';
-import { getVerifiedDomainFromDb, verifyDomainInDb } from '@/lib/security';
+import {
+  DomainUpdateConflictError,
+  getVerifiedDomainFromDb,
+  updateVerifiedDomainInDb,
+  type VerifiedDomainMetadata,
+} from '@/lib/security';
 import { NetAtpassportVerifyUpdate } from '@/lexicons/index';
 import { isRateLimited } from '@/lib/rate-limit';
 import { domainSchema } from '@/lib/schemas';
+import {
+  BOARDING_MODES,
+  DOMAIN_CATEGORIES,
+  fetchAndValidateOAuthClientMetadata,
+  MAX_DESCRIPTION_LENGTH,
+  normalizeVerifiedDomainUrl,
+  sanitizePlainText,
+  type BoardingMode,
+  type DomainCategory,
+} from '@/lib/oauth-client-metadata-fetch';
 
 export const dynamic = 'force-dynamic';
-
-function normalizeVerifiedDomainPolicyUrl(
-  value: string | null | undefined,
-  domain: string,
-): string | null | undefined {
-  if (value === undefined) return undefined;
-  if (value === null) return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  if (trimmed.length > 2048) throw new Error("invalid_policy_url");
-
-  let url: URL;
-  try {
-    url = new URL(trimmed);
-  } catch {
-    throw new Error("invalid_policy_url");
-  }
-
-  const hostname = url.hostname.toLowerCase();
-  const verifiedDomain = domain.toLowerCase();
-  if (
-    url.protocol !== "https:" ||
-    url.username ||
-    url.password ||
-    (hostname !== verifiedDomain && !hostname.endsWith(`.${verifiedDomain}`))
-  ) {
-    throw new Error("invalid_policy_url");
-  }
-
-  return url.href;
-}
 
 export async function POST(request: Request) {
   try {
     // 1. JWT validation (Service Auth)
     const did = await verifyServiceAuth(request, 'net.atpassport.verify.update');
-    
+
     if (!did) {
       const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'Unauthorized: Invalid Service Auth token' };
       return NextResponse.json(output, { status: 401 });
@@ -78,27 +62,121 @@ export async function POST(request: Request) {
       return NextResponse.json(output, { status: 403 });
     }
 
-    // 5. Normalize policy URLs
-    let normalizedPrivacyPolicyUrl: string | null | undefined;
-    let normalizedTermsOfServiceUrl: string | null | undefined;
-    try {
-      normalizedPrivacyPolicyUrl = normalizeVerifiedDomainPolicyUrl(body.privacyPolicyUrl, lowerDomain);
-      normalizedTermsOfServiceUrl = normalizeVerifiedDomainPolicyUrl(body.termsOfServiceUrl, lowerDomain);
-    } catch {
-      const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'invalid_policy_url' };
-      return NextResponse.json(output, { status: 400 });
+    const method = existing.method || 'oauth';
+
+    // 5. Build partial metadata patch: omitted fields stay undefined and are untouched by UpdateItem.
+    const metadata: VerifiedDomainMetadata = {};
+
+    const clearingOAuthClientId =
+      body.oauthClientId === null || (typeof body.oauthClientId === 'string' && body.oauthClientId.trim() === '');
+    const requestedOAuthClientId =
+      typeof body.oauthClientId === 'string' && body.oauthClientId.trim() !== ''
+        ? body.oauthClientId.trim()
+        : null;
+    const shouldSyncOAuth =
+      requestedOAuthClientId !== null || (body.syncMetadata === true && Boolean(existing.oauthClientId) && !clearingOAuthClientId);
+
+    if (clearingOAuthClientId) {
+      metadata.oauthClientId = null;
+      metadata.appName = null;
+      metadata.appUrl = null;
+      metadata.metadataSyncedAt = null;
+    } else if (shouldSyncOAuth) {
+      const targetClientId = requestedOAuthClientId ?? existing.oauthClientId!;
+      const syncResult = await fetchAndValidateOAuthClientMetadata(targetClientId, lowerDomain, method);
+      if (!syncResult.ok) {
+        const output: NetAtpassportVerifyUpdate.Output = { success: false, error: syncResult.error };
+        return NextResponse.json(output, { status: 400 });
+      }
+      metadata.oauthClientId = syncResult.metadata.oauthClientId;
+      metadata.appName = syncResult.metadata.appName;
+      metadata.appUrl = syncResult.metadata.appUrl;
+      metadata.privacyPolicyUrl = syncResult.metadata.privacyPolicyUrl;
+      metadata.termsOfServiceUrl = syncResult.metadata.termsOfServiceUrl;
+      metadata.metadataSyncedAt = syncResult.metadata.metadataSyncedAt;
     }
 
-    await verifyDomainInDb(lowerDomain, did, isPublic, existing.method || 'oauth', {
-      privacyPolicyUrl:
-        normalizedPrivacyPolicyUrl === undefined
-          ? existing.privacyPolicyUrl
-          : normalizedPrivacyPolicyUrl,
-      termsOfServiceUrl:
-        normalizedTermsOfServiceUrl === undefined
-          ? existing.termsOfServiceUrl
-          : normalizedTermsOfServiceUrl,
-    });
+    // Policy URLs are read-only while synced with oauthClientId (unless cleared)
+    const oauthManaged = (Boolean(existing.oauthClientId) || Boolean(requestedOAuthClientId)) && !clearingOAuthClientId;
+    if (!oauthManaged) {
+      try {
+        const normalizedPrivacyPolicyUrl = normalizeVerifiedDomainUrl(body.privacyPolicyUrl, lowerDomain, method);
+        const normalizedTermsOfServiceUrl = normalizeVerifiedDomainUrl(body.termsOfServiceUrl, lowerDomain, method);
+        if (normalizedPrivacyPolicyUrl !== undefined) {
+          metadata.privacyPolicyUrl = normalizedPrivacyPolicyUrl;
+        }
+        if (normalizedTermsOfServiceUrl !== undefined) {
+          metadata.termsOfServiceUrl = normalizedTermsOfServiceUrl;
+        }
+      } catch {
+        const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'invalid_policy_url' };
+        return NextResponse.json(output, { status: 400 });
+      }
+    }
+
+    // 6. Optional Directory / Boarding fields
+    if (body.description !== undefined) {
+      if (body.description === null) {
+        metadata.description = null;
+      } else {
+        const sanitized = sanitizePlainText(body.description, MAX_DESCRIPTION_LENGTH);
+        metadata.description = sanitized || null;
+      }
+    }
+
+    if (body.category !== undefined) {
+      if (body.category === null || body.category.trim() === '') {
+        metadata.category = null;
+      } else {
+        const cat = body.category.trim().toLowerCase();
+        if (!DOMAIN_CATEGORIES.includes(cat as DomainCategory)) {
+          const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'invalid_category' };
+          return NextResponse.json(output, { status: 400 });
+        }
+        metadata.category = cat as DomainCategory;
+      }
+    }
+
+    if (body.boardingUrl !== undefined) {
+      try {
+        const normalizedBoardingUrl = normalizeVerifiedDomainUrl(body.boardingUrl, lowerDomain, method, {
+          disallowHash: true,
+        });
+        if (normalizedBoardingUrl !== undefined) {
+          metadata.boardingUrl = normalizedBoardingUrl;
+          // Clearing boardingUrl disables the boarding gate; also clear boardingMode unless explicitly set.
+          if (normalizedBoardingUrl === null && body.boardingMode === undefined) {
+            metadata.boardingMode = null;
+          }
+        }
+      } catch {
+        const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'invalid_boarding_url' };
+        return NextResponse.json(output, { status: 400 });
+      }
+    }
+
+    if (body.boardingMode !== undefined) {
+      if (body.boardingMode === null || body.boardingMode.trim() === '') {
+        metadata.boardingMode = null;
+      } else {
+        const mode = body.boardingMode.trim().toLowerCase();
+        if (!BOARDING_MODES.includes(mode as BoardingMode)) {
+          const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'invalid_boarding_mode' };
+          return NextResponse.json(output, { status: 400 });
+        }
+        metadata.boardingMode = mode as BoardingMode;
+      }
+    }
+
+    try {
+      await updateVerifiedDomainInDb(lowerDomain, did, isPublic, metadata, existing.verifiedAt);
+    } catch (error) {
+      if (error instanceof DomainUpdateConflictError) {
+        const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'conflict' };
+        return NextResponse.json(output, { status: 409 });
+      }
+      throw error;
+    }
 
     const output: NetAtpassportVerifyUpdate.Output = { success: true };
     return NextResponse.json(output);

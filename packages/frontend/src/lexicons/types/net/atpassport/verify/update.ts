@@ -6,9 +6,15 @@ const _inputSchema = /*#__PURE__*/ v.object({
   $type: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.literal("net.atpassport.verify.update#input"),
   ),
+  boardingMode: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string())),
+  boardingUrl: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string())),
+  category: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string())),
+  description: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string())),
   domain: /*#__PURE__*/ v.string(),
   isPublic: /*#__PURE__*/ v.boolean(),
+  oauthClientId: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string())),
   privacyPolicyUrl: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string())),
+  syncMetadata: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.boolean()),
   termsOfServiceUrl: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string())),
 });
 const _mainSchema = /*#__PURE__*/ v.procedure(

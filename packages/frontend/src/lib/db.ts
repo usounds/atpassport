@@ -87,8 +87,9 @@ async function handleStubCommand(command: StubCommand) {
     const existingIdx = table.findIndex(item => 
       keyFields.filter(k => itemToPut[k]).every(k => item[k] === itemToPut[k])
     );
-    if (existingIdx >= 0) table[existingIdx] = { ...table[existingIdx], ...itemToPut };
-    else table.push(itemToPut);
+    // Mirror DynamoDB PutItem semantics by replacing the full item so omitted attributes are removed.
+    if (existingIdx >= 0) table[existingIdx] = { ...itemToPut };
+    else table.push({ ...itemToPut });
     return {};
   }
 
@@ -99,7 +100,7 @@ async function handleStubCommand(command: StubCommand) {
     const item = table.find(item => 
       Object.keys(keyToGet).every(k => item[k] === keyToGet[k])
     );
-    return { Item: item };
+    return { Item: item ? { ...item } : undefined };
   }
 
   if (command instanceof DeleteCommand) {
@@ -109,7 +110,28 @@ async function handleStubCommand(command: StubCommand) {
     const idx = table.findIndex(item => 
       Object.keys(keyToDelete).every(k => item[k] === keyToDelete[k])
     );
-    if (idx >= 0) table.splice(idx, 1);
+
+    const condition = input.ConditionExpression || "";
+    const values = input.ExpressionAttributeValues || {};
+    if (condition.includes("attribute_exists") && idx < 0) {
+      throw Object.assign(new Error("The conditional request failed"), {
+        name: "ConditionalCheckFailedException",
+      });
+    }
+    if (condition.includes("targetOrigin = :origin")) {
+      if (idx < 0 || table[idx].targetOrigin !== values[":origin"]) {
+        throw Object.assign(new Error("The conditional request failed"), {
+          name: "ConditionalCheckFailedException",
+        });
+      }
+    }
+
+    if (idx >= 0) {
+      const [deleted] = table.splice(idx, 1);
+      if (input.ReturnValues === "ALL_OLD") {
+        return { Attributes: deleted };
+      }
+    }
     return {};
   }
 
@@ -153,17 +175,49 @@ async function handleStubCommand(command: StubCommand) {
     const item = table.find(item => 
       Object.keys(Key).every(k => item[k] === Key[k])
     );
-    if (item && ExpressionAttributeNames && ExpressionAttributeValues) {
-      const setMatch = input.UpdateExpression?.match(/SET (.*)/);
-      if (setMatch) {
-        const assignments = setMatch[1].split(", ");
+
+    const condition = input.ConditionExpression || "";
+    const values = ExpressionAttributeValues || {};
+    const names = ExpressionAttributeNames || {};
+    if (condition.includes("attribute_exists") && !item) {
+      throw Object.assign(new Error("The conditional request failed"), {
+        name: "ConditionalCheckFailedException",
+      });
+    }
+    if (condition.includes("= :expectedDid")) {
+      if (!item || item.verifiedByDid !== values[":expectedDid"]) {
+        throw Object.assign(new Error("The conditional request failed"), {
+          name: "ConditionalCheckFailedException",
+        });
+      }
+    }
+    if (condition.includes("= :expectedVerifiedAt")) {
+      if (!item || item.verifiedAt !== values[":expectedVerifiedAt"]) {
+        throw Object.assign(new Error("The conditional request failed"), {
+          name: "ConditionalCheckFailedException",
+        });
+      }
+    }
+
+    if (item && input.UpdateExpression) {
+      const setMatch = input.UpdateExpression.match(/\bSET\s+(.*?)(?=\s+\bREMOVE\b|$)/);
+      if (setMatch && ExpressionAttributeValues) {
+        const assignments = setMatch[1].split(",").map((s) => s.trim()).filter(Boolean);
         assignments.forEach((assign: string) => {
           const parts = assign.split(" = ");
           if (parts.length === 2) {
-            const actualName = ExpressionAttributeNames[parts[0]] || parts[0].replace('#', '');
-            const actualVal = ExpressionAttributeValues[parts[1]];
+            const actualName = names[parts[0].trim()] || parts[0].trim().replace(/^#/, '');
+            const actualVal = ExpressionAttributeValues[parts[1].trim()];
             (item as Record<string, unknown>)[actualName] = actualVal;
           }
+        });
+      }
+      const removeMatch = input.UpdateExpression.match(/\bREMOVE\s+(.*?)(?=\s+\bSET\b|$)/);
+      if (removeMatch) {
+        const targets = removeMatch[1].split(",").map((s) => s.trim()).filter(Boolean);
+        targets.forEach((target: string) => {
+          const actualName = names[target] || target.replace(/^#/, '');
+          delete (item as Record<string, unknown>)[actualName];
         });
       }
     }

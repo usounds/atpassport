@@ -6,9 +6,23 @@ const _domainSchema = /*#__PURE__*/ v.object({
   $type: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.literal("net.atpassport.verify.list#domain"),
   ),
+  appName: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.string()),
+  appUrl: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.genericUriString()),
+  boardingMode: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.string<"postmessage" | "post" | (string & {})>(),
+  ),
+  boardingUrl: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.genericUriString()),
+  category: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.string<
+      "social" | "blog" | "media" | "tools" | "other" | (string & {})
+    >(),
+  ),
+  description: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.string()),
   domain: /*#__PURE__*/ v.actorIdentifierString(),
   isPublic: /*#__PURE__*/ v.boolean(),
+  metadataSyncedAt: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.datetimeString()),
   method: /*#__PURE__*/ v.string<"file" | "oauth" | (string & {})>(),
+  oauthClientId: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.genericUriString()),
   privacyPolicyUrl: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.genericUriString(),
   ),

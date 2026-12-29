@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { 
+  DomainUpdateConflictError,
   verifyDomain, 
   getVerifiedDomainFromDb, 
-  verifyDomainInDb, 
+  verifyDomainInDb,
+  updateVerifiedDomainInDb,
   deleteVerifiedDomainFromDb,
   getPublicVerifiedDomains,
   getVerifiedDomainsByDid
@@ -130,6 +132,83 @@ describe('Security Library', () => {
       await verifyDomainInDb('del.com', 'did:1');
       await deleteVerifiedDomainFromDb('del.com');
       expect(await getVerifiedDomainFromDb('del.com')).toBeNull();
+    });
+
+    it('should remove optional metadata attributes when set to null or omitted on replace', async () => {
+      const domain = 'clear.com';
+      await verifyDomainInDb(domain, 'did:1', true, 'oauth', {
+        oauthClientId: 'https://clear.com/client.json',
+        appName: 'Clear App',
+        description: 'Some text',
+        category: 'tools',
+        boardingUrl: 'https://clear.com/callback',
+        boardingMode: 'post',
+      });
+      expect((await getVerifiedDomainFromDb(domain))?.boardingUrl).toBe('https://clear.com/callback');
+
+      await verifyDomainInDb(domain, 'did:1', true, 'oauth', {
+        oauthClientId: null,
+        appName: null,
+        description: null,
+        category: null,
+        boardingUrl: null,
+        boardingMode: null,
+      });
+      const cleared = await getVerifiedDomainFromDb(domain);
+      expect(cleared).not.toBeNull();
+      expect(cleared).not.toHaveProperty('oauthClientId');
+      expect(cleared).not.toHaveProperty('appName');
+      expect(cleared).not.toHaveProperty('description');
+      expect(cleared).not.toHaveProperty('category');
+      expect(cleared).not.toHaveProperty('boardingUrl');
+      expect(cleared).not.toHaveProperty('boardingMode');
+    });
+
+    it('should partially update with UpdateItem SET/REMOVE and enforce optimistic lock', async () => {
+      const domain = 'partial.com';
+      await verifyDomainInDb(domain, 'did:1', true, 'oauth', {
+        oauthClientId: 'https://partial.com/client.json',
+        appName: 'Partial App',
+        description: 'Keep me',
+        category: 'tools',
+        boardingUrl: 'https://partial.com/callback',
+        boardingMode: 'post',
+      });
+      const initial = await getVerifiedDomainFromDb(domain);
+      expect(initial).not.toBeNull();
+
+      // Update description and clear boardingUrl/boardingMode; leave oauthClientId/appName/category undefined.
+      const nextVerifiedAt = await updateVerifiedDomainInDb(
+        domain,
+        'did:1',
+        true,
+        {
+          description: 'Updated',
+          boardingUrl: null,
+          boardingMode: null,
+        },
+        initial!.verifiedAt,
+      );
+      expect(nextVerifiedAt).not.toBe(initial!.verifiedAt);
+
+      const updated = await getVerifiedDomainFromDb(domain);
+      expect(updated?.description).toBe('Updated');
+      expect(updated?.oauthClientId).toBe('https://partial.com/client.json');
+      expect(updated?.appName).toBe('Partial App');
+      expect(updated?.category).toBe('tools');
+      expect(updated).not.toHaveProperty('boardingUrl');
+      expect(updated).not.toHaveProperty('boardingMode');
+
+      // Stale verifiedAt must throw DomainUpdateConflictError
+      await expect(
+        updateVerifiedDomainInDb(
+          domain,
+          'did:1',
+          false,
+          { description: 'Stale write' },
+          initial!.verifiedAt,
+        ),
+      ).rejects.toBeInstanceOf(DomainUpdateConflictError);
     });
   });
 });

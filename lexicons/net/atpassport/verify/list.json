@@ -39,7 +39,15 @@
         "isPublic": { "type": "boolean" },
         "method": { "type": "string", "knownValues": ["oauth", "file"] },
         "privacyPolicyUrl": { "type": "string", "format": "uri" },
-        "termsOfServiceUrl": { "type": "string", "format": "uri" }
+        "termsOfServiceUrl": { "type": "string", "format": "uri" },
+        "oauthClientId": { "type": "string", "format": "uri" },
+        "appName": { "type": "string" },
+        "appUrl": { "type": "string", "format": "uri" },
+        "description": { "type": "string", "maxLength": 640, "maxGraphemes": 160 },
+        "category": { "type": "string", "knownValues": ["social", "blog", "media", "tools", "other"] },
+        "boardingUrl": { "type": "string", "format": "uri" },
+        "boardingMode": { "type": "string", "knownValues": ["postmessage", "post"] },
+        "metadataSyncedAt": { "type": "string", "format": "datetime" }
       }
     }
   }

@@ -1,5 +1,13 @@
 import { db, VERIFIED_DOMAINS_TABLE_NAME } from "./db";
-import { GetCommand, PutCommand, QueryCommand, DeleteCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, PutCommand, QueryCommand, DeleteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import type { BoardingMode, DomainCategory } from "./oauth-client-metadata-fetch";
+
+export class DomainUpdateConflictError extends Error {
+  constructor(message = "Domain settings were modified concurrently.") {
+    super(message);
+    this.name = "DomainUpdateConflictError";
+  }
+}
 
 export interface VerifiedDomain {
   domain: string;
@@ -10,11 +18,27 @@ export interface VerifiedDomain {
   method?: 'oauth' | 'file';
   privacyPolicyUrl?: string | null;
   termsOfServiceUrl?: string | null;
+  oauthClientId?: string | null;
+  appName?: string | null;
+  appUrl?: string | null;
+  description?: string | null;
+  category?: DomainCategory | null;
+  boardingUrl?: string | null;
+  boardingMode?: BoardingMode | null;
+  metadataSyncedAt?: string | null;
 }
 
 export interface VerifiedDomainMetadata {
   privacyPolicyUrl?: string | null;
   termsOfServiceUrl?: string | null;
+  oauthClientId?: string | null;
+  appName?: string | null;
+  appUrl?: string | null;
+  description?: string | null;
+  category?: DomainCategory | null;
+  boardingUrl?: string | null;
+  boardingMode?: BoardingMode | null;
+  metadataSyncedAt?: string | null;
 }
 
 // List of domains that are explicitly banned
@@ -99,19 +123,123 @@ export async function verifyDomainInDb(
   method: 'oauth' | 'file' = 'oauth',
   metadata: VerifiedDomainMetadata = {},
 ): Promise<void> {
+  const item: Record<string, unknown> = {
+    domain: domain.toLowerCase(),
+    verifiedByDid: did,
+    status: 'approved',
+    isPublic: isPublic ? "true" : "false",
+    verifiedAt: new Date().toISOString(),
+    method: method,
+  };
+
+  // Omit null/undefined optional attributes so DynamoDB PutItem deletes cleared fields.
+  if (metadata.privacyPolicyUrl != null) item.privacyPolicyUrl = metadata.privacyPolicyUrl;
+  if (metadata.termsOfServiceUrl != null) item.termsOfServiceUrl = metadata.termsOfServiceUrl;
+  if (metadata.oauthClientId != null) item.oauthClientId = metadata.oauthClientId;
+  if (metadata.appName != null) item.appName = metadata.appName;
+  if (metadata.appUrl != null) item.appUrl = metadata.appUrl;
+  if (metadata.description != null) item.description = metadata.description;
+  if (metadata.category != null) item.category = metadata.category;
+  if (metadata.boardingUrl != null) item.boardingUrl = metadata.boardingUrl;
+  if (metadata.boardingMode != null) item.boardingMode = metadata.boardingMode;
+  if (metadata.metadataSyncedAt != null) item.metadataSyncedAt = metadata.metadataSyncedAt;
+
   await db.send(new PutCommand({
     TableName: VERIFIED_DOMAINS_TABLE_NAME,
-    Item: { 
-      domain: domain.toLowerCase(),
-      verifiedByDid: did,
-      status: 'approved',
-      isPublic: isPublic ? "true" : "false",
-      verifiedAt: new Date().toISOString(),
-      method: method,
-      privacyPolicyUrl: metadata.privacyPolicyUrl ?? null,
-      termsOfServiceUrl: metadata.termsOfServiceUrl ?? null,
-    }
+    Item: item,
   }));
+}
+
+const METADATA_FIELDS = [
+  "privacyPolicyUrl",
+  "termsOfServiceUrl",
+  "oauthClientId",
+  "appName",
+  "appUrl",
+  "description",
+  "category",
+  "boardingUrl",
+  "boardingMode",
+  "metadataSyncedAt",
+] as const satisfies readonly (keyof VerifiedDomainMetadata)[];
+
+/**
+ * Partially updates a verified domain using DynamoDB UpdateItem (SET / REMOVE)
+ * with optimistic locking on verifiedAt to prevent concurrent overwrites.
+ */
+export async function updateVerifiedDomainInDb(
+  domain: string,
+  did: string,
+  isPublic: boolean,
+  metadata: VerifiedDomainMetadata,
+  expectedVerifiedAt: string,
+): Promise<string> {
+  const nowMs = Date.now();
+  const expectedMs = Date.parse(expectedVerifiedAt);
+  const nextVerifiedAt =
+    Number.isFinite(expectedMs) && nowMs <= expectedMs
+      ? new Date(expectedMs + 1).toISOString()
+      : new Date(nowMs).toISOString();
+
+  const expressionAttributeNames: Record<string, string> = {
+    "#domain": "domain",
+    "#verifiedByDid": "verifiedByDid",
+    "#verifiedAt": "verifiedAt",
+    "#isPublic": "isPublic",
+  };
+  const expressionAttributeValues: Record<string, unknown> = {
+    ":expectedDid": did,
+    ":expectedVerifiedAt": expectedVerifiedAt,
+    ":nextVerifiedAt": nextVerifiedAt,
+    ":isPublic": isPublic ? "true" : "false",
+  };
+
+  const setClauses: string[] = [
+    "#isPublic = :isPublic",
+    "#verifiedAt = :nextVerifiedAt",
+  ];
+  const removeClauses: string[] = [];
+
+  for (const field of METADATA_FIELDS) {
+    const value = metadata[field];
+    if (value === undefined) continue;
+    const nameKey = `#f_${field}`;
+    expressionAttributeNames[nameKey] = field;
+    if (value === null) {
+      removeClauses.push(nameKey);
+    } else {
+      const valueKey = `:v_${field}`;
+      expressionAttributeValues[valueKey] = value;
+      setClauses.push(`${nameKey} = ${valueKey}`);
+    }
+  }
+
+  const updateParts: string[] = [`SET ${setClauses.join(", ")}`];
+  if (removeClauses.length > 0) {
+    updateParts.push(`REMOVE ${removeClauses.join(", ")}`);
+  }
+
+  try {
+    await db.send(new UpdateCommand({
+      TableName: VERIFIED_DOMAINS_TABLE_NAME,
+      Key: { domain: domain.toLowerCase() },
+      UpdateExpression: updateParts.join(" "),
+      ConditionExpression:
+        "attribute_exists(#domain) AND #verifiedByDid = :expectedDid AND #verifiedAt = :expectedVerifiedAt",
+      ExpressionAttributeNames: expressionAttributeNames,
+      ExpressionAttributeValues: expressionAttributeValues,
+    }));
+    return nextVerifiedAt;
+  } catch (error: unknown) {
+    const name =
+      typeof error === "object" && error !== null && "name" in error
+        ? String((error as { name?: unknown }).name)
+        : "";
+    if (name === "ConditionalCheckFailedException") {
+      throw new DomainUpdateConflictError();
+    }
+    throw error;
+  }
 }
 
 /**

@@ -32,6 +32,14 @@ describe('XRPC: net.atpassport.verify.list', () => {
         verifiedByDid: 'did:plc:123',
         privacyPolicyUrl: 'https://example.com/legal/privacy',
         termsOfServiceUrl: 'https://example.com/legal/terms',
+        oauthClientId: 'https://example.com/oauth-client-metadata.json',
+        appName: 'Example App',
+        appUrl: 'https://example.com/',
+        description: 'Example description',
+        category: 'tools',
+        boardingUrl: 'https://example.com/callback',
+        boardingMode: 'postmessage',
+        metadataSyncedAt: '2026-12-29T00:00:00Z',
       }
     ]);
 
@@ -48,6 +56,14 @@ describe('XRPC: net.atpassport.verify.list', () => {
             isPublic: true,
             privacyPolicyUrl: 'https://example.com/legal/privacy',
             termsOfServiceUrl: 'https://example.com/legal/terms',
+            oauthClientId: 'https://example.com/oauth-client-metadata.json',
+            appName: 'Example App',
+            appUrl: 'https://example.com/',
+            description: 'Example description',
+            category: 'tools',
+            boardingUrl: 'https://example.com/callback',
+            boardingMode: 'postmessage',
+            metadataSyncedAt: '2026-12-29T00:00:00Z',
           })
         ])
       })

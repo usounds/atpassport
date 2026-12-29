@@ -10,6 +10,23 @@ export type VerificationFetchResult =
   | { ok: true; content: string }
   | { ok: false; error: "dns_failed" | "private_ip" | "redirect_not_allowed" | "unreachable_url" | "response_too_large" | "connection_failed"; message: string };
 
+export type PinnedJsonFetchResult =
+  | { ok: true; data: unknown }
+  | {
+      ok: false;
+      error:
+        | "invalid_url"
+        | "dns_failed"
+        | "private_ip"
+        | "redirect_not_allowed"
+        | "unreachable_url"
+        | "invalid_content_type"
+        | "response_too_large"
+        | "invalid_json"
+        | "connection_failed";
+      message: string;
+    };
+
 function isUnsafeIPv4(parts: number[]): boolean {
   if (parts.length !== 4 || parts.some((p) => Number.isNaN(p) || p < 0 || p > 255)) {
     return true;
@@ -280,6 +297,170 @@ export async function fetchVerificationFile(domain: string, protocol: "http" | "
   let lastError: VerificationFetchResult | null = null;
   for (const { address } of addresses) {
     const result = await requestPinnedVerificationFile(domain, address, protocol, timeoutMs);
+    if (result.ok) return result;
+    lastError = result;
+  }
+
+  return lastError ?? { ok: false, error: "connection_failed", message: "Connection failed." };
+}
+
+function isLoopbackHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return (
+    lower === "localhost" ||
+    lower === "127.0.0.1" ||
+    lower === "[::1]" ||
+    lower.endsWith(".localhost")
+  );
+}
+
+function requestPinnedJson(
+  url: URL,
+  address: string,
+  protocol: "http" | "https",
+  timeoutMs: number,
+): Promise<PinnedJsonFetchResult> {
+  const client = protocol === "https" ? https : http;
+  const port = url.port ? Number.parseInt(url.port, 10) : protocol === "https" ? 443 : 80;
+  const path = `${url.pathname}${url.search}`;
+
+  return new Promise((resolve) => {
+    const req = client.request({
+      protocol: `${protocol}:`,
+      hostname: address,
+      port,
+      path,
+      method: "GET",
+      servername: url.hostname,
+      headers: {
+        Host: url.host,
+        Accept: "application/json",
+      },
+      timeout: timeoutMs,
+    }, (res) => {
+      const statusCode = res.statusCode ?? 0;
+
+      if (statusCode >= 300 && statusCode < 400) {
+        res.resume();
+        resolve({ ok: false, error: "redirect_not_allowed", message: "Redirects are not allowed." });
+        return;
+      }
+
+      if (statusCode !== 200) {
+        res.resume();
+        resolve({ ok: false, error: "unreachable_url", message: `Endpoint returned HTTP ${statusCode}.` });
+        return;
+      }
+
+      const rawContentType = res.headers?.["content-type"];
+      const contentType = Array.isArray(rawContentType) ? rawContentType[0] : rawContentType;
+      const mediaType = typeof contentType === "string" ? contentType.split(";")[0]?.trim().toLowerCase() : "";
+      if (mediaType !== "application/json") {
+        res.resume();
+        resolve({ ok: false, error: "invalid_content_type", message: "Response Content-Type must be application/json." });
+        return;
+      }
+
+      const chunks: Buffer[] = [];
+      let size = 0;
+
+      res.on("data", (chunk: Buffer | string) => {
+        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        size += buffer.length;
+        if (size > MAX_VERIFICATION_BYTES) {
+          req.destroy(new Error("response_too_large"));
+          return;
+        }
+        chunks.push(buffer);
+      });
+
+      res.on("end", () => {
+        try {
+          const text = Buffer.concat(chunks).toString("utf8");
+          const data: unknown = JSON.parse(text);
+          resolve({ ok: true, data });
+        } catch {
+          resolve({ ok: false, error: "invalid_json", message: "Response body is not valid JSON." });
+        }
+      });
+    });
+
+    req.on("timeout", () => {
+      req.destroy(new Error("Request timed out"));
+    });
+
+    req.on("error", (error) => {
+      if (error.message === "response_too_large") {
+        resolve({ ok: false, error: "response_too_large", message: "Response body is too large." });
+        return;
+      }
+      resolve({ ok: false, error: "connection_failed", message: error.message || "Connection failed." });
+    });
+
+    req.end();
+  });
+}
+
+export async function fetchPinnedJson(
+  urlString: string,
+  options: { timeoutMs?: number; allowDevLoopback?: boolean } = {},
+): Promise<PinnedJsonFetchResult> {
+  const timeoutMs = options.timeoutMs ?? 10000;
+  const allowDevLoopback = Boolean(options.allowDevLoopback) && process.env.NODE_ENV !== "production";
+
+  if (!urlString || urlString.length > 2048 || urlString.includes("#")) {
+    return { ok: false, error: "invalid_url", message: "Invalid URL." };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(urlString);
+  } catch {
+    return { ok: false, error: "invalid_url", message: "Invalid URL." };
+  }
+
+  if (parsed.username || parsed.password || parsed.hash) {
+    return { ok: false, error: "invalid_url", message: "URL must not contain credentials or fragments." };
+  }
+
+  const isLoopback = isLoopbackHostname(parsed.hostname);
+  const protocol = parsed.protocol === "https:" ? "https" : parsed.protocol === "http:" ? "http" : null;
+
+  if (!protocol || (protocol === "http" && !(allowDevLoopback && isLoopback))) {
+    return { ok: false, error: "invalid_url", message: "Only HTTPS URLs are allowed." };
+  }
+
+  if (parsed.port && !(allowDevLoopback && isLoopback)) {
+    return { ok: false, error: "invalid_url", message: "Explicit ports are not allowed." };
+  }
+
+  const rawHostname = parsed.hostname;
+  if (rawHostname.startsWith("[") || net.isIP(rawHostname) !== 0) {
+    if (!(allowDevLoopback && isLoopback)) {
+      return { ok: false, error: "invalid_url", message: "IP literal hosts are not allowed." };
+    }
+  }
+
+  let addresses: LookupAddress[];
+  if (allowDevLoopback && isLoopback) {
+    addresses = [{ address: "127.0.0.1", family: 4 }];
+  } else {
+    try {
+      addresses = await dns.lookup(rawHostname, { all: true, verbatim: true });
+    } catch (error) {
+      console.warn('[verification-fetch] DNS lookup failed for %s:', rawHostname, error);
+      return { ok: false, error: "dns_failed", message: "Could not resolve domain name." };
+    }
+
+    if (addresses.length === 0 || addresses.some((addr) => isUnsafeIp(addr.address))) {
+      console.warn('[verification-fetch] Unsafe address blocked for %s:', rawHostname, addresses.map((addr) => addr.address).join(", "));
+      return { ok: false, error: "private_ip", message: "Access to private or reserved network addresses is not allowed." };
+    }
+  }
+
+  let lastError: PinnedJsonFetchResult | null = null;
+  for (const { address } of addresses) {
+    const result = await requestPinnedJson(parsed, address, protocol, timeoutMs);
     if (result.ok) return result;
     lastError = result;
   }

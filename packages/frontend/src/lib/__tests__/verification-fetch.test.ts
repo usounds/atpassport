@@ -4,7 +4,7 @@ import type { LookupAddress } from "node:dns";
 import http from "node:http";
 import https from "node:https";
 import { EventEmitter } from "node:events";
-import { fetchVerificationFile, isUnsafeIp, safeFetch } from "../verification-fetch";
+import { fetchPinnedJson, fetchVerificationFile, isUnsafeIp, safeFetch } from "../verification-fetch";
 
 vi.mock("node:dns/promises", () => ({
   default: {
@@ -176,5 +176,82 @@ describe("verification-fetch", () => {
     vi.stubEnv("NODE_ENV", "development");
     await expect(safeFetch("http://localhost:3001/test")).resolves.toBeInstanceOf(Response);
     vi.unstubAllEnvs();
+  });
+
+  it("validates URLs and handles JSON responses in fetchPinnedJson", async () => {
+    await expect(fetchPinnedJson("http://example.com/client.json")).resolves.toEqual(
+      expect.objectContaining({ ok: false, error: "invalid_url" }),
+    );
+    await expect(fetchPinnedJson("https://example.com:8443/client.json")).resolves.toEqual(
+      expect.objectContaining({ ok: false, error: "invalid_url" }),
+    );
+    await expect(fetchPinnedJson("https://user:pass@example.com/client.json")).resolves.toEqual(
+      expect.objectContaining({ ok: false, error: "invalid_url" }),
+    );
+    await expect(fetchPinnedJson("https://example.com/client.json#frag")).resolves.toEqual(
+      expect.objectContaining({ ok: false, error: "invalid_url" }),
+    );
+    await expect(fetchPinnedJson("https://93.184.216.34/client.json")).resolves.toEqual(
+      expect.objectContaining({ ok: false, error: "invalid_url" }),
+    );
+
+    const lookupMock = vi.mocked(dns.lookup) as unknown as {
+      mockResolvedValue: (value: LookupAddress[]) => void;
+    };
+    lookupMock.mockResolvedValue([{ address: "10.0.0.1", family: 4 }]);
+    await expect(fetchPinnedJson("https://internal.example/client.json")).resolves.toEqual(
+      expect.objectContaining({ ok: false, error: "private_ip" }),
+    );
+    expect(https.request).not.toHaveBeenCalled();
+
+    lookupMock.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
+    const mockHttpsJson = (statusCode: number, contentType: string, body: string) => {
+      vi.mocked(https.request).mockImplementationOnce(((_opts: unknown, cb: any) => {
+        const req = Object.assign(new EventEmitter(), {
+          destroy: vi.fn((err?: Error) => {
+            if (err) req.emit("error", err);
+          }),
+          end: vi.fn(() => {
+            const res = Object.assign(new EventEmitter(), {
+              statusCode,
+              headers: { "content-type": contentType },
+              resume: vi.fn(),
+            });
+            cb(res);
+            if (body) {
+              res.emit("data", Buffer.from(body));
+            }
+            res.emit("end");
+          }),
+        });
+        return req as any;
+      }) as any);
+    };
+
+    mockHttpsJson(200, "application/json; charset=utf-8", '{"ok":true}');
+    await expect(fetchPinnedJson("https://example.com/client.json")).resolves.toEqual({
+      ok: true,
+      data: { ok: true },
+    });
+
+    mockHttpsJson(200, "text/html", "<html></html>");
+    await expect(fetchPinnedJson("https://example.com/client.json")).resolves.toEqual(
+      expect.objectContaining({ ok: false, error: "invalid_content_type" }),
+    );
+
+    mockHttpsJson(200, "application/json", "{not-json");
+    await expect(fetchPinnedJson("https://example.com/client.json")).resolves.toEqual(
+      expect.objectContaining({ ok: false, error: "invalid_json" }),
+    );
+
+    mockHttpsJson(302, "application/json", "");
+    await expect(fetchPinnedJson("https://example.com/client.json")).resolves.toEqual(
+      expect.objectContaining({ ok: false, error: "redirect_not_allowed" }),
+    );
+
+    mockHttpsJson(200, "application/json", "a".repeat(65 * 1024));
+    await expect(fetchPinnedJson("https://example.com/client.json")).resolves.toEqual(
+      expect.objectContaining({ ok: false, error: "response_too_large" }),
+    );
   });
 });
