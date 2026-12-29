@@ -1,6 +1,6 @@
 ---
 title: "Implement atpassport in an atproto app"
-last_updated: "December 27, 2026"
+last_updated: "2026-12-27"
 ---
 
 atpassport provides two handle input methods for atproto apps: direct atpassport integration and browser extension input assist.

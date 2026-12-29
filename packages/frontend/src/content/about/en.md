@@ -1,6 +1,6 @@
 ---
 title: "About atpassport"
-last_updated: "December 27, 2026"
+last_updated: "2026-12-27"
 ---
 
 Save your atproto handles in [My handles](/handles). When you choose “Sign in with atpassport” in a supported app such as skyblur.uk or rito.blue, you can pick a handle from your list.

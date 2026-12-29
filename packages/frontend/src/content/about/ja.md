@@ -1,6 +1,6 @@
 ---
 title: "atpassport について"
-last_updated: "2026年12月27日"
+last_updated: "2026-12-27"
 ---
 
 [ハンドル一覧](/handles)に atproto のハンドルを登録すると、skyblur.uk や rito.blue などの対応アプリで「atpassport でログイン」を選んだときに、使いたいハンドルを一覧から選べます。

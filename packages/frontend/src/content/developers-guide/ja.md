@@ -1,6 +1,6 @@
 ---
 title: "atpassportをatprotoアプリに実装する"
-last_updated: "2026年12月27日"
+last_updated: "2026-12-27"
 ---
 
 atpassportは、atprotoアプリ向けに「atpassport連携」と「ブラウザ拡張機能による入力アシスト」の2つのハンドル入力方法を提供します。

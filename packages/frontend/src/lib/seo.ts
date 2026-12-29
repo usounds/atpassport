@@ -19,13 +19,20 @@ export const contentLocales = ['en', 'ja'] as const;
 
 export type SeoPath = (typeof appIndexPaths)[number] | (typeof contentIndexPaths)[number];
 
+export const contentPathToSlug = {
+  '/about': 'about',
+  '/terms': 'terms',
+  '/privacy': 'privacy',
+  '/developers/guide': 'developers-guide',
+} as const;
+
 export const sitemapLastModified: Record<SeoPath, string> = {
-  '': '2026-05-30',
-  '/directory': '2026-05-30',
-  '/about': '2026-04-26',
-  '/terms': '2026-03-29',
-  '/privacy': '2026-03-29',
-  '/developers/guide': '2026-05-30',
+  '': '2026-12-29',
+  '/directory': '2026-12-29',
+  '/about': '2026-12-27',
+  '/terms': '2026-12-27',
+  '/privacy': '2026-12-27',
+  '/developers/guide': '2026-12-27',
 };
 
 export function localizedAlternates(

@@ -1,6 +1,6 @@
 ---
 title: Terms of Service
-last_updated: "December 27, 2026"
+last_updated: "2026-12-27"
 ---
 
 ## 1. Acceptance of Terms
