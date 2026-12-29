@@ -240,14 +240,10 @@ function DomainSettingsPanel({
   };
 
   const httpsPrefixProps = {
-    leftSection: (
-      <Text size="sm" c="dimmed" style={{ userSelect: 'none' }}>
-        https://
-      </Text>
-    ),
-    leftSectionWidth: 64,
+    leftSection: 'https://',
+    leftSectionWidth: 72,
     leftSectionPointerEvents: 'none' as const,
-    leftSectionProps: { style: { justifyContent: 'flex-start', paddingLeft: 12 } },
+    classNames: { section: styles.httpsPrefix, input: styles.httpsInput },
     type: 'text' as const,
     inputMode: 'url' as const,
     autoCapitalize: 'none',

@@ -217,6 +217,17 @@
   animation: listReveal 420ms ease-out backwards;
 }
 
+.httpsPrefix {
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-7));
+  border-inline-end: 1px solid var(--input-bd);
+  font-size: var(--mantine-font-size-sm);
+  user-select: none;
+}
+
+.httpsInput {
+  --input-padding-inline-start: calc(var(--input-left-section-size) + 12px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .listReveal {
     animation: none;
