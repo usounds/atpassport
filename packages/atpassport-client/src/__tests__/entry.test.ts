@@ -88,8 +88,8 @@ describe('AtPassportUI translations', () => {
     for (const key of ['title', 'description', 'add'] as const) {
       expect(texts[key].trim()).not.toBe('');
     }
-    expect(texts.title).toContain('@passport');
-    expect(texts.add).toContain('@passport');
+    expect(texts.title).toContain('atpassport');
+    expect(texts.add).toContain('atpassport');
   });
 
   it('has a distinct translation per language', () => {

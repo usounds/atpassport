@@ -1,16 +1,16 @@
 ---
-title: "@passportをatprotoアプリに実装する"
+title: "atpassportをatprotoアプリに実装する"
 last_updated: "2026年12月27日"
 ---
 
-@passportは、atprotoアプリ向けに「@passport連携」と「ブラウザ拡張機能による入力アシスト」の2つのハンドル入力方法を提供します。
+atpassportは、atprotoアプリ向けに「atpassport連携」と「ブラウザ拡張機能による入力アシスト」の2つのハンドル入力方法を提供します。
 
-## 1. @passport連携
+## 1. atpassport連携
 
-@passport連携は下記のメカニズムで動作します。
+atpassport連携は下記のメカニズムで動作します。
 
-1. 各アプリは、「@passportでログイン」ボタンをタップすると、callbackパラメータを指定し@passportに遷移する
-2. @passportは、該当セッションに該当するハンドルを一覧表示し、ユーザーがハンドルをタップするとタップしたハンドルを1で指定したcallbackに付与してリダイレクトする
+1. 各アプリは、「atpassportでログイン」ボタンをタップすると、callbackパラメータを指定しatpassportに遷移する
+2. atpassportは、該当セッションに該当するハンドルを一覧表示し、ユーザーがハンドルをタップするとタップしたハンドルを1で指定したcallbackに付与してリダイレクトする
 3. 各アプリは戻ったハンドルを利用してOAuth認証フローを開始する
 
 連携開始の場所によってscopeが異なる場合などもカスタムパラメータでscopeを定義することで、実現することが可能です。
@@ -25,9 +25,9 @@ TypeScriptで書かれた公式のクライアントライブラリを提供し�
 npm install @atpassport/client
 ```
 
-1. **@passport へ遷移する（「@passportでログイン」ボタン側）**
+1. **atpassport へ遷移する（「atpassportでログイン」ボタン側）**
 
-   `generateAuthUrl()` で `@passport` の認証ページ URL と使い捨ての `atpstate` を生成し、cookie に保存してから遷移します。
+   `generateAuthUrl()` で `atpassport` の認証ページ URL と使い捨ての `atpstate` を生成し、cookie に保存してから遷移します。
 
    ```typescript
    import { AtPassport, setAtpstateCookie } from '@atpassport/client';
@@ -65,7 +65,7 @@ npm install @atpassport/client
      await startAtprotoOAuth(username); // username はヒント。OAuth の結果だけを信頼する
    } catch (err) {
      if (err instanceof AtPassportError && err.code === 'access_denied') {
-       // @passport で「キャンセル」が押された
+       // atpassport で「キャンセル」が押された
      }
    }
    ```
@@ -104,7 +104,7 @@ if (result) {
 
 返されたハンドルは入力候補であり、本人確認の証明として扱ってはいけません。返される`username`、`did`、`token`はハンドル選択を補助する情報であり、認証情報ではありません。これらを使ってセッションを確立したり、APIリクエストを認可したりしないでください。`token`はBearerトークンやアクセストークンではありません。ログインやPDSアクセスを行う場合は、このハンドルからatproto OAuthの完全なフローを開始し、その検証済み結果を使用してください。
 
-RPのOriginがclient IDになります。事前に@passportのドメイン確認を完了してください。確認済みドメインの設定では、任意のプライバシーポリシーと利用規約リンクを登録できます。それぞれ、そのドメインまたはサブドメイン上のHTTPS URLを指定します。非対応ブラウザでは、`fallback` により後述するリダイレクト方式を引き続き利用できます。
+RPのOriginがclient IDになります。事前にatpassportのドメイン確認を完了してください。確認済みドメインの設定では、任意のプライバシーポリシーと利用規約リンクを登録できます。それぞれ、そのドメインまたはサブドメイン上のHTTPS URLを指定します。非対応ブラウザでは、`fallback` により後述するリダイレクト方式を引き続き利用できます。
 
 ## 1-2. ライブラリを使わない場合
 
@@ -146,7 +146,7 @@ RPのOriginがclient IDになります。事前に@passportのドメイン確認
 
 これらを利用して、ユーザーにハンドルの入力を強いることなく、スムーズなログイン体験を提供することが可能です。
 
-> エンドユーザーが @passport 経由で認証フローを進める際、そのドメインが @passport に登録されていない場合は、ドメインの所有権が確認されていない旨の警告が表示されます。安心して利用していただくために、[開発者ポータル](/developers/verify) からドメインの登録を行うことをお勧めします。
+> エンドユーザーが atpassport 経由で認証フローを進める際、そのドメインが atpassport に登録されていない場合は、ドメインの所有権が確認されていない旨の警告が表示されます。安心して利用していただくために、[開発者ポータル](/developers/verify) からドメインの登録を行うことをお勧めします。
 > 場合によっては、運営者が登録された情報を却下する場合があります。
 
 実際の挙動を確認できる[サンプルアプリケーション](/example)を用意しています。カスタムパラメータの受け渡し、キャンセル、コールバックの挙動をテストできます。
@@ -156,7 +156,7 @@ RPのOriginがclient IDになります。事前に@passportのドメイン確認
 `@atpassport/client` v1.1.0 では、既存の `parseCallback()` / `resolveCallback()` / `handleCallbackRequest()` の戻り値型を変えずに、FedCM・通常リダイレクト・`/directory` からの 1 クリック直接ログインを扱える高レベル API を提供します。
 
 - **`passport.start(options?)`**: FedCM 有効時はネイティブ選択を優先し（キャンセル時は `null`）、非対応・エラー時は `fallbackUrl`（同一オリジンのみ許可）または `generateAuthUrl()` + `setAtpstateCookie()` で自動リダイレクトします。
-- **`passport.startIfRequested(options?)`**: ブラウザの `/callback` 先頭で呼び出します。URL に設定済みの発行元を示す `iss` と、任意の `login_hint` があるときに `atpstate` を保存して `@passport` へリダイレクトし、`true` を返します（`atpstate` との混在や不正な値は `invalid_callback` エラーになります）。
+- **`passport.startIfRequested(options?)`**: ブラウザの `/callback` 先頭で呼び出します。URL に設定済みの発行元を示す `iss` と、任意の `login_hint` があるときに `atpstate` を保存して `atpassport` へリダイレクトし、`true` を返します（`atpstate` との混在や不正な値は `invalid_callback` エラーになります）。
 - **`passport.resolveCallback(options?)`**: ブラウザ向けの同期ヘルパーです。`atpstate` cookie の読み取り・削除と `parseCallback()` をまとめて行います。
 - **`passport.createLoginRedirect(customParams?)`**: `Location` と `HttpOnly` の `Set-Cookie` を含む `302` `Response` を生成します。
 - **`passport.createStartRedirectIfRequested(req, customParams?)`**: サーバーの `/callback` 先頭で呼び出します。有効な `iss` を含む GET リクエストで `302` `Response` を返し、それ以外は `null` を返します。
@@ -178,18 +178,18 @@ Webアプリケーションのログインフォームなどで、ハンドル�
 - **`name="handle"`** (最も推奨): 拡張機能が最も確実にフィールドを特定できます。
 - **`id="handle"`**: 何らかの理由で `name="handle"` が動作しない場合の代替手段として利用できます。
 
-これらを設定することで、@passport拡張機能がフィールドを自動的に認識し、利用者が拡張機能からハンドルを選択した際に、React等の高度なフレームワークを使用しているサイトでも確実に値が反映されるようになります。
+これらを設定することで、atpassport拡張機能がフィールドを自動的に認識し、利用者が拡張機能からハンドルを選択した際に、React等の高度なフレームワークを使用しているサイトでも確実に値が反映されるようになります。
 
 ## よくある質問
 
-### @passportはatprotoアプリに何を追加しますか？
+### atpassportはatprotoアプリに何を追加しますか？
 
-@passportは、ユーザーが登録済みハンドルを選択し、そのハンドル、DID、PDS URLをcallbackに返すことで、アプリ側のOAuthフロー開始を補助します。
+atpassportは、ユーザーが登録済みハンドルを選択し、そのハンドル、DID、PDS URLをcallbackに返すことで、アプリ側のOAuthフロー開始を補助します。
 
 ### @atpassport/clientライブラリは必須ですか？
 
-必須ではありません。TypeScriptクライアントライブラリの利用を推奨しますが、@passportの認証エンドポイントへの直接リダイレクトでも同じ流れを実装できます。
+必須ではありません。TypeScriptクライアントライブラリの利用を推奨しますが、atpassportの認証エンドポイントへの直接リダイレクトでも同じ流れを実装できます。
 
 ### なぜドメイン確認が必要ですか？
 
-ドメイン確認を行うと、@passport認証時の未確認ドメイン警告を避けられ、ユーザーに継続前の信頼シグナルを示せます。
+ドメイン確認を行うと、atpassport認証時の未確認ドメイン警告を避けられ、ユーザーに継続前の信頼シグナルを示せます。

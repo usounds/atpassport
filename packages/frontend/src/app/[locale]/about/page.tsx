@@ -11,8 +11,8 @@ import { setRequestLocale } from 'next-intl/server';
 import { contentLocales, createPageMetadata, serializeJsonLd } from '@/lib/seo';
 
 const descriptions: Record<string, string> = {
-  en: '@passport removes repeated atproto handle entry by letting users register handles once and reuse them across supported apps and browser extensions.',
-  ja: '@passport は、atproto サービスで毎回ハンドルを入力する手間を減らすための、ハンドル管理・認証アシスタントです。',
+  en: 'atpassport removes repeated atproto handle entry by letting users register handles once and reuse them across supported apps and browser extensions.',
+  ja: 'atpassport は、atproto サービスで毎回ハンドルを入力する手間を減らすための、ハンドル管理・認証アシスタントです。',
 };
 
 export async function generateStaticParams() {
@@ -105,7 +105,7 @@ function BlueskyEmbed({ raw }: { raw: string }) {
           </p>
         )}
         <p style={{ margin: 0 }}>
-          &mdash; @passport{' '}
+          &mdash; atpassport{' '}
           {postUrl && (
             <a href={postUrl} target="_blank" rel="noopener noreferrer">
               (Bluesky)
@@ -291,7 +291,7 @@ export default async function AboutPage({
                 "name": locale === 'ja' ? "無料で利用できますか？" : "Is it free to use?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": locale === 'ja' ? "はい、@passportは完全に無料で利用できます。広告表示や追加の課金もありません。" : "Yes, @passport is completely free to use. There are no ads or additional charges."
+                  "text": locale === 'ja' ? "はい、atpassportは完全に無料で利用できます。広告表示や追加の課金もありません。" : "Yes, atpassport is completely free to use. There are no ads or additional charges."
                 }
               },
               {
@@ -299,7 +299,7 @@ export default async function AboutPage({
                 "name": locale === 'ja' ? "セキュリティやプライバシーは安全ですか？" : "Is it secure and private?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": locale === 'ja' ? "@passport はハンドルと、それに紐づく DID・PDS の情報を保存します。パスワードは預かりません。" : "@passport stores your handle, DID and PDS address. Your password stays with your PDS."
+                  "text": locale === 'ja' ? "atpassport はハンドルと、それに紐づく DID・PDS の情報を保存します。パスワードは預かりません。" : "atpassport stores your handle, DID and PDS address. Your password stays with your PDS."
                 }
               },
               {
@@ -339,7 +339,7 @@ export default async function AboutPage({
                 "name": locale === 'ja' ? "ブラウザ拡張機能と連携サイトはどのように関係していますか？" : "How do the browser extension and integrated sites work together?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": locale === 'ja' ? "@passportはエコシステムとして設計されています。あらかじめ本サイトでハンドルを登録しておけば、対応サイトではボタン一つでログインでき、未対応サイトでも拡張機能を通じて同じハンドルリストから1タップで入力が可能です。どちらの方法でも、一度の登録で複数のサイトでの体験がシームレスに繋がります。" : "@passport is designed as an ecosystem. Once you register your handles on this site, you can log in with a single button on supported sites. On unsupported sites, the browser extension allows you to input those same handles with one tap. In both cases, your registration connects your experience seamlessly across multiple sites."
+                  "text": locale === 'ja' ? "atpassportはエコシステムとして設計されています。あらかじめ本サイトでハンドルを登録しておけば、対応サイトではボタン一つでログインでき、未対応サイトでも拡張機能を通じて同じハンドルリストから1タップで入力が可能です。どちらの方法でも、一度の登録で複数のサイトでの体験がシームレスに繋がります。" : "atpassport is designed as an ecosystem. Once you register your handles on this site, you can log in with a single button on supported sites. On unsupported sites, the browser extension allows you to input those same handles with one tap. In both cases, your registration connects your experience seamlessly across multiple sites."
                 }
               },
               {
@@ -347,7 +347,7 @@ export default async function AboutPage({
                 "name": locale === 'ja' ? "ハンドルを変更したり、別のPDSに引っ越した場合はどうすればいいですか？" : "What should I do if I change my handle or move to a different PDS?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": locale === 'ja' ? "ハンドルの文字列そのものが変わった場合や、利用しているPDS（サーバー）を変更した場合は、「メタデータの更新」を行う必要があります。ハンドル一覧のページで該当するハンドルのメニューを開き、「メタデータを更新」をタップしてください。これにより、新しい情報が@passportに反映され、引き続き正しくログインできるようになります。" : "If your handle string changes or you move to a different PDS (server), you need to perform a 'Metadata Update.' Open the menu next to the handle in My handles and tap 'Update Metadata.' This will reflect the new information in @passport and ensure you can continue to log in correctly."
+                  "text": locale === 'ja' ? "ハンドルの文字列そのものが変わった場合や、利用しているPDS（サーバー）を変更した場合は、「メタデータの更新」を行う必要があります。ハンドル一覧のページで該当するハンドルのメニューを開き、「メタデータを更新」をタップしてください。これにより、新しい情報がatpassportに反映され、引き続き正しくログインできるようになります。" : "If your handle string changes or you move to a different PDS (server), you need to perform a 'Metadata Update.' Open the menu next to the handle in My handles and tap 'Update Metadata.' This will reflect the new information in atpassport and ensure you can continue to log in correctly."
                 }
               },
               {
@@ -363,7 +363,7 @@ export default async function AboutPage({
                 "name": locale === 'ja' ? "atproto以外のSNSでも使えますか？" : "Does it support other social networks?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": locale === 'ja' ? "atprotoエコシステムをサポートしています。" : "@passport supports the atproto ecosystem."
+                  "text": locale === 'ja' ? "atprotoエコシステムをサポートしています。" : "atpassport supports the atproto ecosystem."
                 }
               }
             ]

@@ -1,9 +1,9 @@
 {
   "extensionName": {
-    "message": "@passport 拡張機能"
+    "message": "atpassport 拡張機能"
   },
   "extensionDescription": {
-    "message": "@passportで管理しているハンドルを簡単に自動入力・コピーできます。"
+    "message": "atpassportで管理しているハンドルを簡単に自動入力・コピーできます。"
   },
   "loginRequired": {
     "message": "ハンドルを登録して始める"

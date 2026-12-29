@@ -8,8 +8,8 @@ import { setRequestLocale } from 'next-intl/server';
 import { contentLocales, createPageMetadata } from '@/lib/seo';
 
 const descriptions: Record<string, string> = {
-  en: 'Terms of service for using @passport handle management, authentication assistance, sharing, and developer verification features.',
-  ja: '@passport のハンドル管理、認証補助、共有、開発者向けドメイン確認機能に関する利用規約です。',
+  en: 'Terms of service for using atpassport handle management, authentication assistance, sharing, and developer verification features.',
+  ja: 'atpassport のハンドル管理、認証補助、共有、開発者向けドメイン確認機能に関する利用規約です。',
 };
 
 export async function generateStaticParams() {

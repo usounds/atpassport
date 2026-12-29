@@ -17,9 +17,9 @@ export type AtPassportErrorCode =
   | "state_mismatch"
   /** The callback URL is not absolute, or lacks a valid `username`/`handle`, `did`, or `pdsurl`. */
   | "invalid_callback"
-  /** The user cancelled on @passport (`error=access_denied` in the callback). */
+  /** The user cancelled on atpassport (`error=access_denied` in the callback). */
   | "access_denied"
-  /** @passport returned an error other than `access_denied`. See `error.serviceError`. */
+  /** atpassport returned an error other than `access_denied`. See `error.serviceError`. */
   | "service_error"
   /** A FedCM handle-assist token could not be parsed. */
   | "invalid_token"

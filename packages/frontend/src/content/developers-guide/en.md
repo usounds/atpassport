@@ -1,16 +1,16 @@
 ---
-title: "Implement @passport in an atproto app"
+title: "Implement atpassport in an atproto app"
 last_updated: "December 27, 2026"
 ---
 
-@passport provides two handle input methods for atproto apps: direct @passport integration and browser extension input assist.
+atpassport provides two handle input methods for atproto apps: direct atpassport integration and browser extension input assist.
 
-## 1. @passport Integration
+## 1. atpassport Integration
 
-@passport integration works with the following mechanism:
+atpassport integration works with the following mechanism:
 
-1. Each app transitions to @passport with a `callback` parameter when the Login with @passport button is tapped.
-2. @passport lists handles corresponding to that session. When a user taps a handle, the tapped handle is added to the `callback` specified in step 1, and the user is redirected.
+1. Each app transitions to atpassport with a `callback` parameter when the Login with atpassport button is tapped.
+2. atpassport lists handles corresponding to that session. When a user taps a handle, the tapped handle is added to the `callback` specified in step 1, and the user is redirected.
 3. Each app uses the returned handle to start the OAuth authentication flow.
 
 It is also possible to implement cases where the scope differs depending on where the integration starts by defining the `scope` with custom parameters.
@@ -25,9 +25,9 @@ We provide an official client library written in TypeScript. It works in browser
 npm install @atpassport/client
 ```
 
-1. **Redirect to @passport ("Sign in with @passport" button)**
+1. **Redirect to atpassport ("Sign in with atpassport" button)**
 
-   Generate the @passport URL and a single-use `atpstate`, store `atpstate` in a cookie, and redirect the user.
+   Generate the atpassport URL and a single-use `atpstate`, store `atpstate` in a cookie, and redirect the user.
 
    ```typescript
    import { AtPassport, setAtpstateCookie } from '@atpassport/client';
@@ -65,7 +65,7 @@ npm install @atpassport/client
      await startAtprotoOAuth(username); // username is a hint: trust only what OAuth returns
    } catch (err) {
      if (err instanceof AtPassportError && err.code === 'access_denied') {
-       // The user pressed "Cancel" on @passport
+       // The user pressed "Cancel" on atpassport
      }
    }
    ```
@@ -104,7 +104,7 @@ If the user closes the browser account chooser, `fallback` is not invoked and `n
 
 The returned `username`, `did`, and `token` are handle-selection hints, not authentication credentials. Do not use them to establish a session or authorize API requests. The `token` is not a bearer token or access token. Complete atproto OAuth from the returned handle and rely only on its verified result.
 
-The RP origin is its client ID. Complete @passport domain verification first. You can optionally register privacy policy and terms of service links in the verified domain settings; each link must use HTTPS on that domain or one of its subdomains. Unsupported browsers continue using the redirect flow through `fallback`.
+The RP origin is its client ID. Complete atpassport domain verification first. You can optionally register privacy policy and terms of service links in the verified domain settings; each link must use HTTPS on that domain or one of its subdomains. Unsupported browsers continue using the redirect flow through `fallback`.
 
 ## 1-2. Without Using the Library
 
@@ -146,7 +146,7 @@ It is also possible to link handle information directly via HTTP redirect withou
 
 Using these, you can provide a smooth login experience without requiring users to manually input their handles.
 
-> When users go through the @passport authentication flow, if the domain is not registered with @passport, a warning will be displayed indicating that the domain's ownership has not been verified. To provide a secure authentication experience, we recommend registering your domain via the [Developer Portal](/developers/verify).
+> When users go through the atpassport authentication flow, if the domain is not registered with atpassport, a warning will be displayed indicating that the domain's ownership has not been verified. To provide a secure authentication experience, we recommend registering your domain via the [Developer Portal](/developers/verify).
 > In some cases, the operator may reject the registered information.
 
 We have a [sample application](/example) where you can check the actual behavior, including custom parameter passing, cancel, and callback handling.
@@ -156,7 +156,7 @@ We have a [sample application](/example) where you can check the actual behavior
 `@atpassport/client` v1.1.0 adds high-level helpers for FedCM, standard redirects, and 1-click direct sign-in from `/directory` without changing the return types of `parseCallback()`, `resolveCallback()`, or `handleCallbackRequest()`:
 
 - **`passport.start(options?)`**: tries FedCM when enabled (returning `null` if dismissed), and otherwise redirects via `fallbackUrl` (same-origin only) or `generateAuthUrl()` + `setAtpstateCookie()`.
-- **`passport.startIfRequested(options?)`**: call at the top of your browser `/callback`. When the URL carries the configured issuer in `iss` and an optional `login_hint`, it saves `atpstate`, redirects to `@passport`, and returns `true` (mixed or invalid `iss` / `login_hint` values throw `invalid_callback`).
+- **`passport.startIfRequested(options?)`**: call at the top of your browser `/callback`. When the URL carries the configured issuer in `iss` and an optional `login_hint`, it saves `atpstate`, redirects to `atpassport`, and returns `true` (mixed or invalid `iss` / `login_hint` values throw `invalid_callback`).
 - **`passport.resolveCallback(options?)`**: synchronous browser helper that reads & clears the `atpstate` cookie and calls `parseCallback()`.
 - **`passport.createLoginRedirect(customParams?)`**: returns a `302` `Response` with `Location` and an `HttpOnly` `Set-Cookie`.
 - **`passport.createStartRedirectIfRequested(req, customParams?)`**: server-side counterpart to `startIfRequested()`. Returns a `302` redirect `Response` for GET with `iss`, or `null` otherwise.
@@ -169,7 +169,7 @@ In the Developer Portal settings for each verified domain, you can optionally co
 
 - **External app info sources**: sync description, icon, localized text, and categories from `AT Store` and/or `TOKIMEKI Atmosphere`.
 - **OAuth `client_id` URL**: fetches your OAuth client metadata JSON with IP pinning and syncs `client_name`, `client_uri`, `policy_uri`, and `tos_uri` (`logo_uri` is ignored).
-- **Sign-in URL**: register your existing callback URL (calling `startIfRequested()` / `createStartRedirectIfRequested()` first) or an existing login initiation URL. `@passport` automatically appends `iss` / `login_hint` when launching, and falls back to normal authentication if the hint does not identify a session account, including automatic selection when Express Login is enabled.
+- **Sign-in URL**: register your existing callback URL (calling `startIfRequested()` / `createStartRedirectIfRequested()` first) or an existing login initiation URL. `atpassport` automatically appends `iss` / `login_hint` when launching, and falls back to normal authentication if the hint does not identify a session account, including automatic selection when Express Login is enabled.
 
 ## 2. Extension Input Assist
 
@@ -178,18 +178,18 @@ In your web application's login forms, we recommend setting the following attrib
 - **`name="handle"`** (Most recommended): Allows the extension to identify the field most reliably.
 - **`id="handle"`**: Can be used as a fallback if `name="handle"` does not work as expected.
 
-By setting these, the @passport extension will automatically recognize the field, and values will be accurately reflected even on sites using advanced frameworks like React.
+By setting these, the atpassport extension will automatically recognize the field, and values will be accurately reflected even on sites using advanced frameworks like React.
 
 ## Frequently asked questions
 
-### What does @passport add to an atproto app?
+### What does atpassport add to an atproto app?
 
-@passport lets users choose a previously registered handle and returns the handle, DID, and PDS URL to your callback so your app can start its own OAuth flow.
+atpassport lets users choose a previously registered handle and returns the handle, DID, and PDS URL to your callback so your app can start its own OAuth flow.
 
 ### Do I need the @atpassport/client library?
 
-No. The TypeScript client library is recommended, but the same flow can be implemented with a direct redirect to the @passport authentication endpoint.
+No. The TypeScript client library is recommended, but the same flow can be implemented with a direct redirect to the atpassport authentication endpoint.
 
 ### Why should I verify my domain?
 
-Verified domains avoid the unverified-domain warning during @passport authentication and give users a clearer trust signal before they continue.
+Verified domains avoid the unverified-domain warning during atpassport authentication and give users a clearer trust signal before they continue.

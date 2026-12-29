@@ -30,12 +30,12 @@ export type AtprotoDid = Did<'plc' | 'web'>;
 export type Handle = `${string}.${string}`;
 
 /**
- * The default production URL of the @passport service.
+ * The default production URL of the atpassport service.
  */
 export const AT_PASSPORT_MAINNET = "https://atpassport.net";
 
 /**
- * Languages supported by the @passport UI.
+ * Languages supported by the atpassport UI.
  */
 export type AtPassportLang = "en" | "ja" | "pt" | "de" | "fr" | "es";
 
@@ -91,7 +91,7 @@ type IdentityCredentialResult = Credential & {
 
 
 export function parseHandleAssistToken(token: string): HandleAssistResult {
-  const invalid = () => new AtPassportError("invalid_token", "Invalid @passport handle assist token.");
+  const invalid = () => new AtPassportError("invalid_token", "Invalid atpassport handle assist token.");
 
   if (typeof token !== "string" || token.length === 0 || token.length > 2048) {
     throw invalid();
@@ -241,7 +241,7 @@ type ReservedCallbackParamTypeError<Key extends ReservedCallbackParamKey> =
 
 /**
  * Key-value pairs to pass through the callback.
- * @passport-owned callback parameters are reserved and must not be supplied here.
+ * atpassport-owned callback parameters are reserved and must not be supplied here.
  */
 export type AtPassportCustomParams = Record<string, string> & {
   [Key in ReservedCallbackParamKey]?: ReservedCallbackParamTypeError<Key>;
@@ -263,19 +263,19 @@ export type AtPassportCustomParamsArg<R extends string> = [R] extends [never]
  */
 export interface AtPassportOptions<R extends string = never> {
   /**
-   * The absolute URL of your application where @passport redirects back after handle selection.
+   * The absolute URL of your application where atpassport redirects back after handle selection.
    * This URL will receive `username`, `handle`, `did`, `pdsurl`, and `atpstate`.
    */
   callbackUrl: string;
 
   /**
-   * The base URL of the @passport service.
+   * The base URL of the atpassport service.
    * Defaults to "https://atpassport.net" if not provided.
    */
   baseUrl?: string;
 
   /**
-   * Preferred language for the @passport UI.
+   * Preferred language for the atpassport UI.
    * If not specified, the service uses its default (usually 'en').
    */
   lang?: AtPassportLang;
@@ -431,7 +431,7 @@ export interface AtPassportCallbackResult<R extends string = never> {
   /** DID associated with the handle. Unverified and user-editable; do not use it as an identity. */
   did: string;
   /**
-   * PDS URL reported by @passport. Unverified and user-editable. Do not fetch
+   * PDS URL reported by atpassport. Unverified and user-editable. Do not fetch
    * it from a server (SSRF); use the PDS resolved by OAuth.
    */
   pdsUrl: string;
@@ -469,7 +469,7 @@ function generateUuid(): string {
 
 /**
  * AtPassport Client
- * Facilitates the integration of @passport handle selection into
+ * Facilitates the integration of atpassport handle selection into
  * atproto-compatible applications.
  *
  * @template R Names of required custom parameters, inferred from `requiredParams`.
@@ -587,7 +587,7 @@ export class AtPassport<R extends string = never> {
     }
     url.searchParams.set("callback", callback.toString());
     url.searchParams.set("atpstate", atpstate);
-    // Tells @passport this client understands `error=` callbacks, so it may
+    // Tells atpassport this client understands `error=` callbacks, so it may
     // offer a "cancel and return" action. Older clients never receive them.
     url.searchParams.set("return_errors", "1");
 
@@ -595,7 +595,7 @@ export class AtPassport<R extends string = never> {
   }
 
   /**
-   * Generates a URL to redirect the user to the @passport handle selection screen.
+   * Generates a URL to redirect the user to the atpassport handle selection screen.
    *
    * Store the returned `atpstate` (e.g. in an HttpOnly cookie) and pass it to
    * {@link parseCallback} when the user returns.
@@ -609,7 +609,7 @@ export class AtPassport<R extends string = never> {
   }
 
   /**
-   * Generates a URL to redirect the user directly to the @passport handle registration screen.
+   * Generates a URL to redirect the user directly to the atpassport handle registration screen.
    *
    * @param handle The handle to register.
    * @param customParams Key-value pairs passed through to the callback.
@@ -627,7 +627,7 @@ export class AtPassport<R extends string = never> {
   }
 
   /**
-   * Parses and validates the callback from @passport.
+   * Parses and validates the callback from atpassport.
    *
    * Verifies that the URL matches `callbackUrl`, that `atpstate` matches
    * `expectedState`, that the user did not cancel, that `username`/`handle`,
@@ -703,12 +703,12 @@ export class AtPassport<R extends string = never> {
     const rawError = url.searchParams.get("error");
     if (rawError !== null) {
       if (rawError === "access_denied") {
-        throw new AtPassportError("access_denied", "The user cancelled on @passport.", { serviceError: rawError });
+        throw new AtPassportError("access_denied", "The user cancelled on atpassport.", { serviceError: rawError });
       }
       // Never echo the raw value in the message: apps sometimes render
       // messages as HTML. Expose it only if it is a plain OAuth-style code.
       const serviceError = SERVICE_ERROR_PATTERN.test(rawError) ? rawError : undefined;
-      throw new AtPassportError("service_error", "@passport returned an error.", { serviceError });
+      throw new AtPassportError("service_error", "atpassport returned an error.", { serviceError });
     }
 
     const rawUsername = url.searchParams.get("username") ?? url.searchParams.get("handle");
@@ -835,7 +835,7 @@ export class AtPassport<R extends string = never> {
    * Starts a redirect login flow when the current callback URL carries `?iss=<issuer>&login_hint=<handle>`.
    *
    * Call this before {@link resolveCallback} or {@link parseCallback} on your callback page
-   * to support direct sign-in from the @passport Apps directory without changing existing
+   * to support direct sign-in from the atpassport Apps directory without changing existing
    * callback return types.
    *
    * @returns `true` if a redirect was initiated, `false` if initiation parameters are absent.
@@ -886,7 +886,7 @@ export class AtPassport<R extends string = never> {
    * Server-side counterpart to {@link startIfRequested}.
    *
    * When a `GET` request to your callback endpoint carries `?iss=<issuer>&login_hint=<handle>`,
-   * returns a `302` redirect `Response` to @passport with an `HttpOnly` `atpstate` cookie.
+   * returns a `302` redirect `Response` to atpassport with an `HttpOnly` `atpstate` cookie.
    * Otherwise returns `null` so you can proceed with {@link handleCallbackRequest} or
    * {@link parseCallback}.
    *
@@ -962,7 +962,7 @@ export class AtPassport<R extends string = never> {
   }
 
   /**
-   * Builds a `302` redirect `Response` to @passport with an `HttpOnly` `atpstate` cookie.
+   * Builds a `302` redirect `Response` to atpassport with an `HttpOnly` `atpstate` cookie.
    */
   createLoginRedirect(...[customParams]: AtPassportCustomParamsArg<R>): Response {
     const { url, atpstate } = this._buildUrl("authentication", customParams);

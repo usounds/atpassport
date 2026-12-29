@@ -26,7 +26,7 @@ describe("oauth-client-metadata.json endpoint", () => {
     const body = await response.json();
     expect(body).toMatchObject({
       client_id: "https://atpassport.net/oauth-client-metadata.json",
-      client_name: "@passport",
+      client_name: "atpassport",
       client_uri: "https://atpassport.net",
       application_type: "web",
     });

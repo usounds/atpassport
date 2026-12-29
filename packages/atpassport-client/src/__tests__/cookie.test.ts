@@ -48,7 +48,7 @@ describe('serializeAtpstateCookie', () => {
       .toBe('atpstate=s; Path=/; Max-Age=600; HttpOnly; SameSite=Lax');
   });
 
-  it('always uses SameSite=Lax so the cookie survives the redirect back from @passport', () => {
+  it('always uses SameSite=Lax so the cookie survives the redirect back from atpassport', () => {
     expect(serializeAtpstateCookie('s', { ...DEV, secure: false })).toContain('SameSite=Lax');
   });
 

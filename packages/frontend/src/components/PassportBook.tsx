@@ -46,7 +46,7 @@ export function PassportBook({ title, destination, count, children }: {
       <header className={styles.cover}>
         <Group gap={8}>
           <BrandIcon size={18} />
-          <b className="lp-display">@passport</b>
+          <b className="lp-display">atpassport</b>
           <PassportMark />
         </Group>
         <Group justify="space-between" wrap="nowrap" mt="md">

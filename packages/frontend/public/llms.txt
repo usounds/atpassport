@@ -1,13 +1,13 @@
-# @passport
+# atpassport
 
 > Handle (user ID) manager and input assist for the AT Protocol (atproto) ecosystem.
 
 ## Summary
 
-@passport allows users to manage multiple atproto handles and securely assist with handle input across relying party (RP) applications.
-In modern Chromium browsers (141+), @passport serves as a W3C Federated Credential Management (FedCM) Identity Provider (IdP) for browser-native handle selection without DOM injection or invasive permissions. For unsupported browsers and environments, it provides seamless Web redirect callbacks and browser extension tools.
+atpassport allows users to manage multiple atproto handles and securely assist with handle input across relying party (RP) applications.
+In modern Chromium browsers (141+), atpassport serves as a W3C Federated Credential Management (FedCM) Identity Provider (IdP) for browser-native handle selection without DOM injection or invasive permissions. For unsupported browsers and environments, it provides seamless Web redirect callbacks and browser extension tools.
 
-> **Security Boundary**: Information returned by @passport (`username`, `did`, and `token`) represents handle-selection and input hints rather than authentication credentials. The `token` is not a bearer token or access token. Relying parties must complete standard atproto OAuth using the selected `username` to authenticate the user and establish sessions.
+> **Security Boundary**: Information returned by atpassport (`username`, `did`, and `token`) represents handle-selection and input hints rather than authentication credentials. The `token` is not a bearer token or access token. Relying parties must complete standard atproto OAuth using the selected `username` to authenticate the user and establish sessions.
 
 ## Core Features
 
@@ -39,7 +39,7 @@ if (result) {
 
 ### 2. Web Redirect Callback (`parseCallback`)
 
-When redirecting to @passport (`/authentication?callback=...&atpstate=...`), the user is redirected back with query parameters: `username`, `handle`, `did`, `pdsurl`, `atpstate`.
+When redirecting to atpassport (`/authentication?callback=...&atpstate=...`), the user is redirected back with query parameters: `username`, `handle`, `did`, `pdsurl`, `atpstate`.
 
 ```typescript
 import { AtPassport } from '@atpassport/client/core';

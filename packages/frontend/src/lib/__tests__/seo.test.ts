@@ -10,7 +10,7 @@ describe('serializeJsonLd', () => {
     const input = {
       '@context': 'https://schema.org',
       '@type': 'FAQPage',
-      name: '@passport',
+      name: 'atpassport',
       url: 'https://atpassport.net?a=1&b=2',
     };
 

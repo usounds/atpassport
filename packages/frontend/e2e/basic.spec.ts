@@ -9,7 +9,7 @@ test.describe('Basic UI Flow', () => {
     
     // Check if the logo exists in the header
     const header = page.getByRole('banner');
-    const logo = header.getByText('@passport').first();
+    const logo = header.getByText('atpassport').first();
     await expect(logo).toBeVisible();
     
     // A first-time visitor sees the get-started button
@@ -104,8 +104,8 @@ test.describe('Basic UI Flow', () => {
     await page.goto('/ja/example');
     await expect(page.getByRole('heading', { name: 'お試しアプリ' })).toBeVisible();
 
-    // 8. Click "@passportでログイン"
-    await page.getByRole('button', { name: '@passportでログイン' }).first().click();
+    // 8. Click "atpassportでログイン"
+    await page.getByRole('button', { name: 'atpassportでログイン' }).first().click();
 
     // 9. Now we should be on the Auth (Account Selection) page
     await expect(page).toHaveURL(/\/ja\/authentication\?callback=/);
@@ -226,7 +226,7 @@ test.describe('Basic UI Flow', () => {
 });
 
 test.describe('Home page', () => {
-  test('explains @passport to first-time visitors', async ({ page }) => {
+  test('explains atpassport to first-time visitors', async ({ page }) => {
     await page.goto('/ja');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('パスポートひとつで。');
     await expect(page.getByRole('img', { name: /パスポートに、対応アプリのスタンプ/ })).toBeVisible();

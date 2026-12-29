@@ -112,7 +112,7 @@ export default async function RootLayout({
           {serializeJsonLd({
             '@context': 'https://schema.org',
             '@type': 'WebApplication',
-            name: '@passport',
+            name: 'atpassport',
             url: 'https://atpassport.net',
             description: 'Handle management and authentication assistant for the atproto ecosystem.',
             applicationCategory: 'Utility',

@@ -9,7 +9,7 @@ import { AtPassportError } from "./errors";
  * For plain-http local development, pass `name: "atpstate"` to every helper.
  *
  * `SameSite` is always `Lax`: the callback is a top-level navigation from
- * @passport, so `Strict` would drop the cookie and `None` is unnecessary.
+ * atpassport, so `Strict` would drop the cookie and `None` is unnecessary.
  */
 export interface AtpstateCookieOptions {
   /** Cookie name. Defaults to `"__Host-atpstate"`. */

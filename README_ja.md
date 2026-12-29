@@ -1,12 +1,12 @@
-# @passport
+# atpassport
 
-@passportは、atproto エコシステムにおけるユーザーのハンドル管理を支援するハンドルマネージャーです。
+atpassportは、atproto エコシステムにおけるユーザーのハンドル管理を支援するハンドルマネージャーです。
 
 *英語版は [README.md](./README.md) を参照してください。*
 
 ## 使い方
 
-[ハンドル一覧](https://atpassport.net/ja/handles)に最大15件のハンドルを登録できます。対応アプリで「@passport でログイン」を選び、使いたいハンドルを選択します。認証はアプリと PDS の間で行われます。
+[ハンドル一覧](https://atpassport.net/ja/handles)に最大15件のハンドルを登録できます。対応アプリで「atpassport でログイン」を選び、使いたいハンドルを選択します。認証はアプリと PDS の間で行われます。
 
 別の端末でも同じ一覧を使うには「デバイス間で共有」を選びます。同期すると共有先の一覧が置き換わります。[使い方](https://atpassport.net/ja/about)もご覧ください。
 

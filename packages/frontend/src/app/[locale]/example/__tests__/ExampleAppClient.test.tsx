@@ -48,7 +48,7 @@ vi.mock('@atpassport/client/ui', () => ({
   AtPassportButton: () => <button type="button">v1.1 button</button>,
   AtPassportIcon: () => <span>icon</span>,
   AtPassportUI: {
-    en: { title: 'Sign in with @passport', add: 'Register on @passport' },
+    en: { title: 'Sign in with atpassport', add: 'Register on atpassport' },
   },
 }));
 
@@ -89,12 +89,12 @@ describe('ExampleAppClient', () => {
     });
 
     // Redirect login button
-    fireEvent.click(screen.getByRole('button', { name: /Sign in with @passport/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sign in with atpassport/i }));
     expect(pushMock).toHaveBeenCalledWith('/en/authentication?cb=1');
 
     // Switch to add tab and trigger add handle redirect
     fireEvent.click(screen.getByRole('tab', { name: 'tab_add' }));
-    const addBtn = screen.getByRole('button', { name: 'Register on @passport' });
+    const addBtn = screen.getByRole('button', { name: 'Register on atpassport' });
     expect(addBtn).toBeDisabled();
     fireEvent.change(screen.getByLabelText('register_handle'), { target: { value: 'bob.bsky.social' } });
     expect(addBtn).toBeEnabled();
@@ -107,25 +107,25 @@ describe('ExampleAppClient', () => {
     render(<ExampleAppClient locale="en" />);
 
     generateAuthUrlMock.mockReturnValueOnce({ url: 'https://evil.example/en/authentication', atpstate: 'st-bad-1' });
-    fireEvent.click(screen.getByRole('button', { name: /Sign in with @passport/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sign in with atpassport/i }));
     expect(pushMock).not.toHaveBeenCalled();
 
     generateAuthUrlMock.mockReturnValueOnce({ url: 'javascript:alert(1)', atpstate: 'st-bad-2' });
-    fireEvent.click(screen.getByRole('button', { name: /Sign in with @passport/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sign in with atpassport/i }));
     expect(pushMock).not.toHaveBeenCalled();
 
     generateAuthUrlMock.mockReturnValueOnce({ url: 'not a valid url', atpstate: 'st-bad-3' });
-    fireEvent.click(screen.getByRole('button', { name: /Sign in with @passport/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sign in with atpassport/i }));
     expect(pushMock).not.toHaveBeenCalled();
 
     generateAuthUrlMock.mockReturnValueOnce({ url: 'https://atpassport.net//evil.example', atpstate: 'st-bad-4' });
-    fireEvent.click(screen.getByRole('button', { name: /Sign in with @passport/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sign in with atpassport/i }));
     expect(pushMock).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('tab', { name: 'tab_add' }));
     fireEvent.change(screen.getByLabelText('register_handle'), { target: { value: 'bob.bsky.social' } });
     generateAddUrlMock.mockReturnValueOnce({ url: 'https://evil.example/en/add', atpstate: 'st-bad-5' });
-    fireEvent.click(screen.getByRole('button', { name: 'Register on @passport' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Register on atpassport' }));
     expect(pushMock).not.toHaveBeenCalled();
 
     expect(errorSpy).toHaveBeenCalledTimes(5);
@@ -147,7 +147,7 @@ describe('ExampleAppClient', () => {
     generateAuthUrlMock.mockReturnValueOnce({ url: 'http://localhost:3001/en/authentication?cb=1', atpstate: 'st-local' });
 
     render(<ExampleAppClient locale="en" />);
-    fireEvent.click(screen.getByRole('button', { name: /Sign in with @passport/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sign in with atpassport/i }));
     expect(pushMock).toHaveBeenCalledWith('/en/authentication?cb=1');
   });
 

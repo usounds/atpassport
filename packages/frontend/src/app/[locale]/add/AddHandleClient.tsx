@@ -44,7 +44,7 @@ export function AddHandleClient({
 
     try {
       if (!isAlreadyRegistered) {
-        // First-time visitors arriving from an app have no @passport session yet
+        // First-time visitors arriving from an app have no atpassport session yet
         await initializeSession();
         const res = await registerHandle(handle);
         if (!res.success) {

@@ -239,11 +239,11 @@ export function Header() {
               <Group gap="xs" justify="center">
                 <BrandIcon size={18} />
                 <span style={{ fontSize: '12px', fontWeight: 600, color: 'light-dark(var(--mantine-color-gray-6), var(--mantine-color-dark-3))' }}>
-                  AtPassport
+                  atpassport
                 </span>
               </Group>
               <span style={{ fontSize: '10px', textAlign: 'center', color: 'light-dark(var(--mantine-color-gray-5), var(--mantine-color-dark-4))' }}>
-                © {new Date().getFullYear()} AtPassport
+                © {new Date().getFullYear()} atpassport
               </span>
             </Stack>
           </Stack>

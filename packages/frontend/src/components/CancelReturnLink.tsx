@@ -8,7 +8,7 @@ import { IconArrowLeft } from '@tabler/icons-react';
  * Low-emphasis "cancel and go back" link shown to clients that opted in to
  * error callbacks. Rendered as a real link so it works before hydration;
  * afterwards it uses location.replace so the back button does not return
- * to @passport.
+ * to atpassport.
  */
 export function CancelReturnLink({
   href,

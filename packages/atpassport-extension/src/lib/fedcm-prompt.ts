@@ -513,12 +513,12 @@ export function showFedCmPrompt(options: PromptOptions): () => void {
   const i18n = {
     chooserSubtitle: isJa ? 'ハンドルを選択してログイン' : 'Sign in with your handle',
     confirmSubtitle: (domain: string) => (isJa ? `${domain} にログイン` : `Sign in to ${domain}`),
-    disclosurePrefix: isJa ? '続行すると、@passport はあなたの名前とハンドルを ' : 'To continue, @passport will share your name and handle with ',
+    disclosurePrefix: isJa ? '続行すると、atpassport はあなたの名前とハンドルを ' : 'To continue, atpassport will share your name and handle with ',
     disclosureSuffix: isJa ? ' と共有します。' : '.',
     continueBtn: (name: string) => (isJa ? `「${name}」として続行` : `Continue as ${name}`),
     backAria: isJa ? '戻る' : 'Back',
     closeAria: isJa ? '閉じる' : 'Close',
-    learnMore: isJa ? '@passport について詳しく' : 'Learn more about @passport',
+    learnMore: isJa ? 'atpassport について詳しく' : 'Learn more about atpassport',
   };
 
   const createDisclosure = (domain: string) => {
@@ -591,9 +591,9 @@ export function showFedCmPrompt(options: PromptOptions): () => void {
     brand.className = 'atp-brand';
     const img = document.createElement('img');
     img.src = options.iconUrl;
-    img.alt = '@passport';
+    img.alt = 'atpassport';
     const span = document.createElement('span');
-    span.textContent = '@passport';
+    span.textContent = 'atpassport';
     brand.appendChild(img);
     brand.appendChild(span);
     return brand;

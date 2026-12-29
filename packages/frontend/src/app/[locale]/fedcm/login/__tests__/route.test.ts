@@ -10,7 +10,7 @@ vi.mock("@/lib/session");
 describe("FedCM login endpoint", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("returns the user to @passport when no web session exists", async () => {
+  it("returns the user to atpassport when no web session exists", async () => {
     vi.mocked(getSessionUuid).mockResolvedValue(null);
     const response = await GET(
       new NextRequest("https://atpassport.net/en/fedcm/login"),
@@ -23,7 +23,7 @@ describe("FedCM login endpoint", () => {
     expect(setFedCmSessionCookie).not.toHaveBeenCalled();
   });
 
-  it("establishes the dedicated session and opens @passport when choosing a different account", async () => {
+  it("establishes the dedicated session and opens atpassport when choosing a different account", async () => {
     vi.mocked(getSessionUuid).mockResolvedValue("uuid");
     vi.mocked(getAssociations).mockResolvedValue([
       {
@@ -45,7 +45,7 @@ describe("FedCM login endpoint", () => {
     expect(setFedCmSessionCookie).toHaveBeenCalledWith("uuid");
   });
 
-  it("establishes session but redirects to @passport when web session has no registered accounts", async () => {
+  it("establishes session but redirects to atpassport when web session has no registered accounts", async () => {
     vi.mocked(getSessionUuid).mockResolvedValue("uuid");
     vi.mocked(getAssociations).mockResolvedValue([]);
     const response = await GET(

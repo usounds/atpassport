@@ -51,7 +51,7 @@ vi.mock('next-intl', async () => {
     ...actual,
     useTranslations: (namespace: string) => (key: string) => {
       if (namespace === 'Nav') return key;
-      if (key === 'title') return '@passport';
+      if (key === 'title') return 'atpassport';
       return key;
     },
     useLocale: () => mockUseLocale(),
@@ -68,7 +68,7 @@ describe('Header', () => {
 
   it('renders logo and navigation links', async () => {
     render(<Header />);
-    await waitFor(() => expect(screen.getByText('@passport')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('atpassport')).toBeInTheDocument());
   });
 
   it('toggles color scheme', async () => {

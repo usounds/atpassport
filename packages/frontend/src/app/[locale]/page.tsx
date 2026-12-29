@@ -8,7 +8,7 @@ import { ExtensionSection } from '@/components/ExtensionSection';
 import { PassportVisual } from '@/components/PassportVisual';
 import styles from './home.module.css';
 
-// Apps that offer "Sign in with @passport" (also listed on the about page)
+// Apps that offer "Sign in with atpassport" (also listed on the about page)
 const SUPPORTED_APPS = ['skyblur.uk', 'rito.blue'];
 
 export const dynamic = 'force-dynamic';
@@ -29,7 +29,7 @@ export async function generateMetadata({
   });
 }
 
-// The landing page explains @passport to everyone; the handle list itself
+// The landing page explains atpassport to everyone; the handle list itself
 // lives on /handles.
 export default async function HomePage({
   params

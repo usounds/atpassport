@@ -15,37 +15,37 @@ export function generateStaticParams() {
 export const dynamicParams = false;
 
 const descriptions: Record<string, string> = {
-  en: 'Implementation guide for adding @passport handle selection, callback handling, domain verification, and extension support to an atproto app.',
-  ja: 'atprotoアプリに@passportのハンドル選択、callback処理、ドメイン確認、拡張機能対応を追加するための実装ガイドです。',
+  en: 'Implementation guide for adding atpassport handle selection, callback handling, domain verification, and extension support to an atproto app.',
+  ja: 'atprotoアプリにatpassportのハンドル選択、callback処理、ドメイン確認、拡張機能対応を追加するための実装ガイドです。',
 };
 
 const faqItems: Record<string, Array<{ question: string; answer: string }>> = {
   en: [
     {
-      question: 'What does @passport add to an atproto app?',
-      answer: '@passport lets users choose a previously registered handle and returns the handle, DID, and PDS URL to your callback so your app can start its own OAuth flow.',
+      question: 'What does atpassport add to an atproto app?',
+      answer: 'atpassport lets users choose a previously registered handle and returns the handle, DID, and PDS URL to your callback so your app can start its own OAuth flow.',
     },
     {
       question: 'Do I need the @atpassport/client library?',
-      answer: 'No. The TypeScript client library is recommended, but the same flow can be implemented with a direct redirect to the @passport authentication endpoint.',
+      answer: 'No. The TypeScript client library is recommended, but the same flow can be implemented with a direct redirect to the atpassport authentication endpoint.',
     },
     {
       question: 'Why should I verify my domain?',
-      answer: 'Verified domains avoid the unverified-domain warning during @passport authentication and give users a clearer trust signal before they continue.',
+      answer: 'Verified domains avoid the unverified-domain warning during atpassport authentication and give users a clearer trust signal before they continue.',
     },
   ],
   ja: [
     {
-      question: '@passportはatprotoアプリに何を追加しますか？',
-      answer: '@passportは、ユーザーが登録済みハンドルを選択し、そのハンドル、DID、PDS URLをcallbackに返すことで、アプリ側のOAuthフロー開始を補助します。',
+      question: 'atpassportはatprotoアプリに何を追加しますか？',
+      answer: 'atpassportは、ユーザーが登録済みハンドルを選択し、そのハンドル、DID、PDS URLをcallbackに返すことで、アプリ側のOAuthフロー開始を補助します。',
     },
     {
       question: '@atpassport/clientライブラリは必須ですか？',
-      answer: '必須ではありません。TypeScriptクライアントライブラリの利用を推奨しますが、@passportの認証エンドポイントへの直接リダイレクトでも同じ流れを実装できます。',
+      answer: '必須ではありません。TypeScriptクライアントライブラリの利用を推奨しますが、atpassportの認証エンドポイントへの直接リダイレクトでも同じ流れを実装できます。',
     },
     {
       question: 'なぜドメイン確認が必要ですか？',
-      answer: 'ドメイン確認を行うと、@passport認証時の未確認ドメイン警告を避けられ、ユーザーに継続前の信頼シグナルを示せます。',
+      answer: 'ドメイン確認を行うと、atpassport認証時の未確認ドメイン警告を避けられ、ユーザーに継続前の信頼シグナルを示せます。',
     },
   ],
 };

@@ -60,7 +60,7 @@ export interface AtPassportButtonProps<R extends string = never>
   onSelect?: (result: HandleAssistResult) => void | Promise<void>;
   /** Called when `start()` or `onSelect` throws an error. */
   onError?: (error: unknown) => void;
-  /** Custom parameters forwarded when redirecting to @passport. */
+  /** Custom parameters forwarded when redirecting to atpassport. */
   customParams?: [R] extends [never]
     ? AtPassportCustomParams
     : AtPassportCustomParams & Record<R, string>;
@@ -105,7 +105,7 @@ const BUTTON_VARIANT_STYLES: Record<"filled" | "outline", CSSProperties> = {
 };
 
 /**
- * Drop-in "Login with @passport" button.
+ * Drop-in "Login with atpassport" button.
  * Styled with inline styles so no external CSS import is required; override
  * with `className`, `style`, or `variant`.
  */

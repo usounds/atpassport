@@ -1,6 +1,6 @@
 # @atpassport/client
 
-[@passport](https://atpassport.net) helps users select their handles in atproto apps. The SDK supports handle selection through browser FedCM and web redirects.
+[atpassport](https://atpassport.net) helps users select their handles in atproto apps. The SDK supports handle selection through browser FedCM and web redirects.
 
 [日本語](./README_ja.md)
 
@@ -12,7 +12,7 @@ npm install @atpassport/client
 pnpm add @atpassport/client
 ```
 
-## 1. Sign in from the app to @passport
+## 1. Sign in from the app to atpassport
 
 Let users select a handle from your login button, then start AT Protocol OAuth with that handle.
 
@@ -85,11 +85,11 @@ import { AtPassportButton } from '@atpassport/client/ui';
 />
 ```
 
-## 2. Sign in from both the app and @passport
+## 2. Sign in from both the app and atpassport
 
-In addition to the login flow above, users can initiate login from the @passport Apps directory.
+In addition to the login flow above, users can initiate login from the atpassport Apps directory.
 
-Enable direct sign-in in the developer portal and register your callback or login initiation URL. @passport appends `iss` and `login_hint` when initiating login.
+Enable direct sign-in in the developer portal and register your callback or login initiation URL. atpassport appends `iss` and `login_hint` when initiating login.
 
 ```text
 https://myapp.com/callback?iss=https%3A%2F%2Fatpassport.net&login_hint=alice.bsky.social
@@ -145,7 +145,7 @@ See [CHANGELOG.md](./CHANGELOG.md) for API version history.
 
 ## Example prompts for AI coding assistants
 
-### Sign in from the app to @passport
+### Sign in from the app to atpassport
 
 ```text
 Integrate @atpassport/client into this existing atproto app.
@@ -158,10 +158,10 @@ Users should select a handle from the app's login button and then continue the e
 - Run tests for ordinary login, cancellation and invalid state.
 ```
 
-### Sign in from both the app and @passport
+### Sign in from both the app and atpassport
 
 ```text
-Integrate @atpassport/client for login initiated from both this existing atproto app and the @passport Apps directory.
+Integrate @atpassport/client for login initiated from both this existing atproto app and the atpassport Apps directory.
 
 - Inspect the existing authentication flow. Use start / resolveCallback for SPA login or createLoginRedirect / handleCallbackRequest on the server.
 - Before validating the callback, call startIfRequested() in the browser or createStartRedirectIfRequested(req) on the server. Return immediately when initiation starts a redirect.
@@ -174,7 +174,7 @@ Integrate @atpassport/client for login initiated from both this existing atproto
 
 ## Migrating from 0.2.x to 1.0
 
-1.0 tightens security defaults and fixes the public API. The @passport service keeps working with 0.2.x, so you can upgrade on your own schedule. A summary is in [CHANGELOG.md](./CHANGELOG.md).
+1.0 tightens security defaults and fixes the public API. The atpassport service keeps working with 0.2.x, so you can upgrade on your own schedule. A summary is in [CHANGELOG.md](./CHANGELOG.md).
 
 Paste the prompt below into your AI coding assistant (Claude Code, Cursor, Copilot, ...) at the root of your app.
 
@@ -223,7 +223,7 @@ Docs: https://github.com/usounds/atpassport/blob/main/packages/atpassport-client
    - "Callback URL origin/pathname mismatch" -> `callback_mismatch`
    - "Missing atpstate" -> `missing_state`
    - "Invalid atpstate" -> `state_mismatch`
-   - "Invalid @passport handle assist token" -> `invalid_token`
+   - "Invalid atpassport handle assist token" -> `invalid_token`
    - "Web Crypto API is required" -> `crypto_unavailable`
    New codes: `invalid_options`, `invalid_callback`, `access_denied`,
    `service_error`.
@@ -241,7 +241,7 @@ Docs: https://github.com/usounds/atpassport/blob/main/packages/atpassport-client
    `new AtPassport()` throws `invalid_options`. Build it from the origin, e.g.
    `${window.location.origin}/callback`.
 
-9. Cancel: @passport now shows a "Cancel and return" button. Catch
+9. Cancel: atpassport now shows a "Cancel and return" button. Catch
    `AtPassportError` with code `access_denied` from `parseCallback` and send
    the user back to the login page. `error` is now a reserved callback
    parameter (like `username`, `handle`, `did`, `pdsurl`, `atpstate`), so

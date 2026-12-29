@@ -210,10 +210,10 @@ test.describe('Developer Portal E2E', () => {
     });
 
     await page.goto('/ja/developers/verify');
-    await page.getByRole('button', { name: '@passportでログイン' }).click();
+    await page.getByRole('button', { name: 'atpassportでログイン' }).click();
 
     await expect(page.getByText(/ログインの開始に失敗しました/)).toBeVisible();
-    await expect(page.getByRole('button', { name: '@passportでログイン' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'atpassportでログイン' })).toBeEnabled();
   });
 
   test('should keep the developer portal intact when FedCM is dismissed', async ({ page, browserName }) => {
@@ -232,7 +232,7 @@ test.describe('Developer Portal E2E', () => {
     });
 
     await page.goto('/ja/developers/verify');
-    const loginButton = page.getByRole('button', { name: '@passportでログイン' });
+    const loginButton = page.getByRole('button', { name: 'atpassportでログイン' });
     await loginButton.click();
 
     await expect(page).toHaveURL(/\/ja\/developers\/verify$/);
@@ -255,7 +255,7 @@ test.describe('Developer Portal E2E', () => {
     });
 
     await page.goto('/ja/developers/verify');
-    await page.getByRole('button', { name: '@passportでログイン' }).click();
+    await page.getByRole('button', { name: 'atpassportでログイン' }).click();
 
     await expect(page).toHaveURL(/\/ja\/authentication\?callback=/);
   });

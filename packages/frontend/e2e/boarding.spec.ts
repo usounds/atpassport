@@ -169,7 +169,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     );
   });
 
-  test('renders directory search, legacy fallback, and @passport login links', async ({ page }) => {
+  test('renders directory search, legacy fallback, and atpassport login links', async ({ page }) => {
     await page.goto('/ja/directory');
 
     await expect(page.getByText('SSR Boarding App')).toBeVisible();
@@ -177,14 +177,14 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(page.getByText('legacy-rp.example').first()).toBeVisible();
 
     const ssrCard = page.locator('article', { hasText: 'SSR Boarding App' });
-    await expect(ssrCard.getByRole('link', { name: '@passportでログイン' })).toHaveAttribute(
+    await expect(ssrCard.getByRole('link', { name: 'atpassportでログイン' })).toHaveAttribute(
       'href',
       '/ja/authentication?boarding=ssr-rp.example',
     );
     await expect(ssrCard.getByRole('link', { name: 'アプリを開く' })).toHaveCount(0);
 
     const legacyCard = page.locator('article', { hasText: 'legacy-rp.example' });
-    await expect(legacyCard.getByRole('link', { name: '@passportでログイン' })).toHaveCount(0);
+    await expect(legacyCard.getByRole('link', { name: 'atpassportでログイン' })).toHaveCount(0);
     await expect(legacyCard.getByRole('link', { name: 'アプリを開く' })).toHaveAttribute(
       'href',
       'https://legacy-rp.example',
@@ -200,7 +200,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await page.goto('/ja/directory');
 
     const ssrCard = page.locator('article', { hasText: 'SSR Boarding App' });
-    await ssrCard.getByRole('link', { name: '@passportでログイン' }).click();
+    await ssrCard.getByRole('link', { name: 'atpassportでログイン' }).click();
     await expect(page).toHaveURL(/\/ja\/authentication\?boarding=ssr-rp\.example$/);
 
     await page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ }).first().click();
@@ -218,7 +218,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await page.goto('/ja/directory');
 
     const spaCard = page.locator('article', { hasText: 'SPA Boarding App' });
-    await spaCard.getByRole('link', { name: '@passportでログイン' }).click();
+    await spaCard.getByRole('link', { name: 'atpassportでログイン' }).click();
     await expect(page).toHaveURL(/\/ja\/authentication\?boarding=spa-rp\.example$/);
 
     await page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ }).first().click();

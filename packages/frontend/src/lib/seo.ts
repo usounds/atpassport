@@ -6,7 +6,7 @@ export const ogImage = {
   url: '/atpassportOgp.png',
   width: 1200,
   height: 630,
-  alt: '@passport',
+  alt: 'atpassport',
 } as const;
 export const appIndexPaths = ['', '/directory'] as const;
 export const contentIndexPaths = [

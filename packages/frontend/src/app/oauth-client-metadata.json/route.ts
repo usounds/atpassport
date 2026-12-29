@@ -10,7 +10,7 @@ export async function GET() {
 
   const metadata = {
     "client_id": `${origin}/oauth-client-metadata.json`,
-    "client_name": "@passport",
+    "client_name": "atpassport",
     "client_uri": origin,
     "tos_uri": `${origin}/terms`,
     "policy_uri": `${origin}/privacy`,

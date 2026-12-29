@@ -26,7 +26,7 @@ const messages = {
     already_registered: 'This handle is already registered',
     invalid_handle: 'Invalid handle format',
     handle_limit_reached: 'Maximum 15 handles allowed.',
-    title: '@passport',
+    title: 'atpassport',
   }
 };
 

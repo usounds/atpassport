@@ -42,14 +42,14 @@ describe('AboutPage', () => {
     ].join('\n');
 
     vi.mocked(getMarkdownContent).mockResolvedValueOnce({
-      data: { title: 'About @passport', last_updated: '2026-12-28' },
+      data: { title: 'About atpassport', last_updated: '2026-12-28' },
       content: embedWithLink,
     });
 
     const ui = await AboutPage({ params: Promise.resolve({ locale: 'en' }) });
     render(ui);
 
-    expect(screen.getByText('About @passport')).toBeInTheDocument();
+    expect(screen.getByText('About atpassport')).toBeInTheDocument();
     expect(screen.getByText(/Hello/)).toBeInTheDocument();
     expect(screen.getByText('Second')).toBeInTheDocument();
     const links = screen.getAllByRole('link', { name: '(Bluesky)' });

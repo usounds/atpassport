@@ -1,7 +1,7 @@
 import { test, expect } from './coverage';
 
 /**
- * Cancel flow: @atpassport/client >= 1.0 sends `return_errors=1`, @passport
+ * Cancel flow: @atpassport/client >= 1.0 sends `return_errors=1`, atpassport
  * shows "Cancel and return", and the app receives `error=access_denied`,
  * which parseCallback reports as AtPassportError `access_denied` after
  * verifying atpstate.
@@ -9,7 +9,7 @@ import { test, expect } from './coverage';
 test.describe('Cancel and return to the app', () => {
   test('returns from the account chooser and the SDK reports access_denied', async ({ page }) => {
     await page.goto('/ja/example');
-    await page.getByRole('button', { name: '@passportでログイン' }).first().click();
+    await page.getByRole('button', { name: 'atpassportでログイン' }).first().click();
 
     await expect(page).toHaveURL(/\/ja\/authentication\?/);
     expect(new URL(page.url()).searchParams.get('return_errors')).toBe('1');
@@ -33,7 +33,7 @@ test.describe('Cancel and return to the app', () => {
     await page.goto('/ja/example');
     await page.getByRole('tab', { name: '直接登録' }).click();
     await page.getByLabel('登録するハンドル').fill('test.bsky.social');
-    await page.getByRole('button', { name: '@passportにハンドルを追加' }).click();
+    await page.getByRole('button', { name: 'atpassportにハンドルを追加' }).click();
 
     await expect(page).toHaveURL(/\/ja\/add\?/);
     await page.getByRole('link', { name: 'キャンセルして戻る' }).click();

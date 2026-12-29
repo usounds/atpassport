@@ -29,7 +29,7 @@ export function PassportCard({ name, handle, pds, portrait, departure, pendingDe
     <div className={classes.passport}>
       <div className={classes.cover}>
         <BrandIcon size={18} />
-        <span className={classes.brand}>@passport</span>
+        <span className={classes.brand}>atpassport</span>
         <PassportMark />
       </div>
       <div className={classes.sheet}>

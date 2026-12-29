@@ -1,6 +1,6 @@
 # @atpassport/client
 
-[@passport](https://atpassport.net) は、atproto アプリのハンドル選択を補助するサービスです。この SDK を使うと、ブラウザの FedCM または Web リダイレクトで登録済みハンドルを選択できます。
+[atpassport](https://atpassport.net) は、atproto アプリのハンドル選択を補助するサービスです。この SDK を使うと、ブラウザの FedCM または Web リダイレクトで登録済みハンドルを選択できます。
 
 [English](./README.md)
 
@@ -12,9 +12,9 @@ npm install @atpassport/client
 pnpm add @atpassport/client
 ```
 
-## 1. アプリから @passport へログイン
+## 1. アプリから atpassport へログイン
 
-アプリのログインボタンから @passport を呼び出し、選択されたハンドルで AT Protocol OAuth を開始します。
+アプリのログインボタンから atpassport を呼び出し、選択されたハンドルで AT Protocol OAuth を開始します。
 
 本番で FedCM を利用するには、[開発者ポータル](https://atpassport.net/developers/verify) でドメインを確認してください。
 
@@ -85,17 +85,17 @@ import { AtPassportButton } from '@atpassport/client/ui';
 />
 ```
 
-## 2. アプリと @passport の双方向ログイン
+## 2. アプリと atpassport の双方向ログイン
 
-上記のログインに加えて、@passport の対応アプリ一覧からアプリのログインを開始できます。
+上記のログインに加えて、atpassport の対応アプリ一覧からアプリのログインを開始できます。
 
-開発者ポータルで直接ログインを有効にし、アプリのコールバック URL またはログイン開始 URL を登録してください。@passport が開始時に `iss` と `login_hint` を追加します。
+開発者ポータルで直接ログインを有効にし、アプリのコールバック URL またはログイン開始 URL を登録してください。atpassport が開始時に `iss` と `login_hint` を追加します。
 
 ```text
 https://myapp.com/callback?iss=https%3A%2F%2Fatpassport.net&login_hint=alice.bsky.social
 ```
 
-SDK が発行元を照合して通常のログインを開始します。セッション内に該当するハンドルがあり、登録済みオリジンと一致する場合は、@passport での再選択を省略できます。
+SDK が発行元を照合して通常のログインを開始します。セッション内に該当するハンドルがあり、登録済みオリジンと一致する場合は、atpassport での再選択を省略できます。
 
 ### SPA
 
@@ -145,7 +145,7 @@ API の変更履歴は [CHANGELOG.md](./CHANGELOG.md) を参照してくださ�
 
 ## AI コーディングアシスタント向けプロンプト例
 
-### アプリから @passport へログイン
+### アプリから atpassport へログイン
 
 ```text
 既存の atproto アプリに @atpassport/client を導入してください。
@@ -162,7 +162,7 @@ API の変更履歴は [CHANGELOG.md](./CHANGELOG.md) を参照してくださ�
 
 ```text
 既存の atproto アプリに @atpassport/client を使った双方向ログインを実装してください。
-アプリのログインボタンに加え、@passport の対応アプリ一覧からもログインを開始できるようにしてください。
+アプリのログインボタンに加え、atpassport の対応アプリ一覧からもログインを開始できるようにしてください。
 
 - 既存の認証処理を確認し、SPA では start / resolveCallback、サーバーでは createLoginRedirect / handleCallbackRequest を使う。
 - コールバック検証前に SPA では startIfRequested()、サーバーでは createStartRedirectIfRequested(req) を呼び、開始時はリダイレクトして処理を終了する。
@@ -175,7 +175,7 @@ API の変更履歴は [CHANGELOG.md](./CHANGELOG.md) を参照してくださ�
 
 ## 0.2.x から 1.0 への移行
 
-1.0 では、セキュリティの既定値を厳しくし、公開 API を確定させました。@passport のサービスは 0.2.x でも引き続き動作するので、都合のよいタイミングで移行してください。要約は [CHANGELOG.md](./CHANGELOG.md) にあります。
+1.0 では、セキュリティの既定値を厳しくし、公開 API を確定させました。atpassport のサービスは 0.2.x でも引き続き動作するので、都合のよいタイミングで移行してください。要約は [CHANGELOG.md](./CHANGELOG.md) にあります。
 
 アプリのルートで、次のプロンプトを AI コーディングアシスタント（Claude Code、Cursor、Copilot など）に貼り付けてください。
 
@@ -226,7 +226,7 @@ API の変更履歴は [CHANGELOG.md](./CHANGELOG.md) を参照してくださ�
    - "Callback URL origin/pathname mismatch" -> `callback_mismatch`
    - "Missing atpstate" -> `missing_state`
    - "Invalid atpstate" -> `state_mismatch`
-   - "Invalid @passport handle assist token" -> `invalid_token`
+   - "Invalid atpassport handle assist token" -> `invalid_token`
    - "Web Crypto API is required" -> `crypto_unavailable`
    新しいコード：`invalid_options`、`invalid_callback`、`access_denied`、
    `service_error`。
@@ -244,7 +244,7 @@ API の変更履歴は [CHANGELOG.md](./CHANGELOG.md) を参照してくださ�
    `new AtPassport()` が `invalid_options` を投げる。
    `${window.location.origin}/callback` のようにオリジンから組み立てる。
 
-9. キャンセル：@passport に「キャンセルして戻る」ボタンが表示されるように
+9. キャンセル：atpassport に「キャンセルして戻る」ボタンが表示されるように
    なった。`parseCallback` が投げる、code が `access_denied` の
    `AtPassportError` を捕まえ、ログイン画面に戻す。`error` は予約済みの
    パラメータ名になった（`username`・`handle`・`did`・`pdsurl`・`atpstate`

@@ -3,7 +3,7 @@ import { test, expect } from './coverage';
 /**
  * Apps built with @atpassport/client 0.2.x send only `callback` and
  * `atpstate` (no `return_errors`). They must keep receiving the same success
- * callback, because they are not updated together with @passport.
+ * callback, because they are not updated together with atpassport.
  */
 test.describe('Compatibility with @atpassport/client 0.2.x', () => {
   test('a legacy client gets the same success callback parameters', async ({ page }) => {
