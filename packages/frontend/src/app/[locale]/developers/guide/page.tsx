@@ -79,7 +79,8 @@ export default async function DeveloperGuidePage({
   const faq = faqItems[locale] ?? faqItems.en;
 
   return (
-    <Container size="sm" py={{ base: 'md', sm: 'xl' }}>
+    <div className="lp-hero">
+      <Container size="sm" py={{ base: 'md', sm: 'xl' }}>
       <Stack gap="xl">
         <script type="application/ld+json">
           {serializeJsonLd({
@@ -202,6 +203,7 @@ export default async function DeveloperGuidePage({
           </Stack>
         </Paper>
       </Stack>
-    </Container>
+      </Container>
+    </div>
   );
 }

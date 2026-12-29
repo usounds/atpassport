@@ -127,7 +127,8 @@ export default async function AboutPage({
   const { data, content } = await getMarkdownContent('about', locale);
 
   return (
-    <Container size="sm" py={{ base: 'md', sm: 'xl' }}>
+    <div className="lp-hero">
+      <Container size="sm" py={{ base: 'md', sm: 'xl' }}>
       <Stack gap="xl">
         <Paper 
           p={{ base: 'md', sm: 'xl' }} 
@@ -370,6 +371,7 @@ export default async function AboutPage({
           })}
         </script>
       </Stack>
-    </Container>
+      </Container>
+    </div>
   );
 }

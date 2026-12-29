@@ -47,7 +47,8 @@ export default async function TermsPage({
   const { data, content } = await getMarkdownContent('terms', locale);
 
   return (
-    <Container size="sm" py={{ base: 'md', sm: 'xl' }}>
+    <div className="lp-hero">
+      <Container size="sm" py={{ base: 'md', sm: 'xl' }}>
       <Stack gap="xl">
         <Paper 
           p={{ base: 'md', sm: 'xl' }} 
@@ -98,6 +99,7 @@ export default async function TermsPage({
           </Stack>
         </Paper>
       </Stack>
-    </Container>
+      </Container>
+    </div>
   );
 }

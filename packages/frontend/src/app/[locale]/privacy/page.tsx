@@ -47,7 +47,8 @@ export default async function PrivacyPage({
   const { data, content } = await getMarkdownContent('privacy', locale);
 
   return (
-    <Container size="sm" py={{ base: 'md', sm: 'xl' }}>
+    <div className="lp-hero">
+      <Container size="sm" py={{ base: 'md', sm: 'xl' }}>
       <Stack gap="xl">
         <Paper 
           p={{ base: 'md', sm: 'xl' }} 
@@ -98,6 +99,7 @@ export default async function PrivacyPage({
           </Stack>
         </Paper>
       </Stack>
-    </Container>
+      </Container>
+    </div>
   );
 }

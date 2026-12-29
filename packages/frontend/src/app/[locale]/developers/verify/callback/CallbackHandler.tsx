@@ -79,9 +79,6 @@ export function CallbackHandler({ locale }: { locale: string }) {
       <Stack align="center" gap="md">
         <Loader size={50} variant="bars" color="blue" />
         <Text fw={600} size="xl">{t('authenticating_title')}</Text>
-        <Text size="sm" c="dimmed">
-          {t('authenticating_message', { domain: 'atproto', pds: 'PDS' })}
-        </Text>
       </Stack>
     </Center>
   );
