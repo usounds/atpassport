@@ -326,24 +326,8 @@ test.describe('Rich Directory & Boarding Gate E2E', () => {
     await popup.close();
   });
 
-  test('supports Developer Portal settings modal with at-store lookup and update payload', async ({ page }) => {
+  test('supports Developer Portal settings modal without manual at-store lookup', async ({ page }) => {
     let lastUpdatePayload: Record<string, unknown> | null = null;
-
-    await page.route('**/api/developers/atstore-lookup', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          success: true,
-          found: true,
-          data: {
-            description: 'Loaded from at-store',
-            category: 'tools',
-            oauthClientId: 'https://test.bsky.social/client-metadata.json',
-          },
-        }),
-      });
-    });
 
     await page.route('**/xrpc/net.atpassport.verify.update', async (route) => {
       lastUpdatePayload = route.request().postDataJSON() as Record<string, unknown>;
@@ -358,20 +342,17 @@ test.describe('Rich Directory & Boarding Gate E2E', () => {
     await page.getByRole('button', { name: /ハンドルを直接入力する/ }).click();
     await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
 
-    await page.getByRole('button', { name: /設定 · test\.bsky\.social/ }).click();
-    await page.getByRole('menuitem', { name: 'FedCM ポリシーリンク' }).click();
+    await page.getByRole('button', { name: '設定 · test.bsky.social' }).click();
 
-    await page.getByRole('button', { name: 'at-store から自動読み込み' }).click();
-    await expect(page.getByLabel('説明文')).toHaveValue('Loaded from at-store');
-    await expect(page.getByLabel('OAuth client_id URL')).toHaveValue(
-      'https://test.bsky.social/client-metadata.json',
-    );
+    await expect(page.getByRole('button', { name: /at-store/ })).toHaveCount(0);
+    await page.getByLabel('コールバック URL').fill('https://test.bsky.social/callback');
 
     await page.getByRole('button', { name: '保存' }).click();
     await expect.poll(() => lastUpdatePayload).not.toBeNull();
     const saved = lastUpdatePayload as unknown as Record<string, unknown>;
     expect(saved.domain).toBe('test.bsky.social');
-    expect(saved.description).toBe('Loaded from at-store');
-    expect(saved.oauthClientId).toBe('https://test.bsky.social/client-metadata.json');
+    expect(saved.description).toBeUndefined();
+    expect(saved.oauthClientId).toBeUndefined();
+    expect(saved.boardingUrl).toBe('https://test.bsky.social/callback');
   });
 });

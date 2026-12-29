@@ -24,6 +24,7 @@
       "type": "object",
       "required": ["isPublic", "domain"],
       "properties": {
+        "atstoreLinked": { "type": "boolean" },
         "isPublic": { "type": "boolean" },
         "domain": { "type": "string" }
       }

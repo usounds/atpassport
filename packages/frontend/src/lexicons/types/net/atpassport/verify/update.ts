@@ -1,46 +1,65 @@
 import type {} from "@atcute/lexicons";
 import * as v from "@atcute/lexicons/validations";
 import type {} from "@atcute/lexicons/ambient";
+import * as NetAtpassportVerifyList from "./list.js";
 
 const _inputSchema = /*#__PURE__*/ v.object({
   $type: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.literal("net.atpassport.verify.update#input"),
   ),
-  boardingMode: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string())),
-  boardingUrl: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string())),
-  category: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string())),
-  description: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string())),
+  atstoreLinked: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.boolean()),
+  boardingMode: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string()),
+  ),
+  boardingUrl: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string()),
+  ),
+  category: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string()),
+  ),
+  categorySlugs: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.nullable(/*#__PURE__*/ v.array(/*#__PURE__*/ v.string())),
+  ),
+  description: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string()),
+  ),
   domain: /*#__PURE__*/ v.string(),
-  isPublic: /*#__PURE__*/ v.boolean(),
-  oauthClientId: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string())),
-  privacyPolicyUrl: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string())),
+  isPublic: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.boolean()),
+  oauthClientId: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string()),
+  ),
+  privacyPolicyUrl: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string()),
+  ),
   syncMetadata: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.boolean()),
-  termsOfServiceUrl: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string())),
+  termsOfServiceUrl: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string()),
+  ),
 });
-const _mainSchema = /*#__PURE__*/ v.procedure(
-  "net.atpassport.verify.update",
-  {
-    params: null,
-    input: {
-      type: "lex",
-      get schema() {
-        return inputSchema;
-      },
-    },
-    output: {
-      type: "lex",
-      get schema() {
-        return outputSchema;
-      },
+const _mainSchema = /*#__PURE__*/ v.procedure("net.atpassport.verify.update", {
+  params: null,
+  input: {
+    type: "lex",
+    get schema() {
+      return inputSchema;
     },
   },
-);
+  output: {
+    type: "lex",
+    get schema() {
+      return outputSchema;
+    },
+  },
+});
 const _outputSchema = /*#__PURE__*/ v.object({
   $type: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.literal("net.atpassport.verify.update#output"),
   ),
   error: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.string()),
   success: /*#__PURE__*/ v.boolean(),
+  get updatedDomain() {
+    return /*#__PURE__*/ v.optional(NetAtpassportVerifyList.domainSchema);
+  },
 });
 
 type input$schematype = typeof _inputSchema;

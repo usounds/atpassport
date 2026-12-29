@@ -23,6 +23,19 @@ describe('VerifyDomainStepper', () => {
     vi.clearAllMocks();
   });
 
+  it('changes verification state without conflicting padding styles', () => {
+    const props = { did: 'did:plc:alice', handle: 'alice.bsky.social', onVerifyOAuth, onVerifyFile };
+    const spy = vi.spyOn(console, 'error');
+    try {
+      const { rerender } = render(<VerifyDomainStepper {...props} isHandleVerified />);
+      rerender(<VerifyDomainStepper {...props} isHandleVerified={false} />);
+      expect(screen.getByRole('button', { name: /method_oauth/i })).toBeEnabled();
+      expect(spy.mock.calls.flat().join(' ')).not.toContain('conflicting property');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('supports OAuth verification and going back', () => {
     render(
       <VerifyDomainStepper
@@ -38,7 +51,7 @@ describe('VerifyDomainStepper', () => {
     expect(screen.getByText('oauth_verify_intro')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
-    expect(onVerifyOAuth).toHaveBeenCalledWith(true);
+    expect(onVerifyOAuth).toHaveBeenCalledWith(true, false);
 
     fireEvent.click(screen.getByRole('button', { name: 'cancel' }));
     expect(screen.getByRole('button', { name: /method_file/i })).toBeInTheDocument();
@@ -63,10 +76,11 @@ describe('VerifyDomainStepper', () => {
     expect(verifyBtn).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText(/domain_to_verify/i), { target: { value: 'app.example' } });
-    fireEvent.click(screen.getByRole('checkbox', { name: /list_in_directory/i }));
+    fireEvent.click(screen.getByRole('switch', { name: 'atstore_link' }));
+    fireEvent.click(screen.getByRole('switch', { name: /list_in_directory/i }));
     expect(verifyBtn).toBeEnabled();
     fireEvent.click(verifyBtn);
 
-    expect(onVerifyFile).toHaveBeenCalledWith('app.example', false);
+    expect(onVerifyFile).toHaveBeenCalledWith('app.example', false, true);
   });
 });

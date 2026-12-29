@@ -39,9 +39,10 @@ function isSessionExpiredError(err: unknown): boolean {
 }
 
 export function DeveloperPortal({ 
-  locale
+  locale, categories = []
 }: { 
   locale: string;
+  categories?: string[];
 }) {
   const t = useTranslations('Developers');
   const nav = useTranslations('Nav');
@@ -151,6 +152,24 @@ export function DeveloperPortal({
             const data = res.data as NetAtpassportVerifyList.Output;
             if (data && data.domains) {
               setDomains(data.domains);
+              const stale = data.domains.filter(item => item.atstoreStale);
+              const revalidate = async () => {
+                for (let item = stale.shift(); item; item = stale.shift()) {
+                  const original = item;
+                  try {
+                    const refreshed = await proxyClient.get('net.atpassport.verify.list', {
+                      params: { refreshDomain: original.domain },
+                    });
+                    const updated = 'domains' in refreshed.data ? refreshed.data.domains[0] : undefined;
+                    if (updated?.domain === original.domain) {
+                      setDomains(current => current.map(d => d === original ? updated : d));
+                    }
+                  } catch {
+                    // Keep the cached entry until the next list request.
+                  }
+                }
+              };
+              for (let i = 0, count = Math.min(3, stale.length); i < count; i++) void revalidate();
             }
           }
         } catch (err: unknown) {
@@ -351,7 +370,7 @@ export function DeveloperPortal({
     }
   }, [handleLogin, locale]);
 
-  const handleVerifyOAuth = useCallback(async (isPublic: boolean) => {
+  const handleVerifyOAuth = useCallback(async (isPublic: boolean, atstoreLinked: boolean) => {
     if (!session) return;
     setActionLoading(true);
     const id = notifications.show({ title: t('processing'), message: '', loading: true, autoClose: false, withCloseButton: false });
@@ -369,7 +388,7 @@ export function DeveloperPortal({
 
       const input: NetAtpassportVerifySubmit.Input = { 
         domain: profile?.handle || '',
-        isPublic 
+        isPublic, atstoreLinked,
       };
       const { data } = await proxyClient.post('net.atpassport.verify.submit', { input }) as { data: NetAtpassportVerifySubmit.Output };
       
@@ -436,7 +455,7 @@ export function DeveloperPortal({
     }
   }, [session, profile, getProxyClient, fetchData, handleLogout, t]);
 
-  const handleVerifyFile = useCallback(async (domain: string, isPublic: boolean) => {
+  const handleVerifyFile = useCallback(async (domain: string, isPublic: boolean, atstoreLinked: boolean) => {
     if (!session) return;
     setActionLoading(true);
     const id = notifications.show({ title: t('processing'), message: '', loading: true, autoClose: false, withCloseButton: false });
@@ -454,7 +473,7 @@ export function DeveloperPortal({
         return;
       }
 
-      const input: NetAtpassportVerifySubmit.Input = { domain, isPublic };
+      const input: NetAtpassportVerifySubmit.Input = { domain, isPublic, atstoreLinked };
       const { data } = await proxyClient.post('net.atpassport.verify.submit', { input }) as { data: NetAtpassportVerifySubmit.Output };
       
       if (!data.success) {
@@ -582,22 +601,36 @@ export function DeveloperPortal({
 
       const input: NetAtpassportVerifyUpdate.Input = {
         domain,
-        isPublic: patch.isPublic,
+        ...(patch.atstoreLinked !== undefined ? { atstoreLinked: patch.atstoreLinked } : {}),
+        ...(patch.isPublic !== undefined ? { isPublic: patch.isPublic } : {}),
         ...(patch.privacyPolicyUrl !== undefined ? { privacyPolicyUrl: patch.privacyPolicyUrl } : {}),
         ...(patch.termsOfServiceUrl !== undefined ? { termsOfServiceUrl: patch.termsOfServiceUrl } : {}),
         ...(patch.oauthClientId !== undefined ? { oauthClientId: patch.oauthClientId } : {}),
         ...(patch.description !== undefined ? { description: patch.description } : {}),
         ...(patch.category !== undefined ? { category: patch.category } : {}),
+        ...(patch.categorySlugs !== undefined ? { categorySlugs: patch.categorySlugs } : {}),
         ...(patch.boardingUrl !== undefined ? { boardingUrl: patch.boardingUrl } : {}),
         ...(patch.boardingMode !== undefined ? { boardingMode: patch.boardingMode } : {}),
         ...(patch.syncMetadata !== undefined ? { syncMetadata: patch.syncMetadata } : {}),
       };
       const res = await proxyClient.post('net.atpassport.verify.update', { input }) as { data?: NetAtpassportVerifyUpdate.Output };
-      if (res?.data && !res.data.success) {
-        throw new Error(res.data.error || 'failed');
+      if (!res?.data?.success) {
+        throw new Error(res?.data?.error || 'failed');
       }
 
-      await fetchData(session, { skipProfile: true });
+      if (res.data.updatedDomain) {
+        const updated = res.data.updatedDomain;
+        setDomains(previous => previous.map(item => item.domain === updated.domain ? updated : item));
+        if (patch.atstoreLinked) {
+          void proxyClient.get('net.atpassport.verify.list', { params: { refreshDomain: updated.domain } })
+            .then(({ data }) => {
+              const fresh = 'domains' in data ? data.domains[0] : undefined;
+              if (fresh?.domain === updated.domain) setDomains(items => items.map(item => item === updated ? fresh : item));
+            }).catch(() => { /* Revalidate when the list is opened again. */ });
+        }
+      } else {
+        await fetchData(session, { skipProfile: true });
+      }
       notifications.update({ id, title: t('success_title'), message: t('update_success'), color: 'green', loading: false, autoClose: true, withCloseButton: true });
       return true;
     } catch (error: unknown) {
@@ -625,6 +658,7 @@ export function DeveloperPortal({
         invalid_oauth_client_id: 'invalid_oauth_client_id',
         oauth_metadata_fetch_failed: 'oauth_metadata_fetch_failed',
         invalid_oauth_metadata: 'invalid_oauth_metadata',
+        oauth_metadata_invalid: 'invalid_oauth_metadata',
         invalid_description: 'invalid_description',
         invalid_category: 'invalid_category',
         invalid_boarding_url: 'invalid_boarding_url',
@@ -830,6 +864,7 @@ export function DeveloperPortal({
           <Tabs.Panel value="dashboard">
             <DomainList
               domains={domains}
+              categories={categories}
               onWithdraw={handleWithdraw}
               onUpdateSettings={handleUpdateSettings}
               loading={actionLoading}

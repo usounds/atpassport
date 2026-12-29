@@ -23,12 +23,25 @@ export interface VerifiedDomain {
   appUrl?: string | null;
   description?: string | null;
   category?: DomainCategory | null;
+  categorySlugs?: string[] | null;
+  atstoreLinked?: boolean;
+  atstoreProfileCheckedAt?: number;
+  atstoreOAuthClientId?: string;
+  atstoreDescription?: string | null;
+  atstoreCategorySlugs?: string[] | null;
+  atstoreCategoriesCheckedAt?: number;
   boardingUrl?: string | null;
   boardingMode?: BoardingMode | null;
   metadataSyncedAt?: string | null;
 }
 
 export interface VerifiedDomainMetadata {
+  atstoreLinked?: boolean;
+  atstoreProfileCheckedAt?: number | null;
+  atstoreCategoriesCheckedAt?: number | null;
+  atstoreCategorySlugs?: string[] | null;
+  atstoreDescription?: string | null;
+  atstoreOAuthClientId?: string | null;
   privacyPolicyUrl?: string | null;
   termsOfServiceUrl?: string | null;
   oauthClientId?: string | null;
@@ -36,6 +49,7 @@ export interface VerifiedDomainMetadata {
   appUrl?: string | null;
   description?: string | null;
   category?: DomainCategory | null;
+  categorySlugs?: string[] | null;
   boardingUrl?: string | null;
   boardingMode?: BoardingMode | null;
   metadataSyncedAt?: string | null;
@@ -58,11 +72,12 @@ const INFRASTRUCTURE_DOMAINS = [
 /**
  * Checks if a domain is already verified in DynamoDB
  */
-export async function getVerifiedDomainFromDb(domain: string): Promise<VerifiedDomain | null> {
+export async function getVerifiedDomainFromDb(domain: string, consistentRead = false): Promise<VerifiedDomain | null> {
   try {
     const response = (await db.send(new GetCommand({
       TableName: VERIFIED_DOMAINS_TABLE_NAME,
-      Key: { domain: domain.toLowerCase() }
+      Key: { domain: domain.toLowerCase() },
+      ConsistentRead: consistentRead,
     }))) as { Item: VerifiedDomain };
     return response.Item || null;
   } catch (error) {
@@ -130,6 +145,7 @@ export async function verifyDomainInDb(
     isPublic: isPublic ? "true" : "false",
     verifiedAt: new Date().toISOString(),
     method: method,
+    atstoreLinked: metadata.atstoreLinked ?? false,
   };
 
   // Omit null/undefined optional attributes so DynamoDB PutItem deletes cleared fields.
@@ -140,6 +156,7 @@ export async function verifyDomainInDb(
   if (metadata.appUrl != null) item.appUrl = metadata.appUrl;
   if (metadata.description != null) item.description = metadata.description;
   if (metadata.category != null) item.category = metadata.category;
+  if (metadata.categorySlugs != null) item.categorySlugs = metadata.categorySlugs;
   if (metadata.boardingUrl != null) item.boardingUrl = metadata.boardingUrl;
   if (metadata.boardingMode != null) item.boardingMode = metadata.boardingMode;
   if (metadata.metadataSyncedAt != null) item.metadataSyncedAt = metadata.metadataSyncedAt;
@@ -151,6 +168,12 @@ export async function verifyDomainInDb(
 }
 
 const METADATA_FIELDS = [
+  "atstoreLinked",
+  "atstoreProfileCheckedAt",
+  "atstoreCategoriesCheckedAt",
+  "atstoreCategorySlugs",
+  "atstoreDescription",
+  "atstoreOAuthClientId",
   "privacyPolicyUrl",
   "termsOfServiceUrl",
   "oauthClientId",
@@ -158,6 +181,7 @@ const METADATA_FIELDS = [
   "appUrl",
   "description",
   "category",
+  "categorySlugs",
   "boardingUrl",
   "boardingMode",
   "metadataSyncedAt",
@@ -170,10 +194,10 @@ const METADATA_FIELDS = [
 export async function updateVerifiedDomainInDb(
   domain: string,
   did: string,
-  isPublic: boolean,
+  isPublic: boolean | undefined,
   metadata: VerifiedDomainMetadata,
   expectedVerifiedAt: string,
-): Promise<string> {
+): Promise<VerifiedDomain> {
   const nowMs = Date.now();
   const expectedMs = Date.parse(expectedVerifiedAt);
   const nextVerifiedAt =
@@ -185,20 +209,22 @@ export async function updateVerifiedDomainInDb(
     "#domain": "domain",
     "#verifiedByDid": "verifiedByDid",
     "#verifiedAt": "verifiedAt",
-    "#isPublic": "isPublic",
   };
   const expressionAttributeValues: Record<string, unknown> = {
     ":expectedDid": did,
     ":expectedVerifiedAt": expectedVerifiedAt,
     ":nextVerifiedAt": nextVerifiedAt,
-    ":isPublic": isPublic ? "true" : "false",
   };
 
   const setClauses: string[] = [
-    "#isPublic = :isPublic",
     "#verifiedAt = :nextVerifiedAt",
   ];
   const removeClauses: string[] = [];
+  if (isPublic !== undefined) {
+    expressionAttributeNames["#isPublic"] = "isPublic";
+    expressionAttributeValues[":isPublic"] = isPublic ? "true" : "false";
+    setClauses.push("#isPublic = :isPublic");
+  }
 
   for (const field of METADATA_FIELDS) {
     const value = metadata[field];
@@ -220,7 +246,7 @@ export async function updateVerifiedDomainInDb(
   }
 
   try {
-    await db.send(new UpdateCommand({
+    const result = await db.send(new UpdateCommand({
       TableName: VERIFIED_DOMAINS_TABLE_NAME,
       Key: { domain: domain.toLowerCase() },
       UpdateExpression: updateParts.join(" "),
@@ -228,8 +254,10 @@ export async function updateVerifiedDomainInDb(
         "attribute_exists(#domain) AND #verifiedByDid = :expectedDid AND #verifiedAt = :expectedVerifiedAt",
       ExpressionAttributeNames: expressionAttributeNames,
       ExpressionAttributeValues: expressionAttributeValues,
-    }));
-    return nextVerifiedAt;
+      ReturnValues: 'ALL_NEW',
+    })) as { Attributes?: VerifiedDomain };
+    if (!result.Attributes) throw new Error('Updated domain was not returned');
+    return result.Attributes;
   } catch (error: unknown) {
     const name =
       typeof error === "object" && error !== null && "name" in error

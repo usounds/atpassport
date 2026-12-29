@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
+import { isAtStoreLinked } from '@/lib/atstore-link';
 import { domainSchema } from "@/lib/schemas";
 import { getVerifiedDomainFromDb } from "@/lib/security";
 import { getClientIp, isRateLimited } from "@/lib/rate-limit";
 import { lookupAtStoreByDomain } from "@/lib/atstore";
+import { fetchAndValidateOAuthClientMetadata } from "@/lib/oauth-client-metadata-fetch";
+import { cacheAtStoreCategories } from '@/lib/atstore-category-cache';
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +30,7 @@ export async function POST(request: Request) {
     }
 
     const existing = await getVerifiedDomainFromDb(rawDomain);
-    if (!existing) {
+    if (!existing || !isAtStoreLinked(existing)) {
       return NextResponse.json({ success: false, error: "not_found" }, { status: 404 });
     }
 
@@ -36,10 +39,16 @@ export async function POST(request: Request) {
     }
 
     const result = await lookupAtStoreByDomain(rawDomain, existing.method || "oauth");
+    await cacheAtStoreCategories(existing, result).catch(() => undefined);
+    const metadata = result.data?.oauthClientId
+      ? await fetchAndValidateOAuthClientMetadata(result.data.oauthClientId, rawDomain, existing.method || "oauth")
+      : null;
     return NextResponse.json({
       success: true,
       found: result.found,
       data: result.data,
+      oauthMetadata: metadata?.ok ? metadata.metadata : null,
+      ...(metadata && !metadata.ok ? { oauthMetadataError: metadata.error } : {}),
     });
   } catch (error) {
     console.error("[api/developers/atstore-lookup] Error:", error);

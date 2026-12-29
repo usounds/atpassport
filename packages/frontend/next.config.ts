@@ -140,6 +140,14 @@ const nextConfig: NextConfig = {
         source: "/atpassportOgp.png",
         headers: publicAssetHeaders,
       },
+      ...(process.env.NODE_ENV === 'development' ? [{
+        source: '/_next/static/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-store, max-age=0, must-revalidate' },
+          { key: 'CDN-Cache-Control', value: 'no-store' },
+          { key: 'Cloudflare-CDN-Cache-Control', value: 'no-store' },
+        ],
+      }] : []),
     ];
   },
 

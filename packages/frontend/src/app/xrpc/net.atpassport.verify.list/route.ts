@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getVerifiedDomainsByDid } from '@/lib/security';
+import { getVerifiedDomainsByDid, getVerifiedDomainFromDb } from '@/lib/security';
 import { verifyServiceAuth } from '@/lib/verify-service-auth';
 import { NetAtpassportVerifyList } from '@/lexicons/index';
+import { isProfileStale, refreshProfile } from '@/lib/atstore-profile';
+import { toVerifiedDomainView } from '@/lib/verified-domain-view';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,42 +17,21 @@ export async function GET(request: Request) {
       return response;
     }
 
+    const target = new URL(request.url).searchParams.get('refreshDomain');
+    if (target) {
+      const domain = await getVerifiedDomainFromDb(target, true);
+      if (!domain || domain.verifiedByDid !== did) return NextResponse.json({ success: false }, { status: 404 });
+      const updated = await refreshProfile(domain).catch(() => domain);
+      return NextResponse.json({ success: true, domains: [toVerifiedDomainView(updated)] });
+    }
+
     // 2. Fetch domains for this specific DID
     const domains = await getVerifiedDomainsByDid(did);
+
     
     const output: NetAtpassportVerifyList.Output = {
       success: true,
-      domains: domains.map(d => ({
-        domain: d.domain as NetAtpassportVerifyList.Domain['domain'],
-        status: d.status as NetAtpassportVerifyList.Domain['status'],
-        verifiedAt: d.verifiedAt,
-        isPublic: d.isPublic === 'true',
-        method: d.method as NetAtpassportVerifyList.Domain['method'],
-        ...(d.privacyPolicyUrl
-          ? { privacyPolicyUrl: d.privacyPolicyUrl as NetAtpassportVerifyList.Domain['privacyPolicyUrl'] }
-          : {}),
-        ...(d.termsOfServiceUrl
-          ? { termsOfServiceUrl: d.termsOfServiceUrl as NetAtpassportVerifyList.Domain['termsOfServiceUrl'] }
-          : {}),
-        ...(d.oauthClientId
-          ? { oauthClientId: d.oauthClientId as NetAtpassportVerifyList.Domain['oauthClientId'] }
-          : {}),
-        ...(d.appName ? { appName: d.appName } : {}),
-        ...(d.appUrl ? { appUrl: d.appUrl as NetAtpassportVerifyList.Domain['appUrl'] } : {}),
-        ...(d.description ? { description: d.description } : {}),
-        ...(d.category
-          ? { category: d.category as NetAtpassportVerifyList.Domain['category'] }
-          : {}),
-        ...(d.boardingUrl
-          ? { boardingUrl: d.boardingUrl as NetAtpassportVerifyList.Domain['boardingUrl'] }
-          : {}),
-        ...(d.boardingMode
-          ? { boardingMode: d.boardingMode as NetAtpassportVerifyList.Domain['boardingMode'] }
-          : {}),
-        ...(d.metadataSyncedAt
-          ? { metadataSyncedAt: d.metadataSyncedAt as NetAtpassportVerifyList.Domain['metadataSyncedAt'] }
-          : {}),
-      }))
+      domains: domains.map(d => ({ ...toVerifiedDomainView(d), ...(isProfileStale(d) ? { atstoreStale: true } : {}) }))
     };
     
     const response = NextResponse.json(output);

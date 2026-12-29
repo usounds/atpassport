@@ -71,7 +71,6 @@
 .panel { padding: clamp(14px, 3vw, 28px); }
 .domains th { color: light-dark(#52637b, #c9d5e6); font-size: 13px; }
 .domains td:first-child { max-width: 340px; }
-.dateLabel { display: none; }
 
 @media (max-width: 46em) {
   .domains, .domains tbody { display: block; }
@@ -85,7 +84,6 @@
   }
   .domains td { padding: 0; grid-column: 1; }
   .domains td:last-child { grid-column: 2; grid-row: 1; }
-  .dateLabel { display: inline; }
   .panel :global(.mantine-Stepper-stepDescription) { display: none; }
   .panel :global(.mantine-Stepper-stepLabel) { font-size: 13px; }
 }

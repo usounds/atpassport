@@ -39,7 +39,7 @@ describe("atstore lookup", () => {
         uri: "at://did:plc:abc123/fyi.atstore.listing.detail/chronosky",
         name: "Chronosky",
         description: "Schedule Bluesky posts easily.",
-        category: "tools",
+        categorySlugs: ["tools/scheduling"],
         oauthClientId: "https://chronosky.app/oauth-client-metadata.json",
         externalUrl: "https://chronosky.app/",
       },
@@ -82,7 +82,7 @@ describe("atstore lookup", () => {
       uri: "at://did:plc:good/fyi.atstore.listing.detail/y",
       name: "Example App",
       description: "A helpful app for Bluesky.",
-      category: "social",
+      categorySlugs: [],
       oauthClientId: null,
       externalUrl: "https://example.com/app",
     });
@@ -107,6 +107,16 @@ describe("atstore lookup", () => {
       },
     });
     expect(fetchPinnedJson).toHaveBeenNthCalledWith(3, expect.stringContaining(`getListing?uri=${encodeURIComponent(uri)}`), expect.anything());
+  });
+
+  it("caps the number of detail requests for search candidates", async () => {
+    vi.mocked(fetchPinnedJson)
+      .mockResolvedValueOnce({ ok: false, error: "unreachable_url", message: "404" })
+      .mockResolvedValueOnce({ ok: true, data: { listings: Array.from({ length: 10 }, (_, index) => ({ uri: `at://did:plc:example/fyi.atstore.listing.detail/${index}` })) } })
+      .mockResolvedValue({ ok: false, error: "unreachable_url", message: "404" });
+
+    await expect(lookupAtStoreByDomain("example.com")).resolves.toEqual({ found: false, data: null });
+    expect(fetchPinnedJson).toHaveBeenCalledTimes(5);
   });
 
   it("returns found: false safely when at-store is unreachable", async () => {

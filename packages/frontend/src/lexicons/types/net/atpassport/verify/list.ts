@@ -8,16 +8,37 @@ const _domainSchema = /*#__PURE__*/ v.object({
   ),
   appName: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.string()),
   appUrl: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.genericUriString()),
+  atstoreCategorySlugs: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.array(/*#__PURE__*/ v.string()),
+  ),
+  atstoreDescriptionManaged: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.boolean(),
+  ),
+  atstoreLinked: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.boolean()),
+  atstoreOAuthManaged: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.boolean()),
+  atstoreStale: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.boolean()),
   boardingMode: /*#__PURE__*/ v.optional(
-    /*#__PURE__*/ v.string<"postmessage" | "post" | (string & {})>(),
+    /*#__PURE__*/ v.string<"post" | "postmessage" | (string & {})>(),
   ),
   boardingUrl: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.genericUriString()),
   category: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.string<
-      "social" | "blog" | "media" | "tools" | "other" | (string & {})
+      "blog" | "media" | "other" | "social" | "tools" | (string & {})
     >(),
   ),
-  description: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.string()),
+  categorySlugs: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.array(/*#__PURE__*/ v.string()),
+  ),
+  /**
+   * @maxLength 640
+   * @maxGraphemes 160
+   */
+  description: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.constrain(/*#__PURE__*/ v.string(), [
+      /*#__PURE__*/ v.stringLength(0, 640),
+      /*#__PURE__*/ v.stringGraphemes(0, 160),
+    ]),
+  ),
   domain: /*#__PURE__*/ v.actorIdentifierString(),
   isPublic: /*#__PURE__*/ v.boolean(),
   metadataSyncedAt: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.datetimeString()),
@@ -35,7 +56,11 @@ const _domainSchema = /*#__PURE__*/ v.object({
   verifiedAt: /*#__PURE__*/ v.datetimeString(),
 });
 const _mainSchema = /*#__PURE__*/ v.query("net.atpassport.verify.list", {
-  params: /*#__PURE__*/ v.object({}),
+  params: /*#__PURE__*/ v.object({
+    refreshDomain: /*#__PURE__*/ v.optional(
+      /*#__PURE__*/ v.actorIdentifierString(),
+    ),
+  }),
   output: {
     type: "lex",
     get schema() {

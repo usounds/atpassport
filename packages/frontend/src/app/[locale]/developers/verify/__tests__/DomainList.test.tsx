@@ -22,6 +22,7 @@ const sampleDomains: NetAtpassportVerifyList.Domain[] = [
     verifiedAt: '2026-12-01T00:00:00Z',
     privacyPolicyUrl: 'https://alice.example/privacy',
     termsOfServiceUrl: 'https://alice.example/terms',
+    boardingUrl: 'https://alice.bsky.social/callback',
   },
   {
     domain: 'app.example.com',
@@ -65,21 +66,20 @@ describe('DomainList', () => {
 
     expect(screen.getByText('alice.bsky.social')).toBeInTheDocument();
     expect(screen.getByText('app.example.com')).toBeInTheDocument();
-    expect(screen.getByText('method_oauth')).toBeInTheDocument();
-    expect(screen.getByText('method_file')).toBeInTheDocument();
+    expect(screen.getByText('boarding_not_configured')).toBeInTheDocument();
+    expect(screen.getByText('boarding_enabled_badge')).toBeInTheDocument();
 
     // Open menu for first domain and toggle visibility
     await act(async () => {
       fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
     });
-    fireEvent.click(await screen.findByText('make_private'));
+    fireEvent.click(await screen.findByRole('switch', { name: 'list_in_directory' }));
+    expect(onUpdateSettings).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
     expect(onUpdateSettings).toHaveBeenCalledWith('alice.bsky.social', { isPublic: false });
 
-    // Open FedCM settings modal, save failing (stays open), then succeeding (closes)
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
-    });
-    fireEvent.click(await screen.findByText('fedcm_settings'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
 
     const privacyInput = screen.getByLabelText('privacy_policy_url');
@@ -88,7 +88,6 @@ describe('DomainList', () => {
     await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledTimes(2));
     // Only the changed field should be sent to avoid overwriting concurrent updates.
     expect(onUpdateSettings).toHaveBeenNthCalledWith(2, 'alice.bsky.social', {
-      isPublic: true,
       privacyPolicyUrl: 'https://alice.example/p2',
     });
     expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -96,12 +95,16 @@ describe('DomainList', () => {
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
-    // Open menu for second domain and withdraw
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText('settings · app.example.com'));
-    });
-    fireEvent.click(await screen.findByText('cancel_verification'));
-    expect(onWithdraw).toHaveBeenCalledWith('app.example.com');
+    fireEvent.click(screen.getByLabelText('cancel_verification · alice.bsky.social'));
+    await screen.findByText('withdraw_confirm');
+    fireEvent.click(screen.getByRole('button', { name: 'cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(onWithdraw).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText('cancel_verification · app.example.com'));
+    await screen.findByText('withdraw_confirm');
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'cancel_verification' }));
+    expect(onWithdraw).toHaveBeenCalledExactlyOnceWith('app.example.com');
   });
 
   it('sends null only for the cleared field and skips saving when nothing changed', async () => {
@@ -116,27 +119,104 @@ describe('DomainList', () => {
     );
 
     // Save without changing anything -> closes without calling onUpdateSettings
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
-    });
-    fireEvent.click(await screen.findByText('fedcm_settings'));
+    fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(onUpdateSettings).not.toHaveBeenCalled();
 
     // Clear only termsOfServiceUrl -> sends null only for termsOfServiceUrl
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
-    });
-    fireEvent.click(await screen.findByText('fedcm_settings'));
+    fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('terms_of_service_url'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledTimes(1));
     expect(onUpdateSettings).toHaveBeenCalledWith('alice.bsky.social', {
-      isPublic: true,
       termsOfServiceUrl: null,
     });
+  });
+
+  it('uses the linked profile without manual import or duplicate fields', async () => {
+    const domain: NetAtpassportVerifyList.Domain = {
+      ...sampleDomains[0], atstoreLinked: true, atstoreDescriptionManaged: true, atstoreOAuthManaged: true,
+      atstoreCategorySlugs: ['apps/bluesky/moderation'], oauthClientId: 'https://alice.bsky.social/client.json',
+    };
+    render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
+    fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
+    expect(await screen.findByRole('switch', { name: 'atstore_link' })).toBeChecked();
+    expect(screen.queryByText('atstore_load')).not.toBeInTheDocument();
+    expect(screen.queryByText('manual_entry')).not.toBeInTheDocument();
+    for (const field of ['description_label', 'category_label', 'oauth_client_id_label', 'privacy_policy_url', 'terms_of_service_url']) {
+      expect(screen.queryByLabelText(field)).not.toBeInTheDocument();
+    }
+  });
+
+  it('ignores malformed legacy category values while opening boarding settings', async () => {
+    const domain = { ...sampleDomains[0], atstoreLinked: true, atstoreCategorySlugs: [undefined, null, 'apps/bluesky/moderation'] } as unknown as NetAtpassportVerifyList.Domain;
+    const categories = [undefined, null, { slug: 'apps' }, 'apps/bluesky/moderation'] as unknown as string[];
+    render(<DomainList domains={[domain]} categories={categories} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
+    fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(screen.queryByLabelText('category_label')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('description_label')).toBeInTheDocument();
+  });
+
+  it('confirms listing independently of an unconfigured boarding gate', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+    render(<DomainList domains={sampleDomains} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
+    fireEvent.click(screen.getByRole('button', { name: 'list_in_directory' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('app.example.com');
+    expect(screen.queryByLabelText('boarding_url_label')).not.toBeInTheDocument();
+    expect(onUpdateSettings).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'make_public' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('app.example.com', { isPublic: true });
+  });
+
+  it('hides a saved at-store description but allows missing categories to be entered', async () => {
+    const domain = { ...sampleDomains[0], description: 'Imported', atstoreLinked: true, atstoreDescriptionManaged: true, atstoreCategorySlugs: [] };
+    render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
+    fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
+    await screen.findByRole('dialog');
+    expect(screen.queryByLabelText('description_label')).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('category_placeholder')).toBeEnabled();
+  });
+
+  it('keeps saved OAuth fields collapsed when reopening settings', async () => {
+    const domain: NetAtpassportVerifyList.Domain = { ...sampleDomains[0], oauthClientId: 'https://alice.bsky.social/client.json' };
+    render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
+    fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
+    const manual = await screen.findByText('manual_entry');
+    expect(screen.queryByLabelText('oauth_client_id_label')).not.toBeInTheDocument();
+    fireEvent.click(manual);
+    expect(screen.getByLabelText('oauth_client_id_label')).toHaveValue(domain.oauthClientId);
+  });
+
+  it('requires a valid boarding URL before saving and keeps the dialog open', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+    render(<DomainList domains={sampleDomains} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
+    fireEvent.click(screen.getByLabelText('settings · app.example.com'));
+    fireEvent.click(await screen.findByRole('button', { name: 'save' }));
+    expect(screen.getByText('boarding_url_required')).toBeInTheDocument();
+    expect(onUpdateSettings).not.toHaveBeenCalled();
+    const input = screen.getByLabelText('boarding_url_label');
+    fireEvent.change(input, { target: { value: 'https://unrelated.example/callback' } });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    expect(screen.getByText('invalid_boarding_url')).toBeInTheDocument();
+    expect(onUpdateSettings).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: 'https://app.example.com/callback' } });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('app.example.com', { boardingUrl: 'https://app.example.com/callback', boardingMode: 'postmessage' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('disables an existing boarding gate using the explicit disable action', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+    render(<DomainList domains={sampleDomains} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
+    fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
+    fireEvent.click(await screen.findByRole('switch', { name: 'boarding_disable' }));
+    expect(onUpdateSettings).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', { boardingUrl: null, boardingMode: null }));
   });
 });

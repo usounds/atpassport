@@ -6,10 +6,11 @@ import {
   MAX_DESCRIPTION_LENGTH,
   normalizeVerifiedDomainUrl,
   sanitizePlainText,
-  type DomainCategory,
 } from "./oauth-client-metadata-fetch";
+import { isAtStoreCategorySlug } from './atstore-category-types';
 
 const ATSTORE_XRPC_BASE = "https://atstore.fyi/xrpc";
+const MAX_DETAIL_LOOKUPS = 3;
 
 const atStoreListingSchema = z.object({
   uri: z.string().optional(),
@@ -18,6 +19,7 @@ const atStoreListingSchema = z.object({
   description: z.string().optional(),
   externalUrl: z.string().optional(),
   categorySlug: z.union([z.string(), z.array(z.string())]).optional(),
+  categorySlugs: z.array(z.string()).optional(),
   appTags: z.array(z.string()).optional(),
 });
 
@@ -42,7 +44,7 @@ export interface AtStoreLookupData {
   uri: string | null;
   name: string | null;
   description: string | null;
-  category: DomainCategory | null;
+  categorySlugs: string[];
   oauthClientId: string | null;
   externalUrl: string;
 }
@@ -72,25 +74,6 @@ function isExternalUrlAllowed(
   }
 }
 
-function inferCategory(listing: AtStoreListing): DomainCategory | null {
-  const tokens: string[] = [];
-  if (typeof listing.categorySlug === "string") {
-    tokens.push(listing.categorySlug.toLowerCase());
-  } else if (Array.isArray(listing.categorySlug)) {
-    tokens.push(...listing.categorySlug.map((s) => s.toLowerCase()));
-  }
-  if (Array.isArray(listing.appTags)) {
-    tokens.push(...listing.appTags.map((s) => s.toLowerCase()));
-  }
-  const joined = tokens.join(" ");
-  if (!joined) return null;
-  if (/(social|client|community|feed|chat|microblog|forum)/.test(joined)) return "social";
-  if (/(blog|publish|writing|newsletter|longform|reader|note)/.test(joined)) return "blog";
-  if (/(media|photo|image|video|audio|music|podcast|art|gallery)/.test(joined)) return "media";
-  if (/(tool|dev|util|schedul|analytic|monitor|admin|manage|search|client)/.test(joined)) return "tools";
-  return "other";
-}
-
 function extractListingFromGetResponse(data: unknown): AtStoreListing | null {
   const wrapped = atStoreGetListingResponseSchema.safeParse(data);
   if (wrapped.success && wrapped.data.listing) {
@@ -109,6 +92,7 @@ function extractListingFromGetResponse(data: unknown): AtStoreListing | null {
 export async function lookupAtStoreByDomain(
   verifiedDomain: string,
   method: "oauth" | "file" = "oauth",
+  includeOAuth = true,
 ): Promise<AtStoreLookupResult> {
   const lowerDomain = verifiedDomain.trim().toLowerCase();
   const externalUrlParam = encodeURIComponent(`https://${lowerDomain}`);
@@ -141,9 +125,12 @@ export async function lookupAtStoreByDomain(
       const candidates = parsedSearch.success
         ? (parsedSearch.data.listings ?? parsedSearch.data.items ?? [])
         : [];
+      let detailLookups = 0;
       for (const candidate of candidates) {
         let listing = candidate;
         if (!listing.externalUrl && listing.uri?.startsWith("at://")) {
+          if (detailLookups >= MAX_DETAIL_LOOKUPS) continue;
+          detailLookups++;
           const detail = await fetchPinnedJson(
             `${ATSTORE_XRPC_BASE}/fyi.atstore.directory.getListing?uri=${encodeURIComponent(listing.uri)}`,
             { timeoutMs: 5000 },
@@ -174,7 +161,7 @@ export async function lookupAtStoreByDomain(
 
   // 3. Optionally fetch OAuth clientMetadataUrl candidate from getListingAuth
   let oauthClientId: string | null = null;
-  if (uri) {
+  if (uri && includeOAuth) {
     const authRes = await fetchPinnedJson(
       `${ATSTORE_XRPC_BASE}/fyi.atstore.directory.getListingAuth?uri=${encodeURIComponent(uri)}`,
       { timeoutMs: 5000 },
@@ -203,7 +190,7 @@ export async function lookupAtStoreByDomain(
       uri,
       name: name || null,
       description: description || null,
-      category: inferCategory(matchedListing),
+      categorySlugs: [...new Set((matchedListing.categorySlugs?.length ? matchedListing.categorySlugs : [matchedListing.categorySlug].flat()).filter(isAtStoreCategorySlug))],
       oauthClientId,
       externalUrl: matchedExternalUrl,
     },

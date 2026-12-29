@@ -31,6 +31,7 @@ import {
 } from '@/lib/boarding-launcher';
 import styles from './Directory.module.css';
 import type { VerifiedDomain } from '@/lib/security';
+import { categoryPathLabel, getCategorySlugs } from '@/lib/atstore-category-types';
 
 export interface DirectoryHandleOption {
   did: string;
@@ -42,8 +43,6 @@ interface DirectoryClientProps {
   initialDomains: VerifiedDomain[];
   initialHandles: DirectoryHandleOption[];
 }
-
-const CATEGORIES = ['all', 'social', 'blog', 'media', 'tools', 'other'] as const;
 
 export default function DirectoryClient({
   locale,
@@ -67,7 +66,7 @@ export default function DirectoryClient({
   const filteredDomains = useMemo(() => {
     const q = query.trim().toLowerCase();
     return initialDomains.filter((domain) => {
-      if (category !== 'all' && domain.category !== category) {
+      if (category !== 'all' && !getCategorySlugs(domain).some((slug) => slug === category || slug.startsWith(`${category}/`))) {
         return false;
       }
       if (!q) return true;
@@ -80,6 +79,10 @@ export default function DirectoryClient({
   }, [initialDomains, query, category]);
 
   const activeHandle = initialHandles.find((h) => h.did === selectedDid) ?? initialHandles[0] ?? null;
+  const categoryOptions = [...new Set(initialDomains.flatMap(getCategorySlugs))].sort();
+  const displayCategory = (slug: string) => ['social', 'blog', 'media', 'tools', 'other'].includes(slug)
+    ? t(`category_${slug}` as Parameters<typeof t>[0])
+    : categoryPathLabel(slug);
 
   const handleBoard = (domain: VerifiedDomain) => {
     if (!domain.boardingUrl || !activeHandle) return;
@@ -171,10 +174,7 @@ export default function DirectoryClient({
           aria-label={t('category_filter_label')}
           value={category}
           onChange={(value) => setCategory(value || 'all')}
-          data={CATEGORIES.map((value) => ({
-            value,
-            label: t(`category_${value}` as Parameters<typeof t>[0]),
-          }))}
+          data={[{ value: 'all', label: t('category_all') }, ...categoryOptions.map((value) => ({ value, label: displayCategory(value) }))]}
           allowDeselect={false}
           className={styles.categorySelect}
         />
@@ -206,11 +206,13 @@ export default function DirectoryClient({
                   </span>
                 </Group>
 
-                {domain.category && (
+                {getCategorySlugs(domain).length > 0 && (
                   <Group gap={6} mb="xs">
-                    <CustomBadge variant="light" color="blue">
-                      {t(`category_${domain.category}` as Parameters<typeof t>[0])}
-                    </CustomBadge>
+                    {getCategorySlugs(domain).map((slug) => (
+                      <CustomBadge key={slug} variant="light" color="blue">
+                        {displayCategory(slug)}
+                      </CustomBadge>
+                    ))}
                   </Group>
                 )}
 

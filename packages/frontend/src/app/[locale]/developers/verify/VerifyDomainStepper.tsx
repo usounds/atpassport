@@ -1,6 +1,6 @@
 'use client';
 
-import { SimpleGrid, Stepper, Button, Group, TextInput, Text, Stack, Paper, Box, Alert, Code, CopyButton, ActionIcon, Tooltip, Checkbox } from '@mantine/core';
+import { SimpleGrid, Stepper, Button, Group, TextInput, Text, Stack, Paper, Box, Alert, Code, CopyButton, ActionIcon, Tooltip, Switch } from '@mantine/core';
 import { IconCircleCheck, IconFileCheck, IconCopy, IconCheck, IconInfoCircle } from '@tabler/icons-react';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -10,8 +10,8 @@ interface VerifyDomainStepperProps {
   did: string;
   handle?: string;
   isHandleVerified?: boolean;
-  onVerifyOAuth: (isPublic: boolean) => void;
-  onVerifyFile: (domain: string, isPublic: boolean) => void;
+  onVerifyOAuth: (isPublic: boolean, atstoreLinked: boolean) => void;
+  onVerifyFile: (domain: string, isPublic: boolean, atstoreLinked: boolean) => void;
   loading?: boolean;
 }
 
@@ -20,6 +20,7 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
   const [active, setActive] = useState(0);
   const [method, setMethod] = useState<'oauth' | 'file' | null>(null);
   const [domain, setDomain] = useState('');
+  const [atstoreLinked, setAtstoreLinked] = useState(false);
   const [isPublic, setIsPublic] = useState(true);
 
   const nextStep = () => setActive((current) => (current < 2 ? current + 1 : current));
@@ -43,14 +44,15 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
             <SimpleGrid cols={{ base: 1, sm: 2 }}>
               <Paper component="button" type="button" c="var(--mantine-color-text)"
                 withBorder 
-                p="lg" 
+                px="lg"
+                pb="lg"
+                pt={isHandleVerified ? 40 : 'lg'}
                 radius="md" 
                 disabled={isHandleVerified}
                 onClick={() => !isHandleVerified && handleSelectMethod('oauth')}
                 style={{ 
                   cursor: isHandleVerified ? 'not-allowed' : 'pointer', 
                   borderColor: method === 'oauth' ? 'var(--passport-ink)' : undefined,
-                  paddingTop: isHandleVerified ? 40 : undefined,
                   backgroundColor: isHandleVerified ? 'light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6))' : undefined,
                   position: 'relative'
                 }}
@@ -151,9 +153,10 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
               </Box>
             )}
 
-            <Checkbox
+            <Switch role="switch" label={t('atstore_link')} checked={atstoreLinked}
+              onChange={(event) => setAtstoreLinked(event.currentTarget.checked)} />
+            <Switch role="switch"
               label={t('list_in_directory')}
-              description={t('list_in_directory_description')}
               checked={isPublic}
               onChange={(e) => setIsPublic(e.currentTarget.checked)}
             />
@@ -161,7 +164,7 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
             <Group justify="flex-end">
               <Button variant="subtle" onClick={prevStep}>{t('cancel')}</Button>
               <Button 
-                onClick={() => method === 'oauth' ? onVerifyOAuth(isPublic) : onVerifyFile(domain, isPublic)}
+                onClick={() => method === 'oauth' ? onVerifyOAuth(isPublic, atstoreLinked) : onVerifyFile(domain, isPublic, atstoreLinked)}
                 loading={loading}
                 disabled={
                   (method === 'oauth' && (!handle || isHandleVerified)) || 

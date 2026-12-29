@@ -3,9 +3,12 @@ import { POST } from "../route";
 import { getVerifiedDomainFromDb } from "@/lib/security";
 import { lookupAtStoreByDomain } from "@/lib/atstore";
 import { resetRateLimit } from "@/lib/rate-limit";
+import { fetchAndValidateOAuthClientMetadata } from "@/lib/oauth-client-metadata-fetch";
 
 vi.mock("@/lib/security", () => ({ getVerifiedDomainFromDb: vi.fn() }));
 vi.mock("@/lib/atstore", () => ({ lookupAtStoreByDomain: vi.fn() }));
+vi.mock('@/lib/atstore-category-cache', () => ({ cacheAtStoreCategories: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("@/lib/oauth-client-metadata-fetch", () => ({ fetchAndValidateOAuthClientMetadata: vi.fn() }));
 
 describe("POST /api/developers/atstore-lookup", () => {
   beforeEach(() => {
@@ -23,8 +26,18 @@ describe("POST /api/developers/atstore-lookup", () => {
   });
 
   it("returns at-store lookup result for verified domain", async () => {
+    const metadata = {
+      oauthClientId: "https://chronosky.app/oauth-client-metadata.json",
+      appName: "Chronosky",
+      appUrl: "https://chronosky.app/",
+      privacyPolicyUrl: null,
+      termsOfServiceUrl: null,
+      metadataSyncedAt: "2026-01-01T00:00:00Z",
+    };
+    vi.mocked(fetchAndValidateOAuthClientMetadata).mockResolvedValueOnce({ ok: true, metadata });
     vi.mocked(getVerifiedDomainFromDb).mockResolvedValueOnce({
       domain: "chronosky.app",
+      atstoreLinked: true,
       verifiedByDid: "did:plc:dev",
       status: "approved",
       verifiedAt: "2026-01-01T00:00:00Z",
@@ -36,7 +49,7 @@ describe("POST /api/developers/atstore-lookup", () => {
         uri: "at://did:plc:dev/fyi.atstore.listing.detail/chronosky",
         name: "Chronosky",
         description: "Schedule posts",
-        category: "tools",
+        categorySlugs: ["apps/bluesky/scheduling"],
         oauthClientId: "https://chronosky.app/oauth-client-metadata.json",
         externalUrl: "https://chronosky.app/",
       },
@@ -52,6 +65,7 @@ describe("POST /api/developers/atstore-lookup", () => {
       expect.objectContaining({
         success: true,
         found: true,
+        oauthMetadata: metadata,
       }),
     );
   });

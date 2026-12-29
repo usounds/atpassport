@@ -267,6 +267,7 @@ async function handleStubCommand(command: StubCommand) {
         });
       }
     }
+    if (item && input.ReturnValues === 'ALL_NEW') return { Attributes: { ...item } };
     return {};
   }
 

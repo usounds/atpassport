@@ -7,7 +7,7 @@
       "description": "List verified domains for a DID.",
       "parameters": {
         "type": "params",
-        "properties": {}
+        "properties": { "refreshDomain": { "type": "string", "format": "at-identifier" } }
       },
       "output": {
         "encoding": "application/json",
@@ -36,6 +36,7 @@
         "domain": { "type": "string", "format": "at-identifier" },
         "status": { "type": "string", "knownValues": ["approved", "pending", "rejected"] },
         "verifiedAt": { "type": "string", "format": "datetime" },
+        "atstoreLinked": { "type": "boolean" },
         "isPublic": { "type": "boolean" },
         "method": { "type": "string", "knownValues": ["oauth", "file"] },
         "privacyPolicyUrl": { "type": "string", "format": "uri" },
@@ -45,6 +46,11 @@
         "appUrl": { "type": "string", "format": "uri" },
         "description": { "type": "string", "maxLength": 640, "maxGraphemes": 160 },
         "category": { "type": "string", "knownValues": ["social", "blog", "media", "tools", "other"] },
+        "categorySlugs": { "type": "array", "items": { "type": "string" } },
+        "atstoreStale": { "type": "boolean" },
+        "atstoreOAuthManaged": { "type": "boolean" },
+        "atstoreDescriptionManaged": { "type": "boolean" },
+        "atstoreCategorySlugs": { "type": "array", "items": { "type": "string" } },
         "boardingUrl": { "type": "string", "format": "uri" },
         "boardingMode": { "type": "string", "knownValues": ["postmessage", "post"] },
         "metadataSyncedAt": { "type": "string", "format": "datetime" }

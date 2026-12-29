@@ -9,6 +9,8 @@ import {
 import { NetAtpassportVerifyUpdate } from '@/lexicons/index';
 import { isRateLimited } from '@/lib/rate-limit';
 import { domainSchema } from '@/lib/schemas';
+import { isAtStoreCategorySlug } from '@/lib/atstore-category-types';
+import { toVerifiedDomainView } from '@/lib/verified-domain-view';
 import {
   BOARDING_MODES,
   DOMAIN_CATEGORIES,
@@ -41,7 +43,13 @@ export async function POST(request: Request) {
     // 3. Parse input
     const body: NetAtpassportVerifyUpdate.Input = await request.json();
     const domain = body.domain;
-    const isPublic = Boolean(body.isPublic);
+    const isPublic = body.isPublic;
+    if (body.atstoreLinked !== undefined && typeof body.atstoreLinked !== 'boolean') {
+      return NextResponse.json({ success: false, error: 'invalid_request' }, { status: 400 });
+    }
+    if (isPublic !== undefined && typeof isPublic !== 'boolean') {
+      return NextResponse.json({ success: false, error: 'invalid_request' }, { status: 400 });
+    }
 
     if (!domain) {
       const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'Missing domain to update' };
@@ -56,7 +64,7 @@ export async function POST(request: Request) {
     }
 
     // 4. Check ownership in DB
-    const existing = await getVerifiedDomainFromDb(lowerDomain);
+    const existing = await getVerifiedDomainFromDb(lowerDomain, true);
     if (!existing || existing.verifiedByDid !== did) {
       const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'Unauthorized or domain not found' };
       return NextResponse.json(output, { status: 403 });
@@ -66,6 +74,18 @@ export async function POST(request: Request) {
 
     // 5. Build partial metadata patch: omitted fields stay undefined and are untouched by UpdateItem.
     const metadata: VerifiedDomainMetadata = {};
+    if (body.atstoreLinked !== undefined) {
+      metadata.atstoreLinked = body.atstoreLinked;
+      metadata.atstoreProfileCheckedAt = null;
+      metadata.atstoreCategoriesCheckedAt = null;
+      if (!body.atstoreLinked) {
+        // Keep the last visible values as editable local data.
+        if (existing.atstoreCategorySlugs?.length) metadata.categorySlugs = existing.atstoreCategorySlugs;
+        metadata.atstoreCategorySlugs = null;
+        metadata.atstoreDescription = null;
+        metadata.atstoreOAuthClientId = null;
+      }
+    }
 
     const clearingOAuthClientId =
       body.oauthClientId === null || (typeof body.oauthClientId === 'string' && body.oauthClientId.trim() === '');
@@ -137,6 +157,14 @@ export async function POST(request: Request) {
       }
     }
 
+    if (body.categorySlugs !== undefined) {
+      if (body.categorySlugs !== null && (!Array.isArray(body.categorySlugs) || body.categorySlugs.length > 20 || !body.categorySlugs.every(isAtStoreCategorySlug))) {
+        return NextResponse.json({ success: false, error: 'invalid_category' }, { status: 400 });
+      }
+      metadata.categorySlugs = body.categorySlugs === null ? [] : [...new Set(body.categorySlugs)];
+      metadata.category = null;
+    }
+
     if (body.boardingUrl !== undefined) {
       try {
         const normalizedBoardingUrl = normalizeVerifiedDomainUrl(body.boardingUrl, lowerDomain, method, {
@@ -164,12 +192,18 @@ export async function POST(request: Request) {
           const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'invalid_boarding_mode' };
           return NextResponse.json(output, { status: 400 });
         }
+        const effectiveBoardingUrl = metadata.boardingUrl === undefined ? existing.boardingUrl : metadata.boardingUrl;
+        if (!effectiveBoardingUrl) {
+          return NextResponse.json({ success: false, error: 'invalid_boarding_url' }, { status: 400 });
+        }
         metadata.boardingMode = mode as BoardingMode;
       }
     }
 
     try {
-      await updateVerifiedDomainInDb(lowerDomain, did, isPublic, metadata, existing.verifiedAt);
+      const updated = await updateVerifiedDomainInDb(lowerDomain, did, isPublic, metadata, existing.verifiedAt);
+      const output: NetAtpassportVerifyUpdate.Output = { success: true, updatedDomain: toVerifiedDomainView(updated) };
+      return NextResponse.json(output);
     } catch (error) {
       if (error instanceof DomainUpdateConflictError) {
         const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'conflict' };
@@ -178,8 +212,6 @@ export async function POST(request: Request) {
       throw error;
     }
 
-    const output: NetAtpassportVerifyUpdate.Output = { success: true };
-    return NextResponse.json(output);
   } catch (error: unknown) {
     console.error('[xrpc/net.atpassport.verify.update] Error:', error);
     const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'Internal server error' };

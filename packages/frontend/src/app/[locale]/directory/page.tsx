@@ -6,6 +6,7 @@ import { getAssociations } from '@/lib/models';
 import { createPageMetadata } from '@/lib/seo';
 import styles from './Directory.module.css';
 import DirectoryClient from './DirectoryClient';
+import { scheduleAtStoreCategoryRefresh } from '@/lib/atstore-category-cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,7 @@ export default async function DirectoryPage({
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'Directory' });
   const domains = await getPublicVerifiedDomains();
+  scheduleAtStoreCategoryRefresh(domains);
   const uuid = await getSessionUuid();
   const associations = uuid ? await getAssociations(uuid) : [];
   const initialHandles = associations.map((a) => ({ did: a.did, handle: a.handle }));

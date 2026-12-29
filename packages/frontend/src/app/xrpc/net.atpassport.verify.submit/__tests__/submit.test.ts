@@ -34,14 +34,14 @@ describe('XRPC: net.atpassport.verify.submit', () => {
 
     const request = new Request('https://example.com/xrpc/net.atpassport.verify.submit', {
       method: 'POST',
-      body: JSON.stringify({ domain: 'user.test', isPublic: true }),
+      body: JSON.stringify({ domain: 'user.test', isPublic: true, atstoreLinked: true }),
     });
 
     const response = await POST(request);
     const data = await response.json();
 
     expect(data.success).toBe(true);
-    expect(verifyDomainInDb).toHaveBeenCalledWith('user.test', mockDid, true, 'oauth');
+    expect(verifyDomainInDb).toHaveBeenCalledWith('user.test', mockDid, true, 'oauth', { atstoreLinked: true });
   });
 
   it('should fail if domain is missing', async () => {
@@ -84,7 +84,7 @@ describe('XRPC: net.atpassport.verify.submit', () => {
     const data = await response.json();
 
     expect(data.success).toBe(true);
-    expect(verifyDomainInDb).toHaveBeenCalledWith(domain, mockDid, true, 'file');
+    expect(verifyDomainInDb).toHaveBeenCalledWith(domain, mockDid, true, 'file', { atstoreLinked: false });
     expect(fetchVerificationFile).toHaveBeenCalledWith(domain, 'https');
   });
 

@@ -178,10 +178,10 @@ describe('Security Library', () => {
       expect(initial).not.toBeNull();
 
       // Update description and clear boardingUrl/boardingMode; leave oauthClientId/appName/category undefined.
-      const nextVerifiedAt = await updateVerifiedDomainInDb(
+      const savedDomain = await updateVerifiedDomainInDb(
         domain,
         'did:1',
-        true,
+        undefined,
         {
           description: 'Updated',
           boardingUrl: null,
@@ -189,10 +189,13 @@ describe('Security Library', () => {
         },
         initial!.verifiedAt,
       );
-      expect(nextVerifiedAt).not.toBe(initial!.verifiedAt);
+      expect(savedDomain.verifiedAt).not.toBe(initial!.verifiedAt);
+      expect(savedDomain.description).toBe('Updated');
+      expect(savedDomain).not.toHaveProperty('boardingUrl');
 
       const updated = await getVerifiedDomainFromDb(domain);
       expect(updated?.description).toBe('Updated');
+      expect(updated?.isPublic).toBe('true');
       expect(updated?.oauthClientId).toBe('https://partial.com/client.json');
       expect(updated?.appName).toBe('Partial App');
       expect(updated?.category).toBe('tools');

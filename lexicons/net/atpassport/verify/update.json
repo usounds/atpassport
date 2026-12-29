@@ -22,24 +22,27 @@
     },
     "input": {
       "type": "object",
-      "required": ["domain", "isPublic"],
+      "required": ["domain"],
       "nullable": [
         "privacyPolicyUrl",
         "termsOfServiceUrl",
         "oauthClientId",
         "description",
         "category",
+        "categorySlugs",
         "boardingUrl",
         "boardingMode"
       ],
       "properties": {
         "domain": { "type": "string" },
+        "atstoreLinked": { "type": "boolean" },
         "isPublic": { "type": "boolean" },
         "privacyPolicyUrl": { "type": "string" },
         "termsOfServiceUrl": { "type": "string" },
         "oauthClientId": { "type": "string" },
         "description": { "type": "string" },
         "category": { "type": "string" },
+        "categorySlugs": { "type": "array", "items": { "type": "string" } },
         "boardingUrl": { "type": "string" },
         "boardingMode": { "type": "string" },
         "syncMetadata": { "type": "boolean" }
@@ -50,6 +53,7 @@
       "required": ["success"],
       "properties": {
         "success": { "type": "boolean" },
+        "updatedDomain": { "type": "ref", "ref": "net.atpassport.verify.list#domain" },
         "error": { "type": "string" }
       }
     }
