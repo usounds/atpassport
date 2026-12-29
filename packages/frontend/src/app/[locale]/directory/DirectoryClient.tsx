@@ -104,8 +104,8 @@ function resolveLocalizedCardText(domain: VerifiedDomain, locale: string): { tit
     }
   }
   const title = localized?.name || display.appName || domain.domain;
-  const description = localized?.description || localized?.fullDescription ||
-    domain.externalAppInfoDescription || domain.externalAppInfoFullDescription || domain.description || null;
+  const description = localized?.description || domain.externalAppInfoDescription ||
+    localized?.fullDescription || domain.externalAppInfoFullDescription || domain.description || null;
   const fullDescription = localized?.fullDescription || domain.externalAppInfoFullDescription || description;
   return { title, description, fullDescription };
 }

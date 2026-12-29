@@ -66,7 +66,7 @@ describe("tokimeki atmosphere lookup", () => {
           value: {
             url: "https://skyblur.uk/ja",
             name: "Skyblur\u202E",
-            tagline: "伏せ字を使った文章をポストできます。",
+            tagline: "Blueskyへ伏せ字を使った文章をポストできます。",
             description: "1行目  スペース保持\n\n\n2行目\u200E\r\n3行目",
             category: "social",
             icon: {
@@ -94,7 +94,7 @@ describe("tokimeki atmosphere lookup", () => {
       data: {
         uri: "at://did:plc:4sm3vprfyl55ui3yhjd7w4po/tech.tokimeki.atmosphere.service/3mup4qzox3i2o",
         name: "Skyblur",
-        description: "伏せ字を使った文章をポストできます。",
+        description: "Blueskyへ伏せ字を使った文章をポストできます。",
         fullDescription: "1行目  スペース保持\n\n2行目\n3行目",
         localized: {
           en: {

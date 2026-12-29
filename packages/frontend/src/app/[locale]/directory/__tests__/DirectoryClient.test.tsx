@@ -167,6 +167,26 @@ describe('DirectoryClient', () => {
     expect(screen.getByText('Full English spoiler protection details.')).toBeInTheDocument();
   });
 
+  it('uses the TOKIMEKI tagline as the default description even when a localized entry only has full details', () => {
+    const tagline = 'Blueskyへ伏せ字を使った文章をポストできます。';
+    const fullDescription = 'SkyblurはBlueskyへの投稿を伏せ字にして、全文や補足をSkyblur側で表示します。';
+    renderDirectory('ja', [{
+      ...sampleDomains[0],
+      domain: 'skyblur.uk',
+      appInfoSources: ['tokimeki'],
+      externalAppInfoName: 'Skyblur',
+      externalAppInfoDescription: tagline,
+      externalAppInfoFullDescription: fullDescription,
+      externalAppInfoLocalized: { ja: { fullDescription }, en: { description: 'A content warning and spoilers protection tool for Bluesky.' } },
+    }]);
+    expect(screen.getByText(tagline)).toBeVisible();
+    expect(screen.queryByText(fullDescription)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.description_expand }));
+    expect(screen.getByText(fullDescription)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.description_collapse }));
+    expect(screen.getByText(tagline)).toBeVisible();
+  });
+
   it('filters cards by search query including full description and localized text', () => {
     const domains: VerifiedDomain[] = [
       {
