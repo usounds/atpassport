@@ -228,18 +228,16 @@ export default function DirectoryClient({
                     />
                   )}
                   <div className={styles.headerMeta}>
-                    <div className={styles.titleRow}>
-                      <Title order={2} size="h4" className={styles.cardTitle}>
-                        <Anchor
-                          href={appHref}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={styles.titleLink}
-                        >
-                          <span>{title}</span>
-                          <IconExternalLink size={14} className={styles.titleExternalIcon} aria-hidden />
-                        </Anchor>
-                      </Title>
+                    <Title order={2} size="h4" className={styles.cardTitle}>
+                      <Anchor
+                        href={appHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={styles.titleLink}
+                      >
+                        {title}
+                        <IconExternalLink size={14} className={styles.titleExternalIcon} aria-hidden />
+                      </Anchor>
                       {verifiedSources.length > 0 && (
                         <Tooltip
                           withArrow
@@ -262,11 +260,11 @@ export default function DirectoryClient({
                             className={styles.verifiedBadge}
                             aria-label={t('developer_verified_aria', { sources: verifiedSources.join(', ') })}
                           >
-                            <IconShieldCheck size={14} aria-hidden />
+                            <IconShieldCheck size={13} aria-hidden />
                           </button>
                         </Tooltip>
                       )}
-                    </div>
+                    </Title>
                     {showDomainSubtitle && (
                       <Text size="xs" c="dimmed" dir="ltr" className={styles.domainText}>
                         {domain.domain}
