@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clearTokimekiServicesCache, lookupTokimekiAtmosphereByDomain } from "../tokimeki-atmosphere";
+import {
+  checkTokimekiVerification,
+  clearTokimekiServicesCache,
+  lookupTokimekiAtmosphereByDomain,
+} from "../tokimeki-atmosphere";
 import { fetchPinnedJson } from "../verification-fetch";
 
 vi.mock("../verification-fetch", () => ({
@@ -49,6 +53,7 @@ describe("tokimeki atmosphere lookup", () => {
               rkey: "3mup4qzox3i2o",
               host: "skyblur.uk",
               pds: "https://scalycap.us-west.host.bsky.network",
+              verifiedBy: "handle",
               visible: true,
             },
           ],
@@ -101,6 +106,7 @@ describe("tokimeki atmosphere lookup", () => {
         iconUrl: `https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:4sm3vprfyl55ui3yhjd7w4po/${cid}@jpeg`,
         categorySlugs: ["social"],
         externalUrl: "https://skyblur.uk/ja",
+        verifiedByDeveloper: true,
       },
     });
     expect(fetchPinnedJson).toHaveBeenNthCalledWith(
@@ -170,6 +176,42 @@ describe("tokimeki atmosphere lookup", () => {
 
     await lookupTokimekiAtmosphereByDomain("first.example", "oauth");
     await lookupTokimekiAtmosphereByDomain("second.example", "oauth");
+    expect(fetchPinnedJson).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks verification status directly from getServices without fetching PDS records", async () => {
+    vi.mocked(fetchPinnedJson).mockResolvedValueOnce({
+      ok: true,
+      data: {
+        services: [
+          {
+            did: "did:plc:verified",
+            rkey: "v1",
+            host: "skyblur.uk",
+            pds: "https://pds.example",
+            verifiedBy: "handle",
+            visible: true,
+          },
+          {
+            did: "did:plc:unverified",
+            rkey: "u1",
+            host: "unverified.example",
+            pds: "https://pds.example",
+            verifiedBy: null,
+            visible: true,
+          },
+        ],
+      },
+    });
+
+    await expect(checkTokimekiVerification("skyblur.uk", "oauth")).resolves.toEqual({
+      checked: true,
+      verified: true,
+    });
+    await expect(checkTokimekiVerification("unverified.example", "oauth")).resolves.toEqual({
+      checked: true,
+      verified: false,
+    });
     expect(fetchPinnedJson).toHaveBeenCalledTimes(1);
   });
 });

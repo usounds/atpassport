@@ -136,36 +136,43 @@ describe('DomainList', () => {
     });
   });
 
-  it.each([true, false])('changes only at-store linkage from %s without requiring a boarding URL', async (linked) => {
+  it.each([
+    ['atstore', 'manual', 'app_info_source_manual'],
+    ['manual', 'atstore', 'at-store'],
+    ['manual', 'tokimeki', 'TOKIMEKI Atmosphere'],
+  ] as const)('changes only appInfoSource from %s to %s without requiring a boarding URL', async (fromSource, toSource, radioLabel) => {
     onUpdateSettings.mockResolvedValueOnce(true);
-    const domain = { ...sampleDomains[1], atstoreLinked: linked, atstoreDescriptionManaged: linked, description: 'Current' };
+    const domain: NetAtpassportVerifyList.Domain = {
+      ...sampleDomains[1],
+      appInfoSource: fromSource,
+      atstoreDescriptionManaged: fromSource !== 'manual',
+      description: 'Current',
+    };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
     fireEvent.click(screen.getByLabelText('settings · app.example.com'));
-    const toggle = await screen.findByRole('switch', { name: 'atstore_link' });
+    const targetOption = await screen.findByRole('radio', { name: radioLabel });
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ found: true }));
-    fireEvent.click(toggle);
-    if (linked) expect(fetchSpy).not.toHaveBeenCalled();
-    else await waitFor(() => expect(toggle).toBeChecked());
+    fireEvent.click(targetOption);
+    if (toSource === 'manual') expect(fetchSpy).not.toHaveBeenCalled();
+    else await waitFor(() => expect(targetOption).toBeChecked());
     fetchSpy.mockRestore();
-    if (linked) expect(screen.getByLabelText('description_label')).toHaveValue('Current');
+    if (toSource === 'manual') expect(screen.getByLabelText('description_label')).toHaveValue('Current');
     expect(onUpdateSettings).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
-    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('app.example.com', { atstoreLinked: !linked }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('app.example.com', { appInfoSource: toSource }));
   });
 
-  it.each([[200, 'atstore_not_found'], [503, 'atstore_lookup_failed']] as const)(
-    'leaves the switch off after lookup status %s', async (status, error) => {
+  it.each([[200, 'app_info_not_found'], [503, 'app_info_lookup_failed']] as const)(
+    'leaves the source on manual after lookup status %s', async (status, error) => {
       const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ found: false }, { status }));
       try {
         render(<DomainList domains={sampleDomains} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
         fireEvent.click(screen.getByLabelText('settings · app.example.com'));
-        const toggle = await screen.findByRole('switch', { name: 'atstore_link' });
-        fireEvent.click(toggle);
-        expect(toggle).toHaveAttribute('aria-busy', 'true');
+        const tokimekiOption = await screen.findByRole('radio', { name: 'TOKIMEKI Atmosphere' });
+        fireEvent.click(tokimekiOption);
         expect(screen.getByRole('button', { name: 'save' })).toBeDisabled();
         await screen.findByText(error);
-        expect(toggle).not.toBeChecked();
-        expect(toggle).toBeEnabled();
+        expect(screen.getByRole('radio', { name: 'app_info_source_manual' })).toBeChecked();
         expect(screen.getByRole('button', { name: 'save' })).toBeEnabled();
         expect(onUpdateSettings).not.toHaveBeenCalled();
       } finally {
@@ -174,14 +181,14 @@ describe('DomainList', () => {
     },
   );
 
-  it('uses the linked profile without manual import or duplicate fields', async () => {
+  it('uses the linked at-store profile without manual import or duplicate fields', async () => {
     const domain: NetAtpassportVerifyList.Domain = {
-      ...sampleDomains[0], atstoreLinked: true, atstoreDescriptionManaged: true, atstoreOAuthManaged: true,
+      ...sampleDomains[0], appInfoSource: 'atstore', atstoreDescriptionManaged: true, atstoreOAuthManaged: true,
       atstoreCategorySlugs: ['apps/bluesky/moderation'], oauthClientId: 'https://alice.bsky.social/client.json',
     };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
     fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
-    expect(await screen.findByRole('switch', { name: 'atstore_link' })).toBeChecked();
+    expect(await screen.findByRole('radio', { name: 'at-store' })).toBeChecked();
     expect(screen.queryByText('atstore_load')).not.toBeInTheDocument();
     expect(screen.queryByText('manual_entry')).not.toBeInTheDocument();
     for (const field of ['description_label', 'category_label', 'oauth_client_id_label', 'privacy_policy_url', 'terms_of_service_url']) {
@@ -190,7 +197,7 @@ describe('DomainList', () => {
   });
 
   it('ignores malformed legacy category values while opening boarding settings', async () => {
-    const domain = { ...sampleDomains[0], atstoreLinked: true, atstoreCategorySlugs: [undefined, null, 'apps/bluesky/moderation'] } as unknown as NetAtpassportVerifyList.Domain;
+    const domain = { ...sampleDomains[0], appInfoSource: 'atstore', atstoreCategorySlugs: [undefined, null, 'apps/bluesky/moderation'] } as unknown as NetAtpassportVerifyList.Domain;
     const categories = [undefined, null, { slug: 'apps' }, 'apps/bluesky/moderation'] as unknown as string[];
     render(<DomainList domains={[domain]} categories={categories} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
     fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
@@ -212,7 +219,7 @@ describe('DomainList', () => {
   });
 
   it('hides a saved at-store description but allows missing categories to be entered', async () => {
-    const domain = { ...sampleDomains[0], description: 'Imported', atstoreLinked: true, atstoreDescriptionManaged: true, atstoreCategorySlugs: [] };
+    const domain: NetAtpassportVerifyList.Domain = { ...sampleDomains[0], description: 'Imported', appInfoSource: 'atstore', atstoreDescriptionManaged: true, atstoreCategorySlugs: [] };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
     fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
     await screen.findByRole('dialog');

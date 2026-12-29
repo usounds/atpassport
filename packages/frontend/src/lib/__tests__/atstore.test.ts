@@ -1,12 +1,20 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { lookupAtStoreByDomain } from "../atstore";
+import {
+  lookupAppInfoBySource,
+  lookupAtStoreByDomain,
+  lookupExternalDeveloperVerifications,
+} from "../atstore";
 import { fetchPinnedJson } from "../verification-fetch";
-import { lookupTokimekiAtmosphereByDomain } from "../tokimeki-atmosphere";
+import {
+  checkTokimekiVerification,
+  lookupTokimekiAtmosphereByDomain,
+} from "../tokimeki-atmosphere";
 
 vi.mock("../verification-fetch", () => ({
   fetchPinnedJson: vi.fn(),
 }));
 vi.mock("../tokimeki-atmosphere", () => ({
+  checkTokimekiVerification: vi.fn(),
   lookupTokimekiAtmosphereByDomain: vi.fn(),
 }));
 
@@ -14,6 +22,7 @@ describe("atstore lookup", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(lookupTokimekiAtmosphereByDomain).mockResolvedValue({ found: false, data: null });
+    vi.mocked(checkTokimekiVerification).mockResolvedValue({ checked: true, verified: false });
   });
 
   it("loads listing via getListing and OAuth clientMetadataUrl via getListingAuth", async () => {
@@ -58,6 +67,7 @@ describe("atstore lookup", () => {
         externalUrl: "https://chronosky.app/",
       },
     });
+    expect(lookupTokimekiAtmosphereByDomain).not.toHaveBeenCalled();
   });
 
   it("falls back to searchListings, rejects mismatched externalUrl host, and drops non-cdn.bsky.app iconUrl", async () => {
@@ -120,71 +130,7 @@ describe("atstore lookup", () => {
     });
   });
 
-  it("merges Tokimeki Atmosphere over at-store and synthesizes English localized entry when Tokimeki default is Japanese", async () => {
-    vi.mocked(fetchPinnedJson)
-      .mockResolvedValueOnce({
-        ok: true,
-        data: {
-          isStoreManaged: false,
-          listing: {
-            uri: "at://did:plc:abc123/fyi.atstore.listing.detail/skyblur",
-            name: "Skyblur",
-            tagline: "Post spoiler-protected content.",
-            description: "Full English description from at-store.",
-            iconUrl: "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:abc123/atstore@png",
-            externalUrl: "https://skyblur.uk/",
-            categorySlugs: ["apps/bluesky/moderation"],
-          },
-        },
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        data: {
-          clientMetadataUrl: "https://skyblur.uk/oauth-client-metadata.json",
-        },
-      });
-    vi.mocked(lookupTokimekiAtmosphereByDomain).mockResolvedValueOnce({
-      found: true,
-      data: {
-        uri: "at://did:plc:abc123/tech.tokimeki.atmosphere.service/rkey1",
-        name: "Skyblur",
-        description: "伏せ字をポストできます。",
-        fullDescription: "SkyblurはBlueskyの投稿を伏せ字にします。",
-        iconUrl: "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:abc123/tokimeki@jpeg",
-        localized: null,
-        categorySlugs: ["social"],
-        externalUrl: "https://skyblur.uk/ja",
-      },
-    });
-
-    const result = await lookupAtStoreByDomain("skyblur.uk", "oauth");
-    expect(result).toEqual({
-      found: true,
-      data: {
-        uri: "at://did:plc:abc123/fyi.atstore.listing.detail/skyblur",
-        name: "Skyblur",
-        description: "伏せ字をポストできます。",
-        fullDescription: "SkyblurはBlueskyの投稿を伏せ字にします。",
-        iconUrl: "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:abc123/tokimeki@jpeg",
-        localized: {
-          en: {
-            name: "Skyblur",
-            description: "Post spoiler-protected content.",
-            fullDescription: "Full English description from at-store.",
-          },
-        },
-        publishedByDeveloper: true,
-        categorySlugs: ["apps/bluesky/moderation"],
-        oauthClientId: "https://skyblur.uk/oauth-client-metadata.json",
-        externalUrl: "https://skyblur.uk/",
-      },
-    });
-  });
-
-  it("succeeds when only Tokimeki Atmosphere has a matching listing", async () => {
-    vi.mocked(fetchPinnedJson)
-      .mockResolvedValueOnce({ ok: false, error: "unreachable_url", message: "404" })
-      .mockResolvedValueOnce({ ok: true, data: { listings: [] } });
+  it("queries only TOKIMEKI Atmosphere when lookupAppInfoBySource('tokimeki') is called", async () => {
     vi.mocked(lookupTokimekiAtmosphereByDomain).mockResolvedValueOnce({
       found: true,
       data: {
@@ -196,10 +142,12 @@ describe("atstore lookup", () => {
         localized: { en: { name: "Toki App", description: "Short EN" } },
         categorySlugs: ["tools"],
         externalUrl: "https://toki.example/",
+        verifiedByDeveloper: true,
       },
     });
 
-    const result = await lookupAtStoreByDomain("toki.example", "oauth");
+    const result = await lookupAppInfoBySource("tokimeki", "toki.example", "oauth", false);
+    expect(fetchPinnedJson).not.toHaveBeenCalled();
     expect(result.found).toBe(true);
     expect(result.data).toMatchObject({
       name: "Toki App",
@@ -210,6 +158,29 @@ describe("atstore lookup", () => {
       oauthClientId: null,
       externalUrl: "https://toki.example/",
     });
+  });
+
+  it("returns independent developer verification flags from both at-store and TOKIMEKI Atmosphere", async () => {
+    vi.mocked(fetchPinnedJson).mockResolvedValueOnce({
+      ok: true,
+      data: {
+        isStoreManaged: false,
+        listing: {
+          uri: "at://did:plc:abc123/fyi.atstore.listing.detail/skyblur",
+          name: "Skyblur",
+          externalUrl: "https://skyblur.uk/",
+        },
+      },
+    });
+    vi.mocked(checkTokimekiVerification).mockResolvedValueOnce({
+      checked: true,
+      verified: true,
+    });
+
+    const verifications = await lookupExternalDeveloperVerifications("skyblur.uk", "oauth");
+    expect(verifications.atstore).toBe(true);
+    expect(verifications.tokimeki).toBe(true);
+    expect(verifications.atStoreResult.found).toBe(true);
   });
 
   it("resolves search results without externalUrl using the listing detail response", async () => {
@@ -243,15 +214,10 @@ describe("atstore lookup", () => {
     expect(fetchPinnedJson).toHaveBeenCalledTimes(5);
   });
 
-  it("returns found: false safely when both catalogs are unreachable", async () => {
+  it("returns found: false with unavailable when at-store is unreachable", async () => {
     vi.mocked(fetchPinnedJson)
       .mockResolvedValueOnce({ ok: false, error: "connection_failed", message: "timeout" })
       .mockResolvedValueOnce({ ok: false, error: "connection_failed", message: "timeout" });
-    vi.mocked(lookupTokimekiAtmosphereByDomain).mockResolvedValueOnce({
-      found: false,
-      unavailable: true,
-      data: null,
-    });
 
     await expect(lookupAtStoreByDomain("example.com", "oauth")).resolves.toEqual({
       found: false,

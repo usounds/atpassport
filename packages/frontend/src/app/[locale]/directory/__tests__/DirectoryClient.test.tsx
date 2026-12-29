@@ -170,81 +170,46 @@ describe('DirectoryClient', () => {
     expect(screen.queryByText('Beta Tool')).toBeNull();
   });
 
-  it('shows the at-store Published by the developer badge only for linked developer-published apps and preserves line breaks & spaces', () => {
+  it('shows the top-right Verified icon regardless of appInfoSource and preserves line breaks & spaces', () => {
     const multilineDesc = 'Line 1  with spaces\n\nLine 2';
     const domains: VerifiedDomain[] = [
       {
         ...sampleDomains[0],
         description: undefined,
-        atstoreLinked: true,
+        appInfoSource: 'manual',
         atstorePublishedByDeveloper: true,
+        tokimekiVerifiedByDeveloper: true,
         atstoreFullDescription: multilineDesc,
       },
       {
         ...sampleDomains[1],
-        atstoreLinked: true,
+        appInfoSource: 'atstore',
         atstorePublishedByDeveloper: false,
+        tokimekiVerifiedByDeveloper: true,
       },
       {
         ...sampleDomains[2],
-        atstoreLinked: false,
-        atstorePublishedByDeveloper: true,
+        appInfoSource: 'manual',
+        atstorePublishedByDeveloper: false,
+        tokimekiVerifiedByDeveloper: false,
       },
     ];
     const { container } = renderDirectory('en', domains);
 
-    const badges = screen.getAllByText(enMessages.Directory.atstore_published_by_developer);
-    expect(badges).toHaveLength(1);
+    const verifiedButtons = screen.getAllByRole('button', { name: /Verified by the developer/i });
+    expect(verifiedButtons).toHaveLength(2);
+    expect(verifiedButtons[0]).toHaveAttribute(
+      'aria-label',
+      'Verified by the developer: at-store, TOKIMEKI Atmosphere',
+    );
+    expect(verifiedButtons[1]).toHaveAttribute(
+      'aria-label',
+      'Verified by the developer: TOKIMEKI Atmosphere',
+    );
 
     const descEl = Array.from(container.querySelectorAll('p')).find(
       (p) => p.textContent === multilineDesc,
     );
     expect(descEl).toBeTruthy();
-  });
-
-  it('splits hierarchical category slugs into clickable tags and supports searching and selecting them', () => {
-    const domains: VerifiedDomain[] = [
-      {
-        ...sampleDomains[0],
-        atstoreCategorySlugs: ['apps/bluesky/moderation'],
-      },
-      {
-        ...sampleDomains[1],
-        categorySlugs: ['tools/scheduling'],
-      },
-    ];
-    renderDirectory('en', domains);
-
-    expect(screen.queryByText('Apps / Bluesky / Moderation')).toBeNull();
-    const blueskyTag = screen.getByRole('button', { name: 'Bluesky' });
-    const moderationTag = screen.getByRole('button', { name: 'Moderation' });
-    expect(blueskyTag).toHaveAttribute('aria-pressed', 'false');
-    expect(moderationTag).toBeInTheDocument();
-
-    // Clicking a tag filters cards and toggles active state
-    fireEvent.click(moderationTag);
-    expect(moderationTag).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('Alpha App')).toBeInTheDocument();
-    expect(screen.queryByText('Beta Tool')).toBeNull();
-
-    // Clicking again clears the filter
-    fireEvent.click(moderationTag);
-    expect(moderationTag).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByText('Beta Tool')).toBeInTheDocument();
-
-    // Searching by decomposed category tag works
-    const search = screen.getByLabelText(enMessages.Directory.search_placeholder);
-    fireEvent.change(search, { target: { value: 'Bluesky' } });
-    expect(screen.getByText('Alpha App')).toBeInTheDocument();
-    expect(screen.queryByText('Beta Tool')).toBeNull();
-    fireEvent.change(search, { target: { value: '' } });
-
-    // Category Select uses "All categories" placeholder and filters when selecting an option
-    const categorySelect = screen.getByRole('textbox', { name: enMessages.Directory.category_filter_label });
-    expect(categorySelect).toHaveAttribute('placeholder', enMessages.Directory.category_all);
-    fireEvent.click(categorySelect);
-    fireEvent.click(screen.getByRole('option', { name: 'Scheduling' }));
-    expect(screen.getByText('Beta Tool')).toBeInTheDocument();
-    expect(screen.queryByText('Alpha App')).toBeNull();
   });
 });

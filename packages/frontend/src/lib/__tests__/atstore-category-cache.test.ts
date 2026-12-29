@@ -1,98 +1,112 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { after } from 'next/server';
-import { lookupAtStoreByDomain } from '../atstore';
+import {
+  lookupAppInfoBySource,
+  lookupExternalDeveloperVerifications,
+} from '../atstore';
 import type { VerifiedDomain } from '../security';
 import { db } from '../db';
 import { scheduleAtStoreCategoryRefresh } from '../atstore-category-cache';
 
 vi.mock('next/server', () => ({ after: vi.fn() }));
-vi.mock('../atstore', () => ({ lookupAtStoreByDomain: vi.fn() }));
+vi.mock('../atstore', () => ({
+  lookupAppInfoBySource: vi.fn(),
+  lookupExternalDeveloperVerifications: vi.fn(),
+}));
 vi.mock('../db', () => ({ db: { send: vi.fn() }, VERIFIED_DOMAINS_TABLE_NAME: 'verified-domains' }));
 
-const domain: VerifiedDomain = { atstoreLinked: true,
-  domain: 'skyblur.uk', verifiedByDid: 'did:plc:dev', status: 'approved',
-  verifiedAt: '2026-12-29T00:00:00Z', method: 'oauth',
+const domain: VerifiedDomain = {
+  appInfoSource: 'atstore',
+  domain: 'skyblur.uk',
+  verifiedByDid: 'did:plc:dev',
+  status: 'approved',
+  verifiedAt: '2026-12-29T00:00:00Z',
+  method: 'oauth',
 };
 
-describe('at-store category cache', () => {
+describe('at-store category & verification cache', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('does not contact at-store after unlinking', async () => {
-    scheduleAtStoreCategoryRefresh([{ ...domain, atstoreLinked: false, atstoreCategorySlugs: ['tools'] }]);
-    expect(after).not.toHaveBeenCalled();
-  });
-
-  it('does not fetch fresh categories when rich fields are already populated', () => {
+  it('refreshes external verifications even when appInfoSource is manual without overwriting manual fields', async () => {
+    vi.mocked(lookupExternalDeveloperVerifications).mockResolvedValueOnce({
+      atstore: true,
+      tokimeki: true,
+      atStoreResult: { found: false, data: null },
+    });
     scheduleAtStoreCategoryRefresh([{
       ...domain,
-      atstoreCategoriesCheckedAt: Date.now(),
-      atstoreIconUrl: null,
-      atstoreFullDescription: null,
-      atstoreLocalized: null,
-      atstorePublishedByDeveloper: null,
-    }]);
-    expect(after).not.toHaveBeenCalled();
-    expect(lookupAtStoreByDomain).not.toHaveBeenCalled();
-  });
-
-  it('refreshes fresh domains missing icon, full description, localized, or publishedByDeveloper metadata', async () => {
-    const iconUrl = 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:dev/icon@jpeg';
-    const localized = { en: { name: 'Skyblur', description: 'Spoiler guard' } };
-    vi.mocked(lookupAtStoreByDomain).mockResolvedValueOnce({ found: true, data: {
-      uri: null, name: 'Skyblur', description: 'Short', fullDescription: 'Full details',
-      iconUrl, localized, publishedByDeveloper: true, externalUrl: 'https://skyblur.uk/',
-      categorySlugs: ['apps/bluesky/moderation'], oauthClientId: null,
-    } });
-    scheduleAtStoreCategoryRefresh([{
-      ...domain,
-      atstoreCategoriesCheckedAt: Date.now(),
-      atstoreIconUrl: null,
-      atstoreFullDescription: null,
-      atstoreLocalized: null,
+      appInfoSource: 'manual',
+      description: 'Manual description',
+      categorySlugs: ['tools'],
     }]);
     const callback = vi.mocked(after).mock.calls[0][0] as () => Promise<void>;
     await callback();
+    expect(lookupAppInfoBySource).not.toHaveBeenCalled();
+    expect(lookupExternalDeveloperVerifications).toHaveBeenCalledExactlyOnceWith('skyblur.uk', 'oauth');
+    expect(db.send).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({
+      Key: { domain: domain.domain },
+      UpdateExpression: 'SET #verCheckedAt = :verCheckedAt, #publishedByDev = :publishedByDev, #tokimekiVerified = :tokimekiVerified',
+      ExpressionAttributeValues: expect.objectContaining({
+        ':publishedByDev': true,
+        ':tokimekiVerified': true,
+      }),
+    }) }));
+  });
+
+  it('does not fetch when both app info and external verifications are fresh', () => {
+    scheduleAtStoreCategoryRefresh([{
+      ...domain,
+      atstoreCategoriesCheckedAt: Date.now(),
+      externalVerificationsCheckedAt: Date.now(),
+      atstoreIconUrl: null,
+      atstoreFullDescription: null,
+      atstoreLocalized: null,
+      atstorePublishedByDeveloper: false,
+      tokimekiVerifiedByDeveloper: false,
+    }]);
+    expect(after).not.toHaveBeenCalled();
+    expect(lookupExternalDeveloperVerifications).not.toHaveBeenCalled();
+  });
+
+  it('refreshes TOKIMEKI app info independently from external verifications', async () => {
+    const iconUrl = 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:dev/icon@jpeg';
+    const localized = { en: { name: 'Skyblur', description: 'Spoiler guard' } };
+    vi.mocked(lookupExternalDeveloperVerifications).mockResolvedValueOnce({
+      atstore: false,
+      tokimeki: true,
+      atStoreResult: { found: false, data: null },
+    });
+    vi.mocked(lookupAppInfoBySource).mockResolvedValueOnce({
+      found: true,
+      data: {
+        uri: null, name: 'Skyblur', description: 'Short', fullDescription: 'Full details',
+        iconUrl, localized, publishedByDeveloper: null, externalUrl: 'https://skyblur.uk/',
+        categorySlugs: ['social'], oauthClientId: null,
+      },
+    });
+    scheduleAtStoreCategoryRefresh([{ ...domain, appInfoSource: 'tokimeki' }]);
+    const callback = vi.mocked(after).mock.calls[0][0] as () => Promise<void>;
+    await callback();
+    expect(lookupAppInfoBySource).toHaveBeenCalledExactlyOnceWith('tokimeki', 'skyblur.uk', 'oauth', false);
     expect(db.send).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({
       Key: { domain: domain.domain },
       ExpressionAttributeValues: expect.objectContaining({
-        ':slugs': ['apps/bluesky/moderation'],
+        ':slugs': ['social'],
         ':iconUrl': iconUrl,
         ':fullDesc': 'Full details',
         ':localized': localized,
-        ':publishedByDev': true,
-        ':desc': 'Short',
-        ':atstoreDesc': 'Short',
+        ':publishedByDev': false,
+        ':tokimekiVerified': true,
       }),
     }) }));
   });
 
-  it('refreshes only registered domains and preserves the native slugs', async () => {
-    vi.mocked(lookupAtStoreByDomain).mockResolvedValueOnce({ found: true, data: {
-      uri: null, name: 'Skyblur', description: null, fullDescription: null,
-      iconUrl: null, localized: null, publishedByDeveloper: null, externalUrl: 'https://skyblur.uk/',
-      categorySlugs: ['apps/bluesky/moderation'], oauthClientId: null,
-    } });
-    scheduleAtStoreCategoryRefresh([domain]);
-    expect(lookupAtStoreByDomain).not.toHaveBeenCalled();
-    const callback = vi.mocked(after).mock.calls[0][0] as () => Promise<void>;
-    await callback();
-    expect(lookupAtStoreByDomain).toHaveBeenCalledExactlyOnceWith('skyblur.uk', 'oauth', false);
-    expect(db.send).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({
-      Key: { domain: domain.domain },
-      UpdateExpression: 'SET #checkedAt = :checkedAt, #slugs = :slugs, #iconUrl = :iconUrl, #fullDesc = :fullDesc, #localized = :localized, #publishedByDev = :publishedByDev',
-      ExpressionAttributeValues: expect.objectContaining({
-        ':slugs': ['apps/bluesky/moderation'],
-        ':iconUrl': null,
-        ':fullDesc': null,
-        ':localized': null,
-        ':publishedByDev': null,
-        ':checkedAt': expect.any(Number),
-      }),
-    }) }));
-  });
-
-  it('keeps the cached slugs and icon when the lookup fails', async () => {
-    vi.mocked(lookupAtStoreByDomain).mockResolvedValueOnce({ found: false, unavailable: true, data: null });
+  it('keeps cached verification flags when external lookups are unavailable', async () => {
+    vi.mocked(lookupExternalDeveloperVerifications).mockResolvedValueOnce({
+      atstore: undefined,
+      tokimeki: undefined,
+      atStoreResult: { found: false, unavailable: true, data: null },
+    });
     scheduleAtStoreCategoryRefresh([{
       ...domain,
       atstoreCategorySlugs: ['apps/bluesky/moderation'],
@@ -100,12 +114,13 @@ describe('at-store category cache', () => {
       atstoreFullDescription: 'Existing',
       atstoreLocalized: null,
       atstorePublishedByDeveloper: true,
+      tokimekiVerifiedByDeveloper: true,
     }]);
     const callback = vi.mocked(after).mock.calls[0][0] as () => Promise<void>;
     await callback();
     expect(db.send).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({
       Key: { domain: domain.domain },
-      UpdateExpression: 'SET #checkedAt = :checkedAt',
+      UpdateExpression: 'SET #checkedAt = :checkedAt, #verCheckedAt = :verCheckedAt',
     }) }));
   });
 });

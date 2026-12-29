@@ -3,11 +3,11 @@ import { refreshProfile } from '../atstore-profile';
 import type { VerifiedDomain } from '../security';
 
 const { lookup, metadata, send } = vi.hoisted(() => ({ lookup: vi.fn(), metadata: vi.fn(), send: vi.fn() }));
-vi.mock('../atstore', () => ({ lookupAtStoreByDomain: lookup }));
+vi.mock('../atstore', () => ({ lookupAppInfoBySource: lookup }));
 vi.mock('../oauth-client-metadata-fetch', () => ({ fetchAndValidateOAuthClientMetadata: metadata }));
 vi.mock('../db', () => ({ db: { send }, VERIFIED_DOMAINS_TABLE_NAME: 'domains' }));
 
-const domain: VerifiedDomain = { atstoreLinked: true, domain: 'app.example', verifiedByDid: 'did:plc:dev', verifiedAt: 'v1', status: 'approved' };
+const domain: VerifiedDomain = { appInfoSource: 'atstore', domain: 'app.example', verifiedByDid: 'did:plc:dev', verifiedAt: 'v1', status: 'approved' };
 const oauthClientId = 'https://app.example/client.json';
 const iconUrl = 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:dev/icon@jpeg';
 const localized = { en: { name: 'App', description: 'Fresh EN' } };
@@ -29,8 +29,8 @@ describe('at-store profile refresh', () => {
     send.mockResolvedValue({ Attributes: { ...domain, appName: 'App' } });
   });
 
-  it('does not contact at-store after unlinking', async () => {
-    await refreshProfile({ ...domain, atstoreLinked: false, atstoreCategorySlugs: ['tools'] });
+  it('does not fetch app info when appInfoSource is manual', async () => {
+    await refreshProfile({ ...domain, appInfoSource: 'manual', atstoreCategorySlugs: ['tools'] });
     expect(lookup).not.toHaveBeenCalled();
   });
 

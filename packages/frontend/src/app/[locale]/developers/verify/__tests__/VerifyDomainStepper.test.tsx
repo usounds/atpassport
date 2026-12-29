@@ -51,7 +51,7 @@ describe('VerifyDomainStepper', () => {
     expect(screen.getByText('oauth_verify_intro')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
-    expect(onVerifyOAuth).toHaveBeenCalledWith(true, false);
+    expect(onVerifyOAuth).toHaveBeenCalledWith(true, 'manual');
 
     fireEvent.click(screen.getByRole('button', { name: 'cancel' }));
     expect(screen.getByRole('button', { name: /method_file/i })).toBeInTheDocument();
@@ -77,14 +77,14 @@ describe('VerifyDomainStepper', () => {
 
     fireEvent.change(screen.getByLabelText(/domain_to_verify/i), { target: { value: 'app.example' } });
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ found: true }));
-    fireEvent.click(screen.getByRole('switch', { name: 'atstore_link' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'TOKIMEKI Atmosphere' }));
     expect(verifyBtn).toBeDisabled();
-    await waitFor(() => expect(screen.getByRole('switch', { name: 'atstore_link' })).toBeChecked());
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'TOKIMEKI Atmosphere' })).toBeChecked());
     fetchSpy.mockRestore();
     fireEvent.click(screen.getByRole('switch', { name: /list_in_directory/i }));
     expect(verifyBtn).toBeEnabled();
     fireEvent.click(verifyBtn);
 
-    expect(onVerifyFile).toHaveBeenCalledWith('app.example', false, true);
+    expect(onVerifyFile).toHaveBeenCalledWith('app.example', false, 'tokimeki');
   });
 });

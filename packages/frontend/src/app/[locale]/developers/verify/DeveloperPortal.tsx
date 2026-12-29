@@ -518,6 +518,13 @@ export function DeveloperPortal({
           const translated = (errorKey === 'app_info_not_found' || errorKey === 'app_info_lookup_failed')
             ? t(errorKey as 'app_info_not_found' | 'app_info_lookup_failed', { source: label })
             : t(errorKey as Parameters<typeof t>[0]);
+          if (translated && translated !== errorKey) {
+            displayMessage = translated;
+          } else {
+            if (errorKey === 'verification_mismatch') displayMessage = t('verification_mismatch');
+            else if (errorKey === 'unreachable_url') displayMessage = t('unreachable_url');
+            else if (errorKey === 'connection_failed') displayMessage = t('connection_failed');
+          }
         } catch {
           if (errorKey === 'verification_mismatch') displayMessage = t('verification_mismatch');
           else if (errorKey === 'unreachable_url') displayMessage = t('unreachable_url');

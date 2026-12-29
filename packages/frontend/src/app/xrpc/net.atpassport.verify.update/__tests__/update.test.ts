@@ -36,19 +36,20 @@ describe('XRPC: net.atpassport.verify.update', () => {
     vi.mocked(updateVerifiedDomainInDb).mockResolvedValue({ domain, verifiedByDid: mockDid, status: 'approved', verifiedAt: '2026-12-29T00:00:00.000Z', method: 'oauth', isPublic: 'true' });
   });
 
-  it('unlinks the selected domain while preserving the visible categories', async () => {
+  it('switches appInfoSource to manual while preserving visible categories and external verifications', async () => {
     vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
     vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
       domain, verifiedByDid: mockDid, status: 'approved', verifiedAt: 'v1',
-      atstoreLinked: true, atstoreCategorySlugs: ['tools'], atstoreDescription: 'Current',
+      appInfoSource: 'atstore', atstoreCategorySlugs: ['tools'], atstoreDescription: 'Current',
+      atstorePublishedByDeveloper: true, tokimekiVerifiedByDeveloper: true,
     });
     const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
-      method: 'POST', body: JSON.stringify({ domain, atstoreLinked: false }),
+      method: 'POST', body: JSON.stringify({ domain, appInfoSource: 'manual' }),
     }));
     expect(response.status).toBe(200);
     expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(domain, mockDid, undefined, {
-      atstoreLinked: false, categorySlugs: ['tools'], atstoreCategorySlugs: null, atstoreDescription: null,
-      atstoreFullDescription: null, atstoreIconUrl: null, atstoreLocalized: null, atstorePublishedByDeveloper: null,
+      appInfoSource: 'manual', categorySlugs: ['tools'], atstoreCategorySlugs: null, atstoreDescription: null,
+      atstoreFullDescription: null, atstoreIconUrl: null, atstoreLocalized: null,
       atstoreOAuthClientId: null, atstoreProfileCheckedAt: null, atstoreCategoriesCheckedAt: null,
     }, 'v1');
   });
