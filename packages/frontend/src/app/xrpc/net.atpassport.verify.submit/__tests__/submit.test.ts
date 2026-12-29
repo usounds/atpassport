@@ -25,7 +25,7 @@ describe('XRPC: net.atpassport.verify.submit', () => {
     });
   });
 
-  it('should verify domain via OAuth (domain matches handle)', async () => {
+  it.each(['user.test', 'preview.user.test'])('should verify %s via OAuth', async (domain) => {
     vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
     vi.mocked(resolveIdentity).mockResolvedValue({
       did: mockDid,
@@ -35,14 +35,14 @@ describe('XRPC: net.atpassport.verify.submit', () => {
 
     const request = new Request('https://example.com/xrpc/net.atpassport.verify.submit', {
       method: 'POST',
-      body: JSON.stringify({ domain: 'user.test', isPublic: true, appInfoSources: ['atstore', 'tokimeki'] }),
+      body: JSON.stringify({ domain, isPublic: true, appInfoSources: ['atstore', 'tokimeki'] }),
     });
 
     const response = await POST(request);
     const data = await response.json();
 
     expect(data.success).toBe(true);
-    expect(verifyDomainInDb).toHaveBeenCalledWith('user.test', mockDid, true, 'oauth', { appInfoSources: ['atstore', 'tokimeki'] });
+    expect(verifyDomainInDb).toHaveBeenCalledWith(domain, mockDid, true, 'oauth', { appInfoSources: ['atstore', 'tokimeki'] });
   });
 
   it('should fail if domain is missing', async () => {

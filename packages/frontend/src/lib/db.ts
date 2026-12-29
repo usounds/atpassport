@@ -84,6 +84,16 @@ if (
       boardingUrl: "http://127.0.0.1:4199/spa-callback",
     },
     {
+      domain: "express-rp.example",
+      verifiedByDid: "did:plc:e2eowner",
+      verifiedAt: "2026-12-01T00:00:00.000Z",
+      method: "oauth",
+      status: "approved",
+      isPublic: "true",
+      appName: "Express Boarding App",
+      boardingUrl: "https://express-rp.example/callback",
+    },
+    {
       domain: "legacy-rp.example",
       verifiedByDid: "did:plc:e2eowner",
       verifiedAt: "2026-12-01T00:00:00.000Z",

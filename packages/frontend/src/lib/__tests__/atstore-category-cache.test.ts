@@ -61,6 +61,31 @@ describe('at-store category & verification cache', () => {
     }) }));
   });
 
+  it('backfills verified external metadata for a legacy domain without a saved source preference', async () => {
+    vi.mocked(lookupExternalDeveloperVerifications).mockResolvedValueOnce({
+      atstore: true, tokimeki: false,
+      atStoreResult: { found: true, data: {
+        uri: null, name: 'Skyblur', description: 'Spoiler protection',
+        fullDescription: 'Full description', externalUrl: 'https://skyblur.uk/',
+        categorySlugs: ['apps/bluesky/moderation'], oauthClientId: null,
+        publishedByDeveloper: true,
+      } },
+    });
+    scheduleAtStoreCategoryRefresh([{
+      ...domain, appInfoSources: undefined,
+      atstorePublishedByDeveloper: true, tokimekiVerifiedByDeveloper: false,
+      externalVerificationsCheckedAt: Date.now(),
+    }]);
+    const callback = vi.mocked(after).mock.calls[0][0] as () => Promise<void>;
+    await callback();
+    expect(db.send).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({
+      ExpressionAttributeValues: expect.objectContaining({
+        ':appInfoSources': ['atstore'], ':externalAppInfoName': 'Skyblur',
+        ':externalAppInfoDesc': 'Spoiler protection', ':fullDesc': 'Full description',
+      }),
+    }) }));
+  });
+
   it('does not fetch when both app info and external verifications are fresh', () => {
     scheduleAtStoreCategoryRefresh([{
       ...domain,
@@ -151,7 +176,7 @@ describe('at-store category & verification cache', () => {
     await callback();
     expect(db.send).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({
       Key: { domain: domain.domain },
-      UpdateExpression: 'SET #checkedAt = :checkedAt, #sourcesKey = :sourcesKey, #verCheckedAt = :verCheckedAt',
+      UpdateExpression: 'SET #verCheckedAt = :verCheckedAt',
     }) }));
   });
 });

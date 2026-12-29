@@ -16,7 +16,7 @@ async function registerHandleViaUi(
   handle: string,
   first = true,
 ) {
-  await page.goto('/ja/handles', { waitUntil: 'networkidle' });
+  await page.goto('/ja/handles');
   if (first) {
     const handleInput = page.getByPlaceholder('example.bsky.social');
     await expect(handleInput).toBeVisible({ timeout: 10000 });
@@ -245,6 +245,27 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
       callback: RP_ORIGIN + '/callback', atpstate: 'e2e-state', login_hint: 'unknown.example',
     }));
     await expect(page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ })).toBeVisible();
+  });
+
+  test('Express Pass automatically starts direct login for the selected handle', async ({ page }) => {
+    await registerHandleViaUi(page, 'bsky.app', true);
+    await page.getByRole('button', { name: 'ハンドルを追加', exact: true }).click();
+    await page.getByPlaceholder('example.bsky.social').fill('jay.bsky.social');
+    await page.getByRole('button', { name: '追加する', exact: true }).click();
+    await expect(page.locator('.picker-item').getByText('@jay.bsky.social', { exact: true })).toBeVisible();
+    const express = page.getByRole('switch', { name: 'エクスプレスパス' });
+    await page.getByText('エクスプレスパス', { exact: true }).click();
+    const target = page.getByLabel('対象ハンドル');
+    await expect(target).toBeVisible();
+    await target.click();
+    await page.getByRole('option', { name: '@jay.bsky.social' }).click();
+    await page.reload();
+    await expect(express).toBeChecked();
+    await expect(target).toHaveValue('@jay.bsky.social');
+    await page.route('https://express-rp.example/callback?**', route => route.fulfill({ body: 'Direct login started' }));
+    await page.goto('/ja/authentication?boarding=express-rp.example');
+    await page.waitForURL('https://express-rp.example/callback?**', { timeout: 15000 });
+    expect(new URL(page.url()).searchParams.get('login_hint')).toBe('jay.bsky.social');
   });
 
   test('supports Developer Portal settings with sign-in initiation URL only', async ({ page }) => {

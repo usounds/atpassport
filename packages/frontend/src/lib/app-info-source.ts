@@ -28,11 +28,24 @@ export function normalizeAppInfoSources(value: unknown): AppInfoSource[] {
   return external.length > 0 ? external : ['manual'];
 }
 
-export function getAppInfoSources(domain: { appInfoSources?: readonly string[] | null }): AppInfoSource[] {
-  return normalizeAppInfoSources(domain.appInfoSources);
+interface AppInfoSourceSelection {
+  appInfoSources?: readonly string[] | null;
+  atstorePublishedByDeveloper?: boolean | null;
+  tokimekiVerifiedByDeveloper?: boolean | null;
 }
 
-export function getExternalAppInfoSources(domain: { appInfoSources?: readonly string[] | null }): ExternalAppInfoSource[] {
+export function getAppInfoSources(domain: AppInfoSourceSelection): AppInfoSource[] {
+  if (domain.appInfoSources !== undefined && domain.appInfoSources !== null) {
+    return normalizeAppInfoSources(domain.appInfoSources);
+  }
+  // Older verified domains have no saved source preference.
+  const sources: ExternalAppInfoSource[] = [];
+  if (domain.atstorePublishedByDeveloper === true) sources.push('atstore');
+  if (domain.tokimekiVerifiedByDeveloper === true) sources.push('tokimeki');
+  return sources.length ? sources : ['manual'];
+}
+
+export function getExternalAppInfoSources(domain: AppInfoSourceSelection): ExternalAppInfoSource[] {
   return getAppInfoSources(domain).filter(isExternalAppInfoSource);
 }
 

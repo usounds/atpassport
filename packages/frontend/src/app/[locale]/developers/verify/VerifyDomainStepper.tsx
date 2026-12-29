@@ -10,18 +10,18 @@ import { SimpleGrid, Stepper, Button, Group, TextInput, Text, Stack, Paper, Box,
 import { IconCircleCheck, IconFileCheck, IconCopy, IconCheck, IconInfoCircle } from '@tabler/icons-react';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { CustomBadge } from '@/components/CustomBadge';
+import { domainSchema } from '@/lib/schemas';
 
 interface VerifyDomainStepperProps {
   did: string;
   handle?: string;
-  isHandleVerified?: boolean;
-  onVerifyOAuth: (isPublic: boolean, appInfoSources: AppInfoSource[]) => void;
+  registeredDomains?: string[];
+  onVerifyOAuth: (domain: string, isPublic: boolean, appInfoSources: AppInfoSource[]) => void;
   onVerifyFile: (domain: string, isPublic: boolean, appInfoSources: AppInfoSource[]) => void;
   loading?: boolean;
 }
 
-export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAuth, onVerifyFile, loading }: VerifyDomainStepperProps) {
+export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVerifyOAuth, onVerifyFile, loading }: VerifyDomainStepperProps) {
   const t = useTranslations('Developers');
   const [active, setActive] = useState(0);
   const [method, setMethod] = useState<'oauth' | 'file' | null>(null);
@@ -44,11 +44,18 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
   const handleSelectMethod = (m: 'oauth' | 'file') => {
     resetSources();
     setMethod(m);
-    if (m === 'oauth' && handle) {
-      setDomain(handle);
-    }
+    setDomain(m === 'oauth' ? handle ?? '' : '');
     nextStep();
   };
+
+  const normalizedDomain = domain.trim().toLowerCase();
+  const normalizedHandle = handle?.toLowerCase();
+  const isOwnDomain = !!normalizedHandle &&
+    (normalizedDomain === normalizedHandle || normalizedDomain.endsWith('.' + normalizedHandle));
+  const alreadyVerified = registeredDomains.some(item => item.toLowerCase() === normalizedDomain);
+  const validDomain = domainSchema.safeParse(normalizedDomain).success && normalizedDomain.length <= 253;
+  const oauthDomainError = alreadyVerified ? t('already_verified_message') :
+    normalizedDomain && (!validDomain || !isOwnDomain) ? t('invalid_domain_format') : undefined;
 
   const verificationString = `atpassport-verification: ${did}`;
 
@@ -62,29 +69,19 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
                 withBorder 
                 px="lg"
                 pb="lg"
-                pt={isHandleVerified ? 40 : 'lg'}
+                pt="lg"
                 radius="md" 
-                disabled={isHandleVerified}
-                onClick={() => !isHandleVerified && handleSelectMethod('oauth')}
+                disabled={!handle}
+                onClick={() => handleSelectMethod('oauth')}
                 style={{ 
-                  cursor: isHandleVerified ? 'not-allowed' : 'pointer', 
+                  cursor: !handle ? 'not-allowed' : 'pointer',
                   borderColor: method === 'oauth' ? 'var(--passport-ink)' : undefined,
-                  backgroundColor: isHandleVerified ? 'light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6))' : undefined,
                   position: 'relative'
                 }}
               >
-                {isHandleVerified && (
-                  <CustomBadge 
-                    variant="filled" 
-                    color="green" 
-                    style={{ position: 'absolute', top: 10, right: 10 }}
-                  >
-                    {t('already_verified_badge')}
-                  </CustomBadge>
-                )}
                 <Stack align="center" gap="sm">
-                  <IconCircleCheck size={32} color={isHandleVerified ? 'var(--mantine-color-gray-5)' : 'var(--passport-ink)'} />
-                  <Text fw={600} c={isHandleVerified ? 'dimmed' : undefined}>{t('method_oauth')}</Text>
+                  <IconCircleCheck size={32} color={!handle ? 'var(--mantine-color-gray-5)' : 'var(--passport-ink)'} />
+                  <Text fw={600} c={!handle ? 'dimmed' : undefined}>{t('method_oauth')}</Text>
                   <Text size="xs" c="dimmed" ta="center">{t('oauth_description')}</Text>
                 </Stack>
               </Paper>
@@ -154,19 +151,14 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
                 </Box>
               </>
             ) : (
-              <Box>
-                <Text size="sm" mb="md">
-                  {t.rich('oauth_verify_intro', { 
-                    handle: handle || '', 
-                    strong: (chunks) => <strong>{chunks}</strong> 
-                  })}
-                </Text>
-                {isHandleVerified && (
-                  <Text size="xs" c="green" fw={500} mb="md">
-                    {t('already_verified_message')}
-                  </Text>
-                )}
-              </Box>
+              <TextInput
+                label={t('domain_to_verify')}
+                description={t('oauth_verify_intro', { handle: handle || '' })}
+                value={domain}
+                onChange={(event) => { resetSources(); setDomain(event.currentTarget.value); }}
+                error={oauthDomainError}
+                required
+              />
             )}
 
             <Switch role="switch"
@@ -181,11 +173,11 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
             {isPublic && (
               <AppInfoSourceSelector
                 key={method + ':' + domain}
-                domain={domain}
+                domain={normalizedDomain}
                 method={method ?? 'file'}
                 externalEnabled={externalEnabled}
                 selectedSources={selectedSources}
-                disabled={loading}
+                disabled={loading || (method === 'oauth' && (!isOwnDomain || !validDomain || alreadyVerified))}
                 validationError={sourceError}
                 onExternalEnabledChange={(enabled) => {
                   setExternalEnabled(enabled);
@@ -209,12 +201,12 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
                   }
                   const appInfoSources: AppInfoSource[] =
                     isPublic && externalEnabled ? normalizeAppInfoSources(selectedSources) : ['manual'];
-                  if (method === 'oauth') onVerifyOAuth(isPublic, appInfoSources);
+                  if (method === 'oauth') onVerifyOAuth(normalizedDomain, isPublic, appInfoSources);
                   else onVerifyFile(domain, isPublic, appInfoSources);
                 }}
                 loading={loading}
                 disabled={
-                  checkingSource || (method === 'oauth' && (!handle || isHandleVerified)) ||
+                  checkingSource || (method === 'oauth' && (!isOwnDomain || !validDomain || alreadyVerified)) ||
                   (method === 'file' && !domain.trim())
                 }
                 leftSection={<IconCircleCheck size={16} />}

@@ -17,6 +17,8 @@ export function resolveDomainDisplay(
   domain: Pick<
     VerifiedDomain,
     | 'appInfoSources'
+    | 'atstorePublishedByDeveloper'
+    | 'tokimekiVerifiedByDeveloper'
     | 'appName'
     | 'appUrl'
     | 'privacyPolicyUrl'

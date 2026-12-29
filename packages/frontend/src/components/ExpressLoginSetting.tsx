@@ -45,7 +45,7 @@ export function ExpressLoginSetting({
   const resolvedInitialTargetDid =
     initialTargetDid && handles.some((item) => item.did === initialTargetDid)
       ? initialTargetDid
-      : (handles[0]?.did ?? null);
+      : (handles.length === 1 ? handles[0].did : null);
 
   const [enabled, setEnabled] = useState(initialEnabled);
   const [prevInitialEnabled, setPrevInitialEnabled] = useState(initialEnabled);
@@ -74,7 +74,7 @@ export function ExpressLoginSetting({
   const effectiveTargetDid =
     targetDid && handles.some((item) => item.did === targetDid)
       ? targetDid
-      : (handles[0]?.did ?? null);
+      : (handles.length === 1 ? handles[0].did : null);
 
   const persistSettings = async (next: ExpressSettingsState) => {
     setEnabled(next.enabled);
@@ -117,7 +117,7 @@ export function ExpressLoginSetting({
   const handleToggle = (nextEnabled: boolean) => {
     void persistSettings({
       enabled: nextEnabled,
-      targetDid: effectiveTargetDid,
+      targetDid: effectiveTargetDid ?? handles[0]?.did ?? null,
       delay,
     });
   };
@@ -176,6 +176,7 @@ export function ExpressLoginSetting({
                 radius="md"
                 allowDeselect={false}
                 checkIconPosition="right"
+                placeholder={t('express_target_label')}
                 value={effectiveTargetDid}
                 onChange={handleTargetChange}
                 className={styles.expressSelect}

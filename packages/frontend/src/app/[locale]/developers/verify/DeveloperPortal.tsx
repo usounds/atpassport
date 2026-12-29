@@ -376,7 +376,7 @@ export function DeveloperPortal({
     }
   }, [handleLogin, locale]);
 
-  const handleVerifyOAuth = useCallback(async (isPublic: boolean, appInfoSources: AppInfoSource[]) => {
+  const handleVerifyOAuth = useCallback(async (domain: string, isPublic: boolean, appInfoSources: AppInfoSource[]) => {
     if (!session) return;
     setActionLoading(true);
     const id = notifications.show({ title: t('processing'), message: '', loading: true, autoClose: false, withCloseButton: false });
@@ -393,7 +393,7 @@ export function DeveloperPortal({
       }
 
       const input: NetAtpassportVerifySubmit.Input = { 
-        domain: profile?.handle || '',
+        domain,
         isPublic,
         appInfoSources,
       };
@@ -404,8 +404,8 @@ export function DeveloperPortal({
       }
 
       await fetchData(session, { skipProfile: true });
-      notifications.update({ id, title: t('success_title'), message: t('success_message', { domain: profile?.handle || '' }), color: 'green', loading: false, autoClose: true, withCloseButton: true });
-      setSelectedDomainName(profile?.handle || null);
+      notifications.update({ id, title: t('success_title'), message: t('success_message', { domain }), color: 'green', loading: false, autoClose: true, withCloseButton: true });
+      setSelectedDomainName(domain);
       setIsAdding(false);
     } catch (error: unknown) {
       console.error('[Verify Proxy] Error:', error);
@@ -892,7 +892,7 @@ export function DeveloperPortal({
               key={isAdding ? 'active-add' : 'inactive-add'}
               did={session.info.sub}
               handle={profile?.handle || undefined}
-              isHandleVerified={domains.some(d => d.domain === profile?.handle)}
+              registeredDomains={domains.map(d => d.domain)}
               onVerifyOAuth={handleVerifyOAuth}
               onVerifyFile={handleVerifyFile}
               loading={actionLoading}

@@ -64,9 +64,9 @@ test.describe('Developer Portal E2E', () => {
       await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
       await page.getByRole('button', { name: '新規アプリ登録' }).click();
       const card = page.getByRole('button', { name: /ハンドルのドメインで検証/ });
-      await expect(card).toBeDisabled();
+      await expect(card).toBeEnabled();
       await expect(card).toHaveCSS('color-scheme', theme);
-      await expect(card).toHaveCSS('background-color', theme === 'light' ? 'rgb(248, 249, 250)' : 'rgb(46, 46, 46)');
+
     });
   }
 
@@ -142,6 +142,28 @@ test.describe('Developer Portal E2E', () => {
     // Newly verified domain is selected automatically and visible in the sidebar
     await expect(page.getByRole('button', { name: /^e2e-test\.com/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'e2e-test.com' })).toBeVisible();
+  });
+
+  test('registers a subdomain using the verified parent handle', async ({ page }) => {
+    let submitted: unknown;
+    await page.route('**/xrpc/net.atpassport.verify.submit', async route => {
+      submitted = route.request().postDataJSON();
+      await route.fulfill({ json: { success: true } });
+    });
+    await page.goto('/ja/developers/verify');
+    await page.getByRole('button', { name: 'ハンドルを直接入力する' }).click();
+    await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
+    await page.getByRole('button', { name: '新規アプリ登録' }).click();
+    await page.getByRole('button', { name: /ハンドルのドメインで検証/ }).click();
+    const input = page.getByLabel('確認するドメイン');
+    const verify = page.getByRole('button', { name: '今すぐ検証する', exact: true });
+    await expect(verify).toBeDisabled();
+    await input.fill('eviltest.bsky.social');
+    await expect(verify).toBeDisabled();
+    await input.fill('preview.test.bsky.social');
+    await expect(verify).toBeEnabled();
+    await verify.click();
+    await expect.poll(() => submitted).toMatchObject({ domain: 'preview.test.bsky.social' });
   });
 
   test('checks both external metadata sources and allows unlinking before registration', async ({ page }) => {

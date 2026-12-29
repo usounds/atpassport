@@ -115,6 +115,18 @@ describe('ExpressLoginSetting', () => {
     });
   });
 
+  it('allows choosing the first handle when no target was saved', async () => {
+    vi.mocked(actions.updateExpressLoginAction).mockResolvedValue(true);
+    render(<ExpressLoginSetting initialEnabled handles={twoHandles} />);
+    const input = screen.getByLabelText('Target handle');
+    expect(input).toHaveValue('');
+    fireEvent.click(input);
+    fireEvent.click(await screen.findByRole('option', { name: '@one.bsky.social', hidden: true }));
+    await waitFor(() => expect(actions.updateExpressLoginAction).toHaveBeenCalledWith({
+      enabled: true, targetDid: 'did:plc:one', delay: 'normal',
+    }));
+  });
+
   it('rolls back state and notifies when the action fails', async () => {
     vi.mocked(actions.updateExpressLoginAction).mockResolvedValue(false);
 

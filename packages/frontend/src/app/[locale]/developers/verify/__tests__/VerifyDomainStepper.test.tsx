@@ -27,8 +27,8 @@ describe('VerifyDomainStepper', () => {
     const props = { did: 'did:plc:alice', handle: 'alice.bsky.social', onVerifyOAuth, onVerifyFile };
     const spy = vi.spyOn(console, 'error');
     try {
-      const { rerender } = render(<VerifyDomainStepper {...props} isHandleVerified />);
-      rerender(<VerifyDomainStepper {...props} isHandleVerified={false} />);
+      const { rerender } = render(<VerifyDomainStepper {...props} registeredDomains={["alice.bsky.social"]} />);
+      rerender(<VerifyDomainStepper {...props} registeredDomains={[]} />);
       expect(screen.getByRole('button', { name: /method_oauth/i })).toBeEnabled();
       expect(spy.mock.calls.flat().join(' ')).not.toContain('conflicting property');
     } finally {
@@ -41,7 +41,7 @@ describe('VerifyDomainStepper', () => {
       <VerifyDomainStepper
         did="did:plc:alice"
         handle="alice.bsky.social"
-        isHandleVerified={false}
+        registeredDomains={[]}
         onVerifyOAuth={onVerifyOAuth}
         onVerifyFile={onVerifyFile}
       />,
@@ -51,24 +51,34 @@ describe('VerifyDomainStepper', () => {
     expect(screen.getByText('oauth_verify_intro')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
-    expect(onVerifyOAuth).toHaveBeenCalledWith(true, ['manual']);
+    expect(onVerifyOAuth).toHaveBeenCalledWith('alice.bsky.social', true, ['manual']);
 
     fireEvent.click(screen.getByRole('button', { name: 'cancel' }));
     expect(screen.getByRole('button', { name: /method_file/i })).toBeInTheDocument();
   });
 
-  it('disables OAuth when already verified and supports file verification flow', async () => {
+  it('allows subdomains when the parent is verified and supports file verification flow', async () => {
     render(
       <VerifyDomainStepper
         did="did:plc:alice"
         handle="alice.bsky.social"
-        isHandleVerified={true}
+        registeredDomains={["alice.bsky.social"]}
         onVerifyOAuth={onVerifyOAuth}
         onVerifyFile={onVerifyFile}
       />,
     );
 
-    expect(screen.getByRole('button', { name: /method_oauth/i })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /method_oauth/i }));
+    const domain = screen.getByLabelText(/domain_to_verify/i);
+    const verify = screen.getByRole('button', { name: 'verify_now' });
+    expect(verify).toBeDisabled();
+    fireEvent.change(domain, { target: { value: 'fakealice.bsky.social' } });
+    expect(verify).toBeDisabled();
+    fireEvent.change(domain, { target: { value: 'preview.alice.bsky.social' } });
+    expect(verify).toBeEnabled();
+    fireEvent.click(verify);
+    expect(onVerifyOAuth).toHaveBeenCalledWith('preview.alice.bsky.social', true, ['manual']);
+    fireEvent.click(screen.getByRole('button', { name: 'cancel' }));
     fireEvent.click(screen.getByRole('button', { name: /method_file/i }));
 
     expect(screen.getByText('atpassport-verification: did:plc:alice')).toBeInTheDocument();
