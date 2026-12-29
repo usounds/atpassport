@@ -336,6 +336,7 @@
     "terms_of_service": "Nutzungsbedingungen",
     "privacy_policy": "Datenschutzerklärung",
     "open_app": "App öffnen",
+    "atstore_published_by_developer": "Vom Entwickler auf at-store veröffentlicht",
     "boarding_error_title": "Anmeldung konnte nicht gestartet werden",
     "boarding_popup_blocked": "Pop-up wurde blockiert. Bitte erlaube Pop-ups und versuche es erneut.",
     "boarding_timeout": "Zeitüberschreitung beim Warten auf die App.",

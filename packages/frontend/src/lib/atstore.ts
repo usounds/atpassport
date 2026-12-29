@@ -7,6 +7,7 @@ import {
   MAX_FULL_DESCRIPTION_LENGTH,
   normalizeAtStoreIconUrl,
   normalizeVerifiedDomainUrl,
+  sanitizeMultilineText,
   sanitizePlainText,
 } from "./oauth-client-metadata-fetch";
 import { isAtStoreCategorySlug } from './atstore-category-types';
@@ -35,6 +36,7 @@ const atStoreGetListingResponseSchema = z.object({
   listing: atStoreListingSchema.optional(),
   externalUrl: z.string().optional(),
   sourceFullDescription: z.string().optional(),
+  isStoreManaged: z.boolean().optional(),
 }).passthrough();
 
 const atStoreSearchResponseSchema = z.object({
@@ -47,7 +49,7 @@ const atStoreAuthResponseSchema = z.object({
   authMethod: z.string().optional(),
 }).passthrough();
 
-type AtStoreListing = z.infer<typeof atStoreListingSchema>;
+type AtStoreListing = z.infer<typeof atStoreListingSchema> & { isStoreManaged?: boolean };
 
 export interface AtStoreLookupData {
   uri: string | null;
@@ -56,6 +58,7 @@ export interface AtStoreLookupData {
   fullDescription: string | null;
   iconUrl: string | null;
   localized: Record<string, LocalizedAppMetadata> | null;
+  publishedByDeveloper: boolean | null;
   categorySlugs: string[];
   oauthClientId: string | null;
   externalUrl: string;
@@ -94,6 +97,7 @@ function extractListingFromGetResponse(data: unknown): AtStoreListing | null {
       ...wrapped.data.listing,
       description: wrapped.data.listing.description ?? wrapped.data.sourceFullDescription,
       externalUrl: wrapped.data.externalUrl ?? wrapped.data.listing.externalUrl,
+      ...(typeof wrapped.data.isStoreManaged === "boolean" ? { isStoreManaged: wrapped.data.isStoreManaged } : {}),
     };
   }
   const direct = atStoreListingSchema.safeParse(data);
@@ -173,14 +177,38 @@ async function lookupAtStoreOnly(
     return { found: false, data: null, ...(unavailable ? { unavailable: true } : {}) };
   }
 
+  // If matched via searchListings without fetching detail, resolve isStoreManaged (and sourceFullDescription) once.
+  if (matchedListing.isStoreManaged === undefined && matchedListing.uri?.startsWith("at://")) {
+    const detailRes = await fetchPinnedJson(
+      `${ATSTORE_XRPC_BASE}/fyi.atstore.directory.getListing?uri=${encodeURIComponent(matchedListing.uri)}`,
+      { timeoutMs: 5000 },
+    );
+    if (detailRes.ok) {
+      const resolved = extractListingFromGetResponse(detailRes.data);
+      if (resolved) {
+        matchedListing = {
+          ...matchedListing,
+          ...resolved,
+          description: resolved.description ?? matchedListing.description,
+        };
+      }
+    }
+  }
+
   const rawTagline = matchedListing.tagline?.trim() || "";
   const rawFullDesc = matchedListing.description?.trim() || "";
   const rawDesc = rawTagline || rawFullDesc;
-  const description = rawDesc ? sanitizePlainText(rawDesc, MAX_DESCRIPTION_LENGTH) || null : null;
-  const fullDescription = rawFullDesc ? sanitizePlainText(rawFullDesc, MAX_FULL_DESCRIPTION_LENGTH) || null : null;
+  const description = rawDesc ? sanitizeMultilineText(rawDesc, MAX_DESCRIPTION_LENGTH) || null : null;
+  const fullDescription = rawFullDesc ? sanitizeMultilineText(rawFullDesc, MAX_FULL_DESCRIPTION_LENGTH) || null : null;
   const iconUrl = normalizeAtStoreIconUrl(matchedListing.iconUrl);
   const name = matchedListing.name ? sanitizePlainText(matchedListing.name, MAX_APP_NAME_LENGTH) : null;
   const uri = matchedListing.uri && matchedListing.uri.startsWith("at://") ? matchedListing.uri : null;
+  const publishedByDeveloper =
+    matchedListing.isStoreManaged === false
+      ? true
+      : matchedListing.isStoreManaged === true
+        ? false
+        : null;
 
   // 3. Optionally fetch OAuth clientMetadataUrl candidate from getListingAuth
   let oauthClientId: string | null = null;
@@ -216,6 +244,7 @@ async function lookupAtStoreOnly(
       fullDescription,
       iconUrl,
       localized: null,
+      publishedByDeveloper,
       categorySlugs: [...new Set((matchedListing.categorySlugs?.length ? matchedListing.categorySlugs : [matchedListing.categorySlug].flat()).filter(isAtStoreCategorySlug))],
       oauthClientId,
       externalUrl: matchedExternalUrl,
@@ -277,6 +306,7 @@ export async function lookupAtStoreByDomain(
       fullDescription: tokimeki?.fullDescription ?? atStore?.fullDescription ?? null,
       iconUrl: tokimeki?.iconUrl ?? atStore?.iconUrl ?? null,
       localized,
+      publishedByDeveloper: atStore?.publishedByDeveloper ?? null,
       categorySlugs,
       oauthClientId: atStore?.oauthClientId ?? null,
       externalUrl: (atStore?.externalUrl ?? tokimeki?.externalUrl)!,

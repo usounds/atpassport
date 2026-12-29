@@ -96,6 +96,7 @@
 .description {
   color: light-dark(#3b4f6e, #cbd5e1);
   line-height: 1.55;
+  white-space: pre-wrap;
 }
 
 .legalLinks {

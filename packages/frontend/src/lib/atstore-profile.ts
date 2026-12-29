@@ -14,7 +14,8 @@ export function isProfileStale(domain: VerifiedDomain) {
     (Date.now() - (domain.atstoreProfileCheckedAt ?? 0) >= TTL ||
       domain.atstoreIconUrl === undefined ||
       domain.atstoreFullDescription === undefined ||
-      domain.atstoreLocalized === undefined)
+      domain.atstoreLocalized === undefined ||
+      domain.atstorePublishedByDeveloper === undefined)
   );
 }
 
@@ -41,6 +42,7 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
     patch.atstoreIconUrl = data.iconUrl ?? null;
     patch.atstoreFullDescription = data.fullDescription ?? null;
     patch.atstoreLocalized = data.localized ?? null;
+    patch.atstorePublishedByDeveloper = data.publishedByDeveloper ?? null;
     if (data.description && (!domain.description || domain.description === domain.atstoreDescription || domain.description === data.description)) {
       patch.description = patch.atstoreDescription = data.description;
     }
@@ -48,6 +50,7 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
     if (domain.atstoreIconUrl === undefined) patch.atstoreIconUrl = null;
     if (domain.atstoreFullDescription === undefined) patch.atstoreFullDescription = null;
     if (domain.atstoreLocalized === undefined) patch.atstoreLocalized = null;
+    if (domain.atstorePublishedByDeveloper === undefined) patch.atstorePublishedByDeveloper = null;
   }
   const managed = domain.oauthClientId && domain.oauthClientId === domain.atstoreOAuthClientId;
   const hasManualLinks = !domain.oauthClientId && (domain.privacyPolicyUrl || domain.termsOfServiceUrl);

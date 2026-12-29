@@ -336,6 +336,7 @@
     "terms_of_service": "Terms of Service",
     "privacy_policy": "Privacy Policy",
     "open_app": "Open app",
+    "atstore_published_by_developer": "Published by the developer on at-store",
     "boarding_error_title": "Could not start sign-in",
     "boarding_popup_blocked": "Popup was blocked by your browser. Please allow popups and try again.",
     "boarding_timeout": "Timed out waiting for the app to respond.",

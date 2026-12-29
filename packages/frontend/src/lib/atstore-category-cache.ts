@@ -13,7 +13,8 @@ function needsRichBackfill(domain: VerifiedDomain): boolean {
   return (
     domain.atstoreIconUrl === undefined ||
     domain.atstoreFullDescription === undefined ||
-    domain.atstoreLocalized === undefined
+    domain.atstoreLocalized === undefined ||
+    domain.atstorePublishedByDeveloper === undefined
   );
 }
 
@@ -43,6 +44,10 @@ export async function cacheAtStoreCategories(domain: VerifiedDomain, result: AtS
     values[':localized'] = result.data.localized ?? null;
     set.push('#localized = :localized');
 
+    names['#publishedByDev'] = 'atstorePublishedByDeveloper';
+    values[':publishedByDev'] = result.data.publishedByDeveloper ?? null;
+    set.push('#publishedByDev = :publishedByDev');
+
     if (result.data.description && (!domain.description || domain.description === domain.atstoreDescription)) {
       names['#desc'] = 'description';
       names['#atstoreDesc'] = 'atstoreDescription';
@@ -65,6 +70,11 @@ export async function cacheAtStoreCategories(domain: VerifiedDomain, result: AtS
       names['#localized'] = 'atstoreLocalized';
       values[':localized'] = null;
       set.push('#localized = :localized');
+    }
+    if (domain.atstorePublishedByDeveloper === undefined) {
+      names['#publishedByDev'] = 'atstorePublishedByDeveloper';
+      values[':publishedByDev'] = null;
+      set.push('#publishedByDev = :publishedByDev');
     }
   }
   await db.send(new UpdateCommand({

@@ -336,6 +336,7 @@
     "terms_of_service": "利用規約",
     "privacy_policy": "プライバシーポリシー",
     "open_app": "アプリを開く",
+    "atstore_published_by_developer": "at-store 開発者による公開",
     "boarding_error_title": "ログインを開始できませんでした",
     "boarding_popup_blocked": "ポップアップがブロックされました。ポップアップを許可してからもう一度お試しください。",
     "boarding_timeout": "アプリからの応答がタイムアウトしました。",

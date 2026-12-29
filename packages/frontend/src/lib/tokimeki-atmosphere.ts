@@ -6,6 +6,7 @@ import {
   MAX_DESCRIPTION_LENGTH,
   MAX_FULL_DESCRIPTION_LENGTH,
   normalizeAtStoreIconUrl,
+  sanitizeMultilineText,
   sanitizePlainText,
 } from "./oauth-client-metadata-fetch";
 import { isAtStoreCategorySlug } from "./atstore-category-types";
@@ -190,11 +191,11 @@ function parseLocalizedMap(
       if (cleaned) localized.name = cleaned;
     }
     if (entry.tagline) {
-      const cleaned = sanitizePlainText(entry.tagline, MAX_DESCRIPTION_LENGTH);
+      const cleaned = sanitizeMultilineText(entry.tagline, MAX_DESCRIPTION_LENGTH);
       if (cleaned) localized.description = cleaned;
     }
     if (entry.description) {
-      const cleaned = sanitizePlainText(entry.description, MAX_FULL_DESCRIPTION_LENGTH);
+      const cleaned = sanitizeMultilineText(entry.description, MAX_FULL_DESCRIPTION_LENGTH);
       if (cleaned) localized.fullDescription = cleaned;
     }
     if (Object.keys(localized).length === 0) continue;
@@ -260,10 +261,10 @@ export async function lookupTokimekiAtmosphereByDomain(
     const rawTagline = value.tagline?.trim() || "";
     const rawFullDesc = value.description?.trim() || "";
     const description = (rawTagline || rawFullDesc)
-      ? sanitizePlainText(rawTagline || rawFullDesc, MAX_DESCRIPTION_LENGTH) || null
+      ? sanitizeMultilineText(rawTagline || rawFullDesc, MAX_DESCRIPTION_LENGTH) || null
       : null;
     const fullDescription = rawFullDesc
-      ? sanitizePlainText(rawFullDesc, MAX_FULL_DESCRIPTION_LENGTH) || null
+      ? sanitizeMultilineText(rawFullDesc, MAX_FULL_DESCRIPTION_LENGTH) || null
       : null;
 
     const iconCid = value.icon?.ref?.$link?.trim();

@@ -336,6 +336,7 @@
     "terms_of_service": "Termos de serviço",
     "privacy_policy": "Política de privacidade",
     "open_app": "Abrir aplicativo",
+    "atstore_published_by_developer": "Publicado pelo desenvolvedor no at-store",
     "boarding_error_title": "Não foi possível iniciar o login",
     "boarding_popup_blocked": "O pop-up foi bloqueado pelo navegador. Permita pop-ups e tente novamente.",
     "boarding_timeout": "Tempo esgotado aguardando resposta do aplicativo.",

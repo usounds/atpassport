@@ -336,6 +336,7 @@
     "terms_of_service": "Términos de servicio",
     "privacy_policy": "Política de privacidad",
     "open_app": "Abrir aplicación",
+    "atstore_published_by_developer": "Publicado por el desarrollador en at-store",
     "boarding_error_title": "No se pudo iniciar sesión",
     "boarding_popup_blocked": "El navegador bloqueó la ventana emergente. Permite ventanas emergentes e inténtalo de nuevo.",
     "boarding_timeout": "Tiempo de espera agotado esperando respuesta de la aplicación.",

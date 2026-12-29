@@ -18,11 +18,12 @@ describe("atstore lookup", () => {
 
   it("loads listing via getListing and OAuth clientMetadataUrl via getListingAuth", async () => {
     const iconUrl = "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:abc123/icon@png";
-    const fullDescription = "A".repeat(220);
+    const fullDescription = `Line 1  keeps spaces\n\n${"A".repeat(180)}`;
     vi.mocked(fetchPinnedJson)
       .mockResolvedValueOnce({
         ok: true,
         data: {
+          isStoreManaged: false,
           listing: {
             uri: "at://did:plc:abc123/fyi.atstore.listing.detail/chronosky",
             name: "Chronosky\u202E",
@@ -51,6 +52,7 @@ describe("atstore lookup", () => {
         fullDescription,
         iconUrl,
         localized: null,
+        publishedByDeveloper: true,
         categorySlugs: ["tools/scheduling"],
         oauthClientId: "https://chronosky.app/oauth-client-metadata.json",
         externalUrl: "https://chronosky.app/",
@@ -84,6 +86,19 @@ describe("atstore lookup", () => {
       .mockResolvedValueOnce({
         ok: true,
         data: {
+          isStoreManaged: true,
+          listing: {
+            uri: "at://did:plc:good/fyi.atstore.listing.detail/y",
+            name: "Example App",
+            description: "A helpful app for Bluesky.",
+            iconUrl: "https://evil.example/icon.png",
+            externalUrl: "https://example.com/app",
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
           // Cross-domain clientMetadataUrl must be dropped
           clientMetadataUrl: "https://evil.example/oauth.json",
         },
@@ -98,6 +113,7 @@ describe("atstore lookup", () => {
       fullDescription: "A helpful app for Bluesky.",
       iconUrl: null,
       localized: null,
+      publishedByDeveloper: false,
       categorySlugs: [],
       oauthClientId: null,
       externalUrl: "https://example.com/app",
@@ -109,6 +125,7 @@ describe("atstore lookup", () => {
       .mockResolvedValueOnce({
         ok: true,
         data: {
+          isStoreManaged: false,
           listing: {
             uri: "at://did:plc:abc123/fyi.atstore.listing.detail/skyblur",
             name: "Skyblur",
@@ -156,6 +173,7 @@ describe("atstore lookup", () => {
             fullDescription: "Full English description from at-store.",
           },
         },
+        publishedByDeveloper: true,
         categorySlugs: ["apps/bluesky/moderation"],
         oauthClientId: "https://skyblur.uk/oauth-client-metadata.json",
         externalUrl: "https://skyblur.uk/",
@@ -187,6 +205,7 @@ describe("atstore lookup", () => {
       name: "Toki App",
       description: "Short",
       fullDescription: "Long description",
+      publishedByDeveloper: null,
       categorySlugs: ["tools"],
       oauthClientId: null,
       externalUrl: "https://toki.example/",

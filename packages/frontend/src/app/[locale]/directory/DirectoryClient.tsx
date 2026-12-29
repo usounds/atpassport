@@ -12,6 +12,7 @@ import {
   Stack,
 } from '@mantine/core';
 import {
+  IconCheck,
   IconSearch,
   IconExternalLink,
   IconFileText,
@@ -26,6 +27,7 @@ import { useProfileStore } from '@/lib/profile-store';
 import styles from './Directory.module.css';
 import type { LocalizedAppMetadata, VerifiedDomain } from '@/lib/security';
 import { categoryPathLabel, getCategorySlugs } from '@/lib/atstore-category-types';
+import { isAtStoreLinked } from '@/lib/atstore-link';
 
 const KANA_PATTERN = /[\u3040-\u30FF]/;
 
@@ -182,6 +184,8 @@ export default function DirectoryClient({
             const termsUrl = safeHttpsUrl(domain.termsOfServiceUrl);
             const privacyUrl = safeHttpsUrl(domain.privacyPolicyUrl);
             const hasLegalLinks = Boolean(termsUrl || privacyUrl);
+            const categorySlugs = getCategorySlugs(domain);
+            const showAtStoreDeveloperBadge = isAtStoreLinked(domain) && domain.atstorePublishedByDeveloper === true;
 
             return (
               <article key={domain.domain} className={styles.card}>
@@ -213,13 +217,19 @@ export default function DirectoryClient({
                   </Stack>
                 </Group>
 
-                {getCategorySlugs(domain).length > 0 && (
+                {(categorySlugs.length > 0 || showAtStoreDeveloperBadge) && (
                   <Group gap={6} mb="xs">
-                    {getCategorySlugs(domain).map((slug) => (
+                    {categorySlugs.map((slug) => (
                       <CustomBadge key={slug} variant="light" color="blue">
                         {displayCategory(slug)}
                       </CustomBadge>
                     ))}
+                    {showAtStoreDeveloperBadge && (
+                      <CustomBadge variant="light" color="teal" style={{ gap: 4 }}>
+                        <IconCheck size={12} aria-hidden />
+                        <span>{t('atstore_published_by_developer')}</span>
+                      </CustomBadge>
+                    )}
                   </Group>
                 )}
 

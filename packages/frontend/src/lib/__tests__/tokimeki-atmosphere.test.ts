@@ -62,7 +62,7 @@ describe("tokimeki atmosphere lookup", () => {
             url: "https://skyblur.uk/ja",
             name: "Skyblur\u202E",
             tagline: "伏せ字を使った文章をポストできます。",
-            description: "SkyblurはBlueskyへの投稿を伏せ字にして、全文や補足をSkyblur側で表示します。",
+            description: "1行目  スペース保持\n\n\n2行目\u200E\r\n3行目",
             category: "social",
             icon: {
               ref: { $link: cid },
@@ -72,7 +72,7 @@ describe("tokimeki atmosphere lookup", () => {
                 lang: "EN",
                 name: "Skyblur",
                 tagline: "Spoiler protection for Bluesky.",
-                description: "Skyblur posts masked text to Bluesky.",
+                description: "Line 1  keeps spaces\n\nLine 2\u202E",
               },
               {
                 lang: "invalid_lang!",
@@ -90,12 +90,12 @@ describe("tokimeki atmosphere lookup", () => {
         uri: "at://did:plc:4sm3vprfyl55ui3yhjd7w4po/tech.tokimeki.atmosphere.service/3mup4qzox3i2o",
         name: "Skyblur",
         description: "伏せ字を使った文章をポストできます。",
-        fullDescription: "SkyblurはBlueskyへの投稿を伏せ字にして、全文や補足をSkyblur側で表示します。",
+        fullDescription: "1行目  スペース保持\n\n2行目\n3行目",
         localized: {
           en: {
             name: "Skyblur",
             description: "Spoiler protection for Bluesky.",
-            fullDescription: "Skyblur posts masked text to Bluesky.",
+            fullDescription: "Line 1  keeps spaces\n\nLine 2",
           },
         },
         iconUrl: `https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:4sm3vprfyl55ui3yhjd7w4po/${cid}@jpeg`,

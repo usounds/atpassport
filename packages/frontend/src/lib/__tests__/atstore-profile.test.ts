@@ -20,6 +20,7 @@ describe('at-store profile refresh', () => {
         fullDescription: 'Fresh long description',
         iconUrl,
         localized,
+        publishedByDeveloper: true,
         categorySlugs: ['tools'],
         oauthClientId,
       },
@@ -40,6 +41,7 @@ describe('at-store profile refresh', () => {
       atstoreIconUrl: null,
       atstoreFullDescription: null,
       atstoreLocalized: null,
+      atstorePublishedByDeveloper: null,
     });
     expect(lookup).not.toHaveBeenCalled();
     const [updated] = await Promise.all([refreshProfile(domain), refreshProfile(domain)]);
@@ -52,18 +54,26 @@ describe('at-store profile refresh', () => {
       ':atstoreFullDescription': 'Fresh long description',
       ':atstoreIconUrl': iconUrl,
       ':atstoreLocalized': localized,
+      ':atstorePublishedByDeveloper': true,
       ':atstoreCategorySlugs': ['tools'],
       ':atstoreOAuthClientId': oauthClientId,
     });
   });
 
-  it('backfills fresh profiles missing icon, full description, or localized metadata', async () => {
-    await refreshProfile({ ...domain, atstoreProfileCheckedAt: Date.now() });
+  it('backfills fresh profiles missing icon, full description, localized, or publishedByDeveloper metadata', async () => {
+    await refreshProfile({
+      ...domain,
+      atstoreProfileCheckedAt: Date.now(),
+      atstoreIconUrl: null,
+      atstoreFullDescription: null,
+      atstoreLocalized: null,
+    });
     expect(lookup).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][0].input.ExpressionAttributeValues).toMatchObject({
       ':atstoreIconUrl': iconUrl,
       ':atstoreFullDescription': 'Fresh long description',
       ':atstoreLocalized': localized,
+      ':atstorePublishedByDeveloper': true,
     });
   });
 

@@ -29,20 +29,27 @@ describe('at-store category cache', () => {
       atstoreIconUrl: null,
       atstoreFullDescription: null,
       atstoreLocalized: null,
+      atstorePublishedByDeveloper: null,
     }]);
     expect(after).not.toHaveBeenCalled();
     expect(lookupAtStoreByDomain).not.toHaveBeenCalled();
   });
 
-  it('refreshes fresh domains missing icon, full description, or localized metadata', async () => {
+  it('refreshes fresh domains missing icon, full description, localized, or publishedByDeveloper metadata', async () => {
     const iconUrl = 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:dev/icon@jpeg';
     const localized = { en: { name: 'Skyblur', description: 'Spoiler guard' } };
     vi.mocked(lookupAtStoreByDomain).mockResolvedValueOnce({ found: true, data: {
       uri: null, name: 'Skyblur', description: 'Short', fullDescription: 'Full details',
-      iconUrl, localized, externalUrl: 'https://skyblur.uk/',
+      iconUrl, localized, publishedByDeveloper: true, externalUrl: 'https://skyblur.uk/',
       categorySlugs: ['apps/bluesky/moderation'], oauthClientId: null,
     } });
-    scheduleAtStoreCategoryRefresh([{ ...domain, atstoreCategoriesCheckedAt: Date.now() }]);
+    scheduleAtStoreCategoryRefresh([{
+      ...domain,
+      atstoreCategoriesCheckedAt: Date.now(),
+      atstoreIconUrl: null,
+      atstoreFullDescription: null,
+      atstoreLocalized: null,
+    }]);
     const callback = vi.mocked(after).mock.calls[0][0] as () => Promise<void>;
     await callback();
     expect(db.send).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({
@@ -52,6 +59,7 @@ describe('at-store category cache', () => {
         ':iconUrl': iconUrl,
         ':fullDesc': 'Full details',
         ':localized': localized,
+        ':publishedByDev': true,
         ':desc': 'Short',
         ':atstoreDesc': 'Short',
       }),
@@ -61,7 +69,7 @@ describe('at-store category cache', () => {
   it('refreshes only registered domains and preserves the native slugs', async () => {
     vi.mocked(lookupAtStoreByDomain).mockResolvedValueOnce({ found: true, data: {
       uri: null, name: 'Skyblur', description: null, fullDescription: null,
-      iconUrl: null, localized: null, externalUrl: 'https://skyblur.uk/',
+      iconUrl: null, localized: null, publishedByDeveloper: null, externalUrl: 'https://skyblur.uk/',
       categorySlugs: ['apps/bluesky/moderation'], oauthClientId: null,
     } });
     scheduleAtStoreCategoryRefresh([domain]);
@@ -71,12 +79,13 @@ describe('at-store category cache', () => {
     expect(lookupAtStoreByDomain).toHaveBeenCalledExactlyOnceWith('skyblur.uk', 'oauth', false);
     expect(db.send).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({
       Key: { domain: domain.domain },
-      UpdateExpression: 'SET #checkedAt = :checkedAt, #slugs = :slugs, #iconUrl = :iconUrl, #fullDesc = :fullDesc, #localized = :localized',
+      UpdateExpression: 'SET #checkedAt = :checkedAt, #slugs = :slugs, #iconUrl = :iconUrl, #fullDesc = :fullDesc, #localized = :localized, #publishedByDev = :publishedByDev',
       ExpressionAttributeValues: expect.objectContaining({
         ':slugs': ['apps/bluesky/moderation'],
         ':iconUrl': null,
         ':fullDesc': null,
         ':localized': null,
+        ':publishedByDev': null,
         ':checkedAt': expect.any(Number),
       }),
     }) }));
@@ -90,6 +99,7 @@ describe('at-store category cache', () => {
       atstoreIconUrl: 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:dev/icon@jpeg',
       atstoreFullDescription: 'Existing',
       atstoreLocalized: null,
+      atstorePublishedByDeveloper: true,
     }]);
     const callback = vi.mocked(after).mock.calls[0][0] as () => Promise<void>;
     await callback();

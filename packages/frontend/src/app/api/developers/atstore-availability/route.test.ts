@@ -22,7 +22,7 @@ describe('at-store availability before registration', () => {
       .mockResolvedValueOnce({ found: false, data: null })
       .mockResolvedValueOnce({ found: false, data: null, unavailable: true })
       .mockResolvedValueOnce({ found: true, data: {
-        name: 'App', description: null, fullDescription: null, iconUrl: null, localized: null, uri: null, categorySlugs: [], oauthClientId: null, externalUrl: 'https://app.example/',
+        name: 'App', description: null, fullDescription: null, iconUrl: null, localized: null, publishedByDeveloper: null, uri: null, categorySlugs: [], oauthClientId: null, externalUrl: 'https://app.example/',
       } });
     expect(await (await check('app.example')).json()).toEqual({ found: false, error: 'atstore_not_found' });
     expect((await check('app.example')).status).toBe(503);

@@ -18,7 +18,7 @@ import {
   fetchAndValidateOAuthClientMetadata,
   MAX_DESCRIPTION_LENGTH,
   normalizeVerifiedDomainUrl,
-  sanitizePlainText,
+  sanitizeMultilineText,
   type BoardingMode,
   type DomainCategory,
 } from '@/lib/oauth-client-metadata-fetch';
@@ -91,6 +91,7 @@ export async function POST(request: Request) {
         metadata.atstoreFullDescription = null;
         metadata.atstoreIconUrl = null;
         metadata.atstoreLocalized = null;
+        metadata.atstorePublishedByDeveloper = null;
         metadata.atstoreOAuthClientId = null;
       }
     }
@@ -147,7 +148,7 @@ export async function POST(request: Request) {
       if (body.description === null) {
         metadata.description = null;
       } else {
-        const sanitized = sanitizePlainText(body.description, MAX_DESCRIPTION_LENGTH);
+        const sanitized = sanitizeMultilineText(body.description, MAX_DESCRIPTION_LENGTH);
         metadata.description = sanitized || null;
       }
     }

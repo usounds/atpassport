@@ -35,6 +35,18 @@ export function normalizeAtStoreIconUrl(raw?: string | null): string | null {
 }
 
 const CONTROL_AND_BIDI_PATTERN = /[\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+const MULTILINE_CONTROL_AND_BIDI_PATTERN = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+
+export function sanitizeMultilineText(value: string, maxLength: number): string {
+  const cleaned = value
+    .replace(/\r\n?/g, "\n")
+    .replace(MULTILINE_CONTROL_AND_BIDI_PATTERN, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  const chars = Array.from(cleaned);
+  return chars.length > maxLength ? chars.slice(0, maxLength).join("").trimEnd() : cleaned;
+}
 
 const oauthClientMetadataSchema = z.object({
   client_id: z.string(),

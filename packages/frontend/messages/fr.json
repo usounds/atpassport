@@ -336,6 +336,7 @@
     "terms_of_service": "Conditions d’utilisation",
     "privacy_policy": "Politique de confidentialité",
     "open_app": "Ouvrir l’application",
+    "atstore_published_by_developer": "Publié par le développeur sur at-store",
     "boarding_error_title": "Impossible de démarrer la connexion",
     "boarding_popup_blocked": "La fenêtre contextuelle a été bloquée. Autorisez les pop-ups et réessayez.",
     "boarding_timeout": "Délai dépassé en attendant la réponse de l’application.",

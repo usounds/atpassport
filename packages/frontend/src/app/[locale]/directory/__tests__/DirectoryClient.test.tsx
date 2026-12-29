@@ -169,4 +169,35 @@ describe('DirectoryClient', () => {
     expect(screen.getByText('Alpha App')).toBeInTheDocument();
     expect(screen.queryByText('Beta Tool')).toBeNull();
   });
+
+  it('shows the at-store Published by the developer badge only for linked developer-published apps and preserves line breaks & spaces', () => {
+    const multilineDesc = 'Line 1  with spaces\n\nLine 2';
+    const domains: VerifiedDomain[] = [
+      {
+        ...sampleDomains[0],
+        atstoreLinked: true,
+        atstorePublishedByDeveloper: true,
+        atstoreFullDescription: multilineDesc,
+      },
+      {
+        ...sampleDomains[1],
+        atstoreLinked: true,
+        atstorePublishedByDeveloper: false,
+      },
+      {
+        ...sampleDomains[2],
+        atstoreLinked: false,
+        atstorePublishedByDeveloper: true,
+      },
+    ];
+    const { container } = renderDirectory('en', domains);
+
+    const badges = screen.getAllByText(enMessages.Directory.atstore_published_by_developer);
+    expect(badges).toHaveLength(1);
+
+    const descEl = Array.from(container.querySelectorAll('p')).find(
+      (p) => p.textContent === multilineDesc,
+    );
+    expect(descEl).toBeTruthy();
+  });
 });

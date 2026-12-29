@@ -52,6 +52,7 @@ describe("POST /api/developers/atstore-lookup", () => {
         fullDescription: null,
         iconUrl: null,
         localized: null,
+        publishedByDeveloper: null,
         categorySlugs: ["apps/bluesky/scheduling"],
         oauthClientId: "https://chronosky.app/oauth-client-metadata.json",
         externalUrl: "https://chronosky.app/",

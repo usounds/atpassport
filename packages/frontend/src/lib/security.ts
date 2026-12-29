@@ -37,6 +37,7 @@ export interface VerifiedDomain {
   atstoreFullDescription?: string | null;
   atstoreIconUrl?: string | null;
   atstoreLocalized?: Record<string, LocalizedAppMetadata> | null;
+  atstorePublishedByDeveloper?: boolean | null;
   atstoreCategorySlugs?: string[] | null;
   atstoreCategoriesCheckedAt?: number;
   boardingUrl?: string | null;
@@ -53,6 +54,7 @@ export interface VerifiedDomainMetadata {
   atstoreFullDescription?: string | null;
   atstoreIconUrl?: string | null;
   atstoreLocalized?: Record<string, LocalizedAppMetadata> | null;
+  atstorePublishedByDeveloper?: boolean | null;
   atstoreOAuthClientId?: string | null;
   privacyPolicyUrl?: string | null;
   termsOfServiceUrl?: string | null;
@@ -188,6 +190,7 @@ const METADATA_FIELDS = [
   "atstoreFullDescription",
   "atstoreIconUrl",
   "atstoreLocalized",
+  "atstorePublishedByDeveloper",
   "atstoreOAuthClientId",
   "privacyPolicyUrl",
   "termsOfServiceUrl",
