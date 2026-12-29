@@ -24,7 +24,8 @@ export function refreshProfile(domain: VerifiedDomain): Promise<VerifiedDomain> 
 
 async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
   const method = domain.method ?? 'oauth';
-  const { data } = await lookupAtStoreByDomain(domain.domain, method);
+  const { data, unavailable } = await lookupAtStoreByDomain(domain.domain, method);
+  if (unavailable) return domain;
   const now = Date.now();
   const patch: Partial<VerifiedDomain> = { atstoreProfileCheckedAt: now };
   if (data) {

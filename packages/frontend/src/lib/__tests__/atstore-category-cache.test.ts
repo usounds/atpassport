@@ -17,6 +17,11 @@ const domain: VerifiedDomain = { atstoreLinked: true,
 describe('at-store category cache', () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it('does not contact at-store after unlinking', async () => {
+    scheduleAtStoreCategoryRefresh([{ ...domain, atstoreLinked: false, atstoreCategorySlugs: ['tools'] }]);
+    expect(after).not.toHaveBeenCalled();
+  });
+
   it('does not fetch fresh categories', () => {
     scheduleAtStoreCategoryRefresh([{ ...domain, atstoreCategoriesCheckedAt: Date.now() }]);
     expect(after).not.toHaveBeenCalled();

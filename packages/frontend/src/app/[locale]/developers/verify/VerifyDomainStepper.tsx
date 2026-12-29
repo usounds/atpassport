@@ -1,5 +1,6 @@
 'use client';
 
+import { AtStoreSwitch } from './AtStoreSwitch';
 import { SimpleGrid, Stepper, Button, Group, TextInput, Text, Stack, Paper, Box, Alert, Code, CopyButton, ActionIcon, Tooltip, Switch } from '@mantine/core';
 import { IconCircleCheck, IconFileCheck, IconCopy, IconCheck, IconInfoCircle } from '@tabler/icons-react';
 import { useState } from 'react';
@@ -20,6 +21,7 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
   const [active, setActive] = useState(0);
   const [method, setMethod] = useState<'oauth' | 'file' | null>(null);
   const [domain, setDomain] = useState('');
+  const [checkingAtStore, setCheckingAtStore] = useState(false);
   const [atstoreLinked, setAtstoreLinked] = useState(false);
   const [isPublic, setIsPublic] = useState(true);
 
@@ -27,6 +29,7 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
   const prevStep = () => setActive((current) => (current > 0 ? current - 1 : current));
 
   const handleSelectMethod = (m: 'oauth' | 'file') => {
+    setAtstoreLinked(false);
     setMethod(m);
     if (m === 'oauth' && handle) {
       setDomain(handle);
@@ -104,7 +107,7 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
                   label={t('domain_to_verify')}
                   placeholder={t('domain_placeholder')}
                   value={domain}
-                  onChange={(e) => setDomain(e.currentTarget.value)}
+                  onChange={(e) => { setAtstoreLinked(false); setDomain(e.currentTarget.value); }}
                   required
                 />
                 
@@ -153,8 +156,8 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
               </Box>
             )}
 
-            <Switch role="switch" label={t('atstore_link')} checked={atstoreLinked}
-              onChange={(event) => setAtstoreLinked(event.currentTarget.checked)} />
+            <AtStoreSwitch key={method + ':' + domain} domain={domain} method={method ?? 'file'}
+              checked={atstoreLinked} disabled={loading} onChange={setAtstoreLinked} onChecking={setCheckingAtStore} />
             <Switch role="switch"
               label={t('list_in_directory')}
               checked={isPublic}
@@ -167,7 +170,7 @@ export function VerifyDomainStepper({ did, handle, isHandleVerified, onVerifyOAu
                 onClick={() => method === 'oauth' ? onVerifyOAuth(isPublic, atstoreLinked) : onVerifyFile(domain, isPublic, atstoreLinked)}
                 loading={loading}
                 disabled={
-                  (method === 'oauth' && (!handle || isHandleVerified)) || 
+                  checkingAtStore || (method === 'oauth' && (!handle || isHandleVerified)) || 
                   (method === 'file' && !domain.trim())
                 }
                 leftSection={<IconCircleCheck size={16} />}

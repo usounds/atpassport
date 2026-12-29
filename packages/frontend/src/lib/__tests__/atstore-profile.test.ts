@@ -17,6 +17,11 @@ describe('at-store profile refresh', () => {
     send.mockResolvedValue({ Attributes: { ...domain, appName: 'App' } });
   });
 
+  it('does not contact at-store after unlinking', async () => {
+    await refreshProfile({ ...domain, atstoreLinked: false, atstoreCategorySlugs: ['tools'] });
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
   it('skips fresh profiles and shares concurrent requests', async () => {
     await refreshProfile({ ...domain, atstoreProfileCheckedAt: Date.now() });
     expect(lookup).not.toHaveBeenCalled();

@@ -1,3 +1,4 @@
+import { AtStoreSwitch } from './AtStoreSwitch';
 import { useRef, useState } from 'react';
 import {
   Title,
@@ -72,6 +73,7 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
   const t = useTranslations('Developers');
   const [editingDomain, setEditingDomain] = useState<NetAtpassportVerifyList.Domain | null>(null);
   const [publishDomain, setPublishDomain] = useState<string | null>(null);
+  const [checkingAtStore, setCheckingAtStore] = useState(false);
   const [atstoreLinked, setAtstoreLinked] = useState(false);
   const [isPublic, setIsPublic] = useState(false);
   const [disableGate, setDisableGate] = useState(false);
@@ -152,7 +154,7 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
       if (nextTermsOfServiceUrl !== undefined) patch.termsOfServiceUrl = nextTermsOfServiceUrl;
     }
 
-    const independentSettings = Object.keys(patch).length > 0 && !patch.boardingUrl && patch.boardingUrl !== null
+    const independentSettings = patch.boardingUrl === undefined
       && !editingDomain.boardingUrl && (patch.isPublic !== undefined || patch.atstoreLinked !== undefined)
       && boardingMode === (editingDomain.boardingMode ?? 'postmessage');
     if (!disableGate && !independentSettings) {
@@ -294,8 +296,9 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
         <Stack gap="xl">
           <SettingsSection title={t('app_basics')}>
             {editingDomain?.appName && <Text size="sm" fw={500}>{editingDomain.appName}</Text>}
-            <Switch role="switch" label={t('atstore_link')} checked={atstoreLinked}
-              onChange={(event) => setAtstoreLinked(event.currentTarget.checked)} />
+            {editingDomain && <AtStoreSwitch key={editingDomain.domain} domain={editingDomain.domain}
+              method={editingDomain.method === 'file' ? 'file' : 'oauth'} checked={atstoreLinked}
+              disabled={loading} onChange={setAtstoreLinked} onChecking={setCheckingAtStore} />}
             {(!atstoreLinked || (editingDomain?.atstoreLinked && !descriptionManaged)) && (
               <Textarea
                 label={t('description_label')}
@@ -385,7 +388,7 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
               data-autofocus={!editingDomain?.boardingUrl || undefined}
               ref={boardingUrlRef}
               disabled={disableGate}
-              required={!disableGate}
+              required={!disableGate && atstoreLinked === !!editingDomain?.atstoreLinked && isPublic === !!editingDomain?.isPublic}
               error={boardingUrlError}
               value={boardingUrl}
               onChange={(event) => { setBoardingUrl(event.currentTarget.value); setBoardingUrlError(null); }}
@@ -416,7 +419,7 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
             <Button variant="default" onClick={() => setEditingDomain(null)}>
               {t('cancel')}
             </Button>
-            <Button onClick={() => void saveSettings()} loading={loading}>
+            <Button onClick={() => void saveSettings()} loading={loading} disabled={checkingAtStore}>
               {t('save')}
             </Button>
           </Group>

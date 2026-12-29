@@ -136,6 +136,19 @@ describe('DomainList', () => {
     });
   });
 
+  it.each([true, false])('changes only at-store linkage from %s without requiring a boarding URL', async (linked) => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+    const domain = { ...sampleDomains[1], atstoreLinked: linked, atstoreDescriptionManaged: linked, description: 'Current' };
+    render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
+    fireEvent.click(screen.getByLabelText('settings · app.example.com'));
+    const toggle = await screen.findByRole('switch', { name: 'atstore_link' });
+    fireEvent.click(toggle);
+    if (linked) expect(screen.getByLabelText('description_label')).toHaveValue('Current');
+    expect(onUpdateSettings).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('app.example.com', { atstoreLinked: !linked }));
+  });
+
   it('uses the linked profile without manual import or duplicate fields', async () => {
     const domain: NetAtpassportVerifyList.Domain = {
       ...sampleDomains[0], atstoreLinked: true, atstoreDescriptionManaged: true, atstoreOAuthManaged: true,

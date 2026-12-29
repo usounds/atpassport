@@ -1,3 +1,4 @@
+import { checkAtStore } from '@/lib/atstore-availability';
 import { NextResponse } from 'next/server';
 import { verifyServiceAuth } from '@/lib/verify-service-auth';
 import {
@@ -75,6 +76,10 @@ export async function POST(request: Request) {
     // 5. Build partial metadata patch: omitted fields stay undefined and are untouched by UpdateItem.
     const metadata: VerifiedDomainMetadata = {};
     if (body.atstoreLinked !== undefined) {
+      if (body.atstoreLinked && !existing.atstoreLinked) {
+        const error = await checkAtStore(lowerDomain, method);
+        if (error) return NextResponse.json({ success: false, error }, { status: 400 });
+      }
       metadata.atstoreLinked = body.atstoreLinked;
       metadata.atstoreProfileCheckedAt = null;
       metadata.atstoreCategoriesCheckedAt = null;

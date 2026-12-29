@@ -126,6 +126,7 @@ describe("atstore lookup", () => {
 
     await expect(lookupAtStoreByDomain("example.com", "oauth")).resolves.toEqual({
       found: false,
+      unavailable: true,
       data: null,
     });
   });

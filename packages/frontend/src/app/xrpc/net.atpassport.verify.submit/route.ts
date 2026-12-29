@@ -1,3 +1,4 @@
+import { checkAtStore } from '@/lib/atstore-availability';
 import { NextResponse } from 'next/server';
 import { verifyServiceAuth } from '@/lib/verify-service-auth';
 import { NetAtpassportVerifySubmit } from '@/lexicons/index';
@@ -51,6 +52,10 @@ export async function POST(request: Request) {
     // Resolve identity to check if it's the user's own handle for OAuth verification
     const identity = await resolveIdentity(did);
     if (identity && (identity.handle === lowerDomain || lowerDomain.endsWith('.' + identity.handle))) {
+      if (body.atstoreLinked) {
+        const error = await checkAtStore(lowerDomain, 'oauth');
+        if (error) return NextResponse.json({ success: false, error }, { status: 400 });
+      }
       await verifyDomainInDb(lowerDomain, did, isPublic, 'oauth', { atstoreLinked: body.atstoreLinked ?? false });
       const output: NetAtpassportVerifySubmit.Output = { success: true };
       const response = NextResponse.json(output);
@@ -110,6 +115,10 @@ export async function POST(request: Request) {
       }
 
       // 3. Register verified domain
+      if (body.atstoreLinked) {
+        const error = await checkAtStore(lowerDomain, 'file');
+        if (error) return NextResponse.json({ success: false, error }, { status: 400 });
+      }
       await verifyDomainInDb(lowerDomain, did, isPublic, 'file', { atstoreLinked: body.atstoreLinked ?? false });
 
       const output: NetAtpassportVerifySubmit.Output = { success: true };

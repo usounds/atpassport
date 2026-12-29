@@ -654,6 +654,8 @@ export function DeveloperPortal({
         errorKey = errorKey.split('#')[1];
       }
       const knownErrorKeys: Record<string, string> = {
+        atstore_not_found: 'atstore_not_found',
+        atstore_lookup_failed: 'atstore_lookup_failed',
         invalid_policy_url: 'invalid_policy_url',
         invalid_oauth_client_id: 'invalid_oauth_client_id',
         oauth_metadata_fetch_failed: 'oauth_metadata_fetch_failed',

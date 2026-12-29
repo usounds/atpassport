@@ -50,6 +50,7 @@ export interface AtStoreLookupData {
 }
 
 export interface AtStoreLookupResult {
+  unavailable?: boolean;
   found: boolean;
   data: AtStoreLookupData | null;
 }
@@ -97,6 +98,7 @@ export async function lookupAtStoreByDomain(
   const lowerDomain = verifiedDomain.trim().toLowerCase();
   const externalUrlParam = encodeURIComponent(`https://${lowerDomain}`);
 
+  let unavailable = false;
   let matchedListing: AtStoreListing | null = null;
   let matchedExternalUrl: string | null = null;
 
@@ -120,8 +122,10 @@ export async function lookupAtStoreByDomain(
       `${ATSTORE_XRPC_BASE}/fyi.atstore.directory.searchListings?q=${encodeURIComponent(lowerDomain)}`,
       { timeoutMs: 5000 },
     );
+    if (!searchRes.ok) unavailable = true;
     if (searchRes.ok) {
       const parsedSearch = atStoreSearchResponseSchema.safeParse(searchRes.data);
+      if (!parsedSearch.success) unavailable = true;
       const candidates = parsedSearch.success
         ? (parsedSearch.data.listings ?? parsedSearch.data.items ?? [])
         : [];
@@ -135,7 +139,10 @@ export async function lookupAtStoreByDomain(
             `${ATSTORE_XRPC_BASE}/fyi.atstore.directory.getListing?uri=${encodeURIComponent(listing.uri)}`,
             { timeoutMs: 5000 },
           );
-          if (!detail.ok) continue;
+          if (!detail.ok) {
+            if (detail.error === 'connection_failed') unavailable = true;
+            continue;
+          }
           const resolved = extractListingFromGetResponse(detail.data);
           if (!resolved) continue;
           listing = resolved;
@@ -151,7 +158,7 @@ export async function lookupAtStoreByDomain(
   }
 
   if (!matchedListing || !matchedExternalUrl) {
-    return { found: false, data: null };
+    return { found: false, data: null, ...(unavailable ? { unavailable: true } : {}) };
   }
 
   const rawDesc = matchedListing.tagline?.trim() || matchedListing.description?.trim() || "";
