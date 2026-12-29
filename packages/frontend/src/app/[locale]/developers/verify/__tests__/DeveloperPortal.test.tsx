@@ -8,6 +8,7 @@ import { getProfile } from '@/lib/atproto';
 import { notifications } from '@mantine/notifications';
 
 const requestHandleAssistMock = vi.fn();
+const startIfRequestedMock = vi.fn(() => false);
 const generateAuthUrlMock = vi.fn(() => ({ url: 'https://atpassport.net/en/authentication?cb=1', atpstate: 'st-1' }));
 const clientGetMock = vi.fn();
 const clientPostMock = vi.fn();
@@ -59,6 +60,7 @@ vi.mock('@atcute/oauth-browser-client', () => ({
 vi.mock('@atpassport/client/core', () => ({
   AtPassport: class {
     requestHandleAssist = requestHandleAssistMock;
+    startIfRequested = startIfRequestedMock;
     generateAuthUrl = generateAuthUrlMock;
   },
   setAtpstateCookie: vi.fn(),
@@ -77,6 +79,8 @@ describe('DeveloperPortal', () => {
     vi.clearAllMocks();
     vi.mocked(createAuthorizationUrl).mockReset();
     requestHandleAssistMock.mockReset();
+    startIfRequestedMock.mockReset();
+    startIfRequestedMock.mockReturnValue(false);
     vi.mocked(listStoredSessions).mockReturnValue([]);
     vi.mocked(getStoredSession).mockReturnValue(null as any);
     Object.defineProperty(window, 'location', {
@@ -374,5 +378,90 @@ describe('DeveloperPortal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
     expect(await screen.findByRole('button', { name: /passport_login/i })).toBeInTheDocument();
     errSpy.mockRestore();
+  });
+
+  it('strips iss and login_hint from the URL when a session is already active', async () => {
+    const replaceSpy = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {});
+    Object.defineProperty(window, 'location', {
+      value: {
+        origin: 'http://localhost:3001',
+        host: 'localhost:3001',
+        hostname: 'localhost',
+        port: '3001',
+        protocol: 'http:',
+        href: 'http://localhost:3001/en/developers/verify?foo=1&iss=http%3A%2F%2Flocalhost%3A3001&login_hint=alice.example',
+        hash: '',
+        pathname: '/en/developers/verify',
+        search: '?foo=1&iss=http%3A%2F%2Flocalhost%3A3001&login_hint=alice.example',
+        assign: vi.fn(),
+      },
+      configurable: true,
+    });
+    vi.mocked(listStoredSessions).mockReturnValue(['did:plc:alice']);
+    vi.mocked(getStoredSession).mockReturnValue({ info: { sub: 'did:plc:alice', aud: 'https://pds.example' } } as any);
+    vi.mocked(resolveHandle).mockResolvedValue({ handle: 'alice.example', pdsUrl: 'https://pds.example' } as any);
+    vi.mocked(getProfile).mockResolvedValue(null as any);
+    clientGetMock.mockResolvedValue({ data: { domains: [] } });
+
+    render(<DeveloperPortal locale="en" />);
+    expect(await screen.findByText('alice.example')).toBeInTheDocument();
+    expect(replaceSpy).toHaveBeenCalledWith(window.history.state, '', '/en/developers/verify?foo=1');
+    expect(startIfRequestedMock).not.toHaveBeenCalled();
+    replaceSpy.mockRestore();
+  });
+
+  it('delegates direct sign-in to callback when logged out with iss and login_hint', async () => {
+    Object.defineProperty(window, 'location', {
+      value: {
+        origin: 'http://localhost:3001',
+        host: 'localhost:3001',
+        hostname: 'localhost',
+        port: '3001',
+        protocol: 'http:',
+        href: 'http://localhost:3001/en/developers/verify?iss=http%3A%2F%2Flocalhost%3A3001&login_hint=alice.example',
+        hash: '',
+        pathname: '/en/developers/verify',
+        search: '?iss=http%3A%2F%2Flocalhost%3A3001&login_hint=alice.example',
+        assign: vi.fn(),
+      },
+      configurable: true,
+    });
+    startIfRequestedMock.mockReturnValueOnce(true);
+
+    render(<DeveloperPortal locale="en" />);
+    await waitFor(() => {
+      expect(startIfRequestedMock).toHaveBeenCalledWith({ fallbackUrl: '/en/developers/verify/passport-callback' });
+    });
+    expect(screen.getByText('authenticating_title')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /passport_login/i })).not.toBeInTheDocument();
+  });
+
+  it('strips invalid iss and login_hint and renders login UI when startIfRequested throws', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const replaceSpy = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {});
+    Object.defineProperty(window, 'location', {
+      value: {
+        origin: 'http://localhost:3001',
+        host: 'localhost:3001',
+        hostname: 'localhost',
+        port: '3001',
+        protocol: 'http:',
+        href: 'http://localhost:3001/en/developers/verify?iss=https%3A%2F%2Fevil.example&login_hint=alice.example',
+        hash: '',
+        pathname: '/en/developers/verify',
+        search: '?iss=https%3A%2F%2Fevil.example&login_hint=alice.example',
+        assign: vi.fn(),
+      },
+      configurable: true,
+    });
+    startIfRequestedMock.mockImplementationOnce(() => {
+      throw new Error('invalid_callback');
+    });
+
+    render(<DeveloperPortal locale="en" />);
+    expect(await screen.findByRole('button', { name: /passport_login/i })).toBeInTheDocument();
+    expect(replaceSpy).toHaveBeenCalledWith(window.history.state, '', '/en/developers/verify');
+    replaceSpy.mockRestore();
+    warnSpy.mockRestore();
   });
 });

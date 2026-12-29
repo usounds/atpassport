@@ -39,6 +39,15 @@ function isSessionExpiredError(err: unknown): boolean {
   );
 }
 
+function stripLoginInitiationParams(): void {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('iss') && !url.searchParams.has('login_hint')) return;
+  url.searchParams.delete('iss');
+  url.searchParams.delete('login_hint');
+  window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+}
+
 export function DeveloperPortal({ 
   locale, categories = []
 }: { 
@@ -293,19 +302,25 @@ export function DeveloperPortal({
     handleLogoutRef.current = handleLogout;
   }, [handleLogout]);
 
+  const startInitiatedRef = useRef(false);
+
   useEffect(() => {
     setTimeout(() => setMounted(true), 0);
     const callbackUri = `${window.location.origin}/${locale}/developers/verify/callback`;
     initOAuth(callbackUri);
 
     const checkState = async () => {
+      let redirecting = false;
       try {
+        let restored = false;
         // セッション復元のみ行う（OAuthコールバックは /callback ページで処理済み）
         const storedDids = listStoredSessions();
         if (storedDids.length > 0) {
           try {
             const existingSession = getStoredSession(storedDids[0]);
             if (existingSession) {
+              restored = true;
+              stripLoginInitiationParams();
               setSession(existingSession);
               await fetchDataRef.current(existingSession);
             } else {
@@ -326,10 +341,38 @@ export function DeveloperPortal({
             });
           }
         }
+
+        if (!restored) {
+          const currentUrl = new URL(window.location.href);
+          if (currentUrl.searchParams.has('iss') || currentUrl.searchParams.has('login_hint')) {
+            if (!startInitiatedRef.current) {
+              startInitiatedRef.current = true;
+              try {
+                const atp = new AtPassport({
+                  callbackUrl: `${window.location.origin}${window.location.pathname}`,
+                  baseUrl: window.location.origin,
+                  lang: locale as 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es',
+                  cookie: atpstateCookieOptions(window.location.protocol),
+                });
+                if (atp.startIfRequested({ fallbackUrl: `/${locale}/developers/verify/passport-callback` })) {
+                  redirecting = true;
+                  return;
+                }
+              } catch (err) {
+                console.warn('Invalid login initiation parameters:', err);
+              }
+            }
+            if (!redirecting) {
+              stripLoginInitiationParams();
+            }
+          }
+        }
       } catch (err) {
         console.error('checkState error:', err);
       } finally {
-        setLoading(false);
+        if (!redirecting) {
+          setLoading(false);
+        }
       }
     };
 
@@ -345,7 +388,7 @@ export function DeveloperPortal({
   const handlePassportLogin = useCallback(async () => {
     setActionLoading(true);
     const atp = new AtPassport({
-      callbackUrl: window.location.origin + `/${locale}/developers/verify/callback`,
+      callbackUrl: window.location.origin + `/${locale}/developers/verify/passport-callback`,
       baseUrl: window.location.origin,
       lang: locale as 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es',
       fedcm: true,

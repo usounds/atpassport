@@ -25,7 +25,7 @@ describe('createContentSecurityPolicy', () => {
   });
 
   it('limits arbitrary HTTPS to browser OAuth entry and callback pages', () => {
-    for (const path of ['/de/developers/verify', '/en/developers/verify/callback', '/developers/verify', '/developers']) {
+    for (const path of ['/de/developers/verify', '/en/developers/verify/callback', '/en/developers/verify/passport-callback', '/developers/verify', '/developers']) {
       expect(createContentSecurityPolicy('nonce', false, true, path).split('; ').find((part) => part.startsWith('connect-src '))!.split(' ')).toContain('https:');
     }
     for (const path of ['/de', '/de/developers/guide', '/de/developers/verify-other']) {

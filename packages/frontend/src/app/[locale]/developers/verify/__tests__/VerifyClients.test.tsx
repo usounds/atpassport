@@ -3,9 +3,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@/test/utils';
 import { DeveloperLoginClient } from '../DeveloperLoginClient';
 import { CallbackHandler } from '../callback/CallbackHandler';
+import { PassportCallbackHandler } from '../passport-callback/PassportCallbackHandler';
+import { initOAuth } from '@/lib/oauth';
+import { createAuthorizationUrl, finalizeAuthorization } from '@atcute/oauth-browser-client';
 
 const replaceMock = vi.fn();
 const refreshMock = vi.fn();
+const startIfRequestedMock = vi.fn(() => false);
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: replaceMock, refresh: refreshMock }),
@@ -23,6 +27,12 @@ vi.mock('@/lib/oauth', () => ({
   initOAuth: vi.fn(),
 }));
 
+vi.mock('@atpassport/client/core', () => ({
+  AtPassport: class {
+    startIfRequested = startIfRequestedMock;
+  },
+}));
+
 vi.mock('@atcute/oauth-browser-client', () => ({
   createAuthorizationUrl: vi.fn(),
   finalizeAuthorization: vi.fn(),
@@ -36,6 +46,10 @@ vi.mock('@/lib/actions', () => ({
 describe('Developer verify client components', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    startIfRequestedMock.mockReset();
+    startIfRequestedMock.mockReturnValue(false);
+    vi.mocked(createAuthorizationUrl).mockReset();
+    vi.mocked(finalizeAuthorization).mockReset();
     window.history.replaceState(null, '', '/en/developers/verify');
   });
 
@@ -44,12 +58,94 @@ describe('Developer verify client components', () => {
     expect(screen.getByText('auth_required')).toBeInTheDocument();
   });
 
-  it('renders CallbackHandler and redirects back when neither hash nor handle is present', async () => {
-    render(<CallbackHandler locale="en" parsedHandle={null} />);
+  it('renders OAuth-only CallbackHandler and redirects back when hash is absent', async () => {
+    render(<CallbackHandler locale="en" />);
     expect(screen.getByText('authenticating_title')).toBeInTheDocument();
 
     await waitFor(() => {
+      expect(initOAuth).toHaveBeenCalledWith(`${window.location.origin}/en/developers/verify/callback`);
       expect(replaceMock).toHaveBeenCalledWith('/en/developers/verify');
     });
+    expect(finalizeAuthorization).not.toHaveBeenCalled();
+  });
+
+  it('finalizes OAuth authorization when hash contains state', async () => {
+    window.history.replaceState(null, '', '/en/developers/verify/callback#state=s1&code=c1');
+    vi.mocked(finalizeAuthorization).mockResolvedValueOnce(undefined as any);
+
+    render(<CallbackHandler locale="en" />);
+    await waitFor(() => {
+      expect(finalizeAuthorization).toHaveBeenCalledTimes(1);
+      expect(replaceMock).toHaveBeenCalledWith('/en/developers/verify');
+    });
+  });
+
+  it('starts OAuth authorization on PassportCallbackHandler when parsedHandle is valid', async () => {
+    const assignMock = vi.fn();
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      value: {
+        origin: originalLocation.origin,
+        protocol: originalLocation.protocol,
+        href: `${originalLocation.origin}/en/developers/verify/passport-callback`,
+        hash: '',
+        pathname: '/en/developers/verify/passport-callback',
+        search: '',
+        assign: assignMock,
+      },
+      configurable: true,
+    });
+    vi.mocked(createAuthorizationUrl).mockResolvedValueOnce('https://pds.example/oauth' as any);
+
+    try {
+      render(<PassportCallbackHandler locale="en" parsedHandle="alice.bsky.social" />);
+      await waitFor(() => {
+        expect(initOAuth).toHaveBeenCalledWith(`${originalLocation.origin}/en/developers/verify/callback`);
+        expect(createAuthorizationUrl).toHaveBeenCalledWith(expect.objectContaining({
+          target: { type: 'account', identifier: 'alice.bsky.social' },
+        }));
+        expect(assignMock).toHaveBeenCalledWith('https://pds.example/oauth');
+      });
+      expect(replaceMock).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window, 'location', {
+        value: originalLocation,
+        configurable: true,
+      });
+    }
+  });
+
+  it('starts direct sign-in on PassportCallbackHandler when iss and login_hint are present', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      `/en/developers/verify/passport-callback?iss=${encodeURIComponent(window.location.origin)}&login_hint=alice.example`,
+    );
+    startIfRequestedMock.mockReturnValueOnce(true);
+
+    render(<PassportCallbackHandler locale="en" parsedHandle={null} />);
+    await waitFor(() => {
+      expect(initOAuth).toHaveBeenCalledWith(`${window.location.origin}/en/developers/verify/callback`);
+      expect(startIfRequestedMock).toHaveBeenCalledTimes(1);
+    });
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it('redirects back to verify when PassportCallbackHandler encounters invalid iss parameters or no params', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    window.history.replaceState(null, '', '/en/developers/verify/passport-callback?iss=https%3A%2F%2Fevil.example');
+    startIfRequestedMock.mockImplementationOnce(() => {
+      throw new Error('invalid_callback');
+    });
+
+    const { rerender } = render(<PassportCallbackHandler locale="en" parsedHandle={null} />);
+    await waitFor(() => {
+      expect(replaceMock).toHaveBeenCalledWith('/en/developers/verify');
+    });
+
+    replaceMock.mockClear();
+    window.history.replaceState(null, '', '/en/developers/verify/passport-callback');
+    rerender(<PassportCallbackHandler locale="en" parsedHandle="invalid handle" />);
+    warnSpy.mockRestore();
   });
 });
