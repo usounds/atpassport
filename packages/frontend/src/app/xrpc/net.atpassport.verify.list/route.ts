@@ -31,7 +31,7 @@ export async function GET(request: Request) {
     
     const output: NetAtpassportVerifyList.Output = {
       success: true,
-      domains: domains.map(d => ({ ...toVerifiedDomainView(d), ...(isProfileStale(d) ? { atstoreStale: true } : {}) }))
+      domains: domains.map(d => ({ ...toVerifiedDomainView(d), ...(isProfileStale(d) ? { externalAppInfoStale: true } : {}) }))
     };
     
     const response = NextResponse.json(output);

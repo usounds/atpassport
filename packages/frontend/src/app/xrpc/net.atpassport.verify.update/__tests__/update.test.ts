@@ -40,7 +40,7 @@ describe('XRPC: net.atpassport.verify.update', () => {
     vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
     vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
       domain, verifiedByDid: mockDid, status: 'approved', verifiedAt: 'v1',
-      appInfoSources: ['atstore'], atstoreCategorySlugs: ['tools'], atstoreDescription: 'Current',
+      appInfoSources: ['atstore'], externalAppInfoCategorySlugs: ['tools'], externalAppInfoDescription: 'Current',
       atstorePublishedByDeveloper: true, tokimekiVerifiedByDeveloper: true,
     });
     const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {

@@ -134,7 +134,7 @@ describe('DeveloperPortal', () => {
     clientPostMock.mockResolvedValueOnce({ data: { success: true } });
     clientGetMock.mockResolvedValueOnce({
       data: {
-        domains: [{ domain: 'valid.example', atstoreStale: true, isPublic: true, method: 'file', status: 'approved', verifiedAt: '2026-12-01T00:00:00Z' }],
+        domains: [{ domain: 'valid.example', externalAppInfoStale: true, isPublic: true, method: 'file', status: 'approved', verifiedAt: '2026-12-01T00:00:00Z' }],
       },
     });
     fireEvent.change(screen.getByLabelText(/domain_to_verify/i), { target: { value: 'valid.example' } });

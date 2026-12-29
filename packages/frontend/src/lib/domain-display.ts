@@ -23,14 +23,14 @@ export function resolveDomainDisplay(
     | 'termsOfServiceUrl'
     | 'oauthClientId'
     | 'description'
-    | 'atstoreAppName'
-    | 'atstoreAppUrl'
+    | 'externalAppInfoName'
+    | 'externalAppInfoUrl'
     | 'atstorePrivacyPolicyUrl'
     | 'atstoreTermsOfServiceUrl'
     | 'atstoreOAuthClientId'
-    | 'atstoreIconUrl'
-    | 'atstoreDescription'
-    | 'atstoreFullDescription'
+    | 'externalAppInfoIconUrl'
+    | 'externalAppInfoDescription'
+    | 'externalAppInfoFullDescription'
   >,
 ): ResolvedDomainDisplay {
   const externalSources = getExternalAppInfoSources(domain);
@@ -39,12 +39,12 @@ export function resolveDomainDisplay(
   const useAtStoreOAuth = usesAtStore && !domain.oauthClientId && Boolean(domain.atstoreOAuthClientId);
 
   const appName = domain.oauthClientId
-    ? (domain.appName || (usesExternal ? domain.atstoreAppName : null) || null)
-    : ((usesExternal ? domain.atstoreAppName : null) || domain.appName || null);
+    ? (domain.appName || (usesExternal ? domain.externalAppInfoName : null) || null)
+    : ((usesExternal ? domain.externalAppInfoName : null) || domain.appName || null);
 
   const appUrl = domain.oauthClientId
-    ? (domain.appUrl || (usesExternal ? domain.atstoreAppUrl : null) || null)
-    : ((usesExternal ? domain.atstoreAppUrl : null) || domain.appUrl || null);
+    ? (domain.appUrl || (usesExternal ? domain.externalAppInfoUrl : null) || null)
+    : ((usesExternal ? domain.externalAppInfoUrl : null) || domain.appUrl || null);
 
   const privacyPolicyUrl = domain.oauthClientId
     ? (domain.privacyPolicyUrl ?? null)
@@ -58,10 +58,10 @@ export function resolveDomainDisplay(
       ? (domain.atstoreTermsOfServiceUrl ?? domain.termsOfServiceUrl ?? null)
       : (domain.termsOfServiceUrl ?? null);
 
-  const iconUrl = usesExternal ? (domain.atstoreIconUrl ?? null) : null;
+  const iconUrl = usesExternal ? (domain.externalAppInfoIconUrl ?? null) : null;
 
   const description = usesExternal
-    ? (domain.atstoreFullDescription || domain.atstoreDescription || domain.description || null)
+    ? (domain.externalAppInfoFullDescription || domain.externalAppInfoDescription || domain.description || null)
     : (domain.description || null);
 
   return {

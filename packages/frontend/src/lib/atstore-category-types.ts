@@ -16,13 +16,13 @@ export function categoryPathLabel(slug: unknown): string {
 export function getCategorySlugs(domain: {
   appInfoSources?: readonly string[] | null;
   categorySlugs?: string[] | null;
-  atstoreCategorySlugs?: string[] | null;
+  externalAppInfoCategorySlugs?: string[] | null;
   category?: string | null;
 }): string[] {
   const explicitlyManual =
     domain.appInfoSources !== undefined && getExternalAppInfoSources(domain).length === 0;
   if (!explicitlyManual) {
-    const imported = normalizeCategorySlugs(domain.atstoreCategorySlugs);
+    const imported = normalizeCategorySlugs(domain.externalAppInfoCategorySlugs);
     if (imported.length) return imported;
   }
   if (Array.isArray(domain.categorySlugs)) return normalizeCategorySlugs(domain.categorySlugs);
@@ -39,7 +39,7 @@ export function categoryTagLabel(tag: string): string {
 export function getCategoryTags(domain: {
   appInfoSources?: readonly string[] | null;
   categorySlugs?: string[] | null;
-  atstoreCategorySlugs?: string[] | null;
+  externalAppInfoCategorySlugs?: string[] | null;
   category?: string | null;
 }): string[] {
   const tags: string[] = [];

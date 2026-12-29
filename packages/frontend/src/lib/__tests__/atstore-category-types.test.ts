@@ -3,7 +3,7 @@ import { categoryTagLabel, getCategoryTags } from '../atstore-category-types';
 
 describe('atstore-category-types tags', () => {
   it('decomposes hierarchical slugs and omits redundant leading apps segment', () => {
-    expect(getCategoryTags({ atstoreCategorySlugs: ['apps/bluesky/moderation'] })).toEqual([
+    expect(getCategoryTags({ externalAppInfoCategorySlugs: ['apps/bluesky/moderation'] })).toEqual([
       'bluesky',
       'moderation',
     ]);
@@ -14,7 +14,7 @@ describe('atstore-category-types tags', () => {
     ]);
     expect(getCategoryTags({ categorySlugs: ['apps'] })).toEqual(['apps']);
     expect(getCategoryTags({ category: 'social' })).toEqual(['social']);
-    expect(getCategoryTags({ atstoreCategorySlugs: ['apps/teal-fm/analyser'] })).toEqual([
+    expect(getCategoryTags({ externalAppInfoCategorySlugs: ['apps/teal-fm/analyser'] })).toEqual([
       'teal-fm',
       'analyser',
     ]);

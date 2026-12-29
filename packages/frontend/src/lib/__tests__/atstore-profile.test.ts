@@ -45,11 +45,11 @@ describe('at-store profile refresh', () => {
         metadataSyncedAt: '2026-12-29T00:00:00.000Z',
       },
     });
-    send.mockResolvedValue({ Attributes: { ...domain, atstoreAppName: 'OAuth App' } });
+    send.mockResolvedValue({ Attributes: { ...domain, externalAppInfoName: 'OAuth App' } });
   });
 
   it('does not fetch app info when appInfoSources is manual and no manual oauthClientId exists', async () => {
-    await refreshProfile({ ...domain, appInfoSources: ['manual'], atstoreCategorySlugs: ['tools'] });
+    await refreshProfile({ ...domain, appInfoSources: ['manual'], externalAppInfoCategorySlugs: ['tools'] });
     expect(lookup).not.toHaveBeenCalled();
     expect(metadata).not.toHaveBeenCalled();
   });
@@ -57,11 +57,11 @@ describe('at-store profile refresh', () => {
   it('skips fresh profiles and shares concurrent requests while writing only atstore* cache fields', async () => {
     await refreshProfile({
       ...domain,
-      atstoreProfileSourcesKey: 'atstore',
-      atstoreProfileCheckedAt: Date.now(),
-      atstoreIconUrl: null,
-      atstoreFullDescription: null,
-      atstoreLocalized: null,
+      externalAppInfoSourcesKey: 'atstore',
+      externalAppInfoCheckedAt: Date.now(),
+      externalAppInfoIconUrl: null,
+      externalAppInfoFullDescription: null,
+      externalAppInfoLocalized: null,
       atstorePublishedByDeveloper: null,
       atstoreOAuthClientId: null,
     });
@@ -69,21 +69,21 @@ describe('at-store profile refresh', () => {
 
     const [updated] = await Promise.all([refreshProfile(domain), refreshProfile(domain)]);
     expect(lookup).toHaveBeenCalledTimes(1);
-    expect(updated.atstoreAppName).toBe('OAuth App');
+    expect(updated.externalAppInfoName).toBe('OAuth App');
     const values = send.mock.calls[0][0].input.ExpressionAttributeValues;
     expect(values).toMatchObject({
       ':expectedDid': domain.verifiedByDid,
       ':expectedVerifiedAt': 'v1',
-      ':atstoreProfileSourcesKey': 'atstore',
-      ':atstoreDescription': 'Fresh',
-      ':atstoreFullDescription': 'Fresh long description',
-      ':atstoreIconUrl': iconUrl,
-      ':atstoreLocalized': localized,
+      ':externalAppInfoSourcesKey': 'atstore',
+      ':externalAppInfoDescription': 'Fresh',
+      ':externalAppInfoFullDescription': 'Fresh long description',
+      ':externalAppInfoIconUrl': iconUrl,
+      ':externalAppInfoLocalized': localized,
       ':atstorePublishedByDeveloper': true,
-      ':atstoreCategorySlugs': ['tools'],
+      ':externalAppInfoCategorySlugs': ['tools'],
       ':atstoreOAuthClientId': oauthClientId,
-      ':atstoreAppName': 'OAuth App',
-      ':atstoreAppUrl': 'https://app.example/app',
+      ':externalAppInfoName': 'OAuth App',
+      ':externalAppInfoUrl': 'https://app.example/app',
       ':atstorePrivacyPolicyUrl': 'https://app.example/oauth-privacy',
       ':atstoreTermsOfServiceUrl': 'https://app.example/oauth-terms',
       ':atstoreOAuthSyncedAt': '2026-12-29T00:00:00.000Z',
@@ -99,17 +99,17 @@ describe('at-store profile refresh', () => {
   it('backfills fresh profiles missing icon, full description, localized, publishedByDeveloper, or atstoreOAuthClientId', async () => {
     await refreshProfile({
       ...domain,
-      atstoreProfileSourcesKey: 'atstore',
-      atstoreProfileCheckedAt: Date.now(),
-      atstoreIconUrl: null,
-      atstoreFullDescription: null,
-      atstoreLocalized: null,
+      externalAppInfoSourcesKey: 'atstore',
+      externalAppInfoCheckedAt: Date.now(),
+      externalAppInfoIconUrl: null,
+      externalAppInfoFullDescription: null,
+      externalAppInfoLocalized: null,
     });
     expect(lookup).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][0].input.ExpressionAttributeValues).toMatchObject({
-      ':atstoreIconUrl': iconUrl,
-      ':atstoreFullDescription': 'Fresh long description',
-      ':atstoreLocalized': localized,
+      ':externalAppInfoIconUrl': iconUrl,
+      ':externalAppInfoFullDescription': 'Fresh long description',
+      ':externalAppInfoLocalized': localized,
       ':atstorePublishedByDeveloper': true,
       ':atstoreOAuthClientId': oauthClientId,
     });
@@ -139,7 +139,7 @@ describe('at-store profile refresh', () => {
       atstorePrivacyPolicyUrl: 'https://app.example/existing-privacy',
     });
     const values = send.mock.calls[0][0].input.ExpressionAttributeValues;
-    expect(values[':atstoreDescription']).toBe('Fresh');
+    expect(values[':externalAppInfoDescription']).toBe('Fresh');
     expect(values).not.toHaveProperty(':atstorePrivacyPolicyUrl');
   });
 
@@ -150,11 +150,11 @@ describe('at-store profile refresh', () => {
       metadataSyncedAt: new Date().toISOString(),
       atstoreOAuthClientId: oauthClientId,
       atstoreOAuthSyncedAt: new Date().toISOString(),
-      atstoreProfileSourcesKey: 'atstore',
-      atstoreProfileCheckedAt: Date.now(),
-      atstoreIconUrl: null,
-      atstoreFullDescription: null,
-      atstoreLocalized: null,
+      externalAppInfoSourcesKey: 'atstore',
+      externalAppInfoCheckedAt: Date.now(),
+      externalAppInfoIconUrl: null,
+      externalAppInfoFullDescription: null,
+      externalAppInfoLocalized: null,
       atstorePublishedByDeveloper: true,
     });
     expect(lookup).not.toHaveBeenCalled();

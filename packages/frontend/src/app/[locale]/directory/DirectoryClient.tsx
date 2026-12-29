@@ -93,19 +93,19 @@ function resolveLocalizedCardText(domain: VerifiedDomain, locale: string): { tit
     };
   }
   const baseLocale = locale.toLowerCase().split('-')[0];
-  let localized = findLocalizedEntry(domain.atstoreLocalized, locale);
+  let localized = findLocalizedEntry(domain.externalAppInfoLocalized, locale);
   if (!localized && baseLocale !== 'ja') {
-    const defaultText = domain.atstoreFullDescription ?? domain.atstoreDescription ?? domain.description ?? '';
+    const defaultText = domain.externalAppInfoFullDescription ?? domain.externalAppInfoDescription ?? domain.description ?? '';
     if (KANA_PATTERN.test(defaultText)) {
-      localized = findLocalizedEntry(domain.atstoreLocalized, 'en');
+      localized = findLocalizedEntry(domain.externalAppInfoLocalized, 'en');
     }
   }
   const title = localized?.name || display.appName || domain.domain;
   const description =
     localized?.fullDescription ||
     localized?.description ||
-    domain.atstoreFullDescription ||
-    domain.atstoreDescription ||
+    domain.externalAppInfoFullDescription ||
+    domain.externalAppInfoDescription ||
     domain.description ||
     null;
   return { title, description };
@@ -146,7 +146,7 @@ export default function DirectoryClient({
       if (!q) return true;
       const display = resolveDomainDisplay(domain);
       const localizedTexts = display.usesExternal
-        ? Object.values(domain.atstoreLocalized ?? {}).flatMap((entry) => [
+        ? Object.values(domain.externalAppInfoLocalized ?? {}).flatMap((entry) => [
             entry.name,
             entry.description,
             entry.fullDescription,
@@ -156,7 +156,7 @@ export default function DirectoryClient({
         display.appName,
         domain.domain,
         domain.description,
-        ...(display.usesExternal ? [domain.atstoreFullDescription, domain.atstoreDescription] : []),
+        ...(display.usesExternal ? [domain.externalAppInfoFullDescription, domain.externalAppInfoDescription] : []),
         ...domainTags,
         ...domainTags.map(displayTag),
         ...localizedTexts,

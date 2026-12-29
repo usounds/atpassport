@@ -100,8 +100,8 @@ describe('DirectoryClient', () => {
   it('renders cdn.bsky.app app icons and ignores unsafe icon hosts', () => {
     const validIcon = 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alpha/icon@jpeg';
     const domains: VerifiedDomain[] = [
-      { ...sampleDomains[0], appInfoSources: ['atstore'], atstoreIconUrl: validIcon },
-      { ...sampleDomains[1], appInfoSources: ['atstore'], atstoreIconUrl: 'https://evil.example/icon.png' },
+      { ...sampleDomains[0], appInfoSources: ['atstore'], externalAppInfoIconUrl: validIcon },
+      { ...sampleDomains[1], appInfoSources: ['atstore'], externalAppInfoIconUrl: 'https://evil.example/icon.png' },
     ];
     const { container } = renderDirectory('en', domains);
     const images = Array.from(container.querySelectorAll('img')).map((img) => img.getAttribute('src'));
@@ -109,14 +109,14 @@ describe('DirectoryClient', () => {
     expect(images).not.toContain('https://evil.example/icon.png');
   });
 
-  it('prefers atstoreFullDescription and localized text when external sources are enabled, and shows manual values when manual', () => {
+  it('prefers externalAppInfoFullDescription and localized text when external sources are enabled, and shows manual values when manual', () => {
     const localizedDomain: VerifiedDomain = {
       ...sampleDomains[0],
       appInfoSources: ['tokimeki'],
       description: 'Manual fallback',
-      atstoreDescription: '伏せ字ツール',
-      atstoreFullDescription: 'SkyblurはBlueskyの投稿を伏せ字にできるツールです。',
-      atstoreLocalized: {
+      externalAppInfoDescription: '伏せ字ツール',
+      externalAppInfoFullDescription: 'SkyblurはBlueskyの投稿を伏せ字にできるツールです。',
+      externalAppInfoLocalized: {
         en: {
           name: 'Skyblur EN',
           description: 'Spoiler tool',
@@ -128,8 +128,8 @@ describe('DirectoryClient', () => {
       ...sampleDomains[1],
       appInfoSources: ['manual'],
       description: 'Custom manual summary',
-      atstoreDescription: 'Old catalog summary',
-      atstoreFullDescription: 'Should not override manual description.',
+      externalAppInfoDescription: 'Old catalog summary',
+      externalAppInfoFullDescription: 'Should not override manual description.',
     };
 
     const jaView = renderDirectory('ja', [localizedDomain, manualDomain]);
@@ -152,8 +152,8 @@ describe('DirectoryClient', () => {
       {
         ...sampleDomains[0],
         appInfoSources: ['tokimeki'],
-        atstoreFullDescription: 'Bracket-based masking tool',
-        atstoreLocalized: {
+        externalAppInfoFullDescription: 'Bracket-based masking tool',
+        externalAppInfoLocalized: {
           ja: {
             fullDescription: '伏せ字でネタバレ防止',
           },
@@ -182,7 +182,7 @@ describe('DirectoryClient', () => {
         appInfoSources: ['manual'],
         atstorePublishedByDeveloper: true,
         tokimekiVerifiedByDeveloper: true,
-        atstoreFullDescription: 'External cached description that must stay hidden when manual',
+        externalAppInfoFullDescription: 'External cached description that must stay hidden when manual',
       },
       {
         ...sampleDomains[1],
@@ -220,7 +220,7 @@ describe('DirectoryClient', () => {
     const domains: VerifiedDomain[] = [
       {
         ...sampleDomains[0],
-        atstoreCategorySlugs: ['apps/bluesky/moderation'],
+        externalAppInfoCategorySlugs: ['apps/bluesky/moderation'],
       },
       {
         ...sampleDomains[1],

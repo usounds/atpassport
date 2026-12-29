@@ -15,14 +15,7 @@ const _domainSchema = /*#__PURE__*/ v.object({
   ),
   appName: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.string()),
   appUrl: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.genericUriString()),
-  atstoreCategorySlugs: /*#__PURE__*/ v.optional(
-    /*#__PURE__*/ v.array(/*#__PURE__*/ v.string()),
-  ),
-  atstoreDescriptionManaged: /*#__PURE__*/ v.optional(
-    /*#__PURE__*/ v.boolean(),
-  ),
   atstoreOAuthManaged: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.boolean()),
-  atstoreStale: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.boolean()),
   boardingMode: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.string<"post" | "postmessage" | (string & {})>(),
   ),
@@ -46,6 +39,10 @@ const _domainSchema = /*#__PURE__*/ v.object({
     ]),
   ),
   domain: /*#__PURE__*/ v.actorIdentifierString(),
+  externalAppInfoCategorySlugs: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.array(/*#__PURE__*/ v.string()),
+  ),
+  externalAppInfoStale: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.boolean()),
   isPublic: /*#__PURE__*/ v.boolean(),
   metadataSyncedAt: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.datetimeString()),
   method: /*#__PURE__*/ v.string<"file" | "oauth" | (string & {})>(),

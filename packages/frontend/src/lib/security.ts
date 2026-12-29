@@ -32,23 +32,23 @@ export interface VerifiedDomain {
   category?: DomainCategory | null;
   categorySlugs?: string[] | null;
   appInfoSources?: AppInfoSource[];
-  atstoreProfileCheckedAt?: number;
-  atstoreProfileSourcesKey?: string | null;
+  externalAppInfoCheckedAt?: number;
+  externalAppInfoSourcesKey?: string | null;
   atstoreOAuthClientId?: string | null;
   atstoreOAuthSyncedAt?: string | null;
-  atstoreAppName?: string | null;
-  atstoreAppUrl?: string | null;
+  externalAppInfoName?: string | null;
+  externalAppInfoUrl?: string | null;
   atstorePrivacyPolicyUrl?: string | null;
   atstoreTermsOfServiceUrl?: string | null;
-  atstoreDescription?: string | null;
-  atstoreFullDescription?: string | null;
-  atstoreIconUrl?: string | null;
-  atstoreLocalized?: Record<string, LocalizedAppMetadata> | null;
+  externalAppInfoDescription?: string | null;
+  externalAppInfoFullDescription?: string | null;
+  externalAppInfoIconUrl?: string | null;
+  externalAppInfoLocalized?: Record<string, LocalizedAppMetadata> | null;
   atstorePublishedByDeveloper?: boolean | null;
   tokimekiVerifiedByDeveloper?: boolean | null;
   externalVerificationsCheckedAt?: number | null;
-  atstoreCategorySlugs?: string[] | null;
-  atstoreCategoriesCheckedAt?: number;
+  externalAppInfoCategorySlugs?: string[] | null;
+  externalAppInfoCategoriesCheckedAt?: number;
   boardingUrl?: string | null;
   boardingMode?: BoardingMode | null;
   metadataSyncedAt?: string | null;
@@ -56,18 +56,18 @@ export interface VerifiedDomain {
 
 export interface VerifiedDomainMetadata {
   appInfoSources?: AppInfoSource[];
-  atstoreProfileCheckedAt?: number | null;
-  atstoreProfileSourcesKey?: string | null;
-  atstoreCategoriesCheckedAt?: number | null;
-  atstoreCategorySlugs?: string[] | null;
-  atstoreAppName?: string | null;
-  atstoreAppUrl?: string | null;
+  externalAppInfoCheckedAt?: number | null;
+  externalAppInfoSourcesKey?: string | null;
+  externalAppInfoCategoriesCheckedAt?: number | null;
+  externalAppInfoCategorySlugs?: string[] | null;
+  externalAppInfoName?: string | null;
+  externalAppInfoUrl?: string | null;
   atstorePrivacyPolicyUrl?: string | null;
   atstoreTermsOfServiceUrl?: string | null;
-  atstoreDescription?: string | null;
-  atstoreFullDescription?: string | null;
-  atstoreIconUrl?: string | null;
-  atstoreLocalized?: Record<string, LocalizedAppMetadata> | null;
+  externalAppInfoDescription?: string | null;
+  externalAppInfoFullDescription?: string | null;
+  externalAppInfoIconUrl?: string | null;
+  externalAppInfoLocalized?: Record<string, LocalizedAppMetadata> | null;
   atstorePublishedByDeveloper?: boolean | null;
   tokimekiVerifiedByDeveloper?: boolean | null;
   externalVerificationsCheckedAt?: number | null;
@@ -200,18 +200,18 @@ export async function verifyDomainInDb(
 
 const METADATA_FIELDS = [
   "appInfoSources",
-  "atstoreProfileCheckedAt",
-  "atstoreProfileSourcesKey",
-  "atstoreCategoriesCheckedAt",
-  "atstoreCategorySlugs",
-  "atstoreAppName",
-  "atstoreAppUrl",
+  "externalAppInfoCheckedAt",
+  "externalAppInfoSourcesKey",
+  "externalAppInfoCategoriesCheckedAt",
+  "externalAppInfoCategorySlugs",
+  "externalAppInfoName",
+  "externalAppInfoUrl",
   "atstorePrivacyPolicyUrl",
   "atstoreTermsOfServiceUrl",
-  "atstoreDescription",
-  "atstoreFullDescription",
-  "atstoreIconUrl",
-  "atstoreLocalized",
+  "externalAppInfoDescription",
+  "externalAppInfoFullDescription",
+  "externalAppInfoIconUrl",
+  "externalAppInfoLocalized",
   "atstorePublishedByDeveloper",
   "tokimekiVerifiedByDeveloper",
   "externalVerificationsCheckedAt",

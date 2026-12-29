@@ -47,10 +47,9 @@
         "description": { "type": "string", "maxLength": 640, "maxGraphemes": 160 },
         "category": { "type": "string", "knownValues": ["social", "blog", "media", "tools", "other"] },
         "categorySlugs": { "type": "array", "items": { "type": "string" } },
-        "atstoreStale": { "type": "boolean" },
+        "externalAppInfoStale": { "type": "boolean" },
         "atstoreOAuthManaged": { "type": "boolean" },
-        "atstoreDescriptionManaged": { "type": "boolean" },
-        "atstoreCategorySlugs": { "type": "array", "items": { "type": "string" } },
+        "externalAppInfoCategorySlugs": { "type": "array", "items": { "type": "string" } },
         "boardingUrl": { "type": "string", "format": "uri" },
         "boardingMode": { "type": "string", "knownValues": ["postmessage", "post"] },
         "metadataSyncedAt": { "type": "string", "format": "datetime" }

@@ -156,7 +156,7 @@ export function DeveloperPortal({
             const data = res.data as NetAtpassportVerifyList.Output;
             if (data && data.domains) {
               setDomains(data.domains);
-              const stale = data.domains.filter(item => item.atstoreStale);
+              const stale = data.domains.filter(item => item.externalAppInfoStale);
               const revalidate = async () => {
                 for (let item = stale.shift(); item; item = stale.shift()) {
                   const original = item;

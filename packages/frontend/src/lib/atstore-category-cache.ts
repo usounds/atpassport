@@ -16,9 +16,9 @@ const pending = new Set<string>();
 
 function needsRichBackfill(domain: VerifiedDomain): boolean {
   return (
-    domain.atstoreIconUrl === undefined ||
-    domain.atstoreFullDescription === undefined ||
-    domain.atstoreLocalized === undefined
+    domain.externalAppInfoIconUrl === undefined ||
+    domain.externalAppInfoFullDescription === undefined ||
+    domain.externalAppInfoLocalized === undefined
   );
 }
 
@@ -26,8 +26,8 @@ function needsAppInfoRefresh(domain: VerifiedDomain, now: number): boolean {
   const sources = getExternalAppInfoSources(domain);
   return (
     sources.length > 0 &&
-    (domain.atstoreProfileSourcesKey !== sources.join(',') ||
-      now - (domain.atstoreCategoriesCheckedAt ?? 0) >= CACHE_AGE_MS ||
+    (domain.externalAppInfoSourcesKey !== sources.join(',') ||
+      now - (domain.externalAppInfoCategoriesCheckedAt ?? 0) >= CACHE_AGE_MS ||
       needsRichBackfill(domain))
   );
 }
@@ -59,61 +59,61 @@ export async function cacheAtStoreCategories(
   const set: string[] = [];
 
   if (shouldWriteAppInfo) {
-    names['#checkedAt'] = 'atstoreCategoriesCheckedAt';
+    names['#checkedAt'] = 'externalAppInfoCategoriesCheckedAt';
     values[':checkedAt'] = now;
     set.push('#checkedAt = :checkedAt');
 
-    names['#sourcesKey'] = 'atstoreProfileSourcesKey';
+    names['#sourcesKey'] = 'externalAppInfoSourcesKey';
     values[':sourcesKey'] = sources.join(',');
     set.push('#sourcesKey = :sourcesKey');
 
     if (result && result.found && result.data) {
-      names['#slugs'] = 'atstoreCategorySlugs';
+      names['#slugs'] = 'externalAppInfoCategorySlugs';
       values[':slugs'] = result.data.categorySlugs;
       set.push('#slugs = :slugs');
 
-      names['#iconUrl'] = 'atstoreIconUrl';
+      names['#iconUrl'] = 'externalAppInfoIconUrl';
       values[':iconUrl'] = result.data.iconUrl ?? null;
       set.push('#iconUrl = :iconUrl');
 
-      names['#fullDesc'] = 'atstoreFullDescription';
+      names['#fullDesc'] = 'externalAppInfoFullDescription';
       values[':fullDesc'] = result.data.fullDescription ?? null;
       set.push('#fullDesc = :fullDesc');
 
-      names['#localized'] = 'atstoreLocalized';
+      names['#localized'] = 'externalAppInfoLocalized';
       values[':localized'] = result.data.localized ?? null;
       set.push('#localized = :localized');
 
       if (result.data.name) {
-        names['#atstoreAppName'] = 'atstoreAppName';
-        values[':atstoreAppName'] = result.data.name;
-        set.push('#atstoreAppName = :atstoreAppName');
+        names['#externalAppInfoName'] = 'externalAppInfoName';
+        values[':externalAppInfoName'] = result.data.name;
+        set.push('#externalAppInfoName = :externalAppInfoName');
       }
 
       if (result.data.externalUrl) {
-        names['#atstoreAppUrl'] = 'atstoreAppUrl';
-        values[':atstoreAppUrl'] = result.data.externalUrl;
-        set.push('#atstoreAppUrl = :atstoreAppUrl');
+        names['#externalAppInfoUrl'] = 'externalAppInfoUrl';
+        values[':externalAppInfoUrl'] = result.data.externalUrl;
+        set.push('#externalAppInfoUrl = :externalAppInfoUrl');
       }
 
       if (result.data.description) {
-        names['#atstoreDesc'] = 'atstoreDescription';
-        values[':atstoreDesc'] = result.data.description;
-        set.push('#atstoreDesc = :atstoreDesc');
+        names['#externalAppInfoDesc'] = 'externalAppInfoDescription';
+        values[':externalAppInfoDesc'] = result.data.description;
+        set.push('#externalAppInfoDesc = :externalAppInfoDesc');
       }
     } else if (result && !result.unavailable) {
-      if (domain.atstoreIconUrl === undefined) {
-        names['#iconUrl'] = 'atstoreIconUrl';
+      if (domain.externalAppInfoIconUrl === undefined) {
+        names['#iconUrl'] = 'externalAppInfoIconUrl';
         values[':iconUrl'] = null;
         set.push('#iconUrl = :iconUrl');
       }
-      if (domain.atstoreFullDescription === undefined) {
-        names['#fullDesc'] = 'atstoreFullDescription';
+      if (domain.externalAppInfoFullDescription === undefined) {
+        names['#fullDesc'] = 'externalAppInfoFullDescription';
         values[':fullDesc'] = null;
         set.push('#fullDesc = :fullDesc');
       }
-      if (domain.atstoreLocalized === undefined) {
-        names['#localized'] = 'atstoreLocalized';
+      if (domain.externalAppInfoLocalized === undefined) {
+        names['#localized'] = 'externalAppInfoLocalized';
         values[':localized'] = null;
         set.push('#localized = :localized');
       }
@@ -157,7 +157,7 @@ export function scheduleAtStoreCategoryRefresh(domains: VerifiedDomain[]): void 
         (needsAppInfoRefresh(domain, now) || needsVerificationRefresh(domain, now)) &&
         !pending.has(domain.domain),
     )
-    .sort((a, b) => (a.externalVerificationsCheckedAt ?? a.atstoreCategoriesCheckedAt ?? 0) - (b.externalVerificationsCheckedAt ?? b.atstoreCategoriesCheckedAt ?? 0))
+    .sort((a, b) => (a.externalVerificationsCheckedAt ?? a.externalAppInfoCategoriesCheckedAt ?? 0) - (b.externalVerificationsCheckedAt ?? b.externalAppInfoCategoriesCheckedAt ?? 0))
     .slice(0, MAX_REFRESH_PER_REQUEST);
   if (!stale.length) return;
 

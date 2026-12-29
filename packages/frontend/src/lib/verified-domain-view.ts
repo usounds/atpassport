@@ -22,7 +22,7 @@ export function toVerifiedDomainView(d: VerifiedDomain): NetAtpassportVerifyList
     ...(d.atstoreOAuthClientId ? { atstoreOAuthManaged: true } : {}),
     ...(d.category ? { category: d.category } : {}),
     ...(Array.isArray(d.categorySlugs) ? { categorySlugs: normalizeCategorySlugs(d.categorySlugs) } : {}),
-    ...(Array.isArray(d.atstoreCategorySlugs) ? { atstoreCategorySlugs: normalizeCategorySlugs(d.atstoreCategorySlugs) } : {}),
+    ...(Array.isArray(d.externalAppInfoCategorySlugs) ? { externalAppInfoCategorySlugs: normalizeCategorySlugs(d.externalAppInfoCategorySlugs) } : {}),
     ...(d.boardingUrl ? { boardingUrl: d.boardingUrl as NetAtpassportVerifyList.Domain['boardingUrl'] } : {}),
     ...(d.boardingMode ? { boardingMode: d.boardingMode } : {}),
     ...(d.metadataSyncedAt ? { metadataSyncedAt: d.metadataSyncedAt } : {}),

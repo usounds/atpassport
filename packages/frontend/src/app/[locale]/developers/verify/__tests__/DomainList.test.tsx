@@ -192,7 +192,6 @@ describe('DomainList', () => {
       ...sampleDomains[1],
       isPublic: true,
       appInfoSources: ['atstore'],
-      atstoreDescriptionManaged: true,
       description: 'Current',
     };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
@@ -228,7 +227,7 @@ describe('DomainList', () => {
       ...sampleDomains[0],
       appInfoSources: ['atstore'],
       atstoreOAuthManaged: true,
-      atstoreCategorySlugs: ['apps/bluesky/moderation'],
+      externalAppInfoCategorySlugs: ['apps/bluesky/moderation'],
       oauthClientId: undefined,
     };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
@@ -245,7 +244,7 @@ describe('DomainList', () => {
     const domain: NetAtpassportVerifyList.Domain = {
       ...sampleDomains[0],
       appInfoSources: ['tokimeki'],
-      atstoreCategorySlugs: ['social'],
+      externalAppInfoCategorySlugs: ['social'],
     };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
     expect(screen.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' })).toBeChecked();
@@ -259,7 +258,7 @@ describe('DomainList', () => {
     const domain: NetAtpassportVerifyList.Domain = {
       ...sampleDomains[0],
       appInfoSources: ['atstore'],
-      atstoreCategorySlugs: [],
+      externalAppInfoCategorySlugs: [],
     };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
     expect(screen.queryByLabelText('description_label')).not.toBeInTheDocument();

@@ -13,11 +13,11 @@ function isExternalStale(domain: VerifiedDomain): boolean {
   const sourcesKey = sources.join(',');
   return (
     sources.length > 0 &&
-    (domain.atstoreProfileSourcesKey !== sourcesKey ||
-      Date.now() - (domain.atstoreProfileCheckedAt ?? 0) >= TTL ||
-      domain.atstoreIconUrl === undefined ||
-      domain.atstoreFullDescription === undefined ||
-      domain.atstoreLocalized === undefined ||
+    (domain.externalAppInfoSourcesKey !== sourcesKey ||
+      Date.now() - (domain.externalAppInfoCheckedAt ?? 0) >= TTL ||
+      domain.externalAppInfoIconUrl === undefined ||
+      domain.externalAppInfoFullDescription === undefined ||
+      domain.externalAppInfoLocalized === undefined ||
       (sources.includes('atstore') &&
         (domain.atstorePublishedByDeveloper === undefined || domain.atstoreOAuthClientId === undefined)))
   );
@@ -61,31 +61,31 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
   const method = domain.method ?? 'oauth';
   let data: AtStoreLookupData | null = null;
   const now = Date.now();
-  const nextCheckedAt = Math.max(now, (domain.atstoreProfileCheckedAt ?? 0) + 1);
-  const patch: Partial<VerifiedDomain> = { atstoreProfileCheckedAt: nextCheckedAt };
+  const nextCheckedAt = Math.max(now, (domain.externalAppInfoCheckedAt ?? 0) + 1);
+  const patch: Partial<VerifiedDomain> = { externalAppInfoCheckedAt: nextCheckedAt };
 
   if (externalStale) {
     const res = await lookupAppInfoBySources(sources, domain.domain, method);
     if (res.unavailable) return domain;
     data = res.data;
-    patch.atstoreProfileSourcesKey = sourcesKey;
+    patch.externalAppInfoSourcesKey = sourcesKey;
     if (data) {
-      patch.atstoreCategoriesCheckedAt = now;
-      patch.atstoreCategorySlugs = data.categorySlugs;
-      patch.atstoreAppName = data.name ?? null;
-      patch.atstoreAppUrl = data.externalUrl ?? null;
-      patch.atstoreIconUrl = data.iconUrl ?? null;
-      patch.atstoreFullDescription = data.fullDescription ?? null;
-      patch.atstoreLocalized = data.localized ?? null;
-      if (data.description) patch.atstoreDescription = data.description;
+      patch.externalAppInfoCategoriesCheckedAt = now;
+      patch.externalAppInfoCategorySlugs = data.categorySlugs;
+      patch.externalAppInfoName = data.name ?? null;
+      patch.externalAppInfoUrl = data.externalUrl ?? null;
+      patch.externalAppInfoIconUrl = data.iconUrl ?? null;
+      patch.externalAppInfoFullDescription = data.fullDescription ?? null;
+      patch.externalAppInfoLocalized = data.localized ?? null;
+      if (data.description) patch.externalAppInfoDescription = data.description;
       if (sources.includes('atstore')) {
         patch.atstorePublishedByDeveloper = data.publishedByDeveloper ?? null;
         patch.atstoreOAuthClientId = data.oauthClientId ?? null;
       }
     } else {
-      if (domain.atstoreIconUrl === undefined) patch.atstoreIconUrl = null;
-      if (domain.atstoreFullDescription === undefined) patch.atstoreFullDescription = null;
-      if (domain.atstoreLocalized === undefined) patch.atstoreLocalized = null;
+      if (domain.externalAppInfoIconUrl === undefined) patch.externalAppInfoIconUrl = null;
+      if (domain.externalAppInfoFullDescription === undefined) patch.externalAppInfoFullDescription = null;
+      if (domain.externalAppInfoLocalized === undefined) patch.externalAppInfoLocalized = null;
       if (sources.includes('atstore')) {
         if (domain.atstorePublishedByDeveloper === undefined) patch.atstorePublishedByDeveloper = null;
         patch.atstoreOAuthClientId = null;
@@ -101,14 +101,14 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
       const result = await fetchAndValidateOAuthClientMetadata(targetAtStoreClientId, domain.domain, method);
       if (result.ok) {
         patch.atstoreOAuthClientId = result.metadata.oauthClientId;
-        patch.atstoreAppName = result.metadata.appName ?? data?.name ?? domain.atstoreAppName ?? null;
-        patch.atstoreAppUrl = result.metadata.appUrl ?? data?.externalUrl ?? domain.atstoreAppUrl ?? null;
+        patch.externalAppInfoName = result.metadata.appName ?? data?.name ?? domain.externalAppInfoName ?? null;
+        patch.externalAppInfoUrl = result.metadata.appUrl ?? data?.externalUrl ?? domain.externalAppInfoUrl ?? null;
         patch.atstorePrivacyPolicyUrl = result.metadata.privacyPolicyUrl;
         patch.atstoreTermsOfServiceUrl = result.metadata.termsOfServiceUrl;
         patch.atstoreOAuthSyncedAt = result.metadata.metadataSyncedAt;
       } else {
         // Retry failed metadata sooner without removing the last valid links.
-        patch.atstoreProfileCheckedAt = now - TTL + 5 * 60 * 1000;
+        patch.externalAppInfoCheckedAt = now - TTL + 5 * 60 * 1000;
       }
     } else if (externalStale && !targetAtStoreClientId) {
       patch.atstoreOAuthClientId = null;
@@ -123,7 +123,7 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
     if (result.ok) {
       Object.assign(patch, result.metadata);
     } else {
-      patch.atstoreProfileCheckedAt = now - TTL + 5 * 60 * 1000;
+      patch.externalAppInfoCheckedAt = now - TTL + 5 * 60 * 1000;
     }
   }
 
@@ -138,7 +138,7 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
     TableName: VERIFIED_DOMAINS_TABLE_NAME,
     Key: { domain: domain.domain },
     UpdateExpression: 'SET ' + assignments.join(', '),
-    ConditionExpression: '#owner = :expectedDid AND #version = :expectedVerifiedAt AND (attribute_not_exists(#atstoreProfileCheckedAt) OR #atstoreProfileCheckedAt < :atstoreProfileCheckedAt)',
+    ConditionExpression: '#owner = :expectedDid AND #version = :expectedVerifiedAt AND (attribute_not_exists(#externalAppInfoCheckedAt) OR #externalAppInfoCheckedAt < :externalAppInfoCheckedAt)',
     ExpressionAttributeNames: names,
     ExpressionAttributeValues: values,
     ReturnValues: 'ALL_NEW',

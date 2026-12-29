@@ -64,12 +64,12 @@ describe('at-store category & verification cache', () => {
   it('does not fetch when both app info and external verifications are fresh', () => {
     scheduleAtStoreCategoryRefresh([{
       ...domain,
-      atstoreProfileSourcesKey: 'atstore',
-      atstoreCategoriesCheckedAt: Date.now(),
+      externalAppInfoSourcesKey: 'atstore',
+      externalAppInfoCategoriesCheckedAt: Date.now(),
       externalVerificationsCheckedAt: Date.now(),
-      atstoreIconUrl: null,
-      atstoreFullDescription: null,
-      atstoreLocalized: null,
+      externalAppInfoIconUrl: null,
+      externalAppInfoFullDescription: null,
+      externalAppInfoLocalized: null,
       atstorePublishedByDeveloper: false,
       tokimekiVerifiedByDeveloper: false,
     }]);
@@ -140,10 +140,10 @@ describe('at-store category & verification cache', () => {
     });
     scheduleAtStoreCategoryRefresh([{
       ...domain,
-      atstoreCategorySlugs: ['apps/bluesky/moderation'],
-      atstoreIconUrl: 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:dev/icon@jpeg',
-      atstoreFullDescription: 'Existing',
-      atstoreLocalized: null,
+      externalAppInfoCategorySlugs: ['apps/bluesky/moderation'],
+      externalAppInfoIconUrl: 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:dev/icon@jpeg',
+      externalAppInfoFullDescription: 'Existing',
+      externalAppInfoLocalized: null,
       atstorePublishedByDeveloper: true,
       tokimekiVerifiedByDeveloper: true,
     }]);
