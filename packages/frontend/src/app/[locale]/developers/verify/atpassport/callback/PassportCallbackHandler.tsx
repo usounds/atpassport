@@ -59,7 +59,7 @@ export function PassportCallbackHandler({
         if (currentUrl.searchParams.has('iss') || currentUrl.searchParams.has('login_hint')) {
           try {
             const atp = new AtPassport({
-              callbackUrl: `${window.location.origin}/${locale}/developers/verify/passport-callback`,
+              callbackUrl: `${window.location.origin}/${locale}/developers/verify/atpassport/callback`,
               baseUrl: window.location.origin,
               lang: locale as 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es',
               cookie: atpstateCookieOptions(window.location.protocol),

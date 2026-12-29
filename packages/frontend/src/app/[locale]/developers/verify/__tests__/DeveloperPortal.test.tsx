@@ -430,7 +430,7 @@ describe('DeveloperPortal', () => {
 
     render(<DeveloperPortal locale="en" />);
     await waitFor(() => {
-      expect(startIfRequestedMock).toHaveBeenCalledWith({ fallbackUrl: '/en/developers/verify/passport-callback' });
+      expect(startIfRequestedMock).toHaveBeenCalledWith({ fallbackUrl: '/en/developers/verify/atpassport/callback' });
     });
     expect(screen.getByText('authenticating_title')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /passport_login/i })).not.toBeInTheDocument();

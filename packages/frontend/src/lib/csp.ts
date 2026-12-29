@@ -6,7 +6,7 @@ export function createContentSecurityPolicy(
 ): string {
   const isProduction = !isDevelopment;
   // Browser OAuth discovers arbitrary PDS/authorization servers on these pages.
-  const usesBrowserOAuth = /^\/(?:[a-z]{2}\/)?developers(?:\/verify(?:\/(?:callback|passport-callback))?|\/?)\/?$/.test(pathname);
+  const usesBrowserOAuth = /^\/(?:[a-z]{2}\/)?developers(?:\/verify(?:\/(?:callback|atpassport\/callback))?|\/?)\/?$/.test(pathname);
   return [
     "default-src 'self'",
     `script-src 'nonce-${nonce}' 'strict-dynamic'${isDevelopment ? " 'unsafe-eval'" : ""}`,

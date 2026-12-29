@@ -19,7 +19,7 @@ export default async function PassportCallbackPage({
   const host = headerList.get('host') || 'localhost:3000';
   const protocol = headerList.get('x-forwarded-proto') || (process.env.NODE_ENV === 'production' ? 'https' : 'http');
   const baseUrl = `${protocol}://${host}`;
-  const callbackUrl = `${baseUrl}/${locale}/developers/verify/passport-callback`;
+  const callbackUrl = `${baseUrl}/${locale}/developers/verify/atpassport/callback`;
 
   let parsedHandle: string | null = null;
   if (sParams.username) {

@@ -354,7 +354,7 @@ export function DeveloperPortal({
                   lang: locale as 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es',
                   cookie: atpstateCookieOptions(window.location.protocol),
                 });
-                if (atp.startIfRequested({ fallbackUrl: `/${locale}/developers/verify/passport-callback` })) {
+                if (atp.startIfRequested({ fallbackUrl: `/${locale}/developers/verify/atpassport/callback` })) {
                   redirecting = true;
                   return;
                 }
@@ -388,7 +388,7 @@ export function DeveloperPortal({
   const handlePassportLogin = useCallback(async () => {
     setActionLoading(true);
     const atp = new AtPassport({
-      callbackUrl: window.location.origin + `/${locale}/developers/verify/passport-callback`,
+      callbackUrl: window.location.origin + `/${locale}/developers/verify/atpassport/callback`,
       baseUrl: window.location.origin,
       lang: locale as 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es',
       fedcm: true,

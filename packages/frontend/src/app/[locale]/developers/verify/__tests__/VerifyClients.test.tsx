@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@/test/utils';
 import { DeveloperLoginClient } from '../DeveloperLoginClient';
 import { CallbackHandler } from '../callback/CallbackHandler';
-import { PassportCallbackHandler } from '../passport-callback/PassportCallbackHandler';
+import { PassportCallbackHandler } from '../atpassport/callback/PassportCallbackHandler';
 import { initOAuth } from '@/lib/oauth';
 import { createAuthorizationUrl, finalizeAuthorization } from '@atcute/oauth-browser-client';
 
@@ -87,9 +87,9 @@ describe('Developer verify client components', () => {
       value: {
         origin: originalLocation.origin,
         protocol: originalLocation.protocol,
-        href: `${originalLocation.origin}/en/developers/verify/passport-callback`,
+        href: `${originalLocation.origin}/en/developers/verify/atpassport/callback`,
         hash: '',
-        pathname: '/en/developers/verify/passport-callback',
+        pathname: '/en/developers/verify/atpassport/callback',
         search: '',
         assign: assignMock,
       },
@@ -119,7 +119,7 @@ describe('Developer verify client components', () => {
     window.history.replaceState(
       null,
       '',
-      `/en/developers/verify/passport-callback?iss=${encodeURIComponent(window.location.origin)}&login_hint=alice.example`,
+      `/en/developers/verify/atpassport/callback?iss=${encodeURIComponent(window.location.origin)}&login_hint=alice.example`,
     );
     startIfRequestedMock.mockReturnValueOnce(true);
 
@@ -133,7 +133,7 @@ describe('Developer verify client components', () => {
 
   it('redirects back to verify when PassportCallbackHandler encounters invalid iss parameters or no params', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    window.history.replaceState(null, '', '/en/developers/verify/passport-callback?iss=https%3A%2F%2Fevil.example');
+    window.history.replaceState(null, '', '/en/developers/verify/atpassport/callback?iss=https%3A%2F%2Fevil.example');
     startIfRequestedMock.mockImplementationOnce(() => {
       throw new Error('invalid_callback');
     });
@@ -144,7 +144,7 @@ describe('Developer verify client components', () => {
     });
 
     replaceMock.mockClear();
-    window.history.replaceState(null, '', '/en/developers/verify/passport-callback');
+    window.history.replaceState(null, '', '/en/developers/verify/atpassport/callback');
     rerender(<PassportCallbackHandler locale="en" parsedHandle="invalid handle" />);
     warnSpy.mockRestore();
   });
