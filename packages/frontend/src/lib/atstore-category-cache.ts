@@ -28,7 +28,8 @@ function needsAppInfoRefresh(domain: VerifiedDomain, now: number): boolean {
     sources.length > 0 &&
     (domain.externalAppInfoSourcesKey !== sources.join(',') ||
       now - (domain.externalAppInfoCategoriesCheckedAt ?? 0) >= CACHE_AGE_MS ||
-      needsRichBackfill(domain))
+      needsRichBackfill(domain) ||
+      (sources.includes('atstore') && domain.externalAppInfoHeroImageUrl === undefined))
   );
 }
 
@@ -81,6 +82,12 @@ export async function cacheAtStoreCategories(
       values[':iconUrl'] = result.data.iconUrl ?? null;
       set.push('#iconUrl = :iconUrl');
 
+      if (result.data.heroImageUrl !== undefined) {
+        names['#heroImageUrl'] = 'externalAppInfoHeroImageUrl';
+        values[':heroImageUrl'] = result.data.heroImageUrl;
+        set.push('#heroImageUrl = :heroImageUrl');
+      }
+
       names['#fullDesc'] = 'externalAppInfoFullDescription';
       values[':fullDesc'] = result.data.fullDescription ?? null;
       set.push('#fullDesc = :fullDesc');
@@ -111,6 +118,11 @@ export async function cacheAtStoreCategories(
         names['#iconUrl'] = 'externalAppInfoIconUrl';
         values[':iconUrl'] = null;
         set.push('#iconUrl = :iconUrl');
+      }
+      if (domain.externalAppInfoHeroImageUrl === undefined) {
+        names['#heroImageUrl'] = 'externalAppInfoHeroImageUrl';
+        values[':heroImageUrl'] = null;
+        set.push('#heroImageUrl = :heroImageUrl');
       }
       if (domain.externalAppInfoFullDescription === undefined) {
         names['#fullDesc'] = 'externalAppInfoFullDescription';

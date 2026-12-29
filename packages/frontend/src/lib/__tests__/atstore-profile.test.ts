@@ -17,6 +17,7 @@ const domain: VerifiedDomain = {
 };
 const oauthClientId = 'https://app.example/client.json';
 const iconUrl = 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:dev/icon@jpeg';
+const heroImageUrl = 'https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:dev/cover@jpeg';
 const localized = { en: { name: 'App', description: 'Fresh EN' } };
 
 describe('at-store profile refresh', () => {
@@ -29,6 +30,7 @@ describe('at-store profile refresh', () => {
         description: 'Fresh',
         fullDescription: 'Fresh long description',
         iconUrl,
+        heroImageUrl,
         localized,
         publishedByDeveloper: true,
         categorySlugs: ['tools'],
@@ -61,6 +63,7 @@ describe('at-store profile refresh', () => {
       externalAppInfoSourcesKey: 'atstore',
       externalAppInfoCheckedAt: Date.now(),
       externalAppInfoIconUrl: null,
+      externalAppInfoHeroImageUrl: null,
       externalAppInfoFullDescription: null,
       externalAppInfoLocalized: null,
       atstorePublishedByDeveloper: null,
@@ -79,6 +82,7 @@ describe('at-store profile refresh', () => {
       ':externalAppInfoDescription': 'Fresh',
       ':externalAppInfoFullDescription': 'Fresh long description',
       ':externalAppInfoIconUrl': iconUrl,
+      ':externalAppInfoHeroImageUrl': heroImageUrl,
       ':externalAppInfoLocalized': localized,
       ':atstorePublishedByDeveloper': true,
       ':externalAppInfoCategorySlugs': ['tools'],
@@ -97,7 +101,7 @@ describe('at-store profile refresh', () => {
     expect(values).not.toHaveProperty(':appUrl');
   });
 
-  it('backfills fresh profiles missing icon, full description, localized, publishedByDeveloper, or atstoreOAuthClientId', async () => {
+  it('backfills fresh profiles missing cover image metadata', async () => {
     await refreshProfile({
       ...domain,
       externalAppInfoSourcesKey: 'atstore',
@@ -105,10 +109,13 @@ describe('at-store profile refresh', () => {
       externalAppInfoIconUrl: null,
       externalAppInfoFullDescription: null,
       externalAppInfoLocalized: null,
+      atstorePublishedByDeveloper: null,
+      atstoreOAuthClientId: null,
     });
     expect(lookup).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][0].input.ExpressionAttributeValues).toMatchObject({
       ':externalAppInfoIconUrl': iconUrl,
+      ':externalAppInfoHeroImageUrl': heroImageUrl,
       ':externalAppInfoFullDescription': 'Fresh long description',
       ':externalAppInfoLocalized': localized,
       ':atstorePublishedByDeveloper': true,
@@ -165,6 +172,7 @@ describe('at-store profile refresh', () => {
       externalAppInfoSourcesKey: 'atstore',
       externalAppInfoCheckedAt: Date.now(),
       externalAppInfoIconUrl: null,
+      externalAppInfoHeroImageUrl: null,
       externalAppInfoFullDescription: null,
       externalAppInfoLocalized: null,
       atstorePublishedByDeveloper: true,

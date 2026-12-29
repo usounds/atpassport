@@ -222,6 +222,25 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(page.locator('article', { hasText: 'Express Boarding App' }).getByRole('button', { name: '続きを読む' })).toHaveCount(0);
   });
 
+  test('shows the catalog tagline first and reveals the cover and detailed description in a full-width card', async ({ page }) => {
+    const cover = 'https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:e2eowner/cover@jpeg';
+    await page.route(cover, route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="navy"/></svg>' }));
+    await page.goto('/ja/directory');
+    const card = page.locator('article', { hasText: 'Rich Catalog App' });
+    const cardImage = card.locator(`img[src="${cover}"]`);
+    await expect(card.getByText('A short introduction.')).toBeVisible();
+    await expect(card.getByText(/The detailed description of the catalog app/)).toHaveCount(0);
+    await expect(cardImage).toHaveCount(0);
+    await card.getByRole('button', { name: '続きを読む' }).click();
+    await expect(cardImage).toBeVisible();
+    await expect.poll(() => cardImage.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await expect(card.getByText(/The detailed description of the catalog app/)).toBeVisible();
+    await expect.poll(() => card.evaluate(element => Math.abs(element.getBoundingClientRect().width - element.parentElement!.getBoundingClientRect().width))).toBeLessThan(1);
+    await card.getByRole('button', { name: '折りたたむ' }).click();
+    await expect(card.getByText('A short introduction.')).toBeVisible();
+    await expect(cardImage).toHaveCount(0);
+  });
+
   test('supports same-tab SSR direct sign-in with unchanged GET callback and requiredParams', async ({ page }) => {
     await registerHandleViaUi(page, 'bsky.app', true);
     await page.goto('/ja/directory');

@@ -11,6 +11,7 @@ import {
   Button,
   Stack,
   Spoiler,
+  Image,
   Tooltip,
 } from '@mantine/core';
 import {
@@ -85,12 +86,13 @@ function findLocalizedEntry(
   return prefixKey ? localizedMap[prefixKey] : undefined;
 }
 
-function resolveLocalizedCardText(domain: VerifiedDomain, locale: string): { title: string; description: string | null } {
+function resolveLocalizedCardText(domain: VerifiedDomain, locale: string): { title: string; description: string | null; fullDescription: string | null } {
   const display = resolveDomainDisplay(domain);
   if (!display.usesExternal) {
     return {
       title: display.appName || domain.domain,
       description: domain.description || null,
+      fullDescription: domain.description || null,
     };
   }
   const baseLocale = locale.toLowerCase().split('-')[0];
@@ -102,14 +104,10 @@ function resolveLocalizedCardText(domain: VerifiedDomain, locale: string): { tit
     }
   }
   const title = localized?.name || display.appName || domain.domain;
-  const description =
-    localized?.fullDescription ||
-    localized?.description ||
-    domain.externalAppInfoFullDescription ||
-    domain.externalAppInfoDescription ||
-    domain.description ||
-    null;
-  return { title, description };
+  const description = localized?.description || localized?.fullDescription ||
+    domain.externalAppInfoDescription || domain.externalAppInfoFullDescription || domain.description || null;
+  const fullDescription = localized?.fullDescription || domain.externalAppInfoFullDescription || description;
+  return { title, description, fullDescription };
 }
 
 export default function DirectoryClient({
@@ -205,7 +203,9 @@ export default function DirectoryClient({
             const profile = profiles[domain.verifiedByDid];
             const display = resolveDomainDisplay(domain);
             const appHref = safeHttpsUrl(display.appUrl) ?? `https://${domain.domain}`;
-            const { title, description: displayDescription } = resolveLocalizedCardText(domain, locale);
+            const { title, description: displayDescription, fullDescription } = resolveLocalizedCardText(domain, locale);
+            const coverUrl = display.usesAtStore ? safeBskyCdnUrl(domain.externalAppInfoHeroImageUrl) : null;
+            const hasDetails = Boolean(coverUrl || (fullDescription && fullDescription !== displayDescription));
             const iconUrl = safeBskyCdnUrl(display.iconUrl);
             const termsUrl = safeHttpsUrl(display.termsOfServiceUrl);
             const privacyUrl = safeHttpsUrl(display.privacyPolicyUrl);
@@ -216,6 +216,14 @@ export default function DirectoryClient({
             if (domain.tokimekiVerifiedByDeveloper === true) verifiedSources.push('TOKIMEKI Atmosphere');
             const showDomainSubtitle = title.trim().toLowerCase() !== domain.domain.trim().toLowerCase();
             const descriptionExpanded = expandedDomains.has(domain.domain);
+            const setDescriptionExpanded = (expanded: boolean) => {
+              setExpandedDomains(previous => {
+                const next = new Set(previous);
+                if (expanded) next.add(domain.domain);
+                else next.delete(domain.domain);
+                return next;
+              });
+            };
             const ownerLabel = profile?.handle ? `@${profile.handle}` : domain.verifiedByDid;
 
             return (
@@ -334,19 +342,32 @@ export default function DirectoryClient({
                   </Group>
                 )}
 
-                {displayDescription && (
+                {hasDetails ? (
+                  <div className={styles.descriptionSpoiler}>
+                    <div id={`app-description-${domain.domain}`} role="region">
+                      {descriptionExpanded ? (
+                        <div className={styles.expandedDetails} data-has-cover={Boolean(coverUrl && fullDescription) || undefined}>
+                          {coverUrl && (
+                            <Image src={coverUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className={styles.coverImage} />
+                          )}
+                          {fullDescription && <Text size="sm" className={styles.description}>{fullDescription}</Text>}
+                        </div>
+                      ) : displayDescription && (
+                        <Text size="sm" lineClamp={3} className={styles.description}>{displayDescription}</Text>
+                      )}
+                    </div>
+                    <Anchor component="button" type="button" size="xs" mt={4}
+                      aria-expanded={descriptionExpanded} aria-controls={`app-description-${domain.domain}`}
+                      onClick={() => setDescriptionExpanded(!descriptionExpanded)}>
+                      {t(descriptionExpanded ? 'description_collapse' : 'description_expand')}
+                    </Anchor>
+                  </div>
+                ) : displayDescription && (
                   <Spoiler
                     // Keep the collapse control when the wider card fits the whole description.
                     maxHeight={descriptionExpanded ? 0 : 66}
                     expanded={descriptionExpanded}
-                    onExpandedChange={(expanded) => {
-                      setExpandedDomains(previous => {
-                        const next = new Set(previous);
-                        if (expanded) next.add(domain.domain);
-                        else next.delete(domain.domain);
-                        return next;
-                      });
-                    }}
+                    onExpandedChange={setDescriptionExpanded}
                     showLabel={t('description_expand')}
                     hideLabel={t('description_collapse')}
                     className={styles.descriptionSpoiler}

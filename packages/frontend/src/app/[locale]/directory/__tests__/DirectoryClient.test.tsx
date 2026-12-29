@@ -117,10 +117,11 @@ describe('DirectoryClient', () => {
     expect(images).not.toContain('https://evil.example/icon.png');
   });
 
-  it('prefers externalAppInfoFullDescription and localized text when external sources are enabled, and shows manual values when manual', () => {
+  it('shows short descriptions until expanded and uses localized detail and safe AT Store cover images', () => {
     const localizedDomain: VerifiedDomain = {
       ...sampleDomains[0],
-      appInfoSources: ['tokimeki'],
+      appInfoSources: ['atstore', 'tokimeki'],
+      externalAppInfoHeroImageUrl: 'https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alpha/cover@jpeg',
       description: 'Manual fallback',
       externalAppInfoDescription: '伏せ字ツール',
       externalAppInfoFullDescription: 'SkyblurはBlueskyの投稿を伏せ字にできるツールです。',
@@ -141,17 +142,28 @@ describe('DirectoryClient', () => {
     };
 
     const jaView = renderDirectory('ja', [localizedDomain, manualDomain]);
+    expect(screen.getByText('伏せ字ツール')).toBeInTheDocument();
+    expect(screen.queryByText('SkyblurはBlueskyの投稿を伏せ字にできるツールです。')).not.toBeInTheDocument();
+    expect(jaView.container.querySelector('img[src*="cover@jpeg"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.description_expand }));
     expect(screen.getByText('SkyblurはBlueskyの投稿を伏せ字にできるツールです。')).toBeInTheDocument();
+    expect(jaView.container.querySelector('img[src*="cover@jpeg"]')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.description_collapse }));
+    expect(screen.getByText('伏せ字ツール')).toBeInTheDocument();
     expect(screen.getByText('Custom manual summary')).toBeInTheDocument();
     expect(screen.queryByText('Should not override manual description.')).toBeNull();
     jaView.unmount();
 
     const enView = renderDirectory('en', [localizedDomain]);
     expect(screen.getByRole('link', { name: 'Skyblur EN' })).toBeInTheDocument();
+    expect(screen.getByText('Spoiler tool')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.description_expand }));
     expect(screen.getByText('Full English spoiler protection details.')).toBeInTheDocument();
     enView.unmount();
 
     renderDirectory('fr', [localizedDomain]);
+    expect(screen.getByText('Spoiler tool')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.description_expand }));
     expect(screen.getByText('Full English spoiler protection details.')).toBeInTheDocument();
   });
 

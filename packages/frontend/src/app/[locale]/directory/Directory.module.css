@@ -129,6 +129,32 @@
   margin-top: 8px;
 }
 
+.expandedDetails {
+  display: grid;
+  gap: 20px;
+  align-items: start;
+}
+
+.expandedDetails[data-has-cover] {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+.coverImage {
+  width: 100%;
+  max-height: 320px;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: light-dark(#f0eee8, #20252d);
+  border-radius: 10px;
+}
+
+@media (max-width: 40em) {
+  .expandedDetails[data-has-cover] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
 .descriptionControl {
   font-size: var(--mantine-font-size-xs);
 }

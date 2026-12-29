@@ -27,6 +27,7 @@ describe("atstore lookup", () => {
 
   it("loads listing via getListing and OAuth clientMetadataUrl via getListingAuth", async () => {
     const iconUrl = "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:abc123/icon@png";
+    const heroImageUrl = "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:abc123/cover@jpeg";
     const fullDescription = `Line 1  keeps spaces\n\n${"A".repeat(180)}`;
     vi.mocked(fetchPinnedJson)
       .mockResolvedValueOnce({
@@ -38,6 +39,7 @@ describe("atstore lookup", () => {
             name: "Chronosky\u202E",
             tagline: "Schedule Bluesky posts\u200E easily.",
             iconUrl,
+            heroImageUrl,
             externalUrl: "https://chronosky.app",
             categorySlug: "tools/scheduling",
           },
@@ -60,6 +62,7 @@ describe("atstore lookup", () => {
         description: "Schedule Bluesky posts easily.",
         fullDescription,
         iconUrl,
+        heroImageUrl,
         localized: null,
         publishedByDeveloper: true,
         categorySlugs: ["tools/scheduling"],
@@ -87,6 +90,7 @@ describe("atstore lookup", () => {
               name: "Example App",
               description: "A helpful app for Bluesky.",
               iconUrl: "https://evil.example/icon.png",
+            heroImageUrl: "https://evil.example/cover.png",
               externalUrl: "https://example.com/app",
               appTags: ["social"],
             },
@@ -102,6 +106,7 @@ describe("atstore lookup", () => {
             name: "Example App",
             description: "A helpful app for Bluesky.",
             iconUrl: "https://evil.example/icon.png",
+            heroImageUrl: "https://evil.example/cover.png",
             externalUrl: "https://example.com/app",
           },
         },
@@ -122,6 +127,7 @@ describe("atstore lookup", () => {
       description: "A helpful app for Bluesky.",
       fullDescription: "A helpful app for Bluesky.",
       iconUrl: null,
+      heroImageUrl: null,
       localized: null,
       publishedByDeveloper: false,
       categorySlugs: [],
@@ -207,6 +213,7 @@ describe("atstore lookup", () => {
         description: "伏せ字をポストできます。",
         fullDescription: "SkyblurはBlueskyの投稿を伏せ字にします。",
         iconUrl: "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:abc123/tokimeki@jpeg",
+        heroImageUrl: null,
         localized: {
           en: {
             name: "Skyblur",

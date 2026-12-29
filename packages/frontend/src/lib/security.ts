@@ -43,6 +43,7 @@ export interface VerifiedDomain {
   externalAppInfoDescription?: string | null;
   externalAppInfoFullDescription?: string | null;
   externalAppInfoIconUrl?: string | null;
+  externalAppInfoHeroImageUrl?: string | null;
   externalAppInfoLocalized?: Record<string, LocalizedAppMetadata> | null;
   atstorePublishedByDeveloper?: boolean | null;
   tokimekiVerifiedByDeveloper?: boolean | null;
@@ -66,6 +67,7 @@ export interface VerifiedDomainMetadata {
   externalAppInfoDescription?: string | null;
   externalAppInfoFullDescription?: string | null;
   externalAppInfoIconUrl?: string | null;
+  externalAppInfoHeroImageUrl?: string | null;
   externalAppInfoLocalized?: Record<string, LocalizedAppMetadata> | null;
   atstorePublishedByDeveloper?: boolean | null;
   tokimekiVerifiedByDeveloper?: boolean | null;
@@ -208,6 +210,7 @@ const METADATA_FIELDS = [
   "externalAppInfoDescription",
   "externalAppInfoFullDescription",
   "externalAppInfoIconUrl",
+  "externalAppInfoHeroImageUrl",
   "externalAppInfoLocalized",
   "atstorePublishedByDeveloper",
   "tokimekiVerifiedByDeveloper",

@@ -30,7 +30,8 @@ const atStoreListingSchema = z.object({
   name: z.string().optional(),
   tagline: z.string().optional(),
   description: z.string().optional(),
-  iconUrl: z.string().optional(),
+  iconUrl: z.string().nullish(),
+  heroImageUrl: z.string().nullish(),
   externalUrl: z.string().optional(),
   categorySlug: z.union([z.string(), z.array(z.string())]).optional(),
   categorySlugs: z.array(z.string()).optional(),
@@ -62,6 +63,7 @@ export interface AtStoreLookupData {
   description: string | null;
   fullDescription: string | null;
   iconUrl: string | null;
+  heroImageUrl?: string | null;
   localized: Record<string, LocalizedAppMetadata> | null;
   publishedByDeveloper: boolean | null;
   categorySlugs: string[];
@@ -209,6 +211,7 @@ async function lookupAtStoreOnly(
   const description = rawDesc ? sanitizeMultilineText(rawDesc, MAX_DESCRIPTION_LENGTH) || null : null;
   const fullDescription = rawFullDesc ? sanitizeMultilineText(rawFullDesc, MAX_FULL_DESCRIPTION_LENGTH) || null : null;
   const iconUrl = normalizeAtStoreIconUrl(matchedListing.iconUrl);
+  const heroImageUrl = normalizeAtStoreIconUrl(matchedListing.heroImageUrl);
   const name = matchedListing.name ? sanitizePlainText(matchedListing.name, MAX_APP_NAME_LENGTH) : null;
   const uri = matchedListing.uri && matchedListing.uri.startsWith("at://") ? matchedListing.uri : null;
   const publishedByDeveloper =
@@ -251,6 +254,7 @@ async function lookupAtStoreOnly(
       description,
       fullDescription,
       iconUrl,
+      heroImageUrl,
       localized: null,
       publishedByDeveloper,
       categorySlugs: [...new Set((matchedListing.categorySlugs?.length ? matchedListing.categorySlugs : [matchedListing.categorySlug].flat()).filter(isAtStoreCategorySlug))],
@@ -315,6 +319,7 @@ export function mergeAppInfoResults(
       description: tokimeki?.description ?? atStore?.description ?? null,
       fullDescription: tokimeki?.fullDescription ?? atStore?.fullDescription ?? null,
       iconUrl: tokimeki?.iconUrl ?? atStore?.iconUrl ?? null,
+      heroImageUrl: atStoreRes?.unavailable ? undefined : atStore?.heroImageUrl ?? null,
       localized,
       publishedByDeveloper: atStore?.publishedByDeveloper ?? null,
       categorySlugs,

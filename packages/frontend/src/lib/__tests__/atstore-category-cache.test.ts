@@ -68,7 +68,7 @@ describe('at-store category & verification cache', () => {
         uri: null, name: 'Skyblur', description: 'Spoiler protection',
         fullDescription: 'Full description', externalUrl: 'https://skyblur.uk/',
         categorySlugs: ['apps/bluesky/moderation'], oauthClientId: null,
-        iconUrl: null, localized: null,
+        iconUrl: null, heroImageUrl: 'https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:dev/cover@jpeg', localized: null,
         publishedByDeveloper: true,
       } },
     });
@@ -83,6 +83,7 @@ describe('at-store category & verification cache', () => {
       ExpressionAttributeValues: expect.objectContaining({
         ':appInfoSources': ['atstore'], ':externalAppInfoName': 'Skyblur',
         ':externalAppInfoDesc': 'Spoiler protection', ':fullDesc': 'Full description',
+        ':heroImageUrl': 'https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:dev/cover@jpeg',
       }),
     }) }));
   });
@@ -94,6 +95,7 @@ describe('at-store category & verification cache', () => {
       externalAppInfoCategoriesCheckedAt: Date.now(),
       externalVerificationsCheckedAt: Date.now(),
       externalAppInfoIconUrl: null,
+      externalAppInfoHeroImageUrl: null,
       externalAppInfoFullDescription: null,
       externalAppInfoLocalized: null,
       atstorePublishedByDeveloper: false,
