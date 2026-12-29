@@ -70,6 +70,7 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
     data = res.data;
     patch.externalAppInfoSourcesKey = sourcesKey;
     if (data) {
+      if (domain.appInfoSources == null) patch.appInfoSources = sources;
       patch.externalAppInfoCategoriesCheckedAt = now;
       patch.externalAppInfoCategorySlugs = data.categorySlugs;
       patch.externalAppInfoName = data.name ?? null;
@@ -107,6 +108,10 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
         patch.atstoreTermsOfServiceUrl = result.metadata.termsOfServiceUrl;
         patch.atstoreOAuthSyncedAt = result.metadata.metadataSyncedAt;
       } else {
+        // A changed client ID must not inherit the previous client's sync status.
+        if (targetAtStoreClientId !== domain.atstoreOAuthClientId) {
+          patch.atstoreOAuthSyncedAt = null;
+        }
         // Retry failed metadata sooner without removing the last valid links.
         patch.externalAppInfoCheckedAt = now - TTL + 5 * 60 * 1000;
       }

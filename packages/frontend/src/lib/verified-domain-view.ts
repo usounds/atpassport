@@ -20,7 +20,7 @@ export function toVerifiedDomainView(d: VerifiedDomain): NetAtpassportVerifyList
     ...(d.appName ? { manualAppName: d.appName } : {}),
     ...(d.appUrl ? { appUrl: d.appUrl as NetAtpassportVerifyList.Domain['appUrl'] } : {}),
     ...(d.description ? { description: d.description } : {}),
-    ...(d.atstoreOAuthClientId ? { atstoreOAuthManaged: true } : {}),
+    ...(display.useAtStoreOAuth ? { atstoreOAuthManaged: true } : {}),
     ...(d.category ? { category: d.category } : {}),
     ...(Array.isArray(d.categorySlugs) ? { categorySlugs: normalizeCategorySlugs(d.categorySlugs) } : {}),
     ...(Array.isArray(d.externalAppInfoCategorySlugs) ? { externalAppInfoCategorySlugs: normalizeCategorySlugs(d.externalAppInfoCategorySlugs) } : {}),

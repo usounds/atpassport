@@ -190,6 +190,28 @@ test.describe('Developer Portal E2E', () => {
     await expect(atstore).not.toBeChecked();
   });
 
+  test('allows manual OAuth metadata while AT Store is selected and synchronization is pending', async ({ page }) => {
+    let saved: unknown;
+    await page.route('**/api/developers/atstore-availability', route =>
+      route.fulfill({ json: { found: true, hasOAuth: true } }));
+    await page.route('**/xrpc/net.atpassport.verify.update', async route => {
+      saved = route.request().postDataJSON();
+      await route.fulfill({ json: { success: true } });
+    });
+    await page.goto('/ja/developers/verify');
+    await page.getByRole('button', { name: 'ハンドルを直接入力する' }).click();
+    await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
+    await page.getByRole('switch', { name: 'アプリ情報を外部から取得する' }).click();
+    await page.getByRole('checkbox', { name: 'AT Store' }).click();
+    await expect(page.getByRole('checkbox', { name: 'AT Store' })).toBeChecked();
+    await page.getByLabel('OAuth client_id URL').fill('test.bsky.social/client.json');
+    await page.getByRole('button', { name: '保存' }).click();
+    await expect.poll(() => saved).toMatchObject({
+      domain: 'test.bsky.social', appInfoSources: ['atstore'],
+      oauthClientId: 'https://test.bsky.social/client.json',
+    });
+  });
+
   test('should pass the handle selected through FedCM to OAuth login', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'FedCM is tested in Chromium');
 

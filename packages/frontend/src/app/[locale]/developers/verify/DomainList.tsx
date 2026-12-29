@@ -120,7 +120,6 @@ function DomainSettingsPanel({
   const [checkingSource, setCheckingSource] = useState(false);
   const [externalEnabled, setExternalEnabled] = useState(savedExternal.length > 0);
   const [selectedSources, setSelectedSources] = useState<ExternalAppInfoSource[]>(savedExternal);
-  const [atstoreHasOAuth, setAtstoreHasOAuth] = useState(Boolean(domain.atstoreOAuthManaged));
   const [sourceValidationError, setSourceValidationError] = useState<string | null>(null);
   const [isPublic, setIsPublic] = useState(!!domain.isPublic);
   const [boardingEnabled, setBoardingEnabled] = useState(Boolean(domain.boardingUrl));
@@ -137,7 +136,6 @@ function DomainSettingsPanel({
   const resetForm = () => {
     setExternalEnabled(savedExternal.length > 0);
     setSelectedSources(savedExternal);
-    setAtstoreHasOAuth(Boolean(domain.atstoreOAuthManaged));
     setSourceValidationError(null);
     setIsPublic(!!domain.isPublic);
     setBoardingEnabled(Boolean(domain.boardingUrl));
@@ -157,7 +155,7 @@ function DomainSettingsPanel({
     externalEnabled ? normalizeAppInfoSources(selectedSources) : ['manual'];
   const isAtStoreSelected = isPublic && externalEnabled && selectedSources.includes('atstore');
   const showManualDirectoryFields = isPublic && !externalEnabled;
-  const showOAuthSection = !(isAtStoreSelected && atstoreHasOAuth && !hasManualOAuth);
+  const showOAuthSection = !(isAtStoreSelected && domain.atstoreOAuthManaged && !hasManualOAuth);
 
   const buildPatch = (): DomainSettingsPatch => {
     const patch: DomainSettingsPatch = {};
@@ -301,7 +299,6 @@ function DomainSettingsPanel({
                 setSelectedSources(sources);
                 if (sources.length > 0) setSourceValidationError(null);
               }}
-              onAtStoreOAuthAvailability={setAtstoreHasOAuth}
               onChecking={setCheckingSource}
             />
           )}

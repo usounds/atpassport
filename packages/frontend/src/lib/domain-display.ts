@@ -30,6 +30,7 @@ export function resolveDomainDisplay(
     | 'atstorePrivacyPolicyUrl'
     | 'atstoreTermsOfServiceUrl'
     | 'atstoreOAuthClientId'
+    | 'atstoreOAuthSyncedAt'
     | 'externalAppInfoIconUrl'
     | 'externalAppInfoDescription'
     | 'externalAppInfoFullDescription'
@@ -38,7 +39,8 @@ export function resolveDomainDisplay(
   const externalSources = getExternalAppInfoSources(domain);
   const usesExternal = externalSources.length > 0;
   const usesAtStore = externalSources.includes('atstore');
-  const useAtStoreOAuth = usesAtStore && !domain.oauthClientId && Boolean(domain.atstoreOAuthClientId);
+  const useAtStoreOAuth = usesAtStore && !domain.oauthClientId &&
+    Boolean(domain.atstoreOAuthClientId && domain.atstoreOAuthSyncedAt);
 
   const appName = domain.oauthClientId
     ? (domain.appName || (usesExternal ? domain.externalAppInfoName : null) || null)

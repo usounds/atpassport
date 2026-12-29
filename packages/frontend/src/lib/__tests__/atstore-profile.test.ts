@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { refreshProfile } from '../atstore-profile';
+import { toVerifiedDomainView } from '../verified-domain-view';
 import type { VerifiedDomain } from '../security';
 
 const { lookup, metadata, send } = vi.hoisted(() => ({ lookup: vi.fn(), metadata: vi.fn(), send: vi.fn() }));
@@ -129,6 +130,17 @@ describe('at-store profile refresh', () => {
     expect(values).not.toHaveProperty(':privacyPolicyUrl');
     expect(values).not.toHaveProperty(':oauthClientId');
     expect(values[':atstoreOAuthClientId']).toBe(oauthClientId);
+  });
+
+  it('allows manual OAuth when AT Store discovers a client ID but cannot fetch its metadata', async () => {
+    metadata.mockResolvedValue({ ok: false });
+    const previous = { ...domain, atstoreOAuthClientId: 'https://app.example/old.json',
+      atstoreOAuthSyncedAt: '2026-12-29T00:00:00.000Z' };
+    await refreshProfile(previous);
+    const values = send.mock.calls[0][0].input.ExpressionAttributeValues;
+    expect(values).toMatchObject({ ':atstoreOAuthClientId': oauthClientId, ':atstoreOAuthSyncedAt': null });
+    expect(toVerifiedDomainView({ ...previous, atstoreOAuthClientId: oauthClientId, atstoreOAuthSyncedAt: null }).atstoreOAuthManaged).toBeUndefined();
+    expect(toVerifiedDomainView({ ...domain, atstoreOAuthClientId: oauthClientId, atstoreOAuthSyncedAt: '2026-12-29T00:00:00.000Z' }).atstoreOAuthManaged).toBe(true);
   });
 
   it('retains valid cached links on OAuth metadata fetch failure', async () => {

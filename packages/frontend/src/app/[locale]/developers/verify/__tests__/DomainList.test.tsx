@@ -161,8 +161,8 @@ describe('DomainList', () => {
     } finally {
       fetchSpy.mockRestore();
     }
-    // Option 2: OAuth section hides immediately when at-store reports hasOAuth: true and manual OAuth is empty
-    expect(screen.queryByRole('region', { name: 'oauth_metadata_section' })).not.toBeInTheDocument();
+    // The discovered client ID has not been successfully synchronized yet.
+    expect(screen.getByRole('region', { name: 'oauth_metadata_section' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('app.example.com', {
       isPublic: true,
@@ -238,6 +238,20 @@ describe('DomainList', () => {
     for (const field of ['description_label', 'category_label', 'oauth_client_id_label', 'privacy_policy_url', 'terms_of_service_url']) {
       expect(screen.queryByLabelText(field)).not.toBeInTheDocument();
     }
+  });
+
+  it('allows manual OAuth setup when AT Store metadata is unavailable without unlinking the app info', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+    const domain: NetAtpassportVerifyList.Domain = {
+      ...sampleDomains[0], appInfoSources: ['atstore'], atstoreOAuthManaged: false,
+    };
+    render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
+    expect(screen.getByRole('checkbox', { name: 'AT Store' })).toBeChecked();
+    fireEvent.change(screen.getByLabelText('oauth_client_id_label'), { target: { value: 'alice.bsky.social/client.json' } });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', {
+      oauthClientId: 'https://alice.bsky.social/client.json',
+    }));
   });
 
   it('keeps manual OAuth and policy links available when only TOKIMEKI Atmosphere is selected', () => {
