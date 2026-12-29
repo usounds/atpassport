@@ -212,10 +212,12 @@ export default function DirectoryClient({
             const verifiedSources: string[] = [];
             if (domain.atstorePublishedByDeveloper === true) verifiedSources.push('AT Store');
             if (domain.tokimekiVerifiedByDeveloper === true) verifiedSources.push('TOKIMEKI Atmosphere');
+            const showDomainSubtitle = title.trim().toLowerCase() !== domain.domain.trim().toLowerCase();
+            const ownerLabel = profile?.handle ? `@${profile.handle}` : domain.verifiedByDid;
 
             return (
               <article key={domain.domain} className={styles.card}>
-                <Group wrap="nowrap" align="flex-start" gap="sm" mb={6}>
+                <div className={styles.cardHeader}>
                   {iconUrl && (
                     <Avatar
                       src={iconUrl}
@@ -225,52 +227,93 @@ export default function DirectoryClient({
                       className={styles.appIcon}
                     />
                   )}
-                  <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
-                    <Title order={2} size="h4" className={styles.cardTitle}>
-                      <Anchor
-                        href={appHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={styles.titleLink}
-                      >
-                        <span>{title}</span>
-                        <IconExternalLink size={14} className={styles.titleExternalIcon} aria-hidden />
-                      </Anchor>
-                    </Title>
-                    <Text size="xs" c="dimmed" dir="ltr" className={styles.domainText}>
-                      {domain.domain}
-                    </Text>
-                  </Stack>
-                  {verifiedSources.length > 0 && (
-                    <Tooltip
-                      withArrow
-                      multiline
-                      events={{ hover: true, focus: true, touch: true }}
-                      label={
-                        <Stack gap={2}>
-                          <Text size="xs" fw={600}>{t('developer_verified_title')}</Text>
-                          {verifiedSources.map((src) => (
-                            <Group key={src} gap={4} wrap="nowrap">
-                              <IconCheck size={12} aria-hidden />
-                              <Text size="xs">{src}</Text>
-                            </Group>
-                          ))}
-                        </Stack>
-                      }
-                    >
-                      <button
-                        type="button"
-                        className={styles.verifiedBadge}
-                        aria-label={t('developer_verified_aria', { sources: verifiedSources.join(', ') })}
-                      >
-                        <IconShieldCheck size={18} aria-hidden />
-                      </button>
-                    </Tooltip>
-                  )}
-                </Group>
+                  <div className={styles.headerMeta}>
+                    <div className={styles.titleRow}>
+                      <Title order={2} size="h4" className={styles.cardTitle}>
+                        <Anchor
+                          href={appHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={styles.titleLink}
+                        >
+                          <span>{title}</span>
+                          <IconExternalLink size={14} className={styles.titleExternalIcon} aria-hidden />
+                        </Anchor>
+                      </Title>
+                      {verifiedSources.length > 0 && (
+                        <Tooltip
+                          withArrow
+                          multiline
+                          events={{ hover: true, focus: true, touch: true }}
+                          label={
+                            <Stack gap={2}>
+                              <Text size="xs" fw={600}>{t('developer_verified_title')}</Text>
+                              {verifiedSources.map((src) => (
+                                <Group key={src} gap={4} wrap="nowrap">
+                                  <IconCheck size={12} aria-hidden />
+                                  <Text size="xs">{src}</Text>
+                                </Group>
+                              ))}
+                            </Stack>
+                          }
+                        >
+                          <button
+                            type="button"
+                            className={styles.verifiedBadge}
+                            aria-label={t('developer_verified_aria', { sources: verifiedSources.join(', ') })}
+                          >
+                            <IconShieldCheck size={14} aria-hidden />
+                          </button>
+                        </Tooltip>
+                      )}
+                    </div>
+                    {showDomainSubtitle && (
+                      <Text size="xs" c="dimmed" dir="ltr" className={styles.domainText}>
+                        {domain.domain}
+                      </Text>
+                    )}
+                  </div>
+                  <div className={styles.headerAction}>
+                    {domain.boardingUrl ? (
+                      <Tooltip withArrow label={t('login_with_passport')}>
+                        <Button
+                          component={Link}
+                          href={`/${locale}/authentication?boarding=${encodeURIComponent(domain.domain)}`}
+                          prefetch={false}
+                          size="xs"
+                          radius="md"
+                          px={10}
+                          leftSection={<AtPassportIcon size={14} />}
+                          aria-label={t('login_with_passport')}
+                          className={styles.actionButton}
+                        >
+                          {t('login_short')}
+                        </Button>
+                      </Tooltip>
+                    ) : (
+                      <Tooltip withArrow label={t('open_app')}>
+                        <Button
+                          component="a"
+                          href={appHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          size="xs"
+                          radius="md"
+                          px={10}
+                          variant="default"
+                          leftSection={<IconExternalLink size={14} />}
+                          aria-label={t('open_app')}
+                          className={styles.actionButton}
+                        >
+                          {t('open_short')}
+                        </Button>
+                      </Tooltip>
+                    )}
+                  </div>
+                </div>
 
                 {categoryTags.length > 0 && (
-                  <Group gap={6} mb="xs">
+                  <Group gap={6} className={styles.categoryTags}>
                     {categoryTags.map((tag) => {
                       const active = category === tag;
                       return (
@@ -296,75 +339,50 @@ export default function DirectoryClient({
                   </Text>
                 )}
 
-                {hasLegalLinks && (
-                  <div className={styles.legalLinks}>
-                    {termsUrl && (
-                      <Anchor
-                        href={termsUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={styles.legalLink}
-                      >
-                        <IconFileText size={13} aria-hidden />
-                        <span>{t('terms_of_service')}</span>
-                      </Anchor>
-                    )}
-                    {privacyUrl && (
-                      <Anchor
-                        href={privacyUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={styles.legalLink}
-                      >
-                        <IconShieldLock size={13} aria-hidden />
-                        <span>{t('privacy_policy')}</span>
-                      </Anchor>
-                    )}
-                  </div>
-                )}
+                <div className={styles.cardFooter}>
+                  {hasLegalLinks && (
+                    <div className={styles.legalLinks}>
+                      {termsUrl && (
+                        <Anchor
+                          href={termsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          lh={1}
+                          className={styles.legalLink}
+                        >
+                          <IconFileText size={14} className={styles.legalLinkIcon} aria-hidden />
+                          <span>{t('terms_of_service')}</span>
+                        </Anchor>
+                      )}
+                      {privacyUrl && (
+                        <Anchor
+                          href={privacyUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          lh={1}
+                          className={styles.legalLink}
+                        >
+                          <IconShieldLock size={14} className={styles.legalLinkIcon} aria-hidden />
+                          <span>{t('privacy_policy')}</span>
+                        </Anchor>
+                      )}
+                    </div>
+                  )}
 
-                <Group gap="xs" mt="sm" mb="sm" wrap="wrap" className={styles.actions}>
-                  {domain.boardingUrl ? (
-                    <Button
-                      component={Link}
-                      href={`/${locale}/authentication?boarding=${encodeURIComponent(domain.domain)}`}
-                      prefetch={false}
-                      size="xs"
-                      radius="md"
-                      leftSection={<AtPassportIcon size={15} />}
-                    >
-                      {t('login_with_passport')}
-                    </Button>
-                  ) : (
-                    <Button
-                      component="a"
-                      href={appHref}
+                  <Group wrap="nowrap" className={styles.owner} gap={8}>
+                    <Avatar src={profile?.avatar} radius="xl" size={24} />
+                    <Anchor
+                      href={`https://bsky.app/profile/${domain.verifiedByDid}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      size="xs"
-                      radius="md"
-                      variant="default"
-                      rightSection={<IconExternalLink size={14} />}
+                      size="sm"
+                      truncate="end"
+                      title={`${t('verified_by')}: ${ownerLabel}`}
                     >
-                      {t('open_app')}
-                    </Button>
-                  )}
-                </Group>
-
-                <Group wrap="nowrap" className={styles.owner} gap={8}>
-                  <Avatar src={profile?.avatar} radius="xl" size={26} />
-                  <Text size="xs" style={{ flexShrink: 0 }}>{t('verified_by')}</Text>
-                  <Anchor
-                    href={`https://bsky.app/profile/${domain.verifiedByDid}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    size="sm"
-                    truncate="end"
-                    title={profile?.handle ? `@${profile.handle}` : domain.verifiedByDid}
-                  >
-                    {profile?.handle ? `@${profile.handle}` : domain.verifiedByDid}
-                  </Anchor>
-                </Group>
+                      {ownerLabel}
+                    </Anchor>
+                  </Group>
+                </div>
               </article>
             );
           })}

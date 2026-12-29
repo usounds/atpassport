@@ -63,6 +63,37 @@
   border-color: light-dark(#97722c, var(--passport-gold));
 }
 
+.cardHeader {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.headerMeta {
+  min-width: 0;
+  flex: 1;
+  min-height: 30px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.headerAction {
+  flex: none;
+}
+
+.actionButton {
+  white-space: nowrap;
+}
+
 .cardTitle {
   line-height: 1.25;
 }
@@ -93,17 +124,35 @@
   overflow-wrap: anywhere;
 }
 
+.categoryTags {
+  margin-top: 10px;
+}
+
 .description {
+  margin-top: 8px;
   color: light-dark(#3b4f6e, #cbd5e1);
   line-height: 1.55;
   white-space: pre-wrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+.cardFooter {
+  margin-top: auto;
+  padding-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .legalLinks {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 14px;
-  margin-top: 10px;
+  align-items: center;
+  gap: 8px 14px;
 }
 
 .legalLink {
@@ -111,19 +160,21 @@
   align-items: center;
   gap: 4px;
   font-size: 12px;
+  line-height: 1;
   color: light-dark(#3b567e, #a5c4f3);
 }
 
-.actions {
-  margin-top: auto;
+.legalLinkIcon {
+  display: block;
+  flex: none;
 }
 
 .verifiedBadge {
   flex: none;
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border-radius: 50%;
   border: 1px solid light-dark(rgba(15, 118, 110, 0.28), rgba(94, 234, 212, 0.35));
