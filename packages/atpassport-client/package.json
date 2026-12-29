@@ -30,8 +30,7 @@
     "CHANGELOG.md"
   ],
   "publishConfig": {
-    "access": "public",
-    "tag": "latest"
+    "access": "public"
   },
   "scripts": {
     "build": "tsup src/index.ts src/core.ts src/ui.tsx --format cjs,esm --dts --clean",
