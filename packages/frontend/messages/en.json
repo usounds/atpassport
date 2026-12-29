@@ -332,6 +332,8 @@
     "update_conflict": "This domain was updated concurrently. Latest data has been reloaded."
   },
   "Directory": {
+    "description_expand": "Read more",
+    "description_collapse": "Show less",
     "title": "Apps",
     "description": "Verified apps that work with atpassport. Pick a handle to sign in directly.",
     "verified_by": "Verified by",

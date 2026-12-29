@@ -59,6 +59,10 @@
   transition: border-color 150ms;
 }
 
+.card[data-expanded] {
+  grid-column: 1 / -1;
+}
+
 .card:hover, .card:focus-within {
   border-color: light-dark(#97722c, color-mix(in srgb, var(--passport-gold) 55%, transparent));
 }
@@ -121,16 +125,18 @@
   margin-top: 10px;
 }
 
-.description {
+.descriptionSpoiler {
   margin-top: 8px;
+}
+
+.descriptionControl {
+  font-size: var(--mantine-font-size-xs);
+}
+
+.description {
   color: light-dark(#3b4f6e, #cbd5e1);
   line-height: 1.55;
   white-space: pre-wrap;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  overflow: hidden;
 }
 
 .cardFooter {

@@ -332,6 +332,8 @@
     "update_conflict": "Ce domaine a été modifié simultanément. Les dernières données ont été rechargées."
   },
   "Directory": {
+    "description_expand": "Lire la suite",
+    "description_collapse": "Réduire",
     "title": "Applications",
     "description": "Applications vérifiées compatibles avec atpassport. Choisissez un handle pour vous connecter directement.",
     "verified_by": "Vérifié par",

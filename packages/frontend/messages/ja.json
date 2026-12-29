@@ -332,6 +332,8 @@
     "update_conflict": "他の更新と競合しました。最新データを再読み込みしました。"
   },
   "Directory": {
+    "description_expand": "続きを読む",
+    "description_collapse": "折りたたむ",
     "title": "対応アプリ",
     "description": "atpassport に対応しているアプリの一覧です。登録済みのハンドルでそのままログインできます。",
     "verified_by": "確認者",

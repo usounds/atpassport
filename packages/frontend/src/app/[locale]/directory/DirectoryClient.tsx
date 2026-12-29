@@ -10,6 +10,7 @@ import {
   Select,
   Button,
   Stack,
+  Spoiler,
   Tooltip,
 } from '@mantine/core';
 import {
@@ -121,6 +122,7 @@ export default function DirectoryClient({
 
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>('all');
+  const [expandedDomains, setExpandedDomains] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     const dids = initialDomains.map((d) => d.verifiedByDid);
@@ -213,10 +215,11 @@ export default function DirectoryClient({
             if (domain.atstorePublishedByDeveloper === true) verifiedSources.push('AT Store');
             if (domain.tokimekiVerifiedByDeveloper === true) verifiedSources.push('TOKIMEKI Atmosphere');
             const showDomainSubtitle = title.trim().toLowerCase() !== domain.domain.trim().toLowerCase();
+            const descriptionExpanded = expandedDomains.has(domain.domain);
             const ownerLabel = profile?.handle ? `@${profile.handle}` : domain.verifiedByDid;
 
             return (
-              <article key={domain.domain} className={styles.card}>
+              <article key={domain.domain} className={styles.card} data-expanded={descriptionExpanded || undefined}>
                 <div className={styles.cardHeader}>
                   {iconUrl && (
                     <Avatar
@@ -332,9 +335,25 @@ export default function DirectoryClient({
                 )}
 
                 {displayDescription && (
-                  <Text size="sm" className={styles.description}>
-                    {displayDescription}
-                  </Text>
+                  <Spoiler
+                    // Keep the collapse control when the wider card fits the whole description.
+                    maxHeight={descriptionExpanded ? 0 : 66}
+                    expanded={descriptionExpanded}
+                    onExpandedChange={(expanded) => {
+                      setExpandedDomains(previous => {
+                        const next = new Set(previous);
+                        if (expanded) next.add(domain.domain);
+                        else next.delete(domain.domain);
+                        return next;
+                      });
+                    }}
+                    showLabel={t('description_expand')}
+                    hideLabel={t('description_collapse')}
+                    className={styles.descriptionSpoiler}
+                    classNames={{ control: styles.descriptionControl }}
+                  >
+                    <Text size="sm" className={styles.description}>{displayDescription}</Text>
+                  </Spoiler>
                 )}
 
                 <div className={styles.cardFooter}>

@@ -332,6 +332,8 @@
     "update_conflict": "Diese Domain wurde gleichzeitig geändert. Aktuelle Daten wurden neu geladen."
   },
   "Directory": {
+    "description_expand": "Weiterlesen",
+    "description_collapse": "Weniger anzeigen",
     "title": "Apps",
     "description": "Verifizierte Apps, die atpassport unterstützen. Wähle ein Handle, um dich direkt anzumelden.",
     "verified_by": "Verifiziert von",

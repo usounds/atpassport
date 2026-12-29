@@ -199,6 +199,29 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(page.getByText('SSR Boarding App')).toHaveCount(0);
   });
 
+  test('expands and collapses long app descriptions within their card', async ({ page }) => {
+    await page.goto('/ja/directory');
+    const card = page.locator('article', { hasText: 'SSR Boarding App' });
+    const toggle = card.getByRole('button', { name: '続きを読む' });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const content = card.getByRole('region');
+    const collapsedHeight = await content.evaluate(element => element.clientHeight);
+    const collapsedWidth = await card.evaluate(element => element.getBoundingClientRect().width);
+    const gridWidth = await card.evaluate(element => element.parentElement!.getBoundingClientRect().width);
+    await toggle.click();
+    await expect(card.getByRole('button', { name: '折りたたむ' })).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(() => card.evaluate(element => element.getBoundingClientRect().width)).toBeCloseTo(gridWidth, 0);
+    await expect.poll(() => content.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
+    if (gridWidth > collapsedWidth) {
+      await expect.poll(() => content.evaluate(element => element.clientHeight)).toBeLessThanOrEqual(collapsedHeight);
+    }
+    await card.getByRole('button', { name: '折りたたむ' }).click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(() => card.evaluate(element => element.getBoundingClientRect().width)).toBeCloseTo(collapsedWidth, 0);
+    await expect.poll(() => content.evaluate(element => element.clientHeight)).toBe(collapsedHeight);
+    await expect(page.locator('article', { hasText: 'Express Boarding App' }).getByRole('button', { name: '続きを読む' })).toHaveCount(0);
+  });
+
   test('supports same-tab SSR direct sign-in with unchanged GET callback and requiredParams', async ({ page }) => {
     await registerHandleViaUi(page, 'bsky.app', true);
     await page.goto('/ja/directory');

@@ -66,7 +66,7 @@ if (
       isPublic: "true",
       appName: "SSR Boarding App",
       appUrl: "http://127.0.0.1:4199",
-      description: "Server-side callback RP using createStartRedirectIfRequested() + handleCallbackRequest()",
+      description: "Server-side callback RP using createStartRedirectIfRequested() + handleCallbackRequest(). This example validates the returned state and preserves the required custom parameters.",
       category: "social",
       boardingUrl: "http://127.0.0.1:4199/callback",
     },
@@ -91,6 +91,7 @@ if (
       status: "approved",
       isPublic: "true",
       appName: "Express Boarding App",
+      description: "Direct login example.",
       boardingUrl: "https://express-rp.example/callback",
     },
     {
