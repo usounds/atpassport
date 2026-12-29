@@ -5,7 +5,7 @@ import { DeveloperLoginClient } from '../DeveloperLoginClient';
 import { CallbackHandler } from '../callback/CallbackHandler';
 import { PassportCallbackHandler } from '../atpassport/callback/PassportCallbackHandler';
 import { initOAuth } from '@/lib/oauth';
-import { createAuthorizationUrl, finalizeAuthorization } from '@atcute/oauth-browser-client';
+import { AuthorizationError, createAuthorizationUrl, finalizeAuthorization } from '@atcute/oauth-browser-client';
 
 const replaceMock = vi.fn();
 const refreshMock = vi.fn();
@@ -34,6 +34,16 @@ vi.mock('@atpassport/client/core', () => ({
 }));
 
 vi.mock('@atcute/oauth-browser-client', () => ({
+  AuthorizationError: class AuthorizationError extends Error {
+    error: string;
+    description?: string;
+    constructor(error: string, description?: string) {
+      super(description || error);
+      this.name = 'AuthorizationError';
+      this.error = error;
+      this.description = description;
+    }
+  },
   createAuthorizationUrl: vi.fn(),
   finalizeAuthorization: vi.fn(),
 }));
@@ -78,6 +88,40 @@ describe('Developer verify client components', () => {
       expect(finalizeAuthorization).toHaveBeenCalledTimes(1);
       expect(replaceMock).toHaveBeenCalledWith('/en/developers/verify');
     });
+  });
+
+  it('redirects cleanly without console.error when user rejects OAuth authorization', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    window.history.replaceState(
+      null,
+      '',
+      '/en/developers/verify/callback#error=access_denied&error_description=The+user+rejected+the+request&state=s1',
+    );
+    vi.mocked(finalizeAuthorization).mockRejectedValueOnce(
+      new AuthorizationError('access_denied', 'The user rejected the request'),
+    );
+
+    render(<CallbackHandler locale="en" />);
+    await waitFor(() => {
+      expect(finalizeAuthorization).toHaveBeenCalledTimes(1);
+      expect(replaceMock).toHaveBeenCalledWith('/en/developers/verify');
+    });
+    expect(errSpy).not.toHaveBeenCalled();
+    errSpy.mockRestore();
+  });
+
+  it('logs console.error for unexpected OAuth callback failures and still redirects', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    window.history.replaceState(null, '', '/en/developers/verify/callback#state=s1&code=c1');
+    vi.mocked(finalizeAuthorization).mockRejectedValueOnce(new Error('network_failure'));
+
+    render(<CallbackHandler locale="en" />);
+    await waitFor(() => {
+      expect(finalizeAuthorization).toHaveBeenCalledTimes(1);
+      expect(replaceMock).toHaveBeenCalledWith('/en/developers/verify');
+    });
+    expect(errSpy).toHaveBeenCalledWith('OAuth callback failed:', expect.any(Error));
+    errSpy.mockRestore();
   });
 
   it('starts OAuth authorization on PassportCallbackHandler when parsedHandle is valid', async () => {

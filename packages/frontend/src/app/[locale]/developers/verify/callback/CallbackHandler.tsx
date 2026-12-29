@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { initOAuth } from '@/lib/oauth';
-import { finalizeAuthorization } from '@atcute/oauth-browser-client';
+import { AuthorizationError, finalizeAuthorization } from '@atcute/oauth-browser-client';
 
 export function CallbackHandler({ locale }: { locale: string }) {
   const t = useTranslations('Developers');
@@ -26,7 +26,13 @@ export function CallbackHandler({ locale }: { locale: string }) {
           try {
             await finalizeAuthorization(params);
           } catch (e: unknown) {
-            console.error('OAuth callback failed:', e);
+            const isUserCancelled =
+              params.get('error') === 'access_denied' ||
+              (e instanceof AuthorizationError && e.error === 'access_denied') ||
+              (typeof e === 'object' && e !== null && 'error' in e && (e as { error?: unknown }).error === 'access_denied');
+            if (!isUserCancelled) {
+              console.error('OAuth callback failed:', e);
+            }
           }
           router.replace(`/${locale}/developers/verify`);
           return;

@@ -5,7 +5,7 @@ import { IconInfoCircle, IconLogin } from '@tabler/icons-react';
 import { useState, useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { initOAuth } from '@/lib/oauth';
-import { createAuthorizationUrl, finalizeAuthorization } from '@atcute/oauth-browser-client';
+import { AuthorizationError, createAuthorizationUrl, finalizeAuthorization } from '@atcute/oauth-browser-client';
 import { registerHandle, initializeSession } from '@/lib/actions';
 import { useRouter } from 'next/navigation';
 
@@ -37,7 +37,14 @@ export function DeveloperLoginClient() {
               router.refresh();
             }
           } catch (e: unknown) {
-            console.error('Login callback failed:', e);
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+            const isUserCancelled =
+              params.get('error') === 'access_denied' ||
+              (e instanceof AuthorizationError && e.error === 'access_denied') ||
+              (typeof e === 'object' && e !== null && 'error' in e && (e as { error?: unknown }).error === 'access_denied');
+            if (!isUserCancelled) {
+              console.error('Login callback failed:', e);
+            }
           } finally {
             setLoading(false);
           }
