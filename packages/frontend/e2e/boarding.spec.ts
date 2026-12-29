@@ -305,8 +305,9 @@ test.describe('Rich Directory & Boarding Gate E2E', () => {
 
     await page.getByRole('button', { name: '保存' }).click();
     await expect.poll(() => lastUpdatePayload).not.toBeNull();
-    expect(lastUpdatePayload?.domain).toBe('test.bsky.social');
-    expect(lastUpdatePayload?.description).toBe('Loaded from at-store');
-    expect(lastUpdatePayload?.oauthClientId).toBe('https://test.bsky.social/client-metadata.json');
+    const saved = lastUpdatePayload as unknown as Record<string, unknown>;
+    expect(saved.domain).toBe('test.bsky.social');
+    expect(saved.description).toBe('Loaded from at-store');
+    expect(saved.oauthClientId).toBe('https://test.bsky.social/client-metadata.json');
   });
 });

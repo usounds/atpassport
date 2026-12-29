@@ -62,6 +62,7 @@ if (
       verifiedByDid: "did:plc:e2eowner",
       verifiedAt: "2026-12-01T00:00:00.000Z",
       method: "oauth",
+      status: "approved",
       isPublic: "true",
       appName: "PM Boarding App",
       appUrl: "http://127.0.0.1:4199",
@@ -75,6 +76,7 @@ if (
       verifiedByDid: "did:plc:e2eowner",
       verifiedAt: "2026-12-01T00:00:00.000Z",
       method: "oauth",
+      status: "approved",
       isPublic: "true",
       appName: "POST Boarding App",
       appUrl: "http://127.0.0.1:4199",
@@ -88,6 +90,7 @@ if (
       verifiedByDid: "did:plc:e2eowner",
       verifiedAt: "2026-12-01T00:00:00.000Z",
       method: "oauth",
+      status: "approved",
       isPublic: "true",
     },
   );
