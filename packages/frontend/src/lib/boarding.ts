@@ -1,50 +1,40 @@
-import crypto from "node:crypto";
 import { db, SHARE_TOKENS_TABLE_NAME } from "./db";
 import { PutCommand, DeleteCommand } from "@aws-sdk/lib-dynamodb";
-import type { BoardingMode } from "./oauth-client-metadata-fetch";
 
-export const BOARDING_TOKEN_PREFIX = "BOARDING#";
-export const BOARDING_TICKET_TTL_SECONDS = 60;
+export const BOARDING_INTENT_PREFIX = "BOARDING_INTENT#";
+export const BOARDING_INTENT_TTL_SECONDS = 60;
 
-const TICKET_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
-
-export interface BoardingTicketRecord {
+export interface BoardingIntentRecord {
   token: string;
   sessionUuid: string;
+  targetKey: string;
   did: string;
-  username: string;
-  targetDomain: string;
-  targetOrigin: string;
-  boardingUrl: string;
-  mode: BoardingMode;
+  handle: string;
+  pdsUrl: string;
   expiresAt: number;
 }
 
-export function isValidBoardingTicketFormat(ticket: unknown): ticket is string {
-  return typeof ticket === "string" && TICKET_PATTERN.test(ticket);
+function buildIntentToken(sessionUuid: string, targetKey: string): string {
+  return `${BOARDING_INTENT_PREFIX}${sessionUuid}#${targetKey.toLowerCase()}`;
 }
 
-export async function createBoardingTicket(params: {
+export async function createBoardingIntent(params: {
   sessionUuid: string;
+  targetKey: string;
   did: string;
-  username: string;
-  targetDomain: string;
-  targetOrigin: string;
-  boardingUrl: string;
-  mode: BoardingMode;
-}): Promise<{ ticket: string; expiresAt: number }> {
-  const ticket = crypto.randomBytes(32).toString("base64url");
-  const expiresAt = Math.floor(Date.now() / 1000) + BOARDING_TICKET_TTL_SECONDS;
+  handle: string;
+  pdsUrl: string;
+}): Promise<{ expiresAt: number }> {
+  const normalizedTargetKey = params.targetKey.toLowerCase();
+  const expiresAt = Math.floor(Date.now() / 1000) + BOARDING_INTENT_TTL_SECONDS;
 
-  const item: BoardingTicketRecord = {
-    token: `${BOARDING_TOKEN_PREFIX}${ticket}`,
+  const item: BoardingIntentRecord = {
+    token: buildIntentToken(params.sessionUuid, normalizedTargetKey),
     sessionUuid: params.sessionUuid,
+    targetKey: normalizedTargetKey,
     did: params.did,
-    username: params.username,
-    targetDomain: params.targetDomain.toLowerCase(),
-    targetOrigin: params.targetOrigin,
-    boardingUrl: params.boardingUrl,
-    mode: params.mode,
+    handle: params.handle,
+    pdsUrl: params.pdsUrl,
     expiresAt,
   };
 
@@ -55,14 +45,14 @@ export async function createBoardingTicket(params: {
     }),
   );
 
-  return { ticket, expiresAt };
+  return { expiresAt };
 }
 
-export async function redeemBoardingTicket(
-  ticket: string,
-  origin: string,
-): Promise<{ username: string; did: string } | null> {
-  if (!isValidBoardingTicketFormat(ticket) || !origin) {
+export async function consumeBoardingIntent(
+  sessionUuid: string,
+  targetKey: string,
+): Promise<{ did: string; handle: string; pdsUrl: string } | null> {
+  if (!sessionUuid || !targetKey) {
     return null;
   }
 
@@ -70,16 +60,15 @@ export async function redeemBoardingTicket(
     const result = (await db.send(
       new DeleteCommand({
         TableName: SHARE_TOKENS_TABLE_NAME,
-        Key: { token: `${BOARDING_TOKEN_PREFIX}${ticket}` },
-        ConditionExpression: "attribute_exists(#t) AND targetOrigin = :origin",
+        Key: { token: buildIntentToken(sessionUuid, targetKey) },
+        ConditionExpression: "attribute_exists(#t)",
         ExpressionAttributeNames: { "#t": "token" },
-        ExpressionAttributeValues: { ":origin": origin },
         ReturnValues: "ALL_OLD",
       }),
-    )) as { Attributes?: BoardingTicketRecord };
+    )) as { Attributes?: BoardingIntentRecord };
 
     const item = result.Attributes;
-    if (!item) return null;
+    if (!item || item.sessionUuid !== sessionUuid) return null;
 
     // DynamoDB TTL deletion is eventually consistent; always verify expiration explicitly.
     if (item.expiresAt <= Math.floor(Date.now() / 1000)) {
@@ -87,8 +76,9 @@ export async function redeemBoardingTicket(
     }
 
     return {
-      username: item.username,
       did: item.did,
+      handle: item.handle,
+      pdsUrl: item.pdsUrl,
     };
   } catch (error: unknown) {
     const name =

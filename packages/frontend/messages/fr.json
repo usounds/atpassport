@@ -180,7 +180,7 @@
     "callback_error_message": "Veuillez réessayer de vous connecter.",
     "remove_param": "Supprimer le paramètre",
     "v11_button_label": "Bouton prêt à l’emploi v1.1.0",
-    "boarding_demo_note": "Cette page gère aussi ?atpboarding=1 via passport.resolveCallback().",
+    "boarding_demo_note": "Avec ?atpstart=1, le gestionnaire de callback démarre automatiquement la connexion directe.",
     "source_label": "source"
   },
   "Developers": {
@@ -301,9 +301,9 @@
     "boarding_not_configured": "Non configuré",
     "boarding_configure": "Configurer",
     "boarding_enabled_badge": "Connexion directe",
-    "boarding_url_label": "URL de callback",
-    "boarding_url_description": "Réutilisez votre URL de callback @passport sur ce domaine vérifié.",
-    "boarding_url_required": "Saisissez une URL de callback.",
+    "boarding_url_label": "URL de connexion",
+    "boarding_url_description": "Saisissez votre URL de callback existante ou votre URL de démarrage de connexion. ?atpstart=1 est ajouté automatiquement au lancement.",
+    "boarding_url_required": "Saisissez une URL de démarrage de connexion.",
     "boarding_disable": "Désactiver la connexion directe",
     "boarding_mode_label": "Mode de transmission",
     "boarding_mode_description": "postMessage fonctionne pour SPA et SSR ; choisissez Formulaire POST pour les serveurs exigeant un COOP strict.",
@@ -315,7 +315,7 @@
     "invalid_oauth_metadata": "Les métadonnées client OAuth sont invalides ou ne correspondent pas au domaine vérifié.",
     "invalid_description": "La description doit être en texte brut (160 caractères maximum).",
     "invalid_category": "La catégorie sélectionnée est invalide.",
-    "invalid_boarding_url": "Saisissez une URL HTTPS de callback valide sur ce domaine vérifié.",
+    "invalid_boarding_url": "Saisissez une URL HTTPS de démarrage de connexion valide sur ce domaine vérifié.",
     "invalid_boarding_mode": "Le mode de transmission sélectionné est invalide.",
     "update_conflict": "Ce domaine a été modifié simultanément. Les dernières données ont été rechargées."
   },

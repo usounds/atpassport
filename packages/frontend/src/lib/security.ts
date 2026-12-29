@@ -1,6 +1,6 @@
 import { db, VERIFIED_DOMAINS_TABLE_NAME } from "./db";
 import { GetCommand, PutCommand, QueryCommand, DeleteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import type { BoardingMode, DomainCategory } from "./oauth-client-metadata-fetch";
+import type { DomainCategory } from "./oauth-client-metadata-fetch";
 import type { AppInfoSource } from "./app-info-source";
 
 export class DomainUpdateConflictError extends Error {
@@ -50,7 +50,6 @@ export interface VerifiedDomain {
   externalAppInfoCategorySlugs?: string[] | null;
   externalAppInfoCategoriesCheckedAt?: number;
   boardingUrl?: string | null;
-  boardingMode?: BoardingMode | null;
   metadataSyncedAt?: string | null;
 }
 
@@ -82,7 +81,6 @@ export interface VerifiedDomainMetadata {
   category?: DomainCategory | null;
   categorySlugs?: string[] | null;
   boardingUrl?: string | null;
-  boardingMode?: BoardingMode | null;
   metadataSyncedAt?: string | null;
 }
 
@@ -189,7 +187,6 @@ export async function verifyDomainInDb(
   if (metadata.category != null) item.category = metadata.category;
   if (metadata.categorySlugs != null) item.categorySlugs = metadata.categorySlugs;
   if (metadata.boardingUrl != null) item.boardingUrl = metadata.boardingUrl;
-  if (metadata.boardingMode != null) item.boardingMode = metadata.boardingMode;
   if (metadata.metadataSyncedAt != null) item.metadataSyncedAt = metadata.metadataSyncedAt;
 
   await db.send(new PutCommand({
@@ -226,7 +223,6 @@ const METADATA_FIELDS = [
   "category",
   "categorySlugs",
   "boardingUrl",
-  "boardingMode",
   "metadataSyncedAt",
 ] as const satisfies readonly (keyof VerifiedDomainMetadata)[];
 

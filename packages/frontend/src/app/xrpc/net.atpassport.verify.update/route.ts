@@ -19,13 +19,11 @@ import { domainSchema } from '@/lib/schemas';
 import { isAtStoreCategorySlug } from '@/lib/atstore-category-types';
 import { toVerifiedDomainView } from '@/lib/verified-domain-view';
 import {
-  BOARDING_MODES,
   DOMAIN_CATEGORIES,
   fetchAndValidateOAuthClientMetadata,
   MAX_DESCRIPTION_LENGTH,
   normalizeVerifiedDomainUrl,
   sanitizeMultilineText,
-  type BoardingMode,
   type DomainCategory,
 } from '@/lib/oauth-client-metadata-fetch';
 
@@ -179,31 +177,10 @@ export async function POST(request: Request) {
         });
         if (normalizedBoardingUrl !== undefined) {
           metadata.boardingUrl = normalizedBoardingUrl;
-          // Clearing boardingUrl disables the boarding gate; also clear boardingMode unless explicitly set.
-          if (normalizedBoardingUrl === null && body.boardingMode === undefined) {
-            metadata.boardingMode = null;
-          }
         }
       } catch {
         const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'invalid_boarding_url' };
         return NextResponse.json(output, { status: 400 });
-      }
-    }
-
-    if (body.boardingMode !== undefined) {
-      if (body.boardingMode === null || body.boardingMode.trim() === '') {
-        metadata.boardingMode = null;
-      } else {
-        const mode = body.boardingMode.trim().toLowerCase();
-        if (!BOARDING_MODES.includes(mode as BoardingMode)) {
-          const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'invalid_boarding_mode' };
-          return NextResponse.json(output, { status: 400 });
-        }
-        const effectiveBoardingUrl = metadata.boardingUrl === undefined ? existing.boardingUrl : metadata.boardingUrl;
-        if (!effectiveBoardingUrl) {
-          return NextResponse.json({ success: false, error: 'invalid_boarding_url' }, { status: 400 });
-        }
-        metadata.boardingMode = mode as BoardingMode;
       }
     }
 

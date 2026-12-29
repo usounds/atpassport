@@ -51,7 +51,6 @@
         "atstoreOAuthManaged": { "type": "boolean" },
         "externalAppInfoCategorySlugs": { "type": "array", "items": { "type": "string" } },
         "boardingUrl": { "type": "string", "format": "uri" },
-        "boardingMode": { "type": "string", "knownValues": ["postmessage", "post"] },
         "metadataSyncedAt": { "type": "string", "format": "datetime" }
       }
     }

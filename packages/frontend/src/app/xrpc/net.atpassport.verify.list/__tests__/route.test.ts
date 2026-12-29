@@ -51,7 +51,6 @@ describe('XRPC: net.atpassport.verify.list', () => {
         description: 'Example description',
         category: 'tools',
         boardingUrl: 'https://example.com/callback',
-        boardingMode: 'postmessage',
         metadataSyncedAt: '2026-12-29T00:00:00Z',
       }
     ]);
@@ -75,7 +74,6 @@ describe('XRPC: net.atpassport.verify.list', () => {
             description: 'Example description',
             category: 'tools',
             boardingUrl: 'https://example.com/callback',
-            boardingMode: 'postmessage',
             metadataSyncedAt: '2026-12-29T00:00:00Z',
           })
         ])

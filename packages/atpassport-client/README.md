@@ -7,8 +7,8 @@ Using this client library, you can integrate a @passport-powered "handle input a
 
 ## Features
 - **React-free core** (`@atpassport/client` works in Node, edge runtimes, and browsers; React components live in `@atpassport/client/ui`)
-- **High-level v1.1.0 helpers** (`start`, `autoStart`, `resolveCallback`, `createLoginRedirect`, `handleCallbackRequest`, `<AtPassportButton />`)
-- **Direct sign-in compatible with existing callbacks** (no callback changes required; works with `parseCallback()` and GET handlers)
+- **High-level v1.1.0 helpers** (`start`, `startIfRequested`, `resolveCallback`, `createLoginRedirect`, `createStartRedirectIfRequested`, `handleCallbackRequest`, `<AtPassportButton />`)
+- **Non-breaking direct sign-in support** (opt in with a 1-line check before `parseCallback()`, `resolveCallback()`, or `handleCallbackRequest()`; existing return types are unchanged)
 - **Typed errors** (`AtPassportError` with a machine-readable `code`)
 - **atpstate cookie helpers** for server (`HttpOnly`) and browser
 - **Cancel handling** (`access_denied` when the user cancels on @passport)
@@ -191,7 +191,7 @@ Every error thrown by this library is an `AtPassportError`. Branch on `error.cod
 | `code` | When |
 | :--- | :--- |
 | `invalid_options` | `callbackUrl`, `baseUrl`, or a FedCM `configURL` is not an `https:` URL (`http:` is allowed only on localhost); `lang` is unsupported; `generateAddUrl` got something other than a handle or DID; or a cookie helper got an invalid option |
-| `reserved_param` | `username`, `handle`, `did`, `pdsurl`, `atpstate`, or `error` was used as a custom parameter |
+| `reserved_param` | `username`, `handle`, `did`, `pdsurl`, `atpstate`, `error`, or `atpstart` was used as a custom parameter |
 | `missing_params` | A `requiredParams` entry is missing or empty |
 | `callback_mismatch` | The callback origin or pathname does not match `callbackUrl` |
 | `missing_state` | `atpstate` is missing from the URL, or `expectedState` was empty |
@@ -219,11 +219,8 @@ const passport = new AtPassport({
 const picked = await passport.start();
 if (picked) await oauthClient.signIn(picked.username);
 
-// Login page supporting direct sign-in initiation from @passport Apps (?atpstart=1)
-// (Skips FedCM and lets @passport auto-return to your existing /callback URL)
-passport.autoStart();
-
-// /callback page (100% compatible with existing parseCallback())
+// /callback page (supports direct sign-in via ?atpstart=1 with no breaking change to resolveCallback/parseCallback)
+if (passport.startIfRequested()) return;
 const result = passport.resolveCallback();
 await oauthClient.signIn(result.username);
 ```
@@ -235,11 +232,14 @@ await oauthClient.signIn(result.username);
 const picked = await passport.start({ fallbackUrl: '/api/atpassport/login' });
 if (picked) await startOAuth(picked.username);
 
-// GET /api/atpassport/login (also register this URL in the Developer Portal for direct sign-in)
+// GET /api/atpassport/login
 export const GET = () => passport.createLoginRedirect();
 
-// GET /api/atpassport/callback (existing GET callback handlers work unchanged)
+// GET /api/atpassport/callback (register this URL in the Developer Portal for direct sign-in)
 export async function GET(req: Request) {
+  const startRedirect = passport.createStartRedirectIfRequested(req);
+  if (startRedirect) return startRedirect;
+
   const { result, setCookie } = passport.handleCallbackRequest(req);
   const authUrl = await oauthClient.authorize(result.username);
   return new Response(null, {
@@ -259,7 +259,6 @@ import { AtPassportButton } from '@atpassport/client/ui';
 
 <AtPassportButton
   passport={passport}
-  autoStart // Automatically redirects when opened with ?atpstart=1
   onSelect={(result) => oauthClient.signIn(result.username)}
 />
 ```

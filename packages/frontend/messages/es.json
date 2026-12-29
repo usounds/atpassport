@@ -180,7 +180,7 @@
     "callback_error_message": "Vuelve a intentar iniciar sesión.",
     "remove_param": "Eliminar parámetro",
     "v11_button_label": "Botón listo v1.1.0",
-    "boarding_demo_note": "Esta página también gestiona ?atpboarding=1 mediante passport.resolveCallback().",
+    "boarding_demo_note": "Al abrir con ?atpstart=1, el manejador de callback inicia automáticamente el inicio de sesión directo.",
     "source_label": "source"
   },
   "Developers": {
@@ -301,9 +301,9 @@
     "boarding_not_configured": "Sin configurar",
     "boarding_configure": "Configurar",
     "boarding_enabled_badge": "Inicio directo",
-    "boarding_url_label": "URL de callback",
-    "boarding_url_description": "Reutiliza tu URL de callback @passport en este dominio verificado.",
-    "boarding_url_required": "Introduce una URL de callback.",
+    "boarding_url_label": "URL de inicio de sesión",
+    "boarding_url_description": "Introduce tu URL de callback existente o tu URL de inicio de sesión. ?atpstart=1 se añade automáticamente al iniciar.",
+    "boarding_url_required": "Introduce una URL de inicio de sesión.",
     "boarding_disable": "Desactivar inicio de sesión directo",
     "boarding_mode_label": "Método de entrega",
     "boarding_mode_description": "postMessage funciona para SPA y SSR; elige Formulario POST para servidores que requieren COOP estricto.",
@@ -315,7 +315,7 @@
     "invalid_oauth_metadata": "Los metadatos de cliente OAuth no son válidos o no coinciden con el dominio verificado.",
     "invalid_description": "La descripción debe ser texto plano de hasta 160 caracteres.",
     "invalid_category": "La categoría seleccionada no es válida.",
-    "invalid_boarding_url": "Introduce una URL HTTPS de callback válida en este dominio verificado.",
+    "invalid_boarding_url": "Introduce una URL HTTPS de inicio de sesión válida en este dominio verificado.",
     "invalid_boarding_mode": "El método de entrega seleccionado no es válido.",
     "update_conflict": "Este dominio se actualizó simultáneamente. Se han recargado los datos más recientes."
   },

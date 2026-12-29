@@ -10,6 +10,7 @@ const pushMock = vi.fn();
 const generateAuthUrlMock = vi.fn(() => ({ url: 'https://atpassport.net/en/authentication?cb=1', atpstate: 'st-1' }));
 const generateAddUrlMock = vi.fn(() => ({ url: 'https://atpassport.net/en/add?cb=1', atpstate: 'st-2' }));
 const resolveCallbackMock = vi.fn();
+const startIfRequestedMock = vi.fn(() => false);
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: replaceMock, push: pushMock }),
@@ -29,6 +30,7 @@ vi.mock('@atpassport/client/core', () => ({
     generateAuthUrl = generateAuthUrlMock;
     generateAddUrl = generateAddUrlMock;
     resolveCallback = resolveCallbackMock;
+    startIfRequested = startIfRequestedMock;
     start = vi.fn().mockResolvedValue(null);
   },
   AtPassportError: class extends Error {
@@ -178,44 +180,15 @@ describe('ExampleAppClient', () => {
     expect(replaceMock).toHaveBeenCalledWith('/en/example');
   });
 
-  it('calls resolveCallback only once under React StrictMode', async () => {
-    let resolveDeferred!: (value: unknown) => void;
-    resolveCallbackMock.mockImplementationOnce(
-      () => new Promise((resolve) => { resolveDeferred = resolve; }),
-    );
-    Object.defineProperty(window, 'location', {
-      value: {
-        origin: 'https://atpassport.net',
-        pathname: '/en/example',
-        hostname: 'atpassport.net',
-        protocol: 'https:',
-        href: 'https://atpassport.net/en/example?atpboarding=1',
-        search: '?atpboarding=1',
-      },
-      configurable: true,
-    });
-
+  it('calls startIfRequested once under React StrictMode', async () => {
     render(
       <React.StrictMode>
         <ExampleAppClient locale="en" />
       </React.StrictMode>,
     );
 
-    await waitFor(() => expect(resolveCallbackMock).toHaveBeenCalledTimes(1));
-
-    resolveDeferred({
-      source: 'boarding',
-      username: 'alice.bsky.social',
-      handle: 'alice.bsky.social',
-      did: 'did:plc:alice-boarded',
-      pdsUrl: null,
-      atpstate: null,
-      customParams: {},
-    });
-
-    expect(await screen.findByText('boarding')).toBeInTheDocument();
-    expect(screen.getByText('alice.bsky.social')).toBeInTheDocument();
-    expect(screen.getByText('did:plc:alice-boarded')).toBeInTheDocument();
-    expect(resolveCallbackMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(startIfRequestedMock).toHaveBeenCalledTimes(1));
+    expect(startIfRequestedMock).toHaveBeenCalledWith({ customParams: { sample: 'hello' } });
+    expect(screen.getByRole('button', { name: 'v1.1 button' })).toBeInTheDocument();
   });
 });

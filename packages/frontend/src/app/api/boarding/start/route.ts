@@ -5,8 +5,8 @@ import { getVerifiedDomainFromDb } from "@/lib/security";
 import { getClientIp, isRateLimited } from "@/lib/rate-limit";
 import { didSchema, domainSchema } from "@/lib/schemas";
 import { getPublicRequestOrigin, normalizeClientOrigin } from "@/lib/fedcm";
-import { createBoardingTicket } from "@/lib/boarding";
-import { isHostnameAllowedForVerifiedDomain, type BoardingMode } from "@/lib/oauth-client-metadata-fetch";
+import { createBoardingIntent } from "@/lib/boarding";
+import { isHostnameAllowedForVerifiedDomain } from "@/lib/oauth-client-metadata-fetch";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ function parseBoardingTarget(
   boardingUrl: string,
   verifiedDomain: string,
   method: "oauth" | "file",
-): { normalizedUrl: string; targetOrigin: string } | null {
+): { redirectUrl: string; targetKey: string } | null {
   try {
     const parsed = new URL(boardingUrl);
     if (parsed.username || parsed.password || parsed.hash) {
@@ -33,9 +33,10 @@ function parseBoardingTarget(
     if (!isLoopback && !isHostnameAllowedForVerifiedDomain(parsed.hostname, verifiedDomain, method)) {
       return null;
     }
+    parsed.searchParams.set("atpstart", "1");
     return {
-      normalizedUrl: parsed.href,
-      targetOrigin: parsed.origin,
+      redirectUrl: parsed.href,
+      targetKey: isLoopback && isDev ? `origin:${parsed.origin}` : verifiedDomain.toLowerCase(),
     };
   } catch {
     return null;
@@ -54,7 +55,7 @@ export async function POST(request: Request) {
     }
 
     const ip = getClientIp(request.headers);
-    if (await isRateLimited(`api:boarding.create:ip:${ip}`, 20, 60000)) {
+    if (await isRateLimited(`api:boarding.start:ip:${ip}`, 20, 60000)) {
       return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     }
 
@@ -63,7 +64,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
 
-    if (await isRateLimited(`api:boarding.create:uuid:${uuid}`, 20, 60000)) {
+    if (await isRateLimited(`api:boarding.start:uuid:${uuid}`, 20, 60000)) {
       return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     }
 
@@ -100,25 +101,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "invalid_boarding_url" }, { status: 400 });
     }
 
-    const mode: BoardingMode = verified.boardingMode === "post" ? "post" : "postmessage";
-    const { ticket, expiresAt } = await createBoardingTicket({
+    await createBoardingIntent({
       sessionUuid: uuid,
+      targetKey: target.targetKey,
       did: association.did,
-      username: association.handle,
-      targetDomain: rawDomain,
-      targetOrigin: target.targetOrigin,
-      boardingUrl: target.normalizedUrl,
-      mode,
+      handle: association.handle,
+      pdsUrl: association.pdsUrl,
     });
 
     return NextResponse.json(
-      {
-        ticket,
-        boardingUrl: target.normalizedUrl,
-        targetOrigin: target.targetOrigin,
-        mode,
-        expiresAt,
-      },
+      { redirectUrl: target.redirectUrl },
       {
         headers: {
           "Cache-Control": "private, no-store, max-age=0",
@@ -126,7 +118,7 @@ export async function POST(request: Request) {
       },
     );
   } catch (error) {
-    console.error("[api/boarding/create] Error:", error);
+    console.error("[api/boarding/start] Error:", error);
     return NextResponse.json({ error: "internal_error" }, { status: 500 });
   }
 }

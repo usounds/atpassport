@@ -151,25 +151,25 @@ RPのOriginがclient IDになります。事前に@passportのドメイン確認
 
 実際の挙動を確認できる[サンプルアプリケーション](/example)を用意しています。カスタムパラメータの受け渡し、キャンセル、コールバックの挙動をテストできます。
 
-### v1.1.0: 高レベル SDK と搭乗ゲート
+### v1.1.0: 高レベル SDK と直接ログイン
 
-`@atpassport/client` v1.1.0 では、FedCM・通常リダイレクト・`/directory` からの 1 クリック搭乗ゲートを数行で扱える高レベル API を追加しました。
+`@atpassport/client` v1.1.0 では、既存の `parseCallback()` / `resolveCallback()` / `handleCallbackRequest()` の戻り値型を変えずに、FedCM・通常リダイレクト・`/directory` からの 1 クリック直接ログインを扱える高レベル API を提供します。
 
 - **`passport.start(options?)`**: FedCM 有効時はネイティブ選択を優先し（キャンセル時は `null`）、非対応・エラー時は `fallbackUrl`（同一オリジンのみ許可）または `generateAuthUrl()` + `setAtpstateCookie()` で自動リダイレクトします。
-- **`passport.resolveCallback(options?)`**: 搭乗ゲート経由（`?atpboarding=1`: `window.opener` との `postMessage` + `credentials: 'omit'` の `POST /api/boarding/redeem`）と通常リダイレクト帰りの両方を自動判別します。
+- **`passport.startIfRequested(options?)`**: ブラウザの `/callback` 先頭で呼び出します。URL が `?atpstart=1` だけのときに `atpstate` を保存して `@passport` へリダイレクトし、`true` を返します（`atpstate` との混在や不正な値は `invalid_callback` エラーになります）。
+- **`passport.resolveCallback(options?)`**: ブラウザ向けの同期ヘルパーです。`atpstate` cookie の読み取り・削除と `parseCallback()` をまとめて行います。
 - **`passport.createLoginRedirect(customParams?)`**: `Location` と `HttpOnly` の `Set-Cookie` を含む `302` `Response` を生成します。
-- **`passport.handleCallbackRequest(req)`**: `GET`（通常帰り）と `POST`（サーバー向け搭乗ゲート）を 1 つのハンドラで処理します。
+- **`passport.createStartRedirectIfRequested(req, customParams?)`**: サーバーの `/callback` 先頭で呼び出します。`GET ?atpstart=1` のときだけ `302` `Response` を返し、それ以外は `null` を返します。
+- **`passport.handleCallbackRequest(req)`**: サーバー向けの同期 `GET` コールバックハンドラーです（`{ result, setCookie }` を返します）。
 - **`<AtPassportButton />`**（`@atpassport/client/ui`）: 外部 CSS 不要のドロップイン React ボタンです（`.` と `./core` は React 非依存のままです）。
 
-`resolveCallback()` と `handleCallbackRequest()` の戻り値は `AtPassportResolvedResult<R>`（`source: 'callback' | 'boarding'` のタグ付きユニオン）です。`pdsUrl` や `requiredParams` を参照するときは `result.source === 'callback'` で絞り込むか、`result.customParams.returnTo ?? '/'` のように既定値を指定してください。
+### 対応アプリ・OAuth `client_id` 同期・外部情報連携
 
-### Rich Directory・OAuth `client_id` 同期・`at-store` 連携
+開発者ポータルのドメイン設定から、以下の任意項目を設定できます。
 
-開発者ポータルのドメイン設定モーダルから、以下の任意項目を設定できます。
-
-- **`at-store` から自動読み込み**: `atstore.fyi` の公式 XRPC API（スクレイピング不使用）から説明文・カテゴリ・`oauthClientId` 候補を下書き読み込みします。
-- **OAuth `client_id` URL**: IP ピニング付きで OAuth client metadata JSON を取得し、`client_name` / `client_uri` / `policy_uri` / `tos_uri` を読み取り専用で同期します（`logo_uri` は無視します）。
-- **搭乗ゲート URL / 方式**: 既存の `@passport` コールバック URL をそのまま兼用できます。既定の `postmessage`（SPA / SSR 共通）と、厳格な COOP が必要なサーバー向けの `post` を選べます。
+- **外部アプリ情報の取得**: `at-store` / `TOKIMEKI Atmosphere` の公式 API（スクレイピング不使用）から説明文・アイコン・多言語情報・カテゴリを自動取得・キャッシュします。
+- **OAuth `client_id` URL**: IP ピニング付きで OAuth client metadata JSON を取得し、`client_name` / `client_uri` / `policy_uri` / `tos_uri` を同期します（`logo_uri` は無視します）。
+- **ログイン URL**: 既存のコールバック URL（`startIfRequested()` / `createStartRedirectIfRequested()` を先頭で呼び出す URL）または既存のログイン開始 URL を登録します。遷移時に `?atpstart=1` が自動付与され、Intent が存在しない場合は通常のアカウント選択画面が表示されます。
 
 ## 2. 拡張機能による入力アシスト
 

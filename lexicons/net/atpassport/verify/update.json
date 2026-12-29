@@ -30,8 +30,7 @@
         "description",
         "category",
         "categorySlugs",
-        "boardingUrl",
-        "boardingMode"
+        "boardingUrl"
       ],
       "properties": {
         "domain": { "type": "string" },
@@ -44,7 +43,6 @@
         "category": { "type": "string" },
         "categorySlugs": { "type": "array", "items": { "type": "string" } },
         "boardingUrl": { "type": "string" },
-        "boardingMode": { "type": "string" },
         "syncMetadata": { "type": "boolean" }
       }
     },

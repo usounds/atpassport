@@ -166,10 +166,10 @@ describe('DeveloperPortal', () => {
     const listCalls = clientGetMock.mock.calls.length;
     clientPostMock.mockResolvedValueOnce({ data: { success: true, updatedDomain: {
       domain: 'valid.example', isPublic: false, method: 'file', status: 'approved',
-      verifiedAt: '2026-12-29T00:00:00Z', boardingUrl: 'https://valid.example/callback', boardingMode: 'postmessage',
+      verifiedAt: '2026-12-29T00:00:00Z', boardingUrl: 'https://valid.example/auth/atpassport',
     } } });
     fireEvent.click(await screen.findByRole('switch', { name: 'boarding_enable_toggle' }));
-    fireEvent.change(await screen.findByLabelText('boarding_url_label'), { target: { value: 'https://valid.example/callback' } });
+    fireEvent.change(await screen.findByLabelText('boarding_url_label'), { target: { value: 'https://valid.example/auth/atpassport' } });
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     const sidebarNav = within(screen.getByRole('navigation', { name: 'dashboard_tab' }));
     await waitFor(() => expect(sidebarNav.getByText('boarding_enabled_badge')).toBeInTheDocument());
@@ -179,7 +179,7 @@ describe('DeveloperPortal', () => {
       await refresh.promise;
     });
     expect(screen.queryByText('Stale app')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('boarding_url_label')).toHaveValue('https://valid.example/callback');
+    expect(screen.getByLabelText('boarding_url_label')).toHaveValue('https://valid.example/auth/atpassport');
 
     // Withdraw domain
     clientPostMock.mockResolvedValueOnce({ data: {} });

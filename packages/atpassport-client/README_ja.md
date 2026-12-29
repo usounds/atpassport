@@ -7,8 +7,8 @@
 
 ## 特徴
 - React非依存のコア（`@atpassport/client` は Node・エッジランタイム・ブラウザで動作。Reactコンポーネントは `@atpassport/client/ui` から）
-- v1.1.0 高レベル API（`start`、`autoStart`、`resolveCallback`、`createLoginRedirect`、`handleCallbackRequest`、`<AtPassportButton />`）
-- 既存 callback 完全互換の直接ログイン（`parseCallback()` や GET ハンドラーを無変更で利用可能）
+- v1.1.0 高レベル API（`start`、`startIfRequested`、`resolveCallback`、`createLoginRedirect`、`createStartRedirectIfRequested`、`handleCallbackRequest`、`<AtPassportButton />`）
+- 既存 API に破壊的変更のない直接ログイン対応（`parseCallback()` / `resolveCallback()` / `handleCallbackRequest()` の先頭で 1 行呼び出すだけで利用可能）
 - 型付きエラー（機械判定用の `code` を持つ `AtPassportError`）
 - サーバー用（`HttpOnly`）とブラウザ用の atpstate cookie ヘルパー
 - キャンセルへの対応（@passport でキャンセルされると `access_denied`）
@@ -191,7 +191,7 @@ function safeReturnTo(value: string): string {
 | `code` | 発生条件 |
 | :--- | :--- |
 | `invalid_options` | `callbackUrl`・`baseUrl`・FedCM の `configURL` が `https:` の URL ではない（`http:` は localhost のみ可）、`lang` が未対応、`generateAddUrl` にハンドルでも DID でもない値を渡した、または cookie ヘルパーのオプションが不正 |
-| `reserved_param` | `username`・`handle`・`did`・`pdsurl`・`atpstate`・`error` をカスタムパラメータに使用した |
+| `reserved_param` | `username`・`handle`・`did`・`pdsurl`・`atpstate`・`error`・`atpstart` をカスタムパラメータに使用した |
 | `missing_params` | `requiredParams` のパラメータが欠けている、または空 |
 | `callback_mismatch` | コールバックのオリジンまたはパスが `callbackUrl` と一致しない |
 | `missing_state` | URLに `atpstate` がない、または `expectedState` が空 |
@@ -219,11 +219,8 @@ const passport = new AtPassport({
 const picked = await passport.start();
 if (picked) await oauthClient.signIn(picked.username);
 
-// @passport 対応アプリ一覧からの直接ログイン開始（?atpstart=1 で自動開始）
-// FedCM をスキップし、@passport が既存の /callback へ自動帰還します
-passport.autoStart();
-
-// /callback ページ（既存の parseCallback() とそのまま互換）
+// /callback ページ（先頭で 1 行呼ぶだけで ?atpstart=1 の直接ログインに対応。既存の戻り値型は不変）
+if (passport.startIfRequested()) return;
 const result = passport.resolveCallback();
 await oauthClient.signIn(result.username);
 ```
@@ -235,11 +232,14 @@ await oauthClient.signIn(result.username);
 const picked = await passport.start({ fallbackUrl: '/api/atpassport/login' });
 if (picked) await startOAuth(picked.username);
 
-// GET /api/atpassport/login（開発者ポータルの「ログイン開始 URL」にこの URL を登録）
+// GET /api/atpassport/login
 export const GET = () => passport.createLoginRedirect();
 
-// GET /api/atpassport/callback（既存の GET ハンドラーのまま利用可能）
+// GET /api/atpassport/callback（開発者ポータルの「ログイン URL」にこの URL を登録）
 export async function GET(req: Request) {
+  const startRedirect = passport.createStartRedirectIfRequested(req);
+  if (startRedirect) return startRedirect;
+
   const { result, setCookie } = passport.handleCallbackRequest(req);
   const authUrl = await oauthClient.authorize(result.username);
   return new Response(null, {
@@ -259,7 +259,6 @@ import { AtPassportButton } from '@atpassport/client/ui';
 
 <AtPassportButton
   passport={passport}
-  autoStart // ?atpstart=1 付きで開かれたときに自動リダイレクト
   onSelect={(result) => oauthClient.signIn(result.username)}
 />
 ```

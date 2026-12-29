@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { DeleteCommand, GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
+import { DeleteCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
 
 const store = new Map<string, Record<string, unknown>>();
 
@@ -12,16 +12,10 @@ vi.mock("../db", () => ({
         store.set(String(item.token), { ...item });
         return {};
       }
-      if (cmd instanceof GetCommand) {
-        const key = String(cmd.input.Key?.token);
-        const item = store.get(key);
-        return { Item: item ? { ...item } : undefined };
-      }
       if (cmd instanceof DeleteCommand) {
         const key = String(cmd.input.Key?.token);
         const item = store.get(key);
-        const expectedOrigin = cmd.input.ExpressionAttributeValues?.[":origin"];
-        if (!item || (expectedOrigin !== undefined && item.targetOrigin !== expectedOrigin)) {
+        if (!item) {
           throw Object.assign(new Error("Conditional check failed"), {
             name: "ConditionalCheckFailedException",
           });
@@ -35,12 +29,12 @@ vi.mock("../db", () => ({
 }));
 
 import {
-  BOARDING_TOKEN_PREFIX,
-  createBoardingTicket,
-  redeemBoardingTicket,
+  BOARDING_INTENT_PREFIX,
+  consumeBoardingIntent,
+  createBoardingIntent,
 } from "../boarding";
 
-describe("boarding tickets", () => {
+describe("boarding intents", () => {
   beforeEach(() => {
     store.clear();
     vi.useFakeTimers();
@@ -51,49 +45,48 @@ describe("boarding tickets", () => {
     vi.useRealTimers();
   });
 
-  it("creates and atomically redeems a ticket once for the matching origin", async () => {
-    const { ticket, expiresAt } = await createBoardingTicket({
+  it("creates and atomically consumes a single-use intent for the matching session and target", async () => {
+    const { expiresAt } = await createBoardingIntent({
       sessionUuid: "sess-1",
+      targetKey: "Skyblur.UK",
       did: "did:plc:alice",
-      username: "alice.bsky.social",
-      targetDomain: "skyblur.uk",
-      targetOrigin: "https://skyblur.uk",
-      boardingUrl: "https://skyblur.uk/callback",
-      mode: "postmessage",
+      handle: "alice.bsky.social",
+      pdsUrl: "https://bsky.social",
     });
 
     expect(expiresAt).toBe(Math.floor(Date.now() / 1000) + 60);
-    expect(store.has(`${BOARDING_TOKEN_PREFIX}${ticket}`)).toBe(true);
+    expect(store.has(`${BOARDING_INTENT_PREFIX}sess-1#skyblur.uk`)).toBe(true);
 
-    // Wrong origin cannot redeem
-    await expect(redeemBoardingTicket(ticket, "https://evil.example")).resolves.toBeNull();
+    // Wrong session or wrong target cannot consume
+    await expect(consumeBoardingIntent("sess-2", "skyblur.uk")).resolves.toBeNull();
+    await expect(consumeBoardingIntent("sess-1", "other.example")).resolves.toBeNull();
 
-    // First redeem succeeds and consumes ticket
-    await expect(redeemBoardingTicket(ticket, "https://skyblur.uk")).resolves.toEqual({
-      username: "alice.bsky.social",
+    // First matching consume succeeds and removes the record
+    await expect(consumeBoardingIntent("sess-1", "skyblur.uk")).resolves.toEqual({
       did: "did:plc:alice",
+      handle: "alice.bsky.social",
+      pdsUrl: "https://bsky.social",
     });
 
-    // Second redeem fails
-    await expect(redeemBoardingTicket(ticket, "https://skyblur.uk")).resolves.toBeNull();
+    // Second consume fails
+    await expect(consumeBoardingIntent("sess-1", "skyblur.uk")).resolves.toBeNull();
   });
 
-  it("rejects expired tickets even if DynamoDB TTL has not deleted them yet", async () => {
-    const { ticket } = await createBoardingTicket({
+  it("rejects expired intents even if DynamoDB TTL has not deleted them yet", async () => {
+    await createBoardingIntent({
       sessionUuid: "sess-1",
+      targetKey: "skyblur.uk",
       did: "did:plc:alice",
-      username: "alice.bsky.social",
-      targetDomain: "skyblur.uk",
-      targetOrigin: "https://skyblur.uk",
-      boardingUrl: "https://skyblur.uk/callback",
-      mode: "post",
+      handle: "alice.bsky.social",
+      pdsUrl: "https://bsky.social",
     });
 
     vi.advanceTimersByTime(61_000);
-    await expect(redeemBoardingTicket(ticket, "https://skyblur.uk")).resolves.toBeNull();
+    await expect(consumeBoardingIntent("sess-1", "skyblur.uk")).resolves.toBeNull();
   });
 
-  it("rejects malformed tickets", async () => {
-    await expect(redeemBoardingTicket("short", "https://skyblur.uk")).resolves.toBeNull();
+  it("returns null when sessionUuid or targetKey is empty", async () => {
+    await expect(consumeBoardingIntent("", "skyblur.uk")).resolves.toBeNull();
+    await expect(consumeBoardingIntent("sess-1", "")).resolves.toBeNull();
   });
 });

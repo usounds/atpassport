@@ -624,7 +624,6 @@ export function DeveloperPortal({
         ...(patch.category !== undefined ? { category: patch.category } : {}),
         ...(patch.categorySlugs !== undefined ? { categorySlugs: patch.categorySlugs } : {}),
         ...(patch.boardingUrl !== undefined ? { boardingUrl: patch.boardingUrl } : {}),
-        ...(patch.boardingMode !== undefined ? { boardingMode: patch.boardingMode } : {}),
         ...(patch.syncMetadata !== undefined ? { syncMetadata: patch.syncMetadata } : {}),
       };
       const res = await proxyClient.post('net.atpassport.verify.update', { input }) as { data?: NetAtpassportVerifyUpdate.Output };

@@ -88,10 +88,7 @@ export default async function middleware(request: NextRequest) {
   response.headers.set('Cloudflare-CDN-Cache-Control', 'no-store');
   response.headers.append('Vary', 'Cookie');
   response.headers.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
-  // /api/boarding/post sets a per-response CSP pinned to a single verified RP origin.
-  if (pathname !== '/api/boarding/post') {
-    response.headers.set('Content-Security-Policy', csp);
-  }
+  response.headers.set('Content-Security-Policy', csp);
   
   // Ensure response does not leak server technology via X-Powered-By
   response.headers.delete('x-powered-by');

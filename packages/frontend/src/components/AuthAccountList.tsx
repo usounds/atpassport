@@ -18,10 +18,6 @@ import {
   scheduleCallbackRedirect,
   type ExpressDelay,
 } from '@/lib/callback-redirect';
-import {
-  launchPostMessageBoarding,
-  submitPostBoardingForm,
-} from '@/lib/boarding-launcher';
 import { PassportCard } from './PassportCard';
 import visual from './PassportVisual.module.css';
 import { PassportBook } from './PassportBook';
@@ -33,7 +29,6 @@ import { useProfileStore } from '@/lib/profile-store';
 export interface AuthBoardingConfig {
   domain: string;
   boardingUrl: string;
-  mode: 'postmessage' | 'post';
 }
 
 function safeHttpsUrl(raw?: string | null): string | null {
@@ -117,21 +112,17 @@ export function AuthAccountList({
   const [autoCancelled, setAutoCancelled] = useState(false);
   const [paused, setPaused] = useState(false);
   const [expressStamped, setExpressStamped] = useState(false);
-  const [boardingCompleted, setBoardingCompleted] = useState(false);
   const remainingMsRef = useRef(expressDelayMs);
-  const postTimerRef = useRef<number | null>(null);
+  const boardingAbortRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     return () => {
-      if (postTimerRef.current !== null) {
-        window.clearTimeout(postTimerRef.current);
-        postTimerRef.current = null;
-      }
+      boardingAbortRef.current?.();
+      boardingAbortRef.current = null;
     };
   }, []);
 
   // Skip handle selection on verified non-loopback apps for the targeted handle (or single handle).
-  // postMessage boarding requires a direct user gesture for window.open, so skip Express auto-select for it.
   const targetItem = expressTargetDid
     ? initialItems.find((item) => item.did === expressTargetDid) ?? null
     : initialItems.length === 1
@@ -139,7 +130,7 @@ export function AuthAccountList({
       : null;
 
   const shouldAutoSelect =
-    expressLogin && !autoCancelled && targetItem !== null && isVerified && !isLoopback && boarding?.mode !== 'postmessage';
+    expressLogin && !autoCancelled && targetItem !== null && isVerified && !isLoopback;
   const autoItem = shouldAutoSelect ? targetItem : null;
   const autoDid = autoItem?.did;
   const autoHandle = autoItem?.handle;
@@ -161,6 +152,64 @@ export function AuthAccountList({
     setDepartureDate(null);
     topLoaderRef.current.done?.();
   }, [expressDelayMs]);
+
+  const startBoarding = useCallback((boardingDomain: string, did: string) => {
+    boardingAbortRef.current?.();
+    let cancelled = false;
+    let redirectUrl: string | null = null;
+    let delayElapsed = false;
+    let timer: number | undefined = window.setTimeout(() => {
+      delayElapsed = true;
+      timer = undefined;
+      if (!cancelled && redirectUrl) {
+        window.location.assign(redirectUrl);
+      }
+    }, DEPARTURE_DELAY_MS);
+
+    boardingAbortRef.current = () => {
+      cancelled = true;
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      }
+    };
+
+    void fetch('/api/boarding/start', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ domain: boardingDomain, did }),
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error('boarding_start_failed');
+        }
+        const data = (await res.json()) as { redirectUrl?: unknown };
+        if (typeof data.redirectUrl !== 'string' || !data.redirectUrl) {
+          throw new Error('invalid_redirect_url');
+        }
+        if (cancelled) return;
+        redirectUrl = data.redirectUrl;
+        if (delayElapsed) {
+          window.location.assign(redirectUrl);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        if (timer !== undefined) {
+          window.clearTimeout(timer);
+          timer = undefined;
+        }
+        topLoaderRef.current.done?.();
+        setSelectedItem(null);
+        setDepartureDate(null);
+        notifications.show({
+          title: t('boarding_error_title'),
+          message: t('boarding_failed'),
+          color: 'red',
+        });
+      });
+  }, [t]);
 
   useEffect(() => {
     if (!shouldAutoSelect || expressStamped || !autoDid || !autoHandle || !autoPdsUrl) return;
@@ -192,11 +241,12 @@ export function AuthAccountList({
   useEffect(() => {
     if (!shouldAutoSelect || !expressStamped || !autoDid || !autoHandle || !autoPdsUrl) return;
     topLoaderRef.current.start();
-    if (boarding?.mode === 'post') {
-      const timer = window.setTimeout(() => {
-        submitPostBoardingForm({ domain: boarding.domain, did: autoDid, target: '_self' });
-      }, DEPARTURE_DELAY_MS);
-      return () => window.clearTimeout(timer);
+    if (boarding) {
+      startBoarding(boarding.domain, autoDid);
+      return () => {
+        boardingAbortRef.current?.();
+        boardingAbortRef.current = null;
+      };
     }
     return scheduleCallbackRedirect(
       callback,
@@ -204,7 +254,7 @@ export function AuthAccountList({
       atpstate,
       { delayMs: DEPARTURE_DELAY_MS, alwaysWait: true },
     );
-  }, [shouldAutoSelect, expressStamped, autoDid, autoHandle, autoPdsUrl, callback, atpstate, boarding]);
+  }, [shouldAutoSelect, expressStamped, autoDid, autoHandle, autoPdsUrl, callback, atpstate, boarding, startBoarding]);
 
   useEffect(() => {
     if (!shouldAutoSelect) return;
@@ -240,49 +290,12 @@ export function AuthAccountList({
 
   const handleSelect = (item: AssociationWithProfile) => {
     setIsAutoSelected(false);
-    setBoardingCompleted(false);
     setSelectedItem(item);
     setDepartureDate(formatDepartureDate());
 
     if (!boarding) return;
-
-    if (boarding.mode === 'post') {
-      if (postTimerRef.current !== null) {
-        window.clearTimeout(postTimerRef.current);
-      }
-      postTimerRef.current = window.setTimeout(() => {
-        submitPostBoardingForm({ domain: boarding.domain, did: item.did, target: '_self' });
-      }, DEPARTURE_DELAY_MS);
-      return;
-    }
-
-    // Launch synchronously in the user-gesture call stack so Safari/iOS popup blockers allow window.open.
-    void launchPostMessageBoarding({
-      domain: boarding.domain,
-      did: item.did,
-      boardingUrl: boarding.boardingUrl,
-    }).then((outcome) => {
-      topLoaderRef.current.done?.();
-      if (outcome.ok) {
-        setBoardingCompleted(true);
-        return;
-      }
-      setSelectedItem(null);
-      setDepartureDate(null);
-      const messageKey =
-        outcome.reason === 'popup_blocked'
-          ? 'boarding_popup_blocked'
-          : outcome.reason === 'timeout'
-            ? 'boarding_timeout'
-            : outcome.reason === 'window_closed'
-              ? 'boarding_window_closed'
-              : 'boarding_failed';
-      notifications.show({
-        title: t('boarding_error_title'),
-        message: t(messageKey),
-        color: 'red',
-      });
-    });
+    topLoaderRef.current.start();
+    startBoarding(boarding.domain, item.did);
   };
 
   const activeSelectedItem = selectedItem
@@ -369,24 +382,6 @@ export function AuthAccountList({
                 <VisuallyHidden role="status">
                   {t('authenticating_message', { domain, pds })}
                 </VisuallyHidden>
-                {boardingCompleted && (
-                  <Stack align="center" gap="xs" mt="sm">
-                    <Text size="xs" c="dimmed">{t('boarding_opened')}</Text>
-                    <Button
-                      variant="default"
-                      radius="xl"
-                      size="xs"
-                      leftSection={<IconArrowLeft size={14} aria-hidden />}
-                      onClick={() => {
-                        setBoardingCompleted(false);
-                        setSelectedItem(null);
-                        setDepartureDate(null);
-                      }}
-                    >
-                      {t('cancel')}
-                    </Button>
-                  </Stack>
-                )}
               </div>
             }
           />

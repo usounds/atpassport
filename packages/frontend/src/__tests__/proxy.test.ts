@@ -39,12 +39,12 @@ describe('locale response cookie security', () => {
     }
   });
 
-  it('does not overwrite Content-Security-Policy for /api/boarding/post', async () => {
-    const response = await middleware(new NextRequest('https://atpassport.net/api/boarding/post', {
+  it('sets Content-Security-Policy and security headers on API routes', async () => {
+    const response = await middleware(new NextRequest('https://atpassport.net/api/boarding/start', {
       method: 'POST',
     }));
 
-    expect(response.headers.get('Content-Security-Policy')).toBeNull();
+    expect(response.headers.get('Content-Security-Policy')).toContain("form-action 'self'");
     expect(response.headers.get('Cache-Control')).toContain('no-store');
     expect(response.headers.get('Strict-Transport-Security')).toContain('max-age=63072000');
   });

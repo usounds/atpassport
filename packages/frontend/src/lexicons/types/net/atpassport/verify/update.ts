@@ -14,9 +14,6 @@ const _inputSchema = /*#__PURE__*/ v.object({
       >(),
     ),
   ),
-  boardingMode: /*#__PURE__*/ v.optional(
-    /*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string()),
-  ),
   boardingUrl: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string()),
   ),

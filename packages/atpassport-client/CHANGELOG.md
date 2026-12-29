@@ -4,19 +4,21 @@ This package follows [Semantic Versioning](https://semver.org/). The public API 
 
 ## 1.1.0
 
-Backward-compatible feature release adding high-level helpers for FedCM, standard redirects, and direct sign-in initiation URLs (100% compatible with existing `parseCallback()` and `GET` callback handlers).
+Backward-compatible feature release adding high-level helpers for FedCM, standard redirects, and direct sign-in via `?atpstart=1` without changing the return types of `parseCallback()`, `resolveCallback()`, or `handleCallbackRequest()`.
 
 ### Added
 
 - `cookie` constructor option on `AtPassport` to share `atpstate` cookie defaults across high-level helpers.
 - `AtPassport#start(options?)`: tries FedCM first (when enabled), returns `null` on user dismissal, and redirects via same-origin `fallbackUrl` or `generateAuthUrl` + `setAtpstateCookie` on unsupported browsers or recoverable errors.
-- `AtPassport#autoStart(options?)`: skips FedCM and immediately redirects via `window.location.replace` with a fresh `atpstate` cookie when the page URL contains `?<param>=1` (default: `atpstart=1`), allowing SPAs to act as direct sign-in initiation URLs while keeping existing callbacks unchanged.
+- `AtPassport#startIfRequested(options?)`: browser helper to call before `resolveCallback()` or `parseCallback()`. Redirects via `window.location.replace` with a fresh `atpstate` cookie when the callback URL strictly carries `?atpstart=1` (rejecting mixed/invalid values with `invalid_callback`).
+- `AtPassport#createStartRedirectIfRequested(req, customParams?)`: server-side counterpart returning a `302` redirect `Response` for `GET` requests carrying `?atpstart=1`, or `null` otherwise.
 - `AtPassport#resolveCallback(options?)`: synchronous browser helper that reads and clears the `atpstate` cookie, then validates the callback with `parseCallback()`.
 - `AtPassport#createLoginRedirect(customParams?)`: builds a `302` `Response` with `Location` and `HttpOnly` `Set-Cookie`.
 - `AtPassport#handleCallbackRequest(req)`: synchronous `GET` callback handler returning `{ result, setCookie }`.
-- `<AtPassportButton />` component exported from `@atpassport/client/ui` with optional `autoStart` prop (`boolean | string`, inline-styled baseline, no external CSS import required; `.` and `./core` remain React-free).
-- `AtPassportAutoStartOptions<R>`, `AtPassportResolveCallbackOptions`, and `AtPassportHandleCallbackResult<R>`.
+- `<AtPassportButton />` component exported from `@atpassport/client/ui` (inline-styled baseline, no external CSS import required; `.` and `./core` remain React-free).
+- `AtPassportStartIfRequestedOptions<R>`, `AtPassportResolveCallbackOptions`, and `AtPassportHandleCallbackResult<R>`.
 - `method_not_allowed` `AtPassportErrorCode` value.
+- `atpstart` is now a reserved callback parameter name (rejected with `reserved_param` in `requiredParams` and `customParams`, stripped from outgoing callback URLs, and rejected by `parseCallback()` with `invalid_callback`).
 
 ## 1.0.1
 

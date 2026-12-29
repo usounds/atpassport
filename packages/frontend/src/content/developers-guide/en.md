@@ -151,25 +151,25 @@ Using these, you can provide a smooth login experience without requiring users t
 
 We have a [sample application](/example) where you can check the actual behavior, including custom parameter passing, cancel, and callback handling.
 
-### v1.1.0: High-Level SDK & Boarding Gate
+### v1.1.0: High-Level SDK & Direct Sign-In
 
-`@atpassport/client` v1.1.0 adds high-level helpers that handle FedCM, standard redirects, and the `/directory` 1-click Boarding Gate with minimal code:
+`@atpassport/client` v1.1.0 adds high-level helpers for FedCM, standard redirects, and 1-click direct sign-in from `/directory` without changing the return types of `parseCallback()`, `resolveCallback()`, or `handleCallbackRequest()`:
 
 - **`passport.start(options?)`**: tries FedCM when enabled (returning `null` if dismissed), and otherwise redirects via `fallbackUrl` (same-origin only) or `generateAuthUrl()` + `setAtpstateCookie()`.
-- **`passport.resolveCallback(options?)`**: handles both Boarding Gate launches (`?atpboarding=1` via `window.opener` `postMessage` + `POST /api/boarding/redeem` with `credentials: 'omit'`) and standard redirect callbacks (reads & clears the `atpstate` cookie before `parseCallback()`).
+- **`passport.startIfRequested(options?)`**: call at the top of your browser `/callback`. When the URL strictly carries `?atpstart=1`, it saves `atpstate`, redirects to `@passport`, and returns `true` (mixed or invalid `atpstart` values throw `invalid_callback`).
+- **`passport.resolveCallback(options?)`**: synchronous browser helper that reads & clears the `atpstate` cookie and calls `parseCallback()`.
 - **`passport.createLoginRedirect(customParams?)`**: returns a `302` `Response` with `Location` and an `HttpOnly` `Set-Cookie`.
-- **`passport.handleCallbackRequest(req)`**: handles both `GET` redirect callbacks and server-side `POST` Boarding Gate launches in a single handler.
+- **`passport.createStartRedirectIfRequested(req, customParams?)`**: server-side counterpart to `startIfRequested()`. Returns a `302` redirect `Response` for `GET ?atpstart=1`, or `null` otherwise.
+- **`passport.handleCallbackRequest(req)`**: synchronous `GET` callback handler returning `{ result, setCookie }`.
 - **`<AtPassportButton />`** (from `@atpassport/client/ui`): drop-in inline-styled React button (`.`, `./core` stay React-free).
-
-Both `resolveCallback()` and `handleCallbackRequest()` return the discriminated union `AtPassportResolvedResult<R>` (`source: 'callback' | 'boarding'`). Narrow on `result.source === 'callback'` when reading `pdsUrl` or `requiredParams`, or supply a default fallback such as `result.customParams.returnTo ?? '/'`.
 
 ### Rich Directory, OAuth `client_id` Sync, and `at-store` Lookup
 
-In the Developer Portal settings modal for each verified domain, you can optionally configure:
+In the Developer Portal settings for each verified domain, you can optionally configure:
 
-- **Load from `at-store`**: fetches draft description, category, and `oauthClientId` candidates via `atstore.fyi` official XRPC APIs (never scraping).
-- **OAuth `client_id` URL**: fetches your OAuth client metadata JSON with IP pinning and syncs `client_name`, `client_uri`, `policy_uri`, and `tos_uri` as read-only fields (`logo_uri` is ignored).
-- **Boarding Gate URL & mode**: reuse your existing `@passport` callback URL. Use `postmessage` (default, works for SPA & SSR) or `post` (server-side handlers that require strict COOP).
+- **External app info sources**: sync description, icon, localized text, and categories from `at-store` and/or `TOKIMEKI Atmosphere`.
+- **OAuth `client_id` URL**: fetches your OAuth client metadata JSON with IP pinning and syncs `client_name`, `client_uri`, `policy_uri`, and `tos_uri` (`logo_uri` is ignored).
+- **Sign-in URL**: register your existing callback URL (calling `startIfRequested()` / `createStartRedirectIfRequested()` first) or an existing login initiation URL. `@passport` automatically appends `?atpstart=1` when launching, and falls back to the normal account chooser if no server-side Intent exists.
 
 ## 2. Extension Input Assist
 

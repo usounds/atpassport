@@ -28,7 +28,6 @@ const sampleDomains: VerifiedDomain[] = [
     description: 'Microblog client',
     category: 'social',
     boardingUrl: 'https://alpha.example/callback',
-    boardingMode: 'postmessage',
     termsOfServiceUrl: 'https://alpha.example/terms',
     privacyPolicyUrl: 'https://alpha.example/privacy',
   },
@@ -43,7 +42,6 @@ const sampleDomains: VerifiedDomain[] = [
     description: 'Developer helper',
     category: 'tools',
     boardingUrl: 'https://beta.example/post-cb',
-    boardingMode: 'post',
     termsOfServiceUrl: 'javascript:alert(1)',
   },
   {

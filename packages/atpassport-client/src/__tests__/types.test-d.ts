@@ -73,6 +73,14 @@ expectTypeOf<'access_denied'>().toExtend<AtPassportErrorCode>();
 expectTypeOf<'method_not_allowed'>().toExtend<AtPassportErrorCode>();
 // @ts-expect-error "error" is a reserved callback parameter
 plain.generateAuthUrl({ error: 'x' });
+// @ts-expect-error "atpstart" is a reserved callback parameter
+plain.generateAuthUrl({ atpstart: '1' });
+// @ts-expect-error "atpstart" is a reserved callback parameter
+void plain.start({ customParams: { atpstart: '1' } });
+// @ts-expect-error "atpstart" is a reserved callback parameter
+plain.startIfRequested({ customParams: { atpstart: '1' } });
+// @ts-expect-error "atpstart" is a reserved callback parameter
+plain.createStartRedirectIfRequested(new Request(callbackUrl), { atpstart: '1' });
 // @ts-expect-error unknown error code
 const unknownCode: AtPassportErrorCode = 'whatever';
 void unknownCode;
@@ -88,12 +96,17 @@ void strict.start();
 // @ts-expect-error tenant is missing when no fallbackUrl is provided
 void strict.start({ customParams: { returnTo: '/' } });
 
-expectTypeOf(plain.autoStart()).toEqualTypeOf<boolean>();
-expectTypeOf(plain.autoStart({ param: 'via', fallbackUrl: '/api/login' })).toEqualTypeOf<boolean>();
-expectTypeOf(strict.autoStart({ customParams: { returnTo: '/', tenant: 't' } })).toEqualTypeOf<boolean>();
-expectTypeOf(strict.autoStart({ fallbackUrl: '/api/login' })).toEqualTypeOf<boolean>();
+expectTypeOf(plain.startIfRequested()).toEqualTypeOf<boolean>();
+expectTypeOf(plain.startIfRequested({ fallbackUrl: '/api/login' })).toEqualTypeOf<boolean>();
+expectTypeOf(strict.startIfRequested({ customParams: { returnTo: '/', tenant: 't' } })).toEqualTypeOf<boolean>();
+expectTypeOf(strict.startIfRequested({ fallbackUrl: '/api/login' })).toEqualTypeOf<boolean>();
 // @ts-expect-error strict client requires customParams or fallbackUrl
-strict.autoStart();
+strict.startIfRequested();
+
+expectTypeOf(plain.createStartRedirectIfRequested(new Request(callbackUrl))).toEqualTypeOf<Response | null>();
+expectTypeOf(strict.createStartRedirectIfRequested(new Request(callbackUrl), { returnTo: '/', tenant: 't' })).toEqualTypeOf<Response | null>();
+// @ts-expect-error customParams is required
+strict.createStartRedirectIfRequested(new Request(callbackUrl));
 
 plain.createLoginRedirect();
 plain.createLoginRedirect({ any: 'value' });

@@ -4,9 +4,6 @@ import { fetchPinnedJson } from "./verification-fetch";
 export const DOMAIN_CATEGORIES = ["social", "blog", "media", "tools", "other"] as const;
 export type DomainCategory = (typeof DOMAIN_CATEGORIES)[number];
 
-export const BOARDING_MODES = ["postmessage", "post"] as const;
-export type BoardingMode = (typeof BOARDING_MODES)[number];
-
 export const MAX_APP_NAME_LENGTH = 60;
 export const MAX_DESCRIPTION_LENGTH = 160;
 export const MAX_FULL_DESCRIPTION_LENGTH = 600;

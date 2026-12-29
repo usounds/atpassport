@@ -180,7 +180,7 @@
     "callback_error_message": "Tente entrar novamente.",
     "remove_param": "Remover parâmetro",
     "v11_button_label": "Botão pronto v1.1.0",
-    "boarding_demo_note": "Esta página também aceita ?atpboarding=1 via passport.resolveCallback().",
+    "boarding_demo_note": "Ao abrir com ?atpstart=1, o handler de callback inicia automaticamente o login direto.",
     "source_label": "source"
   },
   "Developers": {
@@ -301,9 +301,9 @@
     "boarding_not_configured": "Não configurado",
     "boarding_configure": "Configurar",
     "boarding_enabled_badge": "Login direto",
-    "boarding_url_label": "URL de callback",
-    "boarding_url_description": "Reutilize a URL de callback @passport existente neste domínio verificado.",
-    "boarding_url_required": "Informe uma URL de callback.",
+    "boarding_url_label": "URL de login",
+    "boarding_url_description": "Informe sua URL de callback existente ou URL de início de login. ?atpstart=1 é adicionado automaticamente ao iniciar.",
+    "boarding_url_required": "Informe uma URL de início de login.",
     "boarding_disable": "Desativar login direto",
     "boarding_mode_label": "Método de entrega",
     "boarding_mode_description": "postMessage funciona para SPA e SSR; escolha Formulário POST para servidores que exigem COOP estrito.",
@@ -315,7 +315,7 @@
     "invalid_oauth_metadata": "Os metadados OAuth são inválidos ou não correspondem ao domínio verificado.",
     "invalid_description": "A descrição deve ser texto simples com até 160 caracteres.",
     "invalid_category": "A categoria selecionada é inválida.",
-    "invalid_boarding_url": "Informe uma URL HTTPS de callback válida neste domínio verificado.",
+    "invalid_boarding_url": "Informe uma URL HTTPS de início de login válida neste domínio verificado.",
     "invalid_boarding_mode": "O método de entrega selecionado é inválido.",
     "update_conflict": "Este domínio foi atualizado simultaneamente. Os dados mais recentes foram recarregados."
   },

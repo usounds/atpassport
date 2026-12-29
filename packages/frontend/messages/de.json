@@ -180,7 +180,7 @@
     "callback_error_message": "Bitte versuche erneut, dich anzumelden.",
     "remove_param": "Parameter entfernen",
     "v11_button_label": "v1.1.0 Drop-in-Button",
-    "boarding_demo_note": "Diese Seite verarbeitet auch ?atpboarding=1 über passport.resolveCallback().",
+    "boarding_demo_note": "Beim Öffnen mit ?atpstart=1 startet der Callback-Handler automatisch die direkte Anmeldung.",
     "source_label": "source"
   },
   "Developers": {
@@ -301,9 +301,9 @@
     "boarding_not_configured": "Nicht konfiguriert",
     "boarding_configure": "Einrichten",
     "boarding_enabled_badge": "Direkte Anmeldung",
-    "boarding_url_label": "Callback-URL",
-    "boarding_url_description": "Vorhandene @passport-Callback-URL auf dieser verifizierten Domain wiederverwenden.",
-    "boarding_url_required": "Gib eine Callback-URL ein.",
+    "boarding_url_label": "Anmelde-URL",
+    "boarding_url_description": "Gib deine bestehende Callback-URL oder Anmelde-Start-URL ein. Beim Start wird automatisch ?atpstart=1 angehängt.",
+    "boarding_url_required": "Gib eine Anmelde-Start-URL ein.",
     "boarding_disable": "Direkte Anmeldung deaktivieren",
     "boarding_mode_label": "Übergabemethode",
     "boarding_mode_description": "postMessage eignet sich für SPA & SSR; wähle POST-Formular für Server mit striktem COOP.",
@@ -315,7 +315,7 @@
     "invalid_oauth_metadata": "OAuth-Client-Metadaten sind ungültig oder passen nicht zur verifizierten Domain.",
     "invalid_description": "Die Beschreibung darf max. 160 Zeichen Klartext enthalten.",
     "invalid_category": "Die gewählte Kategorie ist ungültig.",
-    "invalid_boarding_url": "Gib eine gültige HTTPS-Callback-URL auf dieser verifizierten Domain ein.",
+    "invalid_boarding_url": "Gib eine gültige HTTPS-Anmelde-Start-URL auf dieser verifizierten Domain ein.",
     "invalid_boarding_mode": "Die gewählte Übergabemethode ist ungültig.",
     "update_conflict": "Diese Domain wurde gleichzeitig geändert. Aktuelle Daten wurden neu geladen."
   },

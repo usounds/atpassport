@@ -22,7 +22,6 @@ import {
   Modal,
   TextInput,
   Textarea,
-  Select,
   MultiSelect,
   Button,
 } from '@mantine/core';
@@ -46,7 +45,6 @@ export interface DomainSettingsPatch {
   category?: string | null;
   categorySlugs?: string[] | null;
   boardingUrl?: string | null;
-  boardingMode?: string | null;
   syncMetadata?: boolean;
 }
 
@@ -121,7 +119,6 @@ function DomainSettingsPanel({
   const [boardingUrl, setBoardingUrl] = useState(domain.boardingUrl ?? '');
   const [boardingUrlError, setBoardingUrlError] = useState<string | null>(null);
   const boardingUrlRef = useRef<HTMLInputElement>(null);
-  const [boardingMode, setBoardingMode] = useState<string>(domain.boardingMode ?? 'postmessage');
 
   const resetForm = () => {
     setExternalEnabled(savedExternal.length > 0);
@@ -137,7 +134,6 @@ function DomainSettingsPanel({
     setCategorySlugs(savedManualCategorySlugs);
     setBoardingUrl(domain.boardingUrl ?? '');
     setBoardingUrlError(null);
-    setBoardingMode(domain.boardingMode ?? 'postmessage');
   };
 
   const isOauthManaged = oauthClientId.trim() !== '';
@@ -149,7 +145,6 @@ function DomainSettingsPanel({
   const showOAuthSection = !(isAtStoreSelected && atstoreHasOAuth && !hasManualOAuth);
 
   const buildPatch = (): DomainSettingsPatch => {
-    const trimmedBoardingUrl = boardingUrl.trim();
     const patch: DomainSettingsPatch = {};
 
     if (isPublic && !sameAppInfoSources(currentSources, savedSources)) patch.appInfoSources = currentSources;
@@ -168,16 +163,10 @@ function DomainSettingsPanel({
     if (!boardingEnabled) {
       if (domain.boardingUrl) {
         patch.boardingUrl = null;
-        patch.boardingMode = null;
       }
     } else {
       const nextBoardingUrl = toChangedNullableUpdate(boardingUrl, domain.boardingUrl);
       if (nextBoardingUrl !== undefined) patch.boardingUrl = nextBoardingUrl;
-
-      const prevMode = domain.boardingUrl ? (domain.boardingMode ?? 'postmessage') : null;
-      if (trimmedBoardingUrl && boardingMode !== prevMode) {
-        patch.boardingMode = boardingMode;
-      }
     }
 
     if (!isOauthManaged) {
@@ -372,33 +361,19 @@ function DomainSettingsPanel({
           />
 
           {boardingEnabled && (
-            <>
-              <TextInput
-                label={t('boarding_url_label')}
-                aria-label={t('boarding_url_label')}
-                description={t('boarding_url_description')}
-                placeholder="https://example.com/callback"
-                ref={boardingUrlRef}
-                disabled={loading}
-                required
-                error={boardingUrlError}
-                value={boardingUrl}
-                onChange={(event) => { setBoardingUrl(event.currentTarget.value); setBoardingUrlError(null); }}
-                type="url"
-              />
-
-              <Select
-                label={t('boarding_mode_label')}
-                description={t('boarding_mode_description')}
-                disabled={loading}
-                value={boardingMode}
-                onChange={(value) => setBoardingMode(value || 'postmessage')}
-                data={[
-                  { value: 'postmessage', label: t('boarding_mode_postmessage') },
-                  { value: 'post', label: t('boarding_mode_post') },
-                ]}
-              />
-            </>
+            <TextInput
+              label={t('boarding_url_label')}
+              aria-label={t('boarding_url_label')}
+              description={t('boarding_url_description')}
+              placeholder="https://example.com/callback"
+              ref={boardingUrlRef}
+              disabled={loading}
+              required
+              error={boardingUrlError}
+              value={boardingUrl}
+              onChange={(event) => { setBoardingUrl(event.currentTarget.value); setBoardingUrlError(null); }}
+              type="url"
+            />
           )}
         </SettingsSection>
       </Stack>

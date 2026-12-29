@@ -313,7 +313,6 @@ describe('DomainList', () => {
     expect(onUpdateSettings).toHaveBeenLastCalledWith('app.example.com', {
       isPublic: true,
       boardingUrl: 'https://app.example.com/callback',
-      boardingMode: 'postmessage',
     });
   });
 
@@ -326,7 +325,7 @@ describe('DomainList', () => {
     expect(screen.queryByLabelText('boarding_url_label')).not.toBeInTheDocument();
     expect(onUpdateSettings).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
-    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', { boardingUrl: null, boardingMode: null }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', { boardingUrl: null }));
   });
 
   it('switches the right pane to addNewView from the sidebar and returns when selecting a domain', () => {
@@ -376,7 +375,6 @@ describe('DomainList', () => {
     expect(screen.getByLabelText('terms_of_service_url')).toBeDisabled();
     expect(screen.getByRole('switch', { name: 'boarding_enable_toggle' })).toBeDisabled();
     expect(screen.getByLabelText('boarding_url_label')).toBeDisabled();
-    expect(screen.getByLabelText('boarding_mode_label', { selector: 'input' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'cancel' })).toBeDisabled();
   });
 });

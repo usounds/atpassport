@@ -58,32 +58,30 @@ if (
 ) {
   memoryTables[VERIFIED_DOMAINS_TABLE_NAME].push(
     {
-      domain: "pm-rp.example",
+      domain: "ssr-rp.example",
       verifiedByDid: "did:plc:e2eowner",
       verifiedAt: "2026-12-01T00:00:00.000Z",
       method: "oauth",
       status: "approved",
       isPublic: "true",
-      appName: "PM Boarding App",
+      appName: "SSR Boarding App",
       appUrl: "http://127.0.0.1:4199",
-      description: "Cross-origin postMessage RP",
+      description: "Server-side callback RP using createStartRedirectIfRequested() + handleCallbackRequest()",
       category: "social",
-      boardingUrl: "http://127.0.0.1:4199/callback?from=dir",
-      boardingMode: "postmessage",
+      boardingUrl: "http://127.0.0.1:4199/callback",
     },
     {
-      domain: "post-rp.example",
+      domain: "spa-rp.example",
       verifiedByDid: "did:plc:e2eowner",
       verifiedAt: "2026-12-01T00:00:00.000Z",
       method: "oauth",
       status: "approved",
       isPublic: "true",
-      appName: "POST Boarding App",
+      appName: "SPA Boarding App",
       appUrl: "http://127.0.0.1:4199",
-      description: "Cross-origin POST RP",
+      description: "SPA RP using passport.startIfRequested() on /spa-callback",
       category: "tools",
-      boardingUrl: "http://127.0.0.1:4199/post-callback",
-      boardingMode: "post",
+      boardingUrl: "http://127.0.0.1:4199/spa-callback",
     },
     {
       domain: "legacy-rp.example",
@@ -158,18 +156,10 @@ async function handleStubCommand(command: StubCommand) {
     );
 
     const condition = input.ConditionExpression || "";
-    const values = input.ExpressionAttributeValues || {};
     if (condition.includes("attribute_exists") && idx < 0) {
       throw Object.assign(new Error("The conditional request failed"), {
         name: "ConditionalCheckFailedException",
       });
-    }
-    if (condition.includes("targetOrigin = :origin")) {
-      if (idx < 0 || table[idx].targetOrigin !== values[":origin"]) {
-        throw Object.assign(new Error("The conditional request failed"), {
-          name: "ConditionalCheckFailedException",
-        });
-      }
     }
 
     if (idx >= 0) {

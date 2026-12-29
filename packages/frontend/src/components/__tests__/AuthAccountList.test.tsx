@@ -4,7 +4,6 @@ import { render, screen, fireEvent, waitFor, act } from '../../test/utils';
 import { AuthAccountList } from '../AuthAccountList';
 import { type AssociationWithProfile } from '@/lib/models';
 import * as actions from '@/lib/actions';
-import * as boardingLauncher from '@/lib/boarding-launcher';
 
 // Mock routing
 vi.mock('@/i18n/routing', () => ({
@@ -108,9 +107,10 @@ describe('AuthAccountList', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    // Mock window.location.replace
+    // Mock window.location.replace and assign
     vi.stubGlobal('location', {
       replace: vi.fn(),
+      assign: vi.fn(),
       origin: 'https://atpassport.net',
       pathname: '/auth',
       href: 'https://atpassport.net/auth',
@@ -607,66 +607,84 @@ describe('AuthAccountList', () => {
     });
   });
 
-  describe('boarding mode and legal links', () => {
-    it('renders safe HTTPS legal links and launches postMessage boarding synchronously', async () => {
-      const launchSpy = vi.spyOn(boardingLauncher, 'launchPostMessageBoarding').mockResolvedValueOnce({ ok: true });
-      render(
-        <AuthAccountList
-          initialItems={[mockItems[0]]}
-          domain="app.example"
-          callback="https://app.example/callback"
-          isVerified
-          boarding={{
-            domain: 'app.example',
-            boardingUrl: 'https://app.example/callback',
-            mode: 'postmessage',
-          }}
-          termsOfServiceUrl="https://app.example/terms"
-          privacyPolicyUrl="https://app.example/privacy"
-        />,
+  describe('direct sign-in initiation and legal links', () => {
+    it('renders safe HTTPS legal links, calls /api/boarding/start, and navigates in the same tab', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        Response.json({ redirectUrl: 'https://app.example/auth/atpassport' }),
       );
-
-      expect(screen.getByRole('link', { name: 'terms_of_service' })).toHaveAttribute('href', 'https://app.example/terms');
-      expect(screen.getByRole('link', { name: 'privacy_policy' })).toHaveAttribute('href', 'https://app.example/privacy');
-
-      fireEvent.click(screen.getByTestId('auth-account-select'));
-      expect(launchSpy).toHaveBeenCalledWith({
-        domain: 'app.example',
-        did: mockItems[0].did,
-        boardingUrl: 'https://app.example/callback',
-      });
-      expect(await screen.findByText('boarding_opened')).toBeInTheDocument();
-      launchSpy.mockRestore();
-    });
-
-    it('submits POST boarding form in the same tab after departure delay', async () => {
-      vi.useFakeTimers();
-      const postSpy = vi.spyOn(boardingLauncher, 'submitPostBoardingForm').mockImplementation(() => {});
       try {
         render(
           <AuthAccountList
             initialItems={[mockItems[0]]}
             domain="app.example"
-            callback="https://app.example/post-callback"
+            callback="https://app.example/auth/atpassport"
             isVerified
             boarding={{
               domain: 'app.example',
-              boardingUrl: 'https://app.example/post-callback',
-              mode: 'post',
+              boardingUrl: 'https://app.example/auth/atpassport',
+            }}
+            termsOfServiceUrl="https://app.example/terms"
+            privacyPolicyUrl="https://app.example/privacy"
+          />,
+        );
+
+        expect(screen.getByRole('link', { name: 'terms_of_service' })).toHaveAttribute('href', 'https://app.example/terms');
+        expect(screen.getByRole('link', { name: 'privacy_policy' })).toHaveAttribute('href', 'https://app.example/privacy');
+
+        fireEvent.click(screen.getByTestId('auth-account-select'));
+        expect(fetchSpy).toHaveBeenCalledWith(
+          '/api/boarding/start',
+          expect.objectContaining({
+            method: 'POST',
+            credentials: 'same-origin',
+            body: JSON.stringify({ domain: 'app.example', did: mockItems[0].did }),
+          }),
+        );
+        await waitFor(() => {
+          expect(window.location.assign).toHaveBeenCalledWith('https://app.example/auth/atpassport');
+        });
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('supports Express Pass auto-start for direct sign-in initiation', async () => {
+      vi.useFakeTimers();
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        Response.json({ redirectUrl: 'https://app.example/auth/atpassport' }),
+      );
+      try {
+        render(
+          <AuthAccountList
+            initialItems={[mockItems[0]]}
+            domain="app.example"
+            callback="https://app.example/auth/atpassport"
+            isVerified
+            expressLogin
+            boarding={{
+              domain: 'app.example',
+              boardingUrl: 'https://app.example/auth/atpassport',
             }}
           />,
         );
 
-        fireEvent.click(screen.getByTestId('auth-account-select'));
-        expect(postSpy).not.toHaveBeenCalled();
-        vi.advanceTimersByTime(1000);
-        expect(postSpy).toHaveBeenCalledWith({
-          domain: 'app.example',
-          did: mockItems[0].did,
-          target: '_self',
+        act(() => {
+          vi.advanceTimersByTime(2000);
         });
+        expect(fetchSpy).toHaveBeenCalledWith(
+          '/api/boarding/start',
+          expect.objectContaining({
+            method: 'POST',
+            body: JSON.stringify({ domain: 'app.example', did: mockItems[0].did }),
+          }),
+        );
+        await act(async () => {
+          await Promise.resolve();
+          vi.advanceTimersByTime(500);
+        });
+        expect(window.location.assign).toHaveBeenCalledWith('https://app.example/auth/atpassport');
       } finally {
-        postSpy.mockRestore();
+        fetchSpy.mockRestore();
         vi.useRealTimers();
       }
     });

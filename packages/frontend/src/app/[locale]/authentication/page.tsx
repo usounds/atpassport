@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { Container, Text, Center } from '@mantine/core';
 import { getTranslations } from 'next-intl/server';
 import styles from '@/components/AssociationList.module.css';
@@ -6,7 +7,8 @@ import { getSessionAssociationsAndSettings, type AssociationWithProfile, type Ex
 import { getSessionUuid } from '@/lib/session';
 import { verifyDomain, getVerifiedDomainFromDb } from '@/lib/security';
 import { resolveDomainDisplay } from '@/lib/domain-display';
-import { getCallbackUrlError, getCancelCallbackUrl } from '@/lib/callback-url';
+import { buildSuccessCallbackUrl, getCallbackUrlError, getCancelCallbackUrl } from '@/lib/callback-url';
+import { consumeBoardingIntent } from '@/lib/boarding';
 import { domainSchema } from '@/lib/schemas';
 import { noIndexMetadata } from '@/lib/seo';
 
@@ -29,6 +31,7 @@ export default async function AuthPage({
   let isLoopback = false;
   let verified = false;
   let reason: string | undefined = undefined;
+  let matchedVerifiedDomain: string | null = null;
   let boardingConfig: AuthBoardingConfig | null = null;
   let termsOfServiceUrl: string | undefined;
   let privacyPolicyUrl: string | undefined;
@@ -67,7 +70,6 @@ export default async function AuthPage({
     boardingConfig = {
       domain: verifiedEntry.domain,
       boardingUrl: verifiedEntry.boardingUrl,
-      mode: verifiedEntry.boardingMode === 'post' ? 'post' : 'postmessage',
     };
     cancelUrl = `/${locale}/directory`;
 
@@ -126,6 +128,7 @@ export default async function AuthPage({
         if (i === 0 || dbEntry.method !== 'file') {
           verified = true;
           reason = 'db';
+          matchedVerifiedDomain = dbEntry.domain.toLowerCase();
           const dbDisplay = resolveDomainDisplay(dbEntry);
           termsOfServiceUrl = dbDisplay.termsOfServiceUrl ?? undefined;
           privacyPolicyUrl = dbDisplay.privacyPolicyUrl ?? undefined;
@@ -154,7 +157,27 @@ export default async function AuthPage({
     }));
   }
 
-  // 2. If not verified in DB, check against user's current handles
+  // 2. Consume single-use direct sign-in intent bound to this @passport session
+  //    so the user skips the second handle chooser and returns directly to the RP callback.
+  if (!boardingConfig && uuid && atpstate && atpstate.trim() !== '') {
+    let intentKey: string | null = matchedVerifiedDomain;
+    if (!intentKey && isLoopback && process.env.NODE_ENV !== 'production') {
+      try {
+        intentKey = `origin:${new URL(callback).origin}`;
+      } catch {
+        intentKey = null;
+      }
+    }
+    if (intentKey) {
+      const intent = await consumeBoardingIntent(uuid, intentKey);
+      if (intent && items.some((item) => item.did === intent.did)) {
+        const targetUrl = buildSuccessCallbackUrl(callback, intent, atpstate);
+        redirect(targetUrl);
+      }
+    }
+  }
+
+  // 3. If not verified in DB, check against user's current handles
   if (!verified) {
     const handles = items.map(i => i.handle);
     const result = verifyDomain(domain, handles);

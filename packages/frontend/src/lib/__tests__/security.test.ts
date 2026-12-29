@@ -142,7 +142,6 @@ describe('Security Library', () => {
         description: 'Some text',
         category: 'tools',
         boardingUrl: 'https://clear.com/callback',
-        boardingMode: 'post',
       });
       expect((await getVerifiedDomainFromDb(domain))?.boardingUrl).toBe('https://clear.com/callback');
 
@@ -152,7 +151,6 @@ describe('Security Library', () => {
         description: null,
         category: null,
         boardingUrl: null,
-        boardingMode: null,
       });
       const cleared = await getVerifiedDomainFromDb(domain);
       expect(cleared).not.toBeNull();
@@ -161,7 +159,6 @@ describe('Security Library', () => {
       expect(cleared).not.toHaveProperty('description');
       expect(cleared).not.toHaveProperty('category');
       expect(cleared).not.toHaveProperty('boardingUrl');
-      expect(cleared).not.toHaveProperty('boardingMode');
     });
 
     it('should partially update with UpdateItem SET/REMOVE and enforce optimistic lock', async () => {
@@ -172,12 +169,11 @@ describe('Security Library', () => {
         description: 'Keep me',
         category: 'tools',
         boardingUrl: 'https://partial.com/callback',
-        boardingMode: 'post',
       });
       const initial = await getVerifiedDomainFromDb(domain);
       expect(initial).not.toBeNull();
 
-      // Update description and clear boardingUrl/boardingMode; leave oauthClientId/appName/category undefined.
+      // Update description and clear boardingUrl; leave oauthClientId/appName/category undefined.
       const savedDomain = await updateVerifiedDomainInDb(
         domain,
         'did:1',
@@ -185,7 +181,6 @@ describe('Security Library', () => {
         {
           description: 'Updated',
           boardingUrl: null,
-          boardingMode: null,
         },
         initial!.verifiedAt,
       );
@@ -200,7 +195,6 @@ describe('Security Library', () => {
       expect(updated?.appName).toBe('Partial App');
       expect(updated?.category).toBe('tools');
       expect(updated).not.toHaveProperty('boardingUrl');
-      expect(updated).not.toHaveProperty('boardingMode');
 
       // Stale verifiedAt must throw DomainUpdateConflictError
       await expect(

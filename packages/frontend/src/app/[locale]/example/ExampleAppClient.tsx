@@ -5,13 +5,12 @@ import { Alert, Container, Title, Text, Stack, TextInput, ActionIcon, Group, But
 import { IconPlus, IconTrash, IconUserCircle, IconUserPlus, IconSettings, IconRefresh, IconAlertTriangle } from '@tabler/icons-react';
 import { useTranslations } from 'next-intl';
 import { useRouter, usePathname } from 'next/navigation';
-import { AtPassport, AtPassportError, requestHandleAssist, setAtpstateCookie, type AtPassportResolvedResult } from '@atpassport/client/core';
+import { AtPassport, AtPassportError, requestHandleAssist, setAtpstateCookie } from '@atpassport/client/core';
 import { AtPassportButton, AtPassportIcon, AtPassportUI } from '@atpassport/client/ui';
 import { CustomBadge } from '@/components/CustomBadge';
 import { atpstateCookieOptions } from '@/lib/atpstate-cookie';
 
 interface AuthResult {
-  source?: 'callback' | 'boarding';
   username: string | null;
   did: string | null;
   pdsUrl: string | null;
@@ -29,6 +28,7 @@ interface ExampleAppClientProps {
 }
 
 const emptySubscribe = () => () => {};
+const DEFAULT_CUSTOM_PARAMS = { sample: 'hello' } as const;
 
 function toSameOriginPath(rawUrl: string): string | null {
   try {
@@ -62,8 +62,8 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
   const assistedHandleRef = useRef<HTMLInputElement>(null);
   const [result, setResult] = useState<AuthResult | null>(initialResult || null);
   const [boardingError, setBoardingError] = useState<string | null>(null);
+  const startCheckedRef = useRef(false);
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
-  const boardingPromiseRef = useRef<Promise<AtPassportResolvedResult> | null>(null);
   const callbackError = boardingError ?? initialError;
 
   const demoPassport = useMemo(() => {
@@ -78,44 +78,17 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
   }, [mounted, locale, pathname]);
 
   useEffect(() => {
-    if (result || typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('atpboarding') !== '1') return;
-    if (!demoPassport) return;
-
-    // Guard against React Strict Mode double invocation so the one-time ticket is consumed once.
-    if (!boardingPromiseRef.current) {
-      boardingPromiseRef.current = demoPassport.resolveCallback();
+    if (!demoPassport || result || initialError || startCheckedRef.current) return;
+    startCheckedRef.current = true;
+    try {
+      demoPassport.startIfRequested({ customParams: { ...DEFAULT_CUSTOM_PARAMS } });
+    } catch (err) {
+      if (err instanceof AtPassportError) {
+        const code = err.code;
+        queueMicrotask(() => setBoardingError(code));
+      }
     }
-    const promise = boardingPromiseRef.current;
-
-    let active = true;
-    void promise
-      .then((resolved) => {
-        if (!active) return;
-        setBoardingError(null);
-        setResult({
-          source: resolved.source,
-          username: resolved.username,
-          did: resolved.did,
-          pdsUrl: resolved.pdsUrl,
-          atpstate: resolved.atpstate,
-          customParams: resolved.customParams as Record<string, string>,
-        });
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        if (error instanceof AtPassportError) {
-          setBoardingError(error.code);
-        } else {
-          setBoardingError('invalid_ticket');
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [demoPassport, result]);
+  }, [demoPassport, result, initialError]);
 
   const addParam = () => setCustomParams([...customParams, { key: '', value: '' }]);
   const removeParam = (index: number) => setCustomParams(customParams.filter((_, i) => i !== index));
@@ -184,7 +157,6 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
   };
 
   const handleReset = () => {
-    boardingPromiseRef.current = null;
     setResult(null);
     setBoardingError(null);
     router.replace(pathname);
@@ -406,12 +378,6 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
               <Box>
                 <Table verticalSpacing="sm">
                   <Table.Tbody>
-                    <Table.Tr>
-                      <Table.Td fw={600} w={140}>{t('source_label')}</Table.Td>
-                      <Table.Td>
-                        <Text span ff="monospace" size="sm">{result.source ?? 'callback'}</Text>
-                      </Table.Td>
-                    </Table.Tr>
                     <Table.Tr>
                       <Table.Td fw={600} w={140}>username</Table.Td>
                       <Table.Td><Text span ff="monospace" size="sm">{result.username}</Text></Table.Td>

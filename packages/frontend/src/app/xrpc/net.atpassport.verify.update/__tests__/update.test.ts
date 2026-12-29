@@ -86,17 +86,6 @@ describe('XRPC: net.atpassport.verify.update', () => {
     expect(response.status).toBe(400);
   });
 
-  it('rejects enabling a boarding mode without a boarding URL', async () => {
-    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
-    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({ domain, verifiedByDid: mockDid, status: 'approved', verifiedAt: '2026-12-29T00:00:00Z', method: 'oauth' });
-    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
-      method: 'POST', body: JSON.stringify({ domain, boardingMode: 'postmessage' }),
-    }));
-    expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toEqual({ success: false, error: 'invalid_boarding_url' });
-    expect(updateVerifiedDomainInDb).not.toHaveBeenCalled();
-  });
-
   it('should return 403 if domain not owned by DID', async () => {
     vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
     vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
@@ -196,7 +185,6 @@ describe('XRPC: net.atpassport.verify.update', () => {
         description: 'Hello\u202E World',
         category: 'tools',
         boardingUrl: 'https://example.com/callback',
-        boardingMode: 'postmessage',
       }),
     });
 
@@ -216,7 +204,6 @@ describe('XRPC: net.atpassport.verify.update', () => {
         description: 'Hello World',
         category: 'tools',
         boardingUrl: 'https://example.com/callback',
-        boardingMode: 'postmessage',
       },
       '2026-01-01T00:00:00.000Z',
     );
@@ -300,7 +287,6 @@ describe('XRPC: net.atpassport.verify.update', () => {
       description: 'Old desc',
       category: 'tools',
       boardingUrl: 'https://example.com/callback',
-      boardingMode: 'post',
     });
 
     const request = new Request('https://example.com/xrpc/net.atpassport.verify.update', {
@@ -324,7 +310,6 @@ describe('XRPC: net.atpassport.verify.update', () => {
         description: null,
         category: null,
         boardingUrl: null,
-        boardingMode: null,
       },
       '2026-01-01T00:00:00.000Z',
     );

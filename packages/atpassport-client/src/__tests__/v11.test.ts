@@ -140,7 +140,7 @@ describe("AtPassport v1.1.0 high-level API", () => {
     });
   });
 
-  describe("autoStart()", () => {
+  describe("startIfRequested()", () => {
     it("returns false without redirecting when ?atpstart=1 is absent", () => {
       const passport = new AtPassport({
         baseUrl: BASE_URL,
@@ -148,11 +148,11 @@ describe("AtPassport v1.1.0 high-level API", () => {
         cookie: { name: "atpstate", secure: false },
       });
 
-      expect(passport.autoStart({ currentUrl: "https://rp.example/login" })).toBe(false);
+      expect(passport.startIfRequested({ currentUrl: CALLBACK_URL })).toBe(false);
       expect(window.location.replace).not.toHaveBeenCalled();
     });
 
-    it("skips FedCM and redirects via location.replace with atpstate cookie when ?atpstart=1", () => {
+    it("skips FedCM and redirects via location.replace with atpstate cookie on ?atpstart=1", () => {
       const credSpy = vi.fn();
       Object.defineProperty(window, "IdentityCredential", { configurable: true, value: class IdentityCredential {} });
       Object.defineProperty(navigator, "credentials", {
@@ -162,13 +162,13 @@ describe("AtPassport v1.1.0 high-level API", () => {
 
       const passport = new AtPassport({
         baseUrl: BASE_URL,
-        callbackUrl: CALLBACK_URL,
+        callbackUrl: `${CALLBACK_URL}?atpstart=1`,
         fedcm: true,
         cookie: { name: "atpstate", secure: false },
       });
 
-      const started = passport.autoStart({
-        currentUrl: "https://rp.example/login?atpstart=1",
+      const started = passport.startIfRequested({
+        currentUrl: `${CALLBACK_URL}?atpstart=1`,
         customParams: { returnTo: "/dashboard" },
       });
       expect(started).toBe(true);
@@ -178,22 +178,81 @@ describe("AtPassport v1.1.0 high-level API", () => {
       const target = (window.location.replace as ReturnType<typeof vi.fn>).mock.calls[0][0] as string;
       expect(target).toContain(`${BASE_URL}/authentication?`);
       expect(target).toContain("returnTo%3D%252Fdashboard");
+      // atpstart must be stripped from the callback URL to prevent redirect loops
+      expect(target).not.toContain("atpstart");
     });
 
-    it("supports custom param name and same-origin fallbackUrl", () => {
+    it("supports same-origin fallbackUrl on ?atpstart=1", () => {
       const passport = new AtPassport({
         baseUrl: BASE_URL,
         callbackUrl: CALLBACK_URL,
       });
 
       expect(
-        passport.autoStart({
-          param: "via",
-          currentUrl: "https://rp.example/login?via=1",
+        passport.startIfRequested({
+          currentUrl: `${CALLBACK_URL}?atpstart=1`,
           fallbackUrl: "/api/atpassport/login",
         }),
       ).toBe(true);
       expect(window.location.replace).toHaveBeenCalledWith("/api/atpassport/login");
+    });
+
+    it("allows normal callbacks and cancel callbacks to proceed to resolveCallback()", () => {
+      const passport = new AtPassport({
+        baseUrl: BASE_URL,
+        callbackUrl: CALLBACK_URL,
+        cookie: { name: "atpstate", secure: false },
+      });
+
+      // Normal callback
+      setAtpstateCookie("atpstate-ok", { name: "atpstate", secure: false });
+      const normalUrl =
+        `${CALLBACK_URL}?username=alice.bsky.social&did=did:plc:alice123&pdsurl=https://bsky.social&atpstate=atpstate-ok`;
+      expect(passport.startIfRequested({ currentUrl: normalUrl })).toBe(false);
+      expect(passport.resolveCallback({ currentUrl: normalUrl }).username).toBe("alice.bsky.social");
+
+      // Cancel callback
+      setAtpstateCookie("atpstate-cancel", { name: "atpstate", secure: false });
+      const cancelUrl = `${CALLBACK_URL}?error=access_denied&atpstate=atpstate-cancel`;
+      expect(passport.startIfRequested({ currentUrl: cancelUrl })).toBe(false);
+      expect(() => passport.resolveCallback({ currentUrl: cancelUrl })).toThrow(
+        expect.objectContaining({ code: "access_denied" }),
+      );
+
+      // No params -> returns false, resolveCallback throws missing_state
+      expect(passport.startIfRequested({ currentUrl: CALLBACK_URL })).toBe(false);
+      expect(() => passport.resolveCallback({ currentUrl: CALLBACK_URL })).toThrow(
+        expect.objectContaining({ code: "missing_state" }),
+      );
+    });
+
+    it("rejects mixed, invalid, duplicate, or mismatched ?atpstart requests", () => {
+      const passport = new AtPassport({
+        baseUrl: BASE_URL,
+        callbackUrl: CALLBACK_URL,
+      });
+
+      for (const bad of [
+        `${CALLBACK_URL}?atpstart=1&atpstate=abc`,
+        `${CALLBACK_URL}?atpstart=1&username=alice.bsky.social`,
+        `${CALLBACK_URL}?atpstart=1&error=access_denied`,
+        `${CALLBACK_URL}?atpstart=2`,
+        `${CALLBACK_URL}?atpstart=1&atpstart=1`,
+      ]) {
+        expect(() => passport.startIfRequested({ currentUrl: bad })).toThrow(
+          expect.objectContaining({ code: "invalid_callback" }),
+        );
+        expect(() => passport.parseCallback(bad, "expected")).toThrow(
+          expect.objectContaining({ code: "invalid_callback" }),
+        );
+      }
+
+      expect(() => passport.startIfRequested({ currentUrl: "https://evil.example/callback?atpstart=1" })).toThrow(
+        expect.objectContaining({ code: "callback_mismatch" }),
+      );
+      expect(() => passport.startIfRequested({ currentUrl: "https://rp.example/other?atpstart=1" })).toThrow(
+        expect.objectContaining({ code: "callback_mismatch" }),
+      );
     });
 
     it("enforces requiredParams when no fallbackUrl is provided", () => {
@@ -204,11 +263,89 @@ describe("AtPassport v1.1.0 high-level API", () => {
       });
 
       expect(() =>
-        passport.autoStart({
-          currentUrl: "https://rp.example/login?atpstart=1",
+        passport.startIfRequested({
+          currentUrl: `${CALLBACK_URL}?atpstart=1`,
           customParams: {} as { returnTo: string },
         }),
       ).toThrow(expect.objectContaining({ code: "missing_params" }));
+    });
+  });
+
+  describe("createStartRedirectIfRequested()", () => {
+    it("returns a 302 redirect Response for ?atpstart=1 and strips atpstart from callbackUrl", () => {
+      const passport = new AtPassport({
+        baseUrl: BASE_URL,
+        callbackUrl: `${CALLBACK_URL}?atpstart=1`,
+        requiredParams: ["returnTo"],
+      });
+
+      const req = new Request(`${CALLBACK_URL}?atpstart=1`, { method: "GET" });
+      const res = passport.createStartRedirectIfRequested(req, { returnTo: "/home" });
+      expect(res).not.toBeNull();
+      expect(res!.status).toBe(302);
+      const location = res!.headers.get("Location")!;
+      expect(location).toContain(`${BASE_URL}/authentication?`);
+      expect(location).not.toContain("atpstart");
+      expect(res!.headers.get("Cache-Control")).toBe("no-store");
+      expect(res!.headers.get("Set-Cookie")).toContain("__Host-atpstate=atpstate-");
+      expect(res!.headers.get("Set-Cookie")).toContain("HttpOnly");
+    });
+
+    it("returns null for normal, cancel, and empty callback requests", () => {
+      const passport = new AtPassport({ baseUrl: BASE_URL, callbackUrl: CALLBACK_URL });
+
+      const normalReq = new Request(
+        `${CALLBACK_URL}?username=alice.bsky.social&did=did:plc:alice123&pdsurl=https://bsky.social&atpstate=atpstate-xyz`,
+        { method: "GET", headers: { Cookie: "__Host-atpstate=atpstate-xyz" } },
+      );
+      expect(passport.createStartRedirectIfRequested(normalReq)).toBeNull();
+      expect(passport.handleCallbackRequest(normalReq).result.username).toBe("alice.bsky.social");
+
+      const cancelReq = new Request(
+        `${CALLBACK_URL}?error=access_denied&atpstate=atpstate-xyz`,
+        { method: "GET", headers: { Cookie: "__Host-atpstate=atpstate-xyz" } },
+      );
+      expect(passport.createStartRedirectIfRequested(cancelReq)).toBeNull();
+      expect(() => passport.handleCallbackRequest(cancelReq)).toThrow(
+        expect.objectContaining({ code: "access_denied" }),
+      );
+
+      const emptyReq = new Request(CALLBACK_URL, { method: "GET" });
+      expect(passport.createStartRedirectIfRequested(emptyReq)).toBeNull();
+      expect(() => passport.handleCallbackRequest(emptyReq)).toThrow(
+        expect.objectContaining({ code: "missing_state" }),
+      );
+    });
+
+    it("rejects mixed/invalid ?atpstart, mismatched callback, and non-GET methods", () => {
+      const passport = new AtPassport({ baseUrl: BASE_URL, callbackUrl: CALLBACK_URL });
+
+      expect(() =>
+        passport.createStartRedirectIfRequested(new Request(`${CALLBACK_URL}?atpstart=1&atpstate=abc`)),
+      ).toThrow(expect.objectContaining({ code: "invalid_callback" }));
+      expect(() =>
+        passport.createStartRedirectIfRequested(new Request("https://rp.example/other?atpstart=1")),
+      ).toThrow(expect.objectContaining({ code: "callback_mismatch" }));
+      expect(() =>
+        passport.createStartRedirectIfRequested(new Request(`${CALLBACK_URL}?atpstart=1`, { method: "POST" })),
+      ).toThrow(expect.objectContaining({ code: "method_not_allowed" }));
+    });
+  });
+
+  describe("reserved atpstart parameter", () => {
+    it("rejects atpstart in requiredParams and customParams", () => {
+      expect(() =>
+        new AtPassport({
+          baseUrl: BASE_URL,
+          callbackUrl: CALLBACK_URL,
+          requiredParams: ["atpstart"] as unknown as readonly string[],
+        }),
+      ).toThrow(expect.objectContaining({ code: "reserved_param" }));
+
+      const passport = new AtPassport({ baseUrl: BASE_URL, callbackUrl: CALLBACK_URL });
+      expect(() =>
+        passport.generateAuthUrl({ atpstart: "1" } as unknown as Record<string, string>),
+      ).toThrow(expect.objectContaining({ code: "reserved_param" }));
     });
   });
 
