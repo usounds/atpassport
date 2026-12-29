@@ -75,6 +75,8 @@ vi.mock('@mantine/notifications', () => ({
 describe('DeveloperPortal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(createAuthorizationUrl).mockReset();
+    requestHandleAssistMock.mockReset();
     vi.mocked(listStoredSessions).mockReturnValue([]);
     vi.mocked(getStoredSession).mockReturnValue(null as any);
     Object.defineProperty(window, 'location', {
@@ -225,6 +227,151 @@ describe('DeveloperPortal', () => {
     fireEvent.click(withdrawItem);
     await screen.findByText('withdraw_confirm');
     fireEvent.click(screen.getByRole('button', { name: 'cancel_verification' }));
+    expect(await screen.findByRole('button', { name: /passport_login/i })).toBeInTheDocument();
+    errSpy.mockRestore();
+  });
+
+  it('logs out when stored session is null or throws during restoration', async () => {
+    vi.mocked(listStoredSessions).mockReturnValueOnce(['did:plc:missing' as any]);
+    vi.mocked(getStoredSession).mockReturnValueOnce(null as any);
+
+    const { unmount } = render(<DeveloperPortal locale="en" />);
+    expect(await screen.findByRole('button', { name: /passport_login/i })).toBeInTheDocument();
+    expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ message: 'session_expired', color: 'red' }));
+    unmount();
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(listStoredSessions).mockReturnValueOnce(['did:plc:corrupt' as any]);
+    vi.mocked(getStoredSession).mockImplementationOnce(() => {
+      throw new Error('corrupt session');
+    });
+    render(<DeveloperPortal locale="en" />);
+    expect(await screen.findByRole('button', { name: /passport_login/i })).toBeInTheDocument();
+    expect(warnSpy).toHaveBeenCalled();
+    warnSpy.mockRestore();
+  });
+
+  it('handles FedCM handle selection and OAuth login errors (network and generic)', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    requestHandleAssistMock.mockResolvedValueOnce({ username: 'alice.example' });
+    vi.mocked(createAuthorizationUrl).mockRejectedValueOnce(new Error('NetworkError while fetching DID'));
+
+    render(<DeveloperPortal locale="en" />);
+    fireEvent.click(await screen.findByRole('button', { name: /passport_login/i }));
+    await waitFor(() => {
+      expect(notifications.show).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'login_failed (check_cors_hint)', color: 'red' }),
+      );
+    });
+
+    vi.mocked(createAuthorizationUrl).mockRejectedValueOnce(new Error('unexpected failure'));
+    fireEvent.click(screen.getByRole('button', { name: 'manual_handle_input' }));
+    fireEvent.change(screen.getByLabelText('login_handle'), { target: { value: 'alice.example' } });
+    fireEvent.click(screen.getByRole('button', { name: /login_button/i }));
+    await waitFor(() => {
+      expect(notifications.show).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'login_failed', color: 'red' }),
+      );
+    });
+
+    vi.mocked(createAuthorizationUrl).mockResolvedValueOnce('https://pds.example/auth' as any);
+    fireEvent.click(screen.getByRole('button', { name: /login_button/i }));
+    await waitFor(() => expect(window.location.assign).toHaveBeenCalledWith('https://pds.example/auth'));
+    errSpy.mockRestore();
+  });
+
+  it('handles list fetch errors (generic list_failed and 401 session expiration)', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(listStoredSessions).mockReturnValue(['did:plc:alice' as any]);
+    vi.mocked(getStoredSession).mockReturnValue({ info: { sub: 'did:plc:alice', aud: 'https://pds.example' } } as any);
+    vi.mocked(resolveHandle).mockResolvedValue({ did: 'did:plc:alice', handle: 'alice.example', pdsUrl: 'https://pds.example' });
+    vi.mocked(getProfile).mockRejectedValueOnce(new Error('bsky down'));
+    clientGetMock.mockRejectedValueOnce(new Error('server error'));
+
+    const { unmount } = render(<DeveloperPortal locale="en" />);
+    await waitFor(() => {
+      expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ message: 'list_failed', color: 'red' }));
+    });
+    unmount();
+
+    vi.mocked(getProfile).mockResolvedValueOnce(null as any);
+    clientGetMock.mockRejectedValueOnce({ status: 401 });
+    render(<DeveloperPortal locale="en" />);
+    await waitFor(() => {
+      expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ message: 'session_expired', color: 'red' }));
+    });
+    warnSpy.mockRestore();
+  });
+
+  it('handles verify, settings update conflict/401/generic, and withdraw error branches', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(listStoredSessions).mockReturnValue(['did:plc:alice' as any]);
+    vi.mocked(getStoredSession).mockReturnValue({ info: { sub: 'did:plc:alice', aud: 'https://pds.example' } } as any);
+    vi.mocked(resolveHandle).mockResolvedValue({ did: 'did:plc:alice', handle: 'alice.example', pdsUrl: 'https://pds.example' });
+    vi.mocked(getProfile).mockResolvedValue({ did: 'did:plc:alice', handle: 'alice.example', displayName: 'Alice' } as any);
+    clientGetMock.mockResolvedValueOnce({
+      data: {
+        domains: [{ domain: 'alice.example', isPublic: true, method: 'oauth', status: 'approved', verifiedAt: '2026-12-01T00:00:00Z' }],
+      },
+    });
+
+    render(<DeveloperPortal locale="en" />);
+    expect(await screen.findByRole('heading', { name: 'alice.example' })).toBeInTheDocument();
+
+    // Update settings -> conflict triggers refresh
+    clientPostMock.mockRejectedValueOnce({ kind: 'net.atpassport.verify.update#conflict' });
+    clientGetMock.mockResolvedValueOnce({
+      data: {
+        domains: [{ domain: 'alice.example', isPublic: false, method: 'oauth', status: 'approved', verifiedAt: '2026-12-02T00:00:00Z' }],
+      },
+    });
+    fireEvent.click(screen.getByRole('switch', { name: 'list_in_directory' }));
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => {
+      expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'update_conflict', color: 'red' }));
+    });
+
+    // Update settings -> unknown error falls back to failed_to_update_settings
+    clientPostMock.mockRejectedValueOnce({ message: 'boom' });
+    fireEvent.click(screen.getByRole('switch', { name: 'list_in_directory' }));
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => {
+      expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'failed_to_update_settings', color: 'red' }));
+    });
+
+    // Withdraw -> non-401 error
+    clientPostMock.mockRejectedValueOnce({ kind: 'net.atpassport.verify.withdraw#forbidden', message: 'Invalid Request' });
+    fireEvent.click(await screen.findByLabelText('cancel_verification · alice.example'));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'cancel_verification' }));
+    await waitFor(() => {
+      expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'failed', color: 'red' }));
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    // File verify -> unreachable_url error
+    fireEvent.click(screen.getByRole('button', { name: 'new_app_registration' }));
+    fireEvent.click(await screen.findByRole('button', { name: /method_file/i }));
+    clientPostMock.mockRejectedValueOnce({ kind: 'net.atpassport.verify.submit#unreachable_url' });
+    fireEvent.change(screen.getByLabelText(/domain_to_verify/i), { target: { value: 'down.example' } });
+    fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
+    await waitFor(() => {
+      expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'unreachable_url', color: 'red' }));
+    });
+
+    // OAuth verify -> verification_mismatch error (go back to step 0)
+    fireEvent.click(screen.getByRole('button', { name: /step_method/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /method_oauth/i }));
+    clientPostMock.mockRejectedValueOnce({ kind: 'net.atpassport.verify.submit#verification_mismatch' });
+    fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
+    await waitFor(() => {
+      expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'verification_mismatch', color: 'red' }));
+    });
+
+    // OAuth verify -> 401 logs out
+    clientPostMock.mockRejectedValueOnce({ status: 401 });
+    fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
     expect(await screen.findByRole('button', { name: /passport_login/i })).toBeInTheDocument();
     errSpy.mockRestore();
   });

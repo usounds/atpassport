@@ -20,38 +20,65 @@ vi.mock('@/i18n/routing', () => ({
   routing: { locales: ['en', 'ja', 'pt', 'de', 'fr', 'es'], defaultLocale: 'en' },
 }));
 
+const RICH_MARKDOWN = [
+  '## Section Two',
+  '',
+  '### Section Three',
+  '',
+  'Paragraph with **bold**, `inline`, [internal](/terms), and [external](https://example.com).',
+  '',
+  '> Quote line',
+  '',
+  '- Bullet one',
+  '',
+  '1. Number one',
+  '',
+  '| Col A | Col B |',
+  '| --- | --- |',
+  '| Val 1 | Val 2 |',
+  '',
+  '```ts',
+  'const x = 1;',
+  '```',
+].join('\n');
+
 describe('Static markdown pages (Privacy, Terms, Developers Guide)', () => {
-  it('renders PrivacyPage, TermsPage, and GuidePage with metadata', async () => {
-    vi.mocked(getMarkdownContent)
-      .mockResolvedValueOnce({ data: { title: 'Privacy', last_updated: '2026-12-28' }, content: '# Privacy\n\nDetails [link](/terms)' })
-      .mockResolvedValueOnce({ data: { title: 'Privacy', last_updated: '2026-12-28' }, content: '# Privacy\n\nDetails [link](/terms)' })
-      .mockResolvedValueOnce({ data: { title: 'Terms', last_updated: '2026-12-28' }, content: '# Terms\n\n- Rule 1' })
-      .mockResolvedValueOnce({ data: { title: 'Terms', last_updated: '2026-12-28' }, content: '# Terms\n\n- Rule 1' })
-      .mockResolvedValueOnce({ data: { title: 'Guide', last_updated: '2026-12-28' }, content: '# Guide\n\n```ts\nconst x = 1;\n```' })
-      .mockResolvedValueOnce({ data: { title: 'Guide', last_updated: '2026-12-28' }, content: '# Guide\n\n```ts\nconst x = 1;\n```' });
+  it('renders PrivacyPage, TermsPage, and GuidePage with metadata in en and ja', async () => {
+    for (const locale of ['en', 'ja'] as const) {
+      vi.mocked(getMarkdownContent)
+        .mockResolvedValueOnce({ data: { title: 'Privacy', last_updated: '2026-12-28' }, content: RICH_MARKDOWN })
+        .mockResolvedValueOnce({ data: { title: 'Privacy', last_updated: '2026-12-28' }, content: RICH_MARKDOWN })
+        .mockResolvedValueOnce({ data: { title: 'Terms', last_updated: '2026-12-28' }, content: RICH_MARKDOWN })
+        .mockResolvedValueOnce({ data: { title: 'Terms', last_updated: '2026-12-28' }, content: RICH_MARKDOWN })
+        .mockResolvedValueOnce({ data: { title: 'Guide', last_updated: '2026-12-28' }, content: RICH_MARKDOWN })
+        .mockResolvedValueOnce({ data: { title: 'Guide', last_updated: '2026-12-28' }, content: RICH_MARKDOWN });
 
-    const pMeta = await privacyMeta({ params: Promise.resolve({ locale: 'en' }) });
-    expect(pMeta.title).toBe('Privacy');
-    const pUi = await PrivacyPage({ params: Promise.resolve({ locale: 'en' }) });
-    const { rerender } = render(pUi);
-    expect(screen.getByRole('heading', { name: 'Privacy', level: 2 })).toBeInTheDocument();
+      const pMeta = await privacyMeta({ params: Promise.resolve({ locale }) });
+      expect(pMeta.title).toBe('Privacy');
+      const pUi = await PrivacyPage({ params: Promise.resolve({ locale }) });
+      const { rerender, unmount } = render(pUi);
+      expect(screen.getByRole('heading', { name: 'Privacy', level: 2 })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'external' })).toHaveAttribute('href', 'https://example.com');
+      expect(screen.getByText('Val 1')).toBeInTheDocument();
 
-    const tMeta = await termsMeta({ params: Promise.resolve({ locale: 'en' }) });
-    expect(tMeta.title).toBe('Terms');
-    const tUi = await TermsPage({ params: Promise.resolve({ locale: 'en' }) });
-    rerender(tUi);
-    expect(screen.getByRole('heading', { name: 'Terms', level: 2 })).toBeInTheDocument();
+      const tMeta = await termsMeta({ params: Promise.resolve({ locale }) });
+      expect(tMeta.title).toBe('Terms');
+      const tUi = await TermsPage({ params: Promise.resolve({ locale }) });
+      rerender(tUi);
+      expect(screen.getByRole('heading', { name: 'Terms', level: 2 })).toBeInTheDocument();
 
-    const gMeta = await guideMeta({ params: Promise.resolve({ locale: 'en' }) });
-    expect(gMeta.title).toBe('Guide');
-    const gUi = await GuidePage({ params: Promise.resolve({ locale: 'en' }) });
-    rerender(gUi);
-    expect(screen.getByRole('heading', { name: 'Guide', level: 2 })).toBeInTheDocument();
+      const gMeta = await guideMeta({ params: Promise.resolve({ locale }) });
+      expect(gMeta.title).toBe('Guide');
+      const gUi = await GuidePage({ params: Promise.resolve({ locale }) });
+      rerender(gUi);
+      expect(screen.getByRole('heading', { name: 'Guide', level: 2 })).toBeInTheDocument();
 
-    const jsonLdScript = document.querySelector('script[type="application/ld+json"]');
-    expect(jsonLdScript).not.toBeNull();
-    const jsonLd = JSON.parse(jsonLdScript?.textContent ?? '{}');
-    expect(jsonLd['@type']).toBe('FAQPage');
-    expect(jsonLd.mainEntity).toHaveLength(3);
+      const jsonLdScript = document.querySelector('script[type="application/ld+json"]');
+      expect(jsonLdScript).not.toBeNull();
+      const jsonLd = JSON.parse(jsonLdScript?.textContent ?? '{}');
+      expect(jsonLd['@type']).toBe('FAQPage');
+      expect(jsonLd.mainEntity).toHaveLength(3);
+      unmount();
+    }
   });
 });
