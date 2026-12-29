@@ -14,7 +14,7 @@ export function Footer() {
   const contentLocale = locale === 'ja' ? 'ja' : 'en';
 
   return (
-    <footer style={{ marginTop: 'auto', paddingTop: '2rem' }}>
+    <footer style={{ marginTop: 'auto' }}>
       <Divider mb="sm" />
       <Stack align="center" gap="xs" pb="xl">
         <Group justify="center" align="center" gap="md" wrap="wrap">
