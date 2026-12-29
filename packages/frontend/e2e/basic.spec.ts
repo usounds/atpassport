@@ -253,7 +253,7 @@ test.describe('Home page', () => {
     await page.goto('/ja');
     if (isMobile) await page.getByRole('button', { name: 'メニューを開く' }).click();
     const nav = page.getByRole(isMobile ? 'dialog' : 'banner');
-    await nav.getByRole('link', { name: /アプリ一覧/ }).click();
+    await nav.getByRole('link', { name: /対応アプリ/ }).click();
     await expect(page).toHaveURL(/\/ja\/directory$/);
   });
 

@@ -69,6 +69,48 @@
 }
 
 .panel { padding: clamp(14px, 3vw, 28px); }
+.domainHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.domainIdentity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.domainIcon, .statusIcon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+}
+.statusList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5));
+}
+.statusRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+  flex-wrap: wrap;
+}
+.statusMain {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
 .domains th { color: light-dark(#52637b, #c9d5e6); font-size: 13px; }
 .domains td:first-child { max-width: 340px; }
 

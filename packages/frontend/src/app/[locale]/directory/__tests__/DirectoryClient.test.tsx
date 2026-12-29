@@ -81,7 +81,7 @@ describe('DirectoryClient', () => {
 
     expect(screen.getByText('Alpha App')).toBeInTheDocument();
     expect(screen.getByText('alpha.example')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Launch with/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Sign in as/i })).toBeNull();
 
     const openLinks = screen.getAllByRole('link', { name: enMessages.Directory.open_app });
     expect(openLinks[0]).toHaveAttribute('href', 'https://alpha.example/home');
@@ -97,7 +97,7 @@ describe('DirectoryClient', () => {
     expect(screen.getByText(enMessages.Directory.boarding_handle_label)).toBeInTheDocument();
 
     // legacy.example has no boardingUrl so only 2 boarding buttons appear
-    const launchButtons = screen.getAllByRole('button', { name: /Launch with @alice\.bsky\.social/i });
+    const launchButtons = screen.getAllByRole('button', { name: /Sign in as @alice\.bsky\.social/i });
     expect(launchButtons).toHaveLength(2);
 
     fireEvent.click(launchButtons[0]);

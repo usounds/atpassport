@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@/test/utils';
+import { render, screen, fireEvent, waitFor } from '@/test/utils';
 import { VerifyDomainStepper } from '../VerifyDomainStepper';
 
 vi.mock('next-intl', async (importOriginal) => {
@@ -57,7 +57,7 @@ describe('VerifyDomainStepper', () => {
     expect(screen.getByRole('button', { name: /method_file/i })).toBeInTheDocument();
   });
 
-  it('disables OAuth when already verified and supports file verification flow', () => {
+  it('disables OAuth when already verified and supports file verification flow', async () => {
     render(
       <VerifyDomainStepper
         did="did:plc:alice"
@@ -76,7 +76,11 @@ describe('VerifyDomainStepper', () => {
     expect(verifyBtn).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText(/domain_to_verify/i), { target: { value: 'app.example' } });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ found: true }));
     fireEvent.click(screen.getByRole('switch', { name: 'atstore_link' }));
+    expect(verifyBtn).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'atstore_link' })).toBeChecked());
+    fetchSpy.mockRestore();
     fireEvent.click(screen.getByRole('switch', { name: /list_in_directory/i }));
     expect(verifyBtn).toBeEnabled();
     fireEvent.click(verifyBtn);

@@ -213,8 +213,8 @@ test.describe('Rich Directory & Boarding Gate E2E', () => {
     await expect(page.getByText('POST Boarding App')).toBeVisible();
     await expect(page.getByText('legacy-rp.example').first()).toBeVisible();
 
-    // 0-handle users never see boarding buttons
-    await expect(page.getByRole('button', { name: /で搭乗/ })).toHaveCount(0);
+    // 0-handle users never see direct sign-in buttons
+    await expect(page.getByRole('button', { name: /でログイン/ })).toHaveCount(0);
 
     // Legacy domain falls back to https://<domain>
     const legacyCard = page.locator('article', { hasText: 'legacy-rp.example' });
@@ -238,7 +238,7 @@ test.describe('Rich Directory & Boarding Gate E2E', () => {
 
     await page.goto('/ja/directory');
     // Multi-handle users get a single top selector
-    await expect(page.getByRole('combobox', { name: '搭乗に使うハンドル' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'ログインに使うハンドル' })).toBeVisible();
 
     // Delay /api/boarding/create to force ready-before-ticket race condition
     await page.route('**/api/boarding/create', async (route) => {
@@ -249,7 +249,7 @@ test.describe('Rich Directory & Boarding Gate E2E', () => {
     const pmCard = page.locator('article', { hasText: 'PM Boarding App' });
     const [popup] = await Promise.all([
       context.waitForEvent('page'),
-      pmCard.getByRole('button', { name: /で搭乗/ }).click(),
+      pmCard.getByRole('button', { name: /でログイン/ }).click(),
     ]);
 
     await popup.waitForLoadState('load');
@@ -283,7 +283,7 @@ test.describe('Rich Directory & Boarding Gate E2E', () => {
     await page.evaluate(() => {
       window.open = () => null;
     });
-    await pmCard.getByRole('button', { name: /で搭乗/ }).click();
+    await pmCard.getByRole('button', { name: /でログイン/ }).click();
     await expect(page.getByText(/ポップアップがブロックされました/)).toBeVisible({ timeout: 5000 });
   });
 
@@ -305,7 +305,7 @@ test.describe('Rich Directory & Boarding Gate E2E', () => {
     const postCard = page.locator('article', { hasText: 'POST Boarding App' });
     const [popup] = await Promise.all([
       context.waitForEvent('page'),
-      postCard.getByRole('button', { name: /で搭乗/ }).click(),
+      postCard.getByRole('button', { name: /でログイン/ }).click(),
     ]);
 
     await popup.waitForURL(`${RP_ORIGIN}/post-callback`, { timeout: 10000 });

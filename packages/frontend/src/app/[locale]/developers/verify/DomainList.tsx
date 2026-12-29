@@ -1,4 +1,5 @@
 import { AtStoreSwitch } from './AtStoreSwitch';
+import styles from './Portal.module.css';
 import { useRef, useState } from 'react';
 import {
   Title,
@@ -22,6 +23,7 @@ import {
 } from '@mantine/core';
 import {
   IconCheck,
+  IconCircleDashed,
   IconArrowRight,
   IconTrash,
   IconWorld,
@@ -218,12 +220,16 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
           const complete = d.boardingUrl && d.isPublic;
           return (
             <Paper key={d.domain} withBorder radius="md" p="md">
-              <Group justify="space-between" gap="xs">
-                <Group gap="xs" style={{ minWidth: 0 }}>
-                  <IconWorld size={17} />
-                  <Text fw={600} size="sm" style={{ overflowWrap: 'anywhere' }}>{d.domain}</Text>
-                  {d.appName && <Text size="xs" c="dimmed">{d.appName}</Text>}
-                </Group>
+              <div className={styles.domainHeader}>
+                <div className={styles.domainIdentity}>
+                  <span className={styles.domainIcon} aria-hidden>
+                    <IconWorld size={18} />
+                  </span>
+                  <Group gap="xs" style={{ minWidth: 0 }}>
+                    <Text fw={600} size="sm" style={{ overflowWrap: 'anywhere' }}>{d.domain}</Text>
+                    {d.appName && <Text size="xs" c="dimmed">{d.appName}</Text>}
+                  </Group>
+                </div>
                 <Group gap={4} wrap="nowrap" style={{ flexShrink: 0 }}>
                   <Button variant="subtle" color="gray" size="compact-xs" leftSection={<IconTrash size={14} />}
                     aria-label={`${t('cancel_verification')} · ${d.domain}`} disabled={loading}
@@ -235,41 +241,68 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
                     <IconSettings size={18} />
                   </ActionIcon>
                 </Group>
-              </Group>
+              </div>
               {complete ? (
-                <Group gap="xs" mt="xs">
+                <Group gap="xs" mt="sm">
                   <CustomBadge variant="dot" color="teal">{t('boarding_enabled_badge')}</CustomBadge>
                   <CustomBadge variant="dot" color="teal">{t('public')}</CustomBadge>
                 </Group>
               ) : (
-                <Stack gap={4} mt="xs">
-                  <Group gap="xs">
-                    <IconCheck size={16} color="var(--mantine-color-teal-6)" />
-                    <Text size="sm" c="dimmed">{t('verified')}</Text>
-                  </Group>
-                  {d.boardingUrl ? (
-                    <Group gap="xs">
-                      <IconCheck size={16} color="var(--mantine-color-teal-6)" />
-                      <Text size="sm" c="dimmed">{t('boarding_section')} · <span>{t('boarding_configured')}</span></Text>
-                    </Group>
-                  ) : (
-                    <Button variant="subtle" size="compact-sm" px={0} w="fit-content" disabled={loading}
-                      rightSection={<IconArrowRight size={15} />} onClick={() => openSettingsModal(d)}>
-                      {t('boarding_settings')} · <span>{t('boarding_not_configured')}</span>
-                    </Button>
-                  )}
-                  {d.isPublic ? (
-                    <Group gap="xs">
-                      <IconCheck size={16} color="var(--mantine-color-teal-6)" />
-                      <Text size="sm" c="dimmed">{t('public')}</Text>
-                    </Group>
-                  ) : (
-                    <Button variant="subtle" size="compact-sm" px={0} w="fit-content" disabled={loading}
-                      rightSection={<IconArrowRight size={15} />} onClick={() => setPublishDomain(d.domain)}>
-                      {t('list_in_directory')}
-                    </Button>
-                  )}
-                </Stack>
+                <div className={styles.statusList}>
+                  <div className={styles.statusRow}>
+                    <div className={styles.statusMain}>
+                      <span className={styles.statusIcon} aria-hidden>
+                        <IconCheck size={16} color="var(--mantine-color-teal-6)" />
+                      </span>
+                      <Text size="sm" c="dimmed">{t('verified')}</Text>
+                    </div>
+                  </div>
+                  <div className={styles.statusRow}>
+                    <div className={styles.statusMain}>
+                      <span className={styles.statusIcon} aria-hidden>
+                        {d.isPublic ? (
+                          <IconCheck size={16} color="var(--mantine-color-teal-6)" />
+                        ) : (
+                          <IconCircleDashed size={16} color="var(--mantine-color-dimmed)" />
+                        )}
+                      </span>
+                      <Text size="sm" c={d.isPublic ? 'dimmed' : undefined} fw={d.isPublic ? undefined : 500}>
+                        {t(d.isPublic ? 'public' : 'private')}
+                      </Text>
+                    </div>
+                    {!d.isPublic && (
+                      <Button variant="light" size="compact-xs" rightSection={<IconArrowRight size={13} />}
+                        disabled={loading} onClick={() => setPublishDomain(d.domain)}>
+                        {t('list_in_directory')}
+                      </Button>
+                    )}
+                  </div>
+                  <div className={styles.statusRow}>
+                    <div className={styles.statusMain}>
+                      <span className={styles.statusIcon} aria-hidden>
+                        {d.boardingUrl ? (
+                          <IconCheck size={16} color="var(--mantine-color-teal-6)" />
+                        ) : (
+                          <IconCircleDashed size={16} color="var(--mantine-color-dimmed)" />
+                        )}
+                      </span>
+                      <Group gap={8} wrap="wrap">
+                        <Text size="sm" c={d.boardingUrl ? 'dimmed' : undefined} fw={d.boardingUrl ? undefined : 500}>
+                          {t('boarding_section')}
+                        </Text>
+                        <CustomBadge variant="light" color={d.boardingUrl ? 'teal' : 'gray'}>
+                          {t(d.boardingUrl ? 'boarding_configured' : 'boarding_not_configured')}
+                        </CustomBadge>
+                      </Group>
+                    </div>
+                    {!d.boardingUrl && (
+                      <Button variant="light" size="compact-xs" rightSection={<IconArrowRight size={13} />}
+                        disabled={loading} onClick={() => openSettingsModal(d)}>
+                        {t('boarding_configure')}
+                      </Button>
+                    )}
+                  </div>
+                </div>
               )}
             </Paper>
           );
@@ -380,6 +413,13 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
           </SettingsSection>
 
           <SettingsSection title={t('boarding_section')}>
+            {editingDomain?.boardingUrl && (
+              <Switch role="switch" label={t('boarding_disable')} checked={disableGate} onChange={(event) => {
+                setDisableGate(event.currentTarget.checked);
+                setBoardingUrlError(null);
+              }} />
+            )}
+
             <TextInput
               label={t('boarding_url_label')}
               aria-label={t('boarding_url_label')}
@@ -406,13 +446,6 @@ export function DomainList({ domains, categories = [], onWithdraw, onUpdateSetti
                 { value: 'post', label: t('boarding_mode_post') },
               ]}
             />
-
-            {editingDomain?.boardingUrl && (
-              <Switch role="switch" label={t('boarding_disable')} checked={disableGate} onChange={(event) => {
-                setDisableGate(event.currentTarget.checked);
-                setBoardingUrlError(null);
-              }} />
-            )}
           </SettingsSection>
 
           <Group justify="flex-end">

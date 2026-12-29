@@ -142,12 +142,37 @@ describe('DomainList', () => {
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
     fireEvent.click(screen.getByLabelText('settings · app.example.com'));
     const toggle = await screen.findByRole('switch', { name: 'atstore_link' });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ found: true }));
     fireEvent.click(toggle);
+    if (linked) expect(fetchSpy).not.toHaveBeenCalled();
+    else await waitFor(() => expect(toggle).toBeChecked());
+    fetchSpy.mockRestore();
     if (linked) expect(screen.getByLabelText('description_label')).toHaveValue('Current');
     expect(onUpdateSettings).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('app.example.com', { atstoreLinked: !linked }));
   });
+
+  it.each([[200, 'atstore_not_found'], [503, 'atstore_lookup_failed']] as const)(
+    'leaves the switch off after lookup status %s', async (status, error) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ found: false }, { status }));
+      try {
+        render(<DomainList domains={sampleDomains} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
+        fireEvent.click(screen.getByLabelText('settings · app.example.com'));
+        const toggle = await screen.findByRole('switch', { name: 'atstore_link' });
+        fireEvent.click(toggle);
+        expect(toggle).toHaveAttribute('aria-busy', 'true');
+        expect(screen.getByRole('button', { name: 'save' })).toBeDisabled();
+        await screen.findByText(error);
+        expect(toggle).not.toBeChecked();
+        expect(toggle).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'save' })).toBeEnabled();
+        expect(onUpdateSettings).not.toHaveBeenCalled();
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    },
+  );
 
   it('uses the linked profile without manual import or duplicate fields', async () => {
     const domain: NetAtpassportVerifyList.Domain = {
@@ -231,5 +256,12 @@ describe('DomainList', () => {
     expect(onUpdateSettings).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', { boardingUrl: null, boardingMode: null }));
+  });
+
+  it('opens the settings dialog from the boarding configure button', async () => {
+    render(<DomainList domains={sampleDomains} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
+    fireEvent.click(screen.getByRole('button', { name: 'boarding_configure' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('app.example.com');
+    expect(screen.getByLabelText('boarding_url_label')).toBeInTheDocument();
   });
 });
