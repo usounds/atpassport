@@ -59,7 +59,8 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
   const [assistedHandle, setAssistedHandle] = useState('');
   const assistedHandleRef = useRef<HTMLInputElement>(null);
   const [result, setResult] = useState<AuthResult | null>(initialResult || null);
-  const [callbackError, setCallbackError] = useState<string | null>(initialError);
+  const [boardingError, setBoardingError] = useState<string | null>(null);
+  const callbackError = boardingError ?? initialError;
 
   const demoPassport = useMemo(() => {
     if (typeof window === 'undefined') return null;
@@ -83,7 +84,7 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
       .resolveCallback()
       .then((resolved) => {
         if (cancelled) return;
-        setCallbackError(null);
+        setBoardingError(null);
         setResult({
           source: resolved.source,
           username: resolved.username,
@@ -96,9 +97,9 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
       .catch((error: unknown) => {
         if (cancelled) return;
         if (error instanceof AtPassportError) {
-          setCallbackError(error.code);
+          setBoardingError(error.code);
         } else {
-          setCallbackError('invalid_ticket');
+          setBoardingError('invalid_ticket');
         }
       });
 
@@ -175,7 +176,7 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
 
   const handleReset = () => {
     setResult(null);
-    setCallbackError(null);
+    setBoardingError(null);
     router.replace(pathname);
   };
 
@@ -330,7 +331,7 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
                           onSelect={(picked) => setAssistedHandle(picked.username)}
                           onError={(err) => {
                             if (err instanceof AtPassportError) {
-                              setCallbackError(err.code);
+                              setBoardingError(err.code);
                             }
                           }}
                           style={{ width: '100%' }}
