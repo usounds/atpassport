@@ -140,8 +140,32 @@ test.describe('Developer Portal E2E', () => {
     await expect(page.getByText('ドメイン e2e-test.com の所有権を確認しました。')).toBeVisible({ timeout: 10000 });
 
     // Newly verified domain is selected automatically and visible in the sidebar
-    await expect(page.getByRole('button', { name: /e2e-test\.com/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^e2e-test\.com/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'e2e-test.com' })).toBeVisible();
+  });
+
+  test('checks both external metadata sources and allows unlinking before registration', async ({ page }) => {
+    await page.route('**/api/developers/atstore-availability', async route => {
+      const { source } = route.request().postDataJSON();
+      await route.fulfill({ json: { found: source === 'atstore', hasOAuth: true } });
+    });
+    await page.goto('/ja/developers/verify');
+    await page.getByRole('button', { name: 'ハンドルを直接入力する' }).click();
+    await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
+    await page.getByRole('button', { name: '新規アプリ登録' }).click();
+    await page.getByText('ファイル配置で検証').click();
+    await page.getByPlaceholder('example.com').fill('e2e-test.com');
+    await page.getByRole('switch', { name: 'アプリ情報を外部から取得する' }).click();
+    const atstore = page.getByRole('checkbox', { name: 'at-store' });
+    const tokimeki = page.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' });
+    await atstore.click();
+    await expect(atstore).toBeChecked();
+    await tokimeki.click();
+    await expect(page.getByText('TOKIMEKI Atmosphere に対象ドメインの掲載が見つかりませんでした。')).toBeVisible();
+    await expect(tokimeki).not.toBeChecked();
+    await expect(atstore).toBeChecked();
+    await atstore.click();
+    await expect(atstore).not.toBeChecked();
   });
 
   test('should pass the handle selected through FedCM to OAuth login', async ({ page, browserName }) => {

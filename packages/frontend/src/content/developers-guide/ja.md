@@ -156,10 +156,10 @@ RPのOriginがclient IDになります。事前に@passportのドメイン確認
 `@atpassport/client` v1.1.0 では、既存の `parseCallback()` / `resolveCallback()` / `handleCallbackRequest()` の戻り値型を変えずに、FedCM・通常リダイレクト・`/directory` からの 1 クリック直接ログインを扱える高レベル API を提供します。
 
 - **`passport.start(options?)`**: FedCM 有効時はネイティブ選択を優先し（キャンセル時は `null`）、非対応・エラー時は `fallbackUrl`（同一オリジンのみ許可）または `generateAuthUrl()` + `setAtpstateCookie()` で自動リダイレクトします。
-- **`passport.startIfRequested(options?)`**: ブラウザの `/callback` 先頭で呼び出します。URL が `?atpstart=1` だけのときに `atpstate` を保存して `@passport` へリダイレクトし、`true` を返します（`atpstate` との混在や不正な値は `invalid_callback` エラーになります）。
+- **`passport.startIfRequested(options?)`**: ブラウザの `/callback` 先頭で呼び出します。URL に設定済みの発行元を示す `iss` と、任意の `login_hint` があるときに `atpstate` を保存して `@passport` へリダイレクトし、`true` を返します（`atpstate` との混在や不正な値は `invalid_callback` エラーになります）。
 - **`passport.resolveCallback(options?)`**: ブラウザ向けの同期ヘルパーです。`atpstate` cookie の読み取り・削除と `parseCallback()` をまとめて行います。
 - **`passport.createLoginRedirect(customParams?)`**: `Location` と `HttpOnly` の `Set-Cookie` を含む `302` `Response` を生成します。
-- **`passport.createStartRedirectIfRequested(req, customParams?)`**: サーバーの `/callback` 先頭で呼び出します。`GET ?atpstart=1` のときだけ `302` `Response` を返し、それ以外は `null` を返します。
+- **`passport.createStartRedirectIfRequested(req, customParams?)`**: サーバーの `/callback` 先頭で呼び出します。有効な `iss` を含む GET リクエストで `302` `Response` を返し、それ以外は `null` を返します。
 - **`passport.handleCallbackRequest(req)`**: サーバー向けの同期 `GET` コールバックハンドラーです（`{ result, setCookie }` を返します）。
 - **`<AtPassportButton />`**（`@atpassport/client/ui`）: 外部 CSS 不要のドロップイン React ボタンです（`.` と `./core` は React 非依存のままです）。
 
@@ -169,7 +169,7 @@ RPのOriginがclient IDになります。事前に@passportのドメイン確認
 
 - **外部アプリ情報の取得**: `at-store` / `TOKIMEKI Atmosphere` の公式 API（スクレイピング不使用）から説明文・アイコン・多言語情報・カテゴリを自動取得・キャッシュします。
 - **OAuth `client_id` URL**: IP ピニング付きで OAuth client metadata JSON を取得し、`client_name` / `client_uri` / `policy_uri` / `tos_uri` を同期します（`logo_uri` は無視します）。
-- **ログイン URL**: 既存のコールバック URL（`startIfRequested()` / `createStartRedirectIfRequested()` を先頭で呼び出す URL）または既存のログイン開始 URL を登録します。遷移時に `?atpstart=1` が自動付与され、Intent が存在しない場合は通常のアカウント選択画面が表示されます。
+- **ログイン URL**: 既存のコールバック URL（`startIfRequested()` / `createStartRedirectIfRequested()` を先頭で呼び出す URL）または既存のログイン開始 URL を登録します。遷移時に `iss` / `login_hint` が自動付与され、該当するアカウントがセッションに存在しない場合は通常の認証フローに戻り、エクスプレスパスが有効なら自動選択されます。
 
 ## 2. 拡張機能による入力アシスト
 

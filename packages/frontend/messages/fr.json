@@ -180,7 +180,7 @@
     "callback_error_message": "Veuillez réessayer de vous connecter.",
     "remove_param": "Supprimer le paramètre",
     "v11_button_label": "Bouton prêt à l’emploi v1.1.0",
-    "boarding_demo_note": "Avec ?atpstart=1, le gestionnaire de callback démarre automatiquement la connexion directe.",
+    "boarding_demo_note": "Avec iss / login_hint, le gestionnaire de callback démarre automatiquement la connexion directe.",
     "source_label": "source"
   },
   "Developers": {
@@ -302,7 +302,7 @@
     "boarding_configure": "Configurer",
     "boarding_enabled_badge": "Connexion directe",
     "boarding_url_label": "URL de connexion",
-    "boarding_url_description": "Saisissez votre URL de callback existante ou votre URL de démarrage de connexion. ?atpstart=1 est ajouté automatiquement au lancement.",
+    "boarding_url_description": "Saisissez votre URL de callback existante ou votre URL de démarrage de connexion. iss / login_hint est ajouté automatiquement au lancement.",
     "boarding_url_required": "Saisissez une URL de démarrage de connexion.",
     "boarding_disable": "Désactiver la connexion directe",
     "boarding_mode_label": "Mode de transmission",

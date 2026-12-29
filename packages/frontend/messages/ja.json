@@ -180,7 +180,7 @@
     "callback_error_message": "もう一度ログインを試してください。",
     "remove_param": "パラメータを削除",
     "v11_button_label": "v1.1.0 ドロップインボタン",
-    "boarding_demo_note": "このページは ?atpstart=1 付きで開くとコールバック側で直接ログインを開始します。",
+    "boarding_demo_note": "このページは iss / login_hint 付きで開くとコールバック側で直接ログインを開始します。",
     "source_label": "source"
   },
   "Developers": {
@@ -302,7 +302,7 @@
     "boarding_configure": "設定する",
     "boarding_enabled_badge": "直接ログイン対応",
     "boarding_url_label": "ログイン URL",
-    "boarding_url_description": "既存のコールバック URL またはログイン開始 URL を入力してください。遷移時に ?atpstart=1 が自動付与されます。",
+    "boarding_url_description": "既存のコールバック URL またはログイン開始 URL を入力してください。遷移時に iss / login_hint が自動付与されます。",
     "boarding_url_required": "ログイン開始 URL を入力してください。",
     "boarding_disable": "直接ログインを無効にする",
     "boarding_mode_label": "ログイン情報の受け取り方",

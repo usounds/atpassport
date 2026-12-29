@@ -9,7 +9,7 @@ import { test, expect } from './coverage';
 test.describe('Cancel and return to the app', () => {
   test('returns from the account chooser and the SDK reports access_denied', async ({ page }) => {
     await page.goto('/ja/example');
-    await page.getByRole('button', { name: '@passportでログイン' }).click();
+    await page.getByRole('button', { name: '@passportでログイン' }).first().click();
 
     await expect(page).toHaveURL(/\/ja\/authentication\?/);
     expect(new URL(page.url()).searchParams.get('return_errors')).toBe('1');
@@ -52,14 +52,14 @@ test.describe('Cancel and return to the app', () => {
   });
 
   test('rejects a cancel carrying the state of another login attempt', async ({ page, context }) => {
-    await context.addCookies([{ name: 'atpstate', value: 'atpstate-mine', url: 'http://localhost:3001' }]);
+    await context.addCookies([{ name: 'atpstate', value: 'atpstate-mine', url: 'http://localhost:3111' }]);
     await page.goto('/ja/example?error=access_denied&atpstate=atpstate-someone-else');
 
     await expect(page.getByTestId('example-callback-error')).toContainText('code: state_mismatch');
   });
 
   test('does not offer cancel to clients that did not opt in (SDK 0.2.x)', async ({ page }) => {
-    const callback = encodeURIComponent('http://localhost:3001/ja/example');
+    const callback = encodeURIComponent('http://localhost:3111/ja/example');
     await page.goto(`/ja/authentication?callback=${callback}&atpstate=atpstate-legacy`);
 
     await expect(page.getByRole('heading', { name: 'ハンドルを選択' })).toBeVisible();
@@ -67,7 +67,7 @@ test.describe('Cancel and return to the app', () => {
   });
 
   test('does not offer cancel on the add page to clients that did not opt in', async ({ page }) => {
-    const callback = encodeURIComponent('http://localhost:3001/ja/example');
+    const callback = encodeURIComponent('http://localhost:3111/ja/example');
     await page.goto(`/ja/add?handle=test.bsky.social&callback=${callback}&atpstate=atpstate-legacy`);
 
     await expect(page.getByRole('button', { name: /登録して進む/ })).toBeVisible();
@@ -75,7 +75,7 @@ test.describe('Cancel and return to the app', () => {
   });
 
   test('does not offer cancel without an atpstate even if the client opted in', async ({ page }) => {
-    const callback = encodeURIComponent('http://localhost:3001/ja/example');
+    const callback = encodeURIComponent('http://localhost:3111/ja/example');
     await page.goto(`/ja/authentication?callback=${callback}&return_errors=1`);
 
     await expect(page.getByRole('heading', { name: 'ハンドルを選択' })).toBeVisible();

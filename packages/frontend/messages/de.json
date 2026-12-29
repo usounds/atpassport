@@ -180,7 +180,7 @@
     "callback_error_message": "Bitte versuche erneut, dich anzumelden.",
     "remove_param": "Parameter entfernen",
     "v11_button_label": "v1.1.0 Drop-in-Button",
-    "boarding_demo_note": "Beim Öffnen mit ?atpstart=1 startet der Callback-Handler automatisch die direkte Anmeldung.",
+    "boarding_demo_note": "Beim Öffnen mit iss / login_hint startet der Callback-Handler automatisch die direkte Anmeldung.",
     "source_label": "source"
   },
   "Developers": {
@@ -302,7 +302,7 @@
     "boarding_configure": "Einrichten",
     "boarding_enabled_badge": "Direkte Anmeldung",
     "boarding_url_label": "Anmelde-URL",
-    "boarding_url_description": "Gib deine bestehende Callback-URL oder Anmelde-Start-URL ein. Beim Start wird automatisch ?atpstart=1 angehängt.",
+    "boarding_url_description": "Gib deine bestehende Callback-URL oder Anmelde-Start-URL ein. Beim Start wird automatisch iss / login_hint angehängt.",
     "boarding_url_required": "Gib eine Anmelde-Start-URL ein.",
     "boarding_disable": "Direkte Anmeldung deaktivieren",
     "boarding_mode_label": "Übergabemethode",

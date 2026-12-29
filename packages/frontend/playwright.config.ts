@@ -8,8 +8,8 @@ if (!process.env.E2E_TEST) {
 }
 
 const webServerCommand = process.env.E2E_COVERAGE === 'true'
-  ? 'E2E_TEST=true E2E_COVERAGE=true pnpm exec next dev -p 3001 -H 0.0.0.0 --webpack'
-  : 'E2E_TEST=true pnpm run dev --port 3001';
+  ? 'E2E_TEST=true E2E_COVERAGE=true pnpm exec next dev -p 3111 -H 0.0.0.0 --webpack'
+  : 'E2E_TEST=true pnpm run dev --port 3111';
 
 export default defineConfig({
   testDir: './e2e',
@@ -28,7 +28,7 @@ export default defineConfig({
   /* Shared settings for all the projects below. See https://playwright.dev/docs/test-use-options. */
   use: {
     /* Base URL to use in actions like `await page.goto('/')`. */
-    baseURL: 'http://localhost:3001',
+    baseURL: 'http://localhost:3111',
 
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
     trace: 'on-first-retry',
@@ -63,8 +63,8 @@ export default defineConfig({
   /* Run your local dev server before starting the tests */
   webServer: {
     command: webServerCommand,
-    url: 'http://localhost:3001',
-    reuseExistingServer: process.env.E2E_COVERAGE === 'true' ? false : !process.env.CI,
+    url: 'http://localhost:3111',
+    reuseExistingServer: false,
     timeout: 120 * 1000,
   },
 });

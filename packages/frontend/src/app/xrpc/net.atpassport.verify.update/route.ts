@@ -173,6 +173,7 @@ export async function POST(request: Request) {
     if (body.boardingUrl !== undefined) {
       try {
         const normalizedBoardingUrl = normalizeVerifiedDomainUrl(body.boardingUrl, lowerDomain, method, {
+          boarding: true,
           disallowHash: true,
         });
         if (normalizedBoardingUrl !== undefined) {

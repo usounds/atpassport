@@ -191,7 +191,7 @@ function safeReturnTo(value: string): string {
 | `code` | 発生条件 |
 | :--- | :--- |
 | `invalid_options` | `callbackUrl`・`baseUrl`・FedCM の `configURL` が `https:` の URL ではない（`http:` は localhost のみ可）、`lang` が未対応、`generateAddUrl` にハンドルでも DID でもない値を渡した、または cookie ヘルパーのオプションが不正 |
-| `reserved_param` | `username`・`handle`・`did`・`pdsurl`・`atpstate`・`error`・`atpstart` をカスタムパラメータに使用した |
+| `reserved_param` | `username`・`handle`・`did`・`pdsurl`・`atpstate`・`error`・`iss`, `login_hint` をカスタムパラメータに使用した |
 | `missing_params` | `requiredParams` のパラメータが欠けている、または空 |
 | `callback_mismatch` | コールバックのオリジンまたはパスが `callbackUrl` と一致しない |
 | `missing_state` | URLに `atpstate` がない、または `expectedState` が空 |
@@ -219,7 +219,7 @@ const passport = new AtPassport({
 const picked = await passport.start();
 if (picked) await oauthClient.signIn(picked.username);
 
-// /callback ページ（先頭で 1 行呼ぶだけで ?atpstart=1 の直接ログインに対応。既存の戻り値型は不変）
+// /callback ページ（先頭で 1 行呼ぶだけで iss / login_hint の直接ログインに対応。既存の戻り値型は不変）
 if (passport.startIfRequested()) return;
 const result = passport.resolveCallback();
 await oauthClient.signIn(result.username);

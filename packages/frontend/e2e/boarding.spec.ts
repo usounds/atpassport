@@ -6,7 +6,7 @@ import { test, expect } from './coverage';
 
 const RP_PORT = 4199;
 const RP_ORIGIN = `http://127.0.0.1:${RP_PORT}`;
-const PASSPORT_ORIGIN = 'http://localhost:3001';
+const PASSPORT_ORIGIN = 'http://localhost:3111';
 const SDK_DIST_DIR = path.resolve(__dirname, '../../atpassport-client/dist');
 
 let rpServer: http.Server;
@@ -204,7 +204,8 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(page).toHaveURL(/\/ja\/authentication\?boarding=ssr-rp\.example$/);
 
     await page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ }).first().click();
-    await page.waitForURL(`${RP_ORIGIN}/callback*`, { timeout: 10000 });
+    await expect(page.locator('#ssr-result')).toBeVisible({ timeout: 15000 });
+    expect(new URL(page.url()).searchParams.has('login_hint')).toBe(false);
 
     const payload = JSON.parse((await page.locator('#ssr-result').textContent()) || '{}');
     expect(payload.username).toBe('bsky.app');
@@ -221,11 +222,29 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(page).toHaveURL(/\/ja\/authentication\?boarding=spa-rp\.example$/);
 
     await page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ }).first().click();
-    await page.waitForURL(`${RP_ORIGIN}/spa-callback*`, { timeout: 10000 });
+    await expect(page.locator('#spa-result')).toContainText('bsky.app', { timeout: 15000 });
+    expect(new URL(page.url()).searchParams.has('login_hint')).toBe(false);
 
     const payload = JSON.parse((await page.locator('#spa-result').textContent()) || '{}');
     expect(payload.username).toBe('bsky.app');
     expect(payload.flow).toBe('spa');
+  });
+
+  test('uses the issuer and handle hint and falls back for unknown accounts', async ({ page }) => {
+    await registerHandleViaUi(page, 'bsky.app', true);
+    const response = await page.request.post('/api/boarding/start', {
+      headers: { Origin: PASSPORT_ORIGIN },
+      data: { domain: 'ssr-rp.example', did: 'did:plc:z72i7hdynmk6r22z27h6tvur' },
+    });
+    expect(response.ok()).toBe(true);
+    const start = new URL((await response.json()).redirectUrl);
+    expect(start.searchParams.get('iss')).toBe(PASSPORT_ORIGIN);
+    expect(start.searchParams.get('login_hint')).toBe('bsky.app');
+    expect(start.searchParams.has('atpstart')).toBe(false);
+    await page.goto('/ja/authentication?' + new URLSearchParams({
+      callback: RP_ORIGIN + '/callback', atpstate: 'e2e-state', login_hint: 'unknown.example',
+    }));
+    await expect(page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ })).toBeVisible();
   });
 
   test('supports Developer Portal settings with sign-in initiation URL only', async ({ page }) => {

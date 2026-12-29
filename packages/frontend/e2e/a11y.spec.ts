@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from './coverage';
 
-const callback = encodeURIComponent('http://localhost:3001/ja/example');
+const callback = encodeURIComponent('http://localhost:3111/ja/example');
 
 /**
  * Pages users land on, including the entry points opened from other apps.

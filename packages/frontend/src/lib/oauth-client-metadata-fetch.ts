@@ -1,3 +1,4 @@
+import { hasReservedBoardingParam } from './boarding-url';
 import { z } from "zod";
 import { fetchPinnedJson } from "./verification-fetch";
 
@@ -99,7 +100,7 @@ export function normalizeVerifiedDomainUrl(
   value: string | null | undefined,
   verifiedDomain: string,
   method: "oauth" | "file" = "oauth",
-  options: { disallowPort?: boolean; disallowHash?: boolean; requireNonRootPath?: boolean } = {},
+  options: { boarding?: boolean; disallowPort?: boolean; disallowHash?: boolean; requireNonRootPath?: boolean } = {},
 ): string | null | undefined {
   if (value === undefined) return undefined;
   if (value === null) return null;
@@ -124,6 +125,7 @@ export function normalizeVerifiedDomainUrl(
     url.username ||
     url.password ||
     (options.disallowPort && url.port !== "") ||
+    (options.boarding && hasReservedBoardingParam(url)) ||
     (options.disallowHash && url.hash !== "") ||
     (options.requireNonRootPath && (url.pathname === "/" || url.pathname.length <= 1)) ||
     !isHostnameAllowedForVerifiedDomain(url.hostname, verifiedDomain, method)

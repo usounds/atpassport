@@ -10,7 +10,7 @@ import { test, expect } from './coverage';
 test.describe('Mobile', () => {
   test.skip(({ isMobile }) => !isMobile, 'phone-only behaviour');
 
-  const callback = encodeURIComponent('http://localhost:3001/ja/example');
+  const callback = encodeURIComponent('http://localhost:3111/ja/example');
 
   /** Waits until the page is interactive: a tap before hydration does nothing. */
   async function ready(page: Page) {
@@ -92,7 +92,7 @@ test.describe('Mobile', () => {
 
     // 2. Next login: choose the registered handle; the app verifies atpstate
     await open(page, '/ja/example');
-    await page.getByRole('button', { name: '@passportでログイン' }).tap();
+    await page.getByRole('button', { name: '@passportでログイン' }).first().tap();
     await expect(page).toHaveURL(/\/ja\/authentication\?/);
     await ready(page);
     await expectNoHorizontalScroll(page);
@@ -106,7 +106,7 @@ test.describe('Mobile', () => {
 
     // 3. Cancel and go back to the app
     await open(page, '/ja/example');
-    await page.getByRole('button', { name: '@passportでログイン' }).tap();
+    await page.getByRole('button', { name: '@passportでログイン' }).first().tap();
     await expect(page).toHaveURL(/\/ja\/authentication\?/);
     await ready(page);
     await page.getByRole('link', { name: 'キャンセルして戻る' }).tap();

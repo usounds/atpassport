@@ -8,6 +8,7 @@ import {
   type ExternalAppInfoSource,
 } from '@/lib/app-info-source';
 import styles from './Portal.module.css';
+import { hasReservedBoardingParam } from '@/lib/boarding-url';
 import { useRef, useState } from 'react';
 import {
   Title,
@@ -202,7 +203,7 @@ function DomainSettingsPanel({
         const lowerDomain = domain.domain.toLowerCase();
         const hostname = url.hostname.toLowerCase();
         validBoardingUrl = trimmedBoardingUrl.length <= 2048 && url.protocol === 'https:' &&
-          !url.username && !url.password && !trimmedBoardingUrl.includes('#') &&
+          !hasReservedBoardingParam(url) && !url.username && !url.password && !trimmedBoardingUrl.includes('#') &&
           (hostname === lowerDomain || (domain.method === 'oauth' && hostname.endsWith(`.${lowerDomain}`)));
       } catch {
         // Empty and malformed URLs are handled by the field error below.

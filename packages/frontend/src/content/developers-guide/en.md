@@ -156,10 +156,10 @@ We have a [sample application](/example) where you can check the actual behavior
 `@atpassport/client` v1.1.0 adds high-level helpers for FedCM, standard redirects, and 1-click direct sign-in from `/directory` without changing the return types of `parseCallback()`, `resolveCallback()`, or `handleCallbackRequest()`:
 
 - **`passport.start(options?)`**: tries FedCM when enabled (returning `null` if dismissed), and otherwise redirects via `fallbackUrl` (same-origin only) or `generateAuthUrl()` + `setAtpstateCookie()`.
-- **`passport.startIfRequested(options?)`**: call at the top of your browser `/callback`. When the URL strictly carries `?atpstart=1`, it saves `atpstate`, redirects to `@passport`, and returns `true` (mixed or invalid `atpstart` values throw `invalid_callback`).
+- **`passport.startIfRequested(options?)`**: call at the top of your browser `/callback`. When the URL carries the configured issuer in `iss` and an optional `login_hint`, it saves `atpstate`, redirects to `@passport`, and returns `true` (mixed or invalid `iss` / `login_hint` values throw `invalid_callback`).
 - **`passport.resolveCallback(options?)`**: synchronous browser helper that reads & clears the `atpstate` cookie and calls `parseCallback()`.
 - **`passport.createLoginRedirect(customParams?)`**: returns a `302` `Response` with `Location` and an `HttpOnly` `Set-Cookie`.
-- **`passport.createStartRedirectIfRequested(req, customParams?)`**: server-side counterpart to `startIfRequested()`. Returns a `302` redirect `Response` for `GET ?atpstart=1`, or `null` otherwise.
+- **`passport.createStartRedirectIfRequested(req, customParams?)`**: server-side counterpart to `startIfRequested()`. Returns a `302` redirect `Response` for GET with `iss`, or `null` otherwise.
 - **`passport.handleCallbackRequest(req)`**: synchronous `GET` callback handler returning `{ result, setCookie }`.
 - **`<AtPassportButton />`** (from `@atpassport/client/ui`): drop-in inline-styled React button (`.`, `./core` stay React-free).
 
@@ -169,7 +169,7 @@ In the Developer Portal settings for each verified domain, you can optionally co
 
 - **External app info sources**: sync description, icon, localized text, and categories from `at-store` and/or `TOKIMEKI Atmosphere`.
 - **OAuth `client_id` URL**: fetches your OAuth client metadata JSON with IP pinning and syncs `client_name`, `client_uri`, `policy_uri`, and `tos_uri` (`logo_uri` is ignored).
-- **Sign-in URL**: register your existing callback URL (calling `startIfRequested()` / `createStartRedirectIfRequested()` first) or an existing login initiation URL. `@passport` automatically appends `?atpstart=1` when launching, and falls back to the normal account chooser if no server-side Intent exists.
+- **Sign-in URL**: register your existing callback URL (calling `startIfRequested()` / `createStartRedirectIfRequested()` first) or an existing login initiation URL. `@passport` automatically appends `iss` / `login_hint` when launching, and falls back to normal authentication if the hint does not identify a session account, including automatic selection when Express Login is enabled.
 
 ## 2. Extension Input Assist
 

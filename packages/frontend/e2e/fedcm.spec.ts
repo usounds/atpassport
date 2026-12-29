@@ -15,7 +15,7 @@ test.describe("FedCM handle input assist", () => {
 
   test("syncs FedCM login status without showing a badge on the handle list", async ({ page }) => {
     await page.context().addCookies([{
-      name: "atpassport_session_v2", value: "mock", url: "http://localhost:3001", httpOnly: true,
+      name: "atpassport_session_v2", value: "mock", url: "http://localhost:3111", httpOnly: true,
     }]);
     await page.addInitScript(() => {
       Object.defineProperty(navigator, "login", {

@@ -73,14 +73,14 @@ expectTypeOf<'access_denied'>().toExtend<AtPassportErrorCode>();
 expectTypeOf<'method_not_allowed'>().toExtend<AtPassportErrorCode>();
 // @ts-expect-error "error" is a reserved callback parameter
 plain.generateAuthUrl({ error: 'x' });
-// @ts-expect-error "atpstart" is a reserved callback parameter
-plain.generateAuthUrl({ atpstart: '1' });
-// @ts-expect-error "atpstart" is a reserved callback parameter
-void plain.start({ customParams: { atpstart: '1' } });
-// @ts-expect-error "atpstart" is a reserved callback parameter
-plain.startIfRequested({ customParams: { atpstart: '1' } });
-// @ts-expect-error "atpstart" is a reserved callback parameter
-plain.createStartRedirectIfRequested(new Request(callbackUrl), { atpstart: '1' });
+// @ts-expect-error "login_hint" is a reserved callback parameter
+plain.generateAuthUrl({ login_hint: '1' });
+// @ts-expect-error "login_hint" is a reserved callback parameter
+void plain.start({ customParams: { login_hint: '1' } });
+// @ts-expect-error "login_hint" is a reserved callback parameter
+plain.startIfRequested({ customParams: { login_hint: '1' } });
+// @ts-expect-error "login_hint" is a reserved callback parameter
+plain.createStartRedirectIfRequested(new Request(callbackUrl), { login_hint: '1' });
 // @ts-expect-error unknown error code
 const unknownCode: AtPassportErrorCode = 'whatever';
 void unknownCode;

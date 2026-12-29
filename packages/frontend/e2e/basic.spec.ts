@@ -105,7 +105,7 @@ test.describe('Basic UI Flow', () => {
     await expect(page.getByRole('heading', { name: 'お試しアプリ' })).toBeVisible();
 
     // 8. Click "@passportでログイン"
-    await page.getByRole('button', { name: '@passportでログイン' }).click();
+    await page.getByRole('button', { name: '@passportでログイン' }).first().click();
 
     // 9. Now we should be on the Auth (Account Selection) page
     await expect(page).toHaveURL(/\/ja\/authentication\?callback=/);

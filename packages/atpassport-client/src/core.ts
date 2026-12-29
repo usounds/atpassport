@@ -232,7 +232,7 @@ const SERVICE_ERROR_PATTERN = /^[a-z0-9_]{1,64}$/;
 
 const CALLBACK_PAYLOAD_PARAM_KEYS = ["username", "handle", "did", "pdsurl", "atpstate", "error"] as const;
 
-const RESERVED_CALLBACK_PARAM_KEYS = [...CALLBACK_PAYLOAD_PARAM_KEYS, "atpstart"] as const;
+const RESERVED_CALLBACK_PARAM_KEYS = [...CALLBACK_PAYLOAD_PARAM_KEYS, "iss", "login_hint"] as const;
 
 type ReservedCallbackParamKey = typeof RESERVED_CALLBACK_PARAM_KEYS[number];
 
@@ -577,7 +577,7 @@ export class AtPassport<R extends string = never> {
     const url = new URL(`${this.baseUrl}/${this.lang ? `${this.lang}/` : ""}${path}`);
 
     const callback = new URL(this.callbackUrl);
-    callback.searchParams.delete("atpstart");
+    for (const key of ["iss", "login_hint"]) callback.searchParams.delete(key);
     for (const [key, value] of Object.entries(customParams ?? {})) {
       callback.searchParams.set(key, value);
     }
@@ -675,10 +675,10 @@ export class AtPassport<R extends string = never> {
       );
     }
 
-    if (url.searchParams.has("atpstart")) {
+    if (["iss", "login_hint"].some(key => url.searchParams.has(key))) {
       throw new AtPassportError(
         "invalid_callback",
-        "Invalid callback: atpstart cannot be processed as a callback result.",
+        "Invalid callback: Login initiation cannot be processed as a callback result.",
       );
     }
 
@@ -795,7 +795,7 @@ export class AtPassport<R extends string = never> {
   }
 
   private _classifyStartRequest(url: URL): "start" | "none" {
-    if (!url.searchParams.has("atpstart")) {
+    if (!["iss", "login_hint"].some(key => url.searchParams.has(key))) {
       return "none";
     }
 
@@ -813,16 +813,18 @@ export class AtPassport<R extends string = never> {
       );
     }
 
-    const values = url.searchParams.getAll("atpstart");
-    if (values.length !== 1 || values[0] !== "1") {
-      throw new AtPassportError("invalid_callback", "Invalid atpstart parameter.");
+    const issuers = url.searchParams.getAll("iss");
+    const hints = url.searchParams.getAll("login_hint");
+    if (issuers.length !== 1 || issuers[0] !== this.baseUrl || hints.length > 1 ||
+        (hints.length === 1 && (!hints[0].trim() || hints[0].length > 253))) {
+      throw new AtPassportError("invalid_callback", "Invalid login initiation parameters.");
     }
 
     const conflicting = CALLBACK_PAYLOAD_PARAM_KEYS.filter(key => url.searchParams.has(key));
     if (conflicting.length > 0) {
       throw new AtPassportError(
         "invalid_callback",
-        `atpstart cannot be combined with callback parameters: ${conflicting.join(", ")}`,
+        `Login initiation cannot be combined with callback parameters: ${conflicting.join(", ")}`,
       );
     }
 
@@ -830,13 +832,13 @@ export class AtPassport<R extends string = never> {
   }
 
   /**
-   * Starts a redirect login flow when the current callback URL carries `?atpstart=1`.
+   * Starts a redirect login flow when the current callback URL carries `?iss=<issuer>&login_hint=<handle>`.
    *
    * Call this before {@link resolveCallback} or {@link parseCallback} on your callback page
    * to support direct sign-in from the @passport Apps directory without changing existing
    * callback return types.
    *
-   * @returns `true` if a redirect was initiated, `false` if `atpstart` is absent.
+   * @returns `true` if a redirect was initiated, `false` if initiation parameters are absent.
    * @throws {AtPassportError} `invalid_options`, `callback_mismatch`, `invalid_callback`,
    *         `reserved_param`, or `missing_params`.
    */
@@ -861,13 +863,20 @@ export class AtPassport<R extends string = never> {
       return false;
     }
 
+    const startParams: Record<string, string> = {};
+    for (const key of ["login_hint"]) {
+      const value = url.searchParams.get(key);
+      if (value !== null) startParams[key] = value;
+    }
     if (options?.fallbackUrl !== undefined) {
-      const resolvedFallback = resolveSameOriginFallbackUrl(options.fallbackUrl);
-      window.location.replace(resolvedFallback);
+      const fallback = new URL(resolveSameOriginFallbackUrl(options.fallbackUrl), window.location.origin);
+      fallback.searchParams.set("iss", this.baseUrl);
+      for (const [key, value] of Object.entries(startParams)) fallback.searchParams.set(key, value);
+      window.location.replace(fallback.href);
       return true;
     }
 
-    const { url: authUrl, atpstate } = this._buildUrl("authentication", options?.customParams);
+    const { url: authUrl, atpstate } = this._buildUrl("authentication", options?.customParams, startParams);
     setAtpstateCookie(atpstate, this.cookieOptions);
     window.location.replace(authUrl);
     return true;
@@ -876,7 +885,7 @@ export class AtPassport<R extends string = never> {
   /**
    * Server-side counterpart to {@link startIfRequested}.
    *
-   * When a `GET` request to your callback endpoint carries `?atpstart=1`,
+   * When a `GET` request to your callback endpoint carries `?iss=<issuer>&login_hint=<handle>`,
    * returns a `302` redirect `Response` to @passport with an `HttpOnly` `atpstate` cookie.
    * Otherwise returns `null` so you can proceed with {@link handleCallbackRequest} or
    * {@link parseCallback}.
@@ -911,7 +920,14 @@ export class AtPassport<R extends string = never> {
       return null;
     }
 
-    return this.createLoginRedirect(...([customParams] as AtPassportCustomParamsArg<R>));
+    const redirect = this.createLoginRedirect(...([customParams] as AtPassportCustomParamsArg<R>));
+    const location = new URL(redirect.headers.get("Location")!);
+    for (const key of ["login_hint"]) {
+      const value = url.searchParams.get(key);
+      if (value !== null) location.searchParams.set(key, value);
+    }
+    redirect.headers.set("Location", location.href);
+    return redirect;
   }
 
   /**

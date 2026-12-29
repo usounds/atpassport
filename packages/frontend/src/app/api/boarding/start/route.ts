@@ -1,3 +1,4 @@
+import { hasReservedBoardingParam } from "@/lib/boarding-url";
 import { NextResponse } from "next/server";
 import { getSessionUuid } from "@/lib/session";
 import { getAssociations } from "@/lib/models";
@@ -5,7 +6,6 @@ import { getVerifiedDomainFromDb } from "@/lib/security";
 import { getClientIp, isRateLimited } from "@/lib/rate-limit";
 import { didSchema, domainSchema } from "@/lib/schemas";
 import { getPublicRequestOrigin, normalizeClientOrigin } from "@/lib/fedcm";
-import { createBoardingIntent } from "@/lib/boarding";
 import { isHostnameAllowedForVerifiedDomain } from "@/lib/oauth-client-metadata-fetch";
 
 export const dynamic = "force-dynamic";
@@ -14,10 +14,10 @@ function parseBoardingTarget(
   boardingUrl: string,
   verifiedDomain: string,
   method: "oauth" | "file",
-): { redirectUrl: string; targetKey: string } | null {
+): URL | null {
   try {
     const parsed = new URL(boardingUrl);
-    if (parsed.username || parsed.password || parsed.hash) {
+    if (parsed.username || parsed.password || parsed.hash || hasReservedBoardingParam(parsed)) {
       return null;
     }
     const isDev = process.env.NODE_ENV !== "production";
@@ -33,11 +33,7 @@ function parseBoardingTarget(
     if (!isLoopback && !isHostnameAllowedForVerifiedDomain(parsed.hostname, verifiedDomain, method)) {
       return null;
     }
-    parsed.searchParams.set("atpstart", "1");
-    return {
-      redirectUrl: parsed.href,
-      targetKey: isLoopback && isDev ? `origin:${parsed.origin}` : verifiedDomain.toLowerCase(),
-    };
+    return parsed;
   } catch {
     return null;
   }
@@ -101,16 +97,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "invalid_boarding_url" }, { status: 400 });
     }
 
-    await createBoardingIntent({
-      sessionUuid: uuid,
-      targetKey: target.targetKey,
-      did: association.did,
-      handle: association.handle,
-      pdsUrl: association.pdsUrl,
-    });
-
+    target.searchParams.set("iss", getPublicRequestOrigin(request));
+    target.searchParams.set("login_hint", association.handle);
     return NextResponse.json(
-      { redirectUrl: target.redirectUrl },
+      { redirectUrl: target.href },
       {
         headers: {
           "Cache-Control": "private, no-store, max-age=0",

@@ -191,7 +191,7 @@ Every error thrown by this library is an `AtPassportError`. Branch on `error.cod
 | `code` | When |
 | :--- | :--- |
 | `invalid_options` | `callbackUrl`, `baseUrl`, or a FedCM `configURL` is not an `https:` URL (`http:` is allowed only on localhost); `lang` is unsupported; `generateAddUrl` got something other than a handle or DID; or a cookie helper got an invalid option |
-| `reserved_param` | `username`, `handle`, `did`, `pdsurl`, `atpstate`, `error`, or `atpstart` was used as a custom parameter |
+| `reserved_param` | `username`, `handle`, `did`, `pdsurl`, `atpstate`, `error`, or `iss`, `login_hint` was used as a custom parameter |
 | `missing_params` | A `requiredParams` entry is missing or empty |
 | `callback_mismatch` | The callback origin or pathname does not match `callbackUrl` |
 | `missing_state` | `atpstate` is missing from the URL, or `expectedState` was empty |
@@ -219,7 +219,7 @@ const passport = new AtPassport({
 const picked = await passport.start();
 if (picked) await oauthClient.signIn(picked.username);
 
-// /callback page (supports direct sign-in via ?atpstart=1 with no breaking change to resolveCallback/parseCallback)
+// /callback page (supports direct sign-in via iss / login_hint with no breaking change to resolveCallback/parseCallback)
 if (passport.startIfRequested()) return;
 const result = passport.resolveCallback();
 await oauthClient.signIn(result.username);

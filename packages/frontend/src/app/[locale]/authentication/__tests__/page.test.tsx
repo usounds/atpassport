@@ -6,7 +6,6 @@ import AuthPage from '../page';
 import { getSessionUuid } from '@/lib/session';
 import { getSessionAssociationsAndSettings } from '@/lib/models';
 import { getVerifiedDomainFromDb, verifyDomain } from '@/lib/security';
-import { consumeBoardingIntent } from '@/lib/boarding';
 
 vi.mock('next/navigation', () => ({
   redirect: vi.fn((url: string) => {
@@ -36,9 +35,6 @@ vi.mock('@/lib/security', () => ({
   verifyDomain: vi.fn(),
 }));
 
-vi.mock('@/lib/boarding', () => ({
-  consumeBoardingIntent: vi.fn(),
-}));
 
 vi.mock('@/components/AuthAccountList', () => ({
   AuthAccountList: ({
@@ -70,7 +66,6 @@ vi.mock('@/components/AuthAccountList', () => ({
 describe('AuthPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(consumeBoardingIntent).mockResolvedValue(null);
   });
 
   it('shows error for missing callback or invalid callback URL', async () => {
@@ -154,7 +149,7 @@ describe('AuthPage', () => {
     expect(list).toHaveAttribute('data-privacy', 'https://app.example/privacy');
   });
 
-  it('consumes a matching boarding intent and auto-redirects to the RP callback with atpstate', async () => {
+  it('matches a session login hint and auto-redirects to the RP callback with atpstate', async () => {
     vi.mocked(getSessionUuid).mockResolvedValueOnce('uuid-1');
     vi.mocked(getSessionAssociationsAndSettings).mockResolvedValueOnce({
       associations: [{ uuid: 'uuid-1', did: 'did:plc:1', handle: 'alice.bsky.social', pdsUrl: 'https://bsky.social', createdAt: 'now' }],
@@ -167,12 +162,7 @@ describe('AuthPage', () => {
       verifiedByDid: 'did:plc:owner',
       status: 'approved',
       verifiedAt: '2026-01-01',
-      method: 'oauth',
-    });
-    vi.mocked(consumeBoardingIntent).mockResolvedValueOnce({
-      did: 'did:plc:1',
-      handle: 'alice.bsky.social',
-      pdsUrl: 'https://bsky.social',
+      method: 'oauth', boardingUrl: 'https://app.example/callback',
     });
 
     await expect(
@@ -180,12 +170,11 @@ describe('AuthPage', () => {
         params: Promise.resolve({ locale: 'en' }),
         searchParams: Promise.resolve({
           callback: 'https://app.example/callback?returnTo=%2Fhome',
-          atpstate: 'atpstate-xyz',
+          atpstate: 'atpstate-xyz', login_hint: 'alice.bsky.social',
         }),
       }),
     ).rejects.toThrow(/NEXT_REDIRECT:https:\/\/app\.example\/callback\?/);
 
-    expect(consumeBoardingIntent).toHaveBeenCalledWith('uuid-1', 'app.example');
     const redirectTarget = vi.mocked(redirect).mock.calls[0][0] as string;
     expect(redirectTarget).toContain('returnTo=%2Fhome');
     expect(redirectTarget).toContain('username=alice.bsky.social');
@@ -193,7 +182,7 @@ describe('AuthPage', () => {
     expect(redirectTarget).toContain('atpstate=atpstate-xyz');
   });
 
-  it('does not consume a boarding intent when atpstate is missing', async () => {
+  it('does not redirect for a login hint when atpstate is missing', async () => {
     vi.mocked(getSessionUuid).mockResolvedValueOnce('uuid-1');
     vi.mocked(getSessionAssociationsAndSettings).mockResolvedValueOnce({
       associations: [{ uuid: 'uuid-1', did: 'did:plc:1', handle: 'alice.bsky.social', pdsUrl: 'https://bsky.social', createdAt: 'now' }],
@@ -206,20 +195,19 @@ describe('AuthPage', () => {
       verifiedByDid: 'did:plc:owner',
       status: 'approved',
       verifiedAt: '2026-01-01',
-      method: 'oauth',
+      method: 'oauth', boardingUrl: 'https://app.example/callback',
     });
 
     const ui = await AuthPage({
       params: Promise.resolve({ locale: 'en' }),
-      searchParams: Promise.resolve({ callback: 'https://app.example/callback' }),
+      searchParams: Promise.resolve({ callback: 'https://app.example/callback', login_hint: 'alice.bsky.social' }),
     });
     render(ui);
 
-    expect(consumeBoardingIntent).not.toHaveBeenCalled();
     expect(redirect).not.toHaveBeenCalled();
   });
 
-  it('renders the normal account chooser when no server-side boarding intent exists', async () => {
+  it('renders the normal account chooser when the hinted account is absent', async () => {
     vi.mocked(getSessionUuid).mockResolvedValueOnce('uuid-1');
     vi.mocked(getSessionAssociationsAndSettings).mockResolvedValueOnce({
       associations: [{ uuid: 'uuid-1', did: 'did:plc:1', handle: 'alice.bsky.social', pdsUrl: 'https://bsky.social', createdAt: 'now' }],
@@ -232,20 +220,18 @@ describe('AuthPage', () => {
       verifiedByDid: 'did:plc:owner',
       status: 'approved',
       verifiedAt: '2026-01-01',
-      method: 'oauth',
+      method: 'oauth', boardingUrl: 'https://app.example/callback',
     });
-    vi.mocked(consumeBoardingIntent).mockResolvedValueOnce(null);
 
     const ui = await AuthPage({
       params: Promise.resolve({ locale: 'en' }),
       searchParams: Promise.resolve({
         callback: 'https://app.example/callback',
-        atpstate: 'atpstate-xyz',
+        atpstate: 'atpstate-xyz', login_hint: 'unknown.example',
       }),
     });
     render(ui);
 
-    expect(consumeBoardingIntent).toHaveBeenCalledWith('uuid-1', 'app.example');
     expect(redirect).not.toHaveBeenCalled();
     expect(screen.getByTestId('auth-account-list')).toHaveTextContent('app.example:true:false');
   });

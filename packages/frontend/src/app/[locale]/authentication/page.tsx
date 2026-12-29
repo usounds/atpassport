@@ -8,7 +8,6 @@ import { getSessionUuid } from '@/lib/session';
 import { verifyDomain, getVerifiedDomainFromDb } from '@/lib/security';
 import { resolveDomainDisplay } from '@/lib/domain-display';
 import { buildSuccessCallbackUrl, getCallbackUrlError, getCancelCallbackUrl } from '@/lib/callback-url';
-import { consumeBoardingIntent } from '@/lib/boarding';
 import { domainSchema } from '@/lib/schemas';
 import { noIndexMetadata } from '@/lib/seo';
 
@@ -20,10 +19,10 @@ export default async function AuthPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ callback?: string; atpstate?: string; return_errors?: string; boarding?: string }>;
+  searchParams: Promise<{ callback?: string; atpstate?: string; login_hint?: string | string[]; return_errors?: string; boarding?: string }>;
 }) {
   const { locale } = await params;
-  const { callback: rawCallback, atpstate, return_errors: returnErrors, boarding: rawBoarding } = await searchParams;
+  const { callback: rawCallback, atpstate, login_hint, return_errors: returnErrors, boarding: rawBoarding } = await searchParams;
   const t = await getTranslations({ locale, namespace: 'Auth' });
 
   let callback = rawCallback ?? '';
@@ -31,7 +30,7 @@ export default async function AuthPage({
   let isLoopback = false;
   let verified = false;
   let reason: string | undefined = undefined;
-  let matchedVerifiedDomain: string | null = null;
+  let matchesRegisteredLoginOrigin = false;
   let boardingConfig: AuthBoardingConfig | null = null;
   let termsOfServiceUrl: string | undefined;
   let privacyPolicyUrl: string | undefined;
@@ -128,7 +127,13 @@ export default async function AuthPage({
         if (i === 0 || dbEntry.method !== 'file') {
           verified = true;
           reason = 'db';
-          matchedVerifiedDomain = dbEntry.domain.toLowerCase();
+          if (dbEntry.boardingUrl) {
+            try {
+              matchesRegisteredLoginOrigin = new URL(dbEntry.boardingUrl).origin === new URL(callback).origin;
+            } catch {
+              matchesRegisteredLoginOrigin = false;
+            }
+          }
           const dbDisplay = resolveDomainDisplay(dbEntry);
           termsOfServiceUrl = dbDisplay.termsOfServiceUrl ?? undefined;
           privacyPolicyUrl = dbDisplay.privacyPolicyUrl ?? undefined;
@@ -157,24 +162,12 @@ export default async function AuthPage({
     }));
   }
 
-  // 2. Consume single-use direct sign-in intent bound to this @passport session
-  //    so the user skips the second handle chooser and returns directly to the RP callback.
-  if (!boardingConfig && uuid && atpstate && atpstate.trim() !== '') {
-    let intentKey: string | null = matchedVerifiedDomain;
-    if (!intentKey && isLoopback && process.env.NODE_ENV !== 'production') {
-      try {
-        intentKey = `origin:${new URL(callback).origin}`;
-      } catch {
-        intentKey = null;
-      }
-    }
-    if (intentKey) {
-      const intent = await consumeBoardingIntent(uuid, intentKey);
-      if (intent && items.some((item) => item.did === intent.did)) {
-        const targetUrl = buildSuccessCallbackUrl(callback, intent, atpstate);
-        redirect(targetUrl);
-      }
-    }
+  // Resolve the hint only against accounts in the current session.
+  if (!boardingConfig && uuid && typeof atpstate === 'string' && atpstate.trim()
+    && typeof login_hint === 'string' && login_hint
+    && (matchesRegisteredLoginOrigin || (isLoopback && process.env.NODE_ENV !== 'production'))) {
+    const account = items.find(item => item.handle === login_hint);
+    if (account) redirect(buildSuccessCallbackUrl(callback, account, atpstate));
   }
 
   // 3. If not verified in DB, check against user's current handles

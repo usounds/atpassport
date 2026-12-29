@@ -3,13 +3,11 @@ import { POST } from "../route";
 import { getSessionUuid } from "@/lib/session";
 import { getAssociations } from "@/lib/models";
 import { getVerifiedDomainFromDb } from "@/lib/security";
-import { createBoardingIntent } from "@/lib/boarding";
 import { resetRateLimit } from "@/lib/rate-limit";
 
 vi.mock("@/lib/session", () => ({ getSessionUuid: vi.fn() }));
 vi.mock("@/lib/models", () => ({ getAssociations: vi.fn() }));
 vi.mock("@/lib/security", () => ({ getVerifiedDomainFromDb: vi.fn() }));
-vi.mock("@/lib/boarding", () => ({ createBoardingIntent: vi.fn() }));
 
 describe("POST /api/boarding/start", () => {
   beforeEach(() => {
@@ -67,7 +65,7 @@ describe("POST /api/boarding/start", () => {
     expect((await POST(makeReq({ domain: "app.example", did: "did:plc:alice" }))).status).toBe(400);
   });
 
-  it("stores a session-bound boarding intent and appends ?atpstart=1 to redirectUrl", async () => {
+  it("appends issuer and login hint to redirectUrl", async () => {
     vi.mocked(getSessionUuid).mockResolvedValueOnce("sess-1");
     vi.mocked(getAssociations).mockResolvedValueOnce([
       { uuid: "sess-1", did: "did:plc:alice", handle: "alice.bsky.social", pdsUrl: "https://bsky.social", createdAt: "now" },
@@ -80,43 +78,14 @@ describe("POST /api/boarding/start", () => {
       method: "oauth",
       boardingUrl: "https://app.example/callback?from=dir",
     });
-    vi.mocked(createBoardingIntent).mockResolvedValueOnce({ expiresAt: 123456 });
 
     const res = await POST(makeReq({ domain: "app.example", did: "did:plc:alice" }));
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toContain("no-store");
     await expect(res.json()).resolves.toEqual({
-      redirectUrl: "https://app.example/callback?from=dir&atpstart=1",
+      redirectUrl: "https://app.example/callback?from=dir&iss=https%3A%2F%2Fatpassport.net&login_hint=alice.bsky.social",
     });
-    expect(createBoardingIntent).toHaveBeenCalledWith({
-      sessionUuid: "sess-1",
-      targetKey: "app.example",
-      did: "did:plc:alice",
-      handle: "alice.bsky.social",
-      pdsUrl: "https://bsky.social",
-    });
-  });
 
-  it("does not duplicate atpstart when boardingUrl already contains it", async () => {
-    vi.mocked(getSessionUuid).mockResolvedValueOnce("sess-1");
-    vi.mocked(getAssociations).mockResolvedValueOnce([
-      { uuid: "sess-1", did: "did:plc:alice", handle: "alice.bsky.social", pdsUrl: "https://bsky.social", createdAt: "now" },
-    ]);
-    vi.mocked(getVerifiedDomainFromDb).mockResolvedValueOnce({
-      domain: "app.example",
-      verifiedByDid: "did:plc:owner",
-      status: "approved",
-      verifiedAt: "now",
-      method: "oauth",
-      boardingUrl: "https://app.example/callback?atpstart=1&from=dir",
-    });
-    vi.mocked(createBoardingIntent).mockResolvedValueOnce({ expiresAt: 123456 });
-
-    const res = await POST(makeReq({ domain: "app.example", did: "did:plc:alice" }));
-    expect(res.status).toBe(200);
-    await expect(res.json()).resolves.toEqual({
-      redirectUrl: "https://app.example/callback?atpstart=1&from=dir",
-    });
   });
 
   it("rejects subdomain boardingUrl for file-verified domains", async () => {

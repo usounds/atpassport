@@ -180,7 +180,7 @@
     "callback_error_message": "Please try logging in again.",
     "remove_param": "Remove parameter",
     "v11_button_label": "v1.1.0 drop-in button",
-    "boarding_demo_note": "When opened with ?atpstart=1, this page redirects from the callback handler to start direct sign-in.",
+    "boarding_demo_note": "When opened with iss / login_hint, this page redirects from the callback handler to start direct sign-in.",
     "source_label": "source"
   },
   "Developers": {
@@ -302,7 +302,7 @@
     "boarding_configure": "Configure",
     "boarding_enabled_badge": "Direct sign-in",
     "boarding_url_label": "Sign-in URL",
-    "boarding_url_description": "Enter your existing callback URL or sign-in initiation URL. ?atpstart=1 is appended automatically when launching.",
+    "boarding_url_description": "Enter your existing callback URL or sign-in initiation URL. iss / login_hint is appended automatically when launching.",
     "boarding_url_required": "Enter a sign-in initiation URL.",
     "boarding_disable": "Disable direct sign-in",
     "boarding_mode_label": "Delivery method",

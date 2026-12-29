@@ -7,7 +7,7 @@ import { test, expect } from './coverage';
  */
 test.describe('Compatibility with @atpassport/client 0.2.x', () => {
   test('a legacy client gets the same success callback parameters', async ({ page }) => {
-    const callback = encodeURIComponent('http://localhost:3001/ja/example?returnTo=%2Fhome');
+    const callback = encodeURIComponent('http://localhost:3111/ja/example?returnTo=%2Fhome');
     await page.goto(`/ja/add?handle=test.bsky.social&callback=${callback}&atpstate=atpstate-legacy`);
 
     await page.getByRole('checkbox', { name: /利用規約およびプライバシーポリシーに同意します/ }).check();

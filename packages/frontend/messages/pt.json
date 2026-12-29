@@ -180,7 +180,7 @@
     "callback_error_message": "Tente entrar novamente.",
     "remove_param": "Remover parâmetro",
     "v11_button_label": "Botão pronto v1.1.0",
-    "boarding_demo_note": "Ao abrir com ?atpstart=1, o handler de callback inicia automaticamente o login direto.",
+    "boarding_demo_note": "Ao abrir com iss / login_hint, o handler de callback inicia automaticamente o login direto.",
     "source_label": "source"
   },
   "Developers": {
@@ -302,7 +302,7 @@
     "boarding_configure": "Configurar",
     "boarding_enabled_badge": "Login direto",
     "boarding_url_label": "URL de login",
-    "boarding_url_description": "Informe sua URL de callback existente ou URL de início de login. ?atpstart=1 é adicionado automaticamente ao iniciar.",
+    "boarding_url_description": "Informe sua URL de callback existente ou URL de início de login. iss / login_hint é adicionado automaticamente ao iniciar.",
     "boarding_url_required": "Informe uma URL de início de login.",
     "boarding_disable": "Desativar login direto",
     "boarding_mode_label": "Método de entrega",

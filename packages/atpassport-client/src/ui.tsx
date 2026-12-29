@@ -93,7 +93,7 @@ const BUTTON_BASE_STYLE: CSSProperties = {
 
 const BUTTON_VARIANT_STYLES: Record<"filled" | "outline", CSSProperties> = {
   filled: {
-    backgroundColor: "#228be6",
+    backgroundColor: "#1864ab",
     color: "#ffffff",
     border: "1px solid transparent",
   },
