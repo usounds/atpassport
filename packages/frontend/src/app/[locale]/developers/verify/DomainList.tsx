@@ -35,7 +35,7 @@ import { useTranslations } from 'next-intl';
 import { CustomBadge } from '@/components/CustomBadge';
 import { NetAtpassportVerifyList } from '@/lexicons/index';
 import { categoryPathLabel, getCategorySlugs, normalizeCategorySlugs } from '@/lib/atstore-category-types';
-import { MAX_APP_NAME_LENGTH, MAX_DESCRIPTION_LENGTH } from '@/lib/oauth-client-metadata-fetch';
+import { MAX_APP_NAME_LENGTH, MAX_DESCRIPTION_LENGTH } from '@/lib/domain-metadata-limits';
 
 export interface DomainSettingsPatch {
   appInfoSources?: AppInfoSource[];

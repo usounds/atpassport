@@ -2,13 +2,23 @@ import { hasReservedBoardingParam } from './boarding-url';
 import { z } from "zod";
 import { fetchPinnedJson } from "./verification-fetch";
 
-export const DOMAIN_CATEGORIES = ["social", "blog", "media", "tools", "other"] as const;
-export type DomainCategory = (typeof DOMAIN_CATEGORIES)[number];
+import {
+  DOMAIN_CATEGORIES,
+  MAX_APP_NAME_LENGTH,
+  MAX_DESCRIPTION_LENGTH,
+  MAX_FULL_DESCRIPTION_LENGTH,
+  MAX_VERIFIED_URL_LENGTH,
+  type DomainCategory,
+} from "./domain-metadata-limits";
 
-export const MAX_APP_NAME_LENGTH = 60;
-export const MAX_DESCRIPTION_LENGTH = 600;
-export const MAX_FULL_DESCRIPTION_LENGTH = 600;
-export const MAX_VERIFIED_URL_LENGTH = 2048;
+export {
+  DOMAIN_CATEGORIES,
+  MAX_APP_NAME_LENGTH,
+  MAX_DESCRIPTION_LENGTH,
+  MAX_FULL_DESCRIPTION_LENGTH,
+  MAX_VERIFIED_URL_LENGTH,
+  type DomainCategory,
+};
 
 export function normalizeAtStoreIconUrl(raw?: string | null): string | null {
   if (!raw) return null;
