@@ -688,5 +688,169 @@ describe('AuthAccountList', () => {
         vi.useRealTimers();
       }
     });
+
+    it('resets the countdown to a full 2000ms after hiding and returning to the tab', () => {
+      vi.useFakeTimers();
+      const originalDescriptor = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+      let visibility: DocumentVisibilityState = 'visible';
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => visibility,
+      });
+      try {
+        render(
+          <AuthAccountList
+            initialItems={[mockItems[0]]}
+            domain="example.com"
+            callback="https://example.com/cb"
+            atpstate="state-1"
+            isVerified={true}
+            isLoopback={false}
+            expressLogin={true}
+          />,
+        );
+
+        act(() => {
+          vi.advanceTimersByTime(1500);
+          visibility = 'hidden';
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+        expect(screen.getByText('Auto-redirect paused')).toBeInTheDocument();
+
+        act(() => {
+          vi.advanceTimersByTime(5000);
+        });
+        expect(screen.queryByText('DEPARTURE')).not.toBeInTheDocument();
+        expect(window.location.replace).not.toHaveBeenCalled();
+
+        act(() => {
+          visibility = 'visible';
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+        expect(screen.queryByText('Auto-redirect paused')).not.toBeInTheDocument();
+
+        act(() => {
+          vi.advanceTimersByTime(1999);
+        });
+        expect(screen.queryByText('DEPARTURE')).not.toBeInTheDocument();
+        expect(window.location.replace).not.toHaveBeenCalled();
+
+        act(() => {
+          vi.advanceTimersByTime(1);
+        });
+        expect(screen.getByText('DEPARTURE')).toBeVisible();
+      } finally {
+        if (originalDescriptor) {
+          Object.defineProperty(document, 'visibilityState', originalDescriptor);
+        } else {
+          delete (document as { visibilityState?: DocumentVisibilityState }).visibilityState;
+        }
+        vi.useRealTimers();
+      }
+    });
+
+    it('pauses on window blur and requires a full 2000ms after window focus', () => {
+      vi.useFakeTimers();
+      try {
+        render(
+          <AuthAccountList
+            initialItems={[mockItems[0]]}
+            domain="example.com"
+            callback="https://example.com/cb"
+            atpstate="state-1"
+            isVerified={true}
+            isLoopback={false}
+            expressLogin={true}
+          />,
+        );
+
+        act(() => {
+          vi.advanceTimersByTime(1500);
+          window.dispatchEvent(new Event('blur'));
+        });
+        expect(screen.getByText('Auto-redirect paused')).toBeInTheDocument();
+
+        act(() => {
+          vi.advanceTimersByTime(5000);
+        });
+        expect(screen.queryByText('DEPARTURE')).not.toBeInTheDocument();
+
+        act(() => {
+          window.dispatchEvent(new Event('focus'));
+        });
+        expect(screen.queryByText('Auto-redirect paused')).not.toBeInTheDocument();
+
+        act(() => {
+          vi.advanceTimersByTime(1999);
+        });
+        expect(screen.queryByText('DEPARTURE')).not.toBeInTheDocument();
+
+        act(() => {
+          vi.advanceTimersByTime(1);
+        });
+        expect(screen.getByText('DEPARTURE')).toBeVisible();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('resets on outside pointerdown and pauses while an external element has focus', () => {
+      vi.useFakeTimers();
+      const headerButton = document.createElement('button');
+      document.body.appendChild(headerButton);
+      try {
+        render(
+          <AuthAccountList
+            initialItems={[mockItems[0]]}
+            domain="example.com"
+            callback="https://example.com/cb"
+            atpstate="state-1"
+            isVerified={true}
+            isLoopback={false}
+            expressLogin={true}
+          />,
+        );
+
+        act(() => {
+          vi.advanceTimersByTime(1500);
+          document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        });
+
+        act(() => {
+          vi.advanceTimersByTime(1500);
+        });
+        expect(screen.queryByText('DEPARTURE')).not.toBeInTheDocument();
+
+        // Focusing an external button (e.g. Header menu/drawer) pauses countdown
+        act(() => {
+          headerButton.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        });
+        expect(screen.getByText('Auto-redirect paused')).toBeInTheDocument();
+
+        act(() => {
+          vi.advanceTimersByTime(5000);
+        });
+        expect(screen.queryByText('DEPARTURE')).not.toBeInTheDocument();
+
+        // Moving focus out resumes with a full 2000ms
+        act(() => {
+          headerButton.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+        });
+        expect(screen.queryByText('Auto-redirect paused')).not.toBeInTheDocument();
+
+        act(() => {
+          vi.advanceTimersByTime(1999);
+        });
+        expect(screen.queryByText('DEPARTURE')).not.toBeInTheDocument();
+
+        act(() => {
+          vi.advanceTimersByTime(1);
+        });
+        expect(screen.getByText('DEPARTURE')).toBeVisible();
+      } finally {
+        headerButton.remove();
+        vi.useRealTimers();
+      }
+    });
   });
 });

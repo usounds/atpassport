@@ -13,6 +13,7 @@ export function PassportCard({ name, handle, pds, portrait, departure, pendingDe
   pendingDeparture?: {
     durationMs: number;
     paused?: boolean;
+    resetKey?: number;
     domain?: string;
     destinationText?: string;
     statusText?: string;
@@ -82,6 +83,7 @@ export function PassportCard({ name, handle, pds, portrait, departure, pendingDe
               <svg viewBox="0 0 60 60" width={60} height={60} className={classes.pendingRingSvg}>
                 <circle cx="30" cy="30" r="24" className={classes.pendingRingTrack} />
                 <circle
+                  key={pendingDeparture.resetKey}
                   cx="30"
                   cy="30"
                   r="24"

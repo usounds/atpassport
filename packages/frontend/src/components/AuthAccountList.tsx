@@ -110,10 +110,19 @@ export function AuthAccountList({
 
   const expressDelayMs = getExpressDelayMs(expressDelay);
   const [autoCancelled, setAutoCancelled] = useState(false);
-  const [paused, setPaused] = useState(false);
+  const [buttonPaused, setButtonPaused] = useState(false);
+  const [pageHidden, setPageHidden] = useState(
+    () => typeof document !== 'undefined' && document.visibilityState === 'hidden',
+  );
+  const [windowBlurred, setWindowBlurred] = useState(false);
+  const [externalFocusPaused, setExternalFocusPaused] = useState(false);
+  const [countdownGeneration, setCountdownGeneration] = useState(0);
   const [expressStamped, setExpressStamped] = useState(false);
   const remainingMsRef = useRef(expressDelayMs);
+  const shouldResetOnCleanupRef = useRef(false);
+  const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
   const boardingAbortRef = useRef<(() => void) | null>(null);
+  const effectivePaused = buttonPaused || pageHidden || windowBlurred || externalFocusPaused;
 
   useEffect(() => {
     return () => {
@@ -142,8 +151,16 @@ export function AuthAccountList({
   const [selectedItem, setSelectedItem] = useState<AssociationWithProfile | null>(autoItem);
   const [isAutoSelected, setIsAutoSelected] = useState(shouldAutoSelect);
 
+  const resetCountdown = useCallback(() => {
+    shouldResetOnCleanupRef.current = true;
+    remainingMsRef.current = expressDelayMs;
+    setCountdownGeneration((g) => g + 1);
+  }, [expressDelayMs]);
+
   const handleCancelAutoSelect = useCallback(() => {
-    setPaused(false);
+    shouldResetOnCleanupRef.current = false;
+    setButtonPaused(false);
+    setExternalFocusPaused(false);
     setExpressStamped(false);
     remainingMsRef.current = expressDelayMs;
     setAutoCancelled(true);
@@ -213,30 +230,114 @@ export function AuthAccountList({
 
   useEffect(() => {
     if (!shouldAutoSelect || expressStamped || !autoDid || !autoHandle || !autoPdsUrl) return;
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        setPageHidden(true);
+        resetCountdown();
+      } else {
+        setPageHidden(false);
+        resetCountdown();
+      }
+    };
+
+    const handleWindowBlur = () => {
+      setWindowBlurred(true);
+      resetCountdown();
+    };
+
+    const handleWindowFocus = () => {
+      setWindowBlurred(false);
+      resetCountdown();
+    };
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && !cancelButtonRef.current?.contains(target)) {
+        resetCountdown();
+        if (
+          target instanceof Element &&
+          !target.closest('header, [role="menu"], [role="dialog"], [role="listbox"], a, button')
+        ) {
+          setExternalFocusPaused(false);
+        }
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (target instanceof Node && !cancelButtonRef.current?.contains(target)) {
+        resetCountdown();
+      }
+    };
+
+    const handleFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      if (target instanceof Element && !cancelButtonRef.current?.contains(target)) {
+        setExternalFocusPaused(true);
+        resetCountdown();
+      }
+    };
+
+    const handleFocusOut = (event: FocusEvent) => {
+      const next = event.relatedTarget;
+      if (!next || (next instanceof Node && cancelButtonRef.current?.contains(next))) {
+        setExternalFocusPaused(false);
+        resetCountdown();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('blur', handleWindowBlur);
+    window.addEventListener('focus', handleWindowFocus);
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('focusin', handleFocusIn);
+    document.addEventListener('focusout', handleFocusOut);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('blur', handleWindowBlur);
+      window.removeEventListener('focus', handleWindowFocus);
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('focusin', handleFocusIn);
+      document.removeEventListener('focusout', handleFocusOut);
+    };
+  }, [shouldAutoSelect, expressStamped, autoDid, autoHandle, autoPdsUrl, resetCountdown]);
+
+  useEffect(() => {
+    if (!shouldAutoSelect || expressStamped || !autoDid || !autoHandle || !autoPdsUrl) return;
     if (isBackForwardNavigation()) {
       const id = window.setTimeout(handleCancelAutoSelect, 0);
       return () => window.clearTimeout(id);
     }
 
-    if (paused) {
+    if (effectivePaused) {
       topLoaderRef.current.done?.();
       return;
     }
 
+    shouldResetOnCleanupRef.current = false;
     topLoaderRef.current.start();
     const startedAt = Date.now();
     const delayMs = remainingMsRef.current;
     const timer = window.setTimeout(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       setDepartureDate(formatDepartureDate());
       setExpressStamped(true);
     }, delayMs);
 
     return () => {
       window.clearTimeout(timer);
-      const elapsed = Date.now() - startedAt;
-      remainingMsRef.current = Math.max(500, delayMs - elapsed);
+      if (shouldResetOnCleanupRef.current) {
+        remainingMsRef.current = expressDelayMs;
+      } else {
+        const elapsed = Date.now() - startedAt;
+        remainingMsRef.current = Math.max(500, delayMs - elapsed);
+      }
     };
-  }, [shouldAutoSelect, expressStamped, autoDid, autoHandle, autoPdsUrl, paused, handleCancelAutoSelect]);
+  }, [shouldAutoSelect, expressStamped, autoDid, autoHandle, autoPdsUrl, effectivePaused, countdownGeneration, expressDelayMs, handleCancelAutoSelect]);
 
   useEffect(() => {
     if (!shouldAutoSelect || !expressStamped || !autoDid || !autoHandle || !autoPdsUrl) return;
@@ -344,10 +445,11 @@ export function AuthAccountList({
                 ? undefined
                 : {
                     durationMs: expressDelayMs,
-                    paused,
+                    paused: effectivePaused,
+                    resetKey: countdownGeneration,
                     domain,
                     destinationText: t('express_destination', { domain }),
-                    statusText: paused ? t('express_paused') : t('express_auto_departing'),
+                    statusText: effectivePaused ? t('express_paused') : t('express_auto_departing'),
                   }
             }
             portrait={<Avatar src={activeSelectedItem.profile?.avatar} className={visual.photo} radius="md" />}
@@ -361,16 +463,17 @@ export function AuthAccountList({
                       {routeNode(true)}
                       <div className={styles.expressCancelBox}>
                         <Button
+                          ref={cancelButtonRef}
                           variant="default"
                           radius="xl"
                           size="sm"
                           className={styles.expressCancelButton}
-                          data-paused={paused || undefined}
+                          data-paused={effectivePaused || undefined}
                           leftSection={<IconArrowLeft size={15} aria-hidden />}
-                          onMouseEnter={() => setPaused(true)}
-                          onMouseLeave={() => setPaused(false)}
-                          onFocus={() => setPaused(true)}
-                          onBlur={() => setPaused(false)}
+                          onMouseEnter={() => setButtonPaused(true)}
+                          onMouseLeave={() => setButtonPaused(false)}
+                          onFocus={() => setButtonPaused(true)}
+                          onBlur={() => setButtonPaused(false)}
                           onClick={handleCancelAutoSelect}
                         >
                           {t('choose_manually')}

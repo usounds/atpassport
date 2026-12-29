@@ -68,6 +68,7 @@ describe('at-store category & verification cache', () => {
         uri: null, name: 'Skyblur', description: 'Spoiler protection',
         fullDescription: 'Full description', externalUrl: 'https://skyblur.uk/',
         categorySlugs: ['apps/bluesky/moderation'], oauthClientId: null,
+        iconUrl: null, localized: null,
         publishedByDeveloper: true,
       } },
     });

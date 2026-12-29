@@ -193,6 +193,7 @@ export default async function AuthPage({
     <div className="lp-hero">
       <Container size={568} className={styles.container}>
         <AuthAccountList
+          key={`${domain}|${callback}|${atpstate ?? ''}|${boardingConfig?.domain ?? ''}`}
           initialItems={items}
           callback={callback}
           atpstate={atpstate}

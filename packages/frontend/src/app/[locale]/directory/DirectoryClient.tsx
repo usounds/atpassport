@@ -328,6 +328,7 @@ export default function DirectoryClient({
                     <Button
                       component={Link}
                       href={`/${locale}/authentication?boarding=${encodeURIComponent(domain.domain)}`}
+                      prefetch={false}
                       size="xs"
                       radius="md"
                       leftSection={<AtPassportIcon size={15} />}
