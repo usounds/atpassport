@@ -151,6 +151,26 @@ RPのOriginがclient IDになります。事前に@passportのドメイン確認
 
 実際の挙動を確認できる[サンプルアプリケーション](/example)を用意しています。カスタムパラメータの受け渡し、キャンセル、コールバックの挙動をテストできます。
 
+### v1.1.0: 高レベル SDK と搭乗ゲート
+
+`@atpassport/client` v1.1.0 では、FedCM・通常リダイレクト・`/directory` からの 1 クリック搭乗ゲートを数行で扱える高レベル API を追加しました。
+
+- **`passport.start(options?)`**: FedCM 有効時はネイティブ選択を優先し（キャンセル時は `null`）、非対応・エラー時は `fallbackUrl`（同一オリジンのみ許可）または `generateAuthUrl()` + `setAtpstateCookie()` で自動リダイレクトします。
+- **`passport.resolveCallback(options?)`**: 搭乗ゲート経由（`?atpboarding=1`: `window.opener` との `postMessage` + `credentials: 'omit'` の `POST /api/boarding/redeem`）と通常リダイレクト帰りの両方を自動判別します。
+- **`passport.createLoginRedirect(customParams?)`**: `Location` と `HttpOnly` の `Set-Cookie` を含む `302` `Response` を生成します。
+- **`passport.handleCallbackRequest(req)`**: `GET`（通常帰り）と `POST`（サーバー向け搭乗ゲート）を 1 つのハンドラで処理します。
+- **`<AtPassportButton />`**（`@atpassport/client/ui`）: 外部 CSS 不要のドロップイン React ボタンです（`.` と `./core` は React 非依存のままです）。
+
+`resolveCallback()` と `handleCallbackRequest()` の戻り値は `AtPassportResolvedResult<R>`（`source: 'callback' | 'boarding'` のタグ付きユニオン）です。`pdsUrl` や `requiredParams` を参照するときは `result.source === 'callback'` で絞り込むか、`result.customParams.returnTo ?? '/'` のように既定値を指定してください。
+
+### Rich Directory・OAuth `client_id` 同期・`at-store` 連携
+
+開発者ポータルのドメイン設定モーダルから、以下の任意項目を設定できます。
+
+- **`at-store` から自動読み込み**: `atstore.fyi` の公式 XRPC API（スクレイピング不使用）から説明文・カテゴリ・`oauthClientId` 候補を下書き読み込みします。
+- **OAuth `client_id` URL**: IP ピニング付きで OAuth client metadata JSON を取得し、`client_name` / `client_uri` / `policy_uri` / `tos_uri` を読み取り専用で同期します（`logo_uri` は無視します）。
+- **搭乗ゲート URL / 方式**: 既存の `@passport` コールバック URL をそのまま兼用できます。既定の `postmessage`（SPA / SSR 共通）と、厳格な COOP が必要なサーバー向けの `post` を選べます。
+
 ## 2. 拡張機能による入力アシスト
 
 Webアプリケーションのログインフォームなどで、ハンドル入力フィールド（`<input>`）に以下の属性を設定することを推奨します。

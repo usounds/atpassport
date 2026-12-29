@@ -73,7 +73,7 @@ describe('DomainList', () => {
       fireEvent.click(screen.getByLabelText('settings · alice.bsky.social'));
     });
     fireEvent.click(await screen.findByText('make_private'));
-    expect(onUpdateSettings).toHaveBeenCalledWith('alice.bsky.social', false);
+    expect(onUpdateSettings).toHaveBeenCalledWith('alice.bsky.social', { isPublic: false });
 
     // Open FedCM settings modal, save failing (stays open), then succeeding (closes)
     await act(async () => {

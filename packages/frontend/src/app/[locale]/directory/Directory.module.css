@@ -14,6 +14,30 @@
   border-radius: 16px;
 }
 
+.handleBar {
+  max-width: 340px;
+}
+
+.toolbar {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.searchInput {
+  flex: 1 1 260px;
+}
+
+.categorySelect {
+  flex: 0 0 180px;
+}
+
+@media (max-width: 40em) {
+  .categorySelect {
+    flex: 1 1 100%;
+  }
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -43,6 +67,23 @@
   border-color: light-dark(#97722c, var(--passport-gold));
 }
 
+.cardTitle {
+  line-height: 1.25;
+}
+
+.domainText {
+  overflow-wrap: anywhere;
+}
+
+.description {
+  color: light-dark(#3b4f6e, #cbd5e1);
+  line-height: 1.5;
+}
+
+.actions {
+  margin-top: auto;
+}
+
 .seal {
   flex: none;
   display: grid;
@@ -55,7 +96,6 @@
 }
 
 .owner {
-  margin-top: auto;
   border-top: 1px dashed light-dark(#ced5df, #5d6879);
   padding-top: 12px;
 }

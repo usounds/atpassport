@@ -1,16 +1,17 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Container, Title, Text, Stack, TextInput, ActionIcon, Group, Button, Paper, Divider, Table, Box, Tabs } from '@mantine/core';
 import { IconPlus, IconTrash, IconUserCircle, IconUserPlus, IconSettings, IconRefresh, IconAlertTriangle } from '@tabler/icons-react';
 import { useTranslations } from 'next-intl';
 import { useRouter, usePathname } from 'next/navigation';
-import { AtPassport, requestHandleAssist, setAtpstateCookie } from '@atpassport/client/core';
-import { AtPassportIcon, AtPassportUI } from '@atpassport/client/ui';
+import { AtPassport, AtPassportError, requestHandleAssist, setAtpstateCookie } from '@atpassport/client/core';
+import { AtPassportButton, AtPassportIcon, AtPassportUI } from '@atpassport/client/ui';
 import { CustomBadge } from '@/components/CustomBadge';
 import { atpstateCookieOptions } from '@/lib/atpstate-cookie';
 
 interface AuthResult {
+  source?: 'callback' | 'boarding';
   username: string | null;
   did: string | null;
   pdsUrl: string | null;
@@ -58,6 +59,53 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
   const [assistedHandle, setAssistedHandle] = useState('');
   const assistedHandleRef = useRef<HTMLInputElement>(null);
   const [result, setResult] = useState<AuthResult | null>(initialResult || null);
+  const [callbackError, setCallbackError] = useState<string | null>(initialError);
+
+  const demoPassport = useMemo(() => {
+    if (typeof window === 'undefined') return null;
+    return new AtPassport({
+      callbackUrl: window.location.origin + pathname,
+      baseUrl: window.location.origin,
+      lang: locale as SupportedLang,
+      fedcm: true,
+      cookie: atpstateCookieOptions(window.location.protocol),
+    });
+  }, [locale, pathname]);
+
+  useEffect(() => {
+    if (result || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('atpboarding') !== '1') return;
+    if (!demoPassport) return;
+
+    let cancelled = false;
+    void demoPassport
+      .resolveCallback()
+      .then((resolved) => {
+        if (cancelled) return;
+        setCallbackError(null);
+        setResult({
+          source: resolved.source,
+          username: resolved.username,
+          did: resolved.did,
+          pdsUrl: resolved.pdsUrl,
+          atpstate: resolved.atpstate,
+          customParams: resolved.customParams as Record<string, string>,
+        });
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        if (error instanceof AtPassportError) {
+          setCallbackError(error.code);
+        } else {
+          setCallbackError('invalid_ticket');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [demoPassport, result]);
 
   const addParam = () => setCustomParams([...customParams, { key: '', value: '' }]);
   const removeParam = (index: number) => setCustomParams(customParams.filter((_, i) => i !== index));
@@ -127,6 +175,7 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
 
   const handleReset = () => {
     setResult(null);
+    setCallbackError(null);
     router.replace(pathname);
   };
 
@@ -198,18 +247,18 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
           </Box>
         </header>
 
-        {!result && initialError && (
+        {!result && callbackError && (
           <Alert
             data-testid="example-callback-error"
             variant="light"
-            color={initialError === 'access_denied' ? 'gray' : 'red'}
+            color={callbackError === 'access_denied' ? 'gray' : 'red'}
             icon={<IconAlertTriangle size={18} />}
-            title={initialError === 'access_denied' ? t('cancelled_title') : t('callback_error_title')}
+            title={callbackError === 'access_denied' ? t('cancelled_title') : t('callback_error_title')}
           >
             <Text size="sm">
-              {initialError === 'access_denied' ? t('cancelled_message') : t('callback_error_message')}
+              {callbackError === 'access_denied' ? t('cancelled_message') : t('callback_error_message')}
             </Text>
-            <Text size="xs" c="dimmed" ff="monospace" mt={4}>code: {initialError}</Text>
+            <Text size="xs" c="dimmed" ff="monospace" mt={4}>code: {callbackError}</Text>
           </Alert>
         )}
 
@@ -271,6 +320,24 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
                     >
                       {uiTexts.title}
                     </Button>
+
+                    {demoPassport && (
+                      <>
+                        <Divider label={t('v11_button_label')} labelPosition="center" />
+                        <AtPassportButton
+                          passport={demoPassport}
+                          customParams={getParamsObj()}
+                          onSelect={(picked) => setAssistedHandle(picked.username)}
+                          onError={(err) => {
+                            if (err instanceof AtPassportError) {
+                              setCallbackError(err.code);
+                            }
+                          }}
+                          style={{ width: '100%' }}
+                        />
+                        <Text size="xs" c="dimmed">{t('boarding_demo_note')}</Text>
+                      </>
+                    )}
                   </Stack>
 
                   <Divider variant="dashed" />
@@ -328,6 +395,12 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
               <Box>
                 <Table verticalSpacing="sm">
                   <Table.Tbody>
+                    <Table.Tr>
+                      <Table.Td fw={600} w={140}>{t('source_label')}</Table.Td>
+                      <Table.Td>
+                        <Text span ff="monospace" size="sm">{result.source ?? 'callback'}</Text>
+                      </Table.Td>
+                    </Table.Tr>
                     <Table.Tr>
                       <Table.Td fw={600} w={140}>username</Table.Td>
                       <Table.Td><Text span ff="monospace" size="sm">{result.username}</Text></Table.Td>

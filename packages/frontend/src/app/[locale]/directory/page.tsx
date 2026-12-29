@@ -1,9 +1,13 @@
 import { Text, Title } from '@mantine/core';
 import { getTranslations } from 'next-intl/server';
 import { getPublicVerifiedDomains } from '@/lib/security';
+import { getSessionUuid } from '@/lib/session';
+import { getAssociations } from '@/lib/models';
 import { createPageMetadata } from '@/lib/seo';
 import styles from './Directory.module.css';
 import DirectoryClient from './DirectoryClient';
+
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({
   params,
@@ -29,6 +33,9 @@ export default async function DirectoryPage({
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'Directory' });
   const domains = await getPublicVerifiedDomains();
+  const uuid = await getSessionUuid();
+  const associations = uuid ? await getAssociations(uuid) : [];
+  const initialHandles = associations.map((a) => ({ did: a.did, handle: a.handle }));
 
   return (
     <div className="lp-hero">
@@ -37,10 +44,11 @@ export default async function DirectoryPage({
           <Title order={1} size="h2" className="lp-display">{t('title')}</Title>
           <Text size="sm" mt={6}>{t('description')}</Text>
         </header>
-        <DirectoryClient initialDomains={domains} translations={{
-          no_domains: t('no_domains'),
-          verified_by: t('verified_by'),
-        }} />
+        <DirectoryClient
+          locale={locale}
+          initialDomains={domains}
+          initialHandles={initialHandles}
+        />
       </div>
     </div>
   );

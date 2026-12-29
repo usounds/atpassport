@@ -1,46 +1,186 @@
 import styles from './Portal.module.css';
 import { useState } from 'react';
-import { Table, ActionIcon, Group, Text, Menu, Stack, Center, Loader, Box, LoadingOverlay, Modal, TextInput, Button } from '@mantine/core';
-import { IconDotsVertical, IconTrash, IconWorld, IconShieldCheck, IconFileCheck, IconEye, IconEyeOff, IconSettings } from '@tabler/icons-react';
+import {
+  Table,
+  ActionIcon,
+  Group,
+  Text,
+  Menu,
+  Stack,
+  Center,
+  Loader,
+  Box,
+  LoadingOverlay,
+  Modal,
+  TextInput,
+  Textarea,
+  Select,
+  Button,
+  Divider,
+  Paper,
+} from '@mantine/core';
+import { notifications } from '@mantine/notifications';
+import {
+  IconDotsVertical,
+  IconTrash,
+  IconWorld,
+  IconShieldCheck,
+  IconFileCheck,
+  IconEye,
+  IconEyeOff,
+  IconSettings,
+  IconRefresh,
+  IconDownload,
+} from '@tabler/icons-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { CustomBadge } from '@/components/CustomBadge';
 import { NetAtpassportVerifyList } from '@/lexicons/index';
 
+export interface DomainSettingsPatch {
+  isPublic: boolean;
+  privacyPolicyUrl?: string | null;
+  termsOfServiceUrl?: string | null;
+  oauthClientId?: string | null;
+  description?: string | null;
+  category?: string | null;
+  boardingUrl?: string | null;
+  boardingMode?: string | null;
+  syncMetadata?: boolean;
+}
+
 interface DomainListProps {
   domains: NetAtpassportVerifyList.Domain[];
   onWithdraw: (domain: string) => void;
-  onUpdateSettings: (
-    domain: string,
-    isPublic: boolean,
-    privacyPolicyUrl?: string | null,
-    termsOfServiceUrl?: string | null,
-  ) => Promise<boolean>;
+  onUpdateSettings: (domain: string, patch: DomainSettingsPatch) => Promise<boolean>;
   loading?: boolean;
   listLoading?: boolean;
 }
 
+const CATEGORY_VALUES = ['social', 'blog', 'media', 'tools', 'other'] as const;
+const MAX_DESCRIPTION_LENGTH = 160;
+
 export function DomainList({ domains, onWithdraw, onUpdateSettings, loading, listLoading }: DomainListProps) {
   const locale = useLocale();
   const t = useTranslations('Developers');
+  const dirT = useTranslations('Directory');
   const [editingDomain, setEditingDomain] = useState<NetAtpassportVerifyList.Domain | null>(null);
   const [privacyPolicyUrl, setPrivacyPolicyUrl] = useState('');
   const [termsOfServiceUrl, setTermsOfServiceUrl] = useState('');
+  const [oauthClientId, setOauthClientId] = useState('');
+  const [description, setDescription] = useState('');
+  const [category, setCategory] = useState<string | null>(null);
+  const [boardingUrl, setBoardingUrl] = useState('');
+  const [boardingMode, setBoardingMode] = useState<string>('postmessage');
+  const [atstoreLoading, setAtstoreLoading] = useState(false);
 
-  const openFedCmSettings = (domain: NetAtpassportVerifyList.Domain) => {
+  const openSettingsModal = (domain: NetAtpassportVerifyList.Domain) => {
     setEditingDomain(domain);
     setPrivacyPolicyUrl(domain.privacyPolicyUrl ?? '');
     setTermsOfServiceUrl(domain.termsOfServiceUrl ?? '');
+    setOauthClientId(domain.oauthClientId ?? '');
+    setDescription(domain.description ?? '');
+    setCategory(domain.category ?? null);
+    setBoardingUrl(domain.boardingUrl ?? '');
+    setBoardingMode(domain.boardingMode ?? 'postmessage');
   };
 
-  const saveFedCmSettings = async () => {
+  const toNullableUpdate = (nextVal: string, prevVal?: string): string | null | undefined => {
+    const trimmed = nextVal.trim();
+    if (trimmed !== '') return trimmed;
+    return prevVal ? null : undefined;
+  };
+
+  const saveSettings = async (options: { syncMetadata?: boolean } = {}) => {
     if (!editingDomain) return;
-    const saved = await onUpdateSettings(
-      editingDomain.domain,
-      editingDomain.isPublic,
-      privacyPolicyUrl,
-      termsOfServiceUrl,
-    );
+    const trimmedOauthClientId = oauthClientId.trim();
+    const isOauthManaged = trimmedOauthClientId !== '';
+    const trimmedBoardingUrl = boardingUrl.trim();
+
+    const patch: DomainSettingsPatch = {
+      isPublic: editingDomain.isPublic,
+      oauthClientId: toNullableUpdate(oauthClientId, editingDomain.oauthClientId),
+      description: toNullableUpdate(description, editingDomain.description),
+      category: category ?? (editingDomain.category ? null : undefined),
+      boardingUrl: toNullableUpdate(boardingUrl, editingDomain.boardingUrl),
+      boardingMode: trimmedBoardingUrl
+        ? boardingMode
+        : editingDomain.boardingMode
+          ? null
+          : undefined,
+      ...(isOauthManaged
+        ? {}
+        : {
+            privacyPolicyUrl: toNullableUpdate(privacyPolicyUrl, editingDomain.privacyPolicyUrl),
+            termsOfServiceUrl: toNullableUpdate(termsOfServiceUrl, editingDomain.termsOfServiceUrl),
+          }),
+      ...(options.syncMetadata ? { syncMetadata: true } : {}),
+    };
+
+    const saved = await onUpdateSettings(editingDomain.domain, patch);
     if (saved) setEditingDomain(null);
+  };
+
+  const handleLoadFromAtStore = async () => {
+    if (!editingDomain) return;
+    setAtstoreLoading(true);
+    try {
+      const res = await fetch('/api/developers/atstore-lookup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ domain: editingDomain.domain }),
+      });
+
+      if (!res.ok) {
+        notifications.show({
+          title: t('error_title'),
+          message: t('atstore_lookup_failed'),
+          color: 'red',
+        });
+        return;
+      }
+
+      const payload = (await res.json()) as {
+        found?: boolean;
+        data?: {
+          description?: string | null;
+          category?: string | null;
+          clientMetadataUrl?: string | null;
+        } | null;
+      };
+
+      if (!payload.found || !payload.data) {
+        notifications.show({
+          title: t('atstore_load'),
+          message: t('atstore_not_found'),
+          color: 'gray',
+        });
+        return;
+      }
+
+      if (payload.data.clientMetadataUrl) {
+        setOauthClientId(payload.data.clientMetadataUrl);
+      }
+      if (payload.data.description) {
+        setDescription(payload.data.description.slice(0, MAX_DESCRIPTION_LENGTH));
+      }
+      if (payload.data.category && (CATEGORY_VALUES as readonly string[]).includes(payload.data.category)) {
+        setCategory(payload.data.category);
+      }
+
+      notifications.show({
+        title: t('success_title'),
+        message: t('atstore_loaded'),
+        color: 'green',
+      });
+    } catch {
+      notifications.show({
+        title: t('error_title'),
+        message: t('atstore_lookup_failed'),
+        color: 'red',
+      });
+    } finally {
+      setAtstoreLoading(false);
+    }
   };
 
   if (domains.length === 0) {
@@ -61,12 +201,14 @@ export function DomainList({ domains, onWithdraw, onUpdateSettings, loading, lis
     );
   }
 
+  const isOauthManaged = oauthClientId.trim() !== '';
+
   return (
     <Box style={{ position: 'relative' }}>
-      <LoadingOverlay 
-        visible={!!listLoading} 
-        overlayProps={{ radius: 'sm', blur: 1 }} 
-        loaderProps={{ color: 'blue', variant: 'bars', size: 'sm' }} 
+      <LoadingOverlay
+        visible={!!listLoading}
+        overlayProps={{ radius: 'sm', blur: 1 }}
+        loaderProps={{ color: 'blue', variant: 'bars', size: 'sm' }}
         zIndex={10}
       />
       <Table verticalSpacing="md" className={styles.domains}>
@@ -82,15 +224,28 @@ export function DomainList({ domains, onWithdraw, onUpdateSettings, loading, lis
           {domains.map((d) => (
             <Table.Tr key={d.domain}>
               <Table.Td>
-                <Group gap="xs">
-                  <IconWorld size={16} color="var(--passport-ink)" />
-                  <Text size="sm" fw={600}>{d.domain}</Text>
-                  {d.isPublic ? (
-                    <CustomBadge variant="dot" color="green">{t('public')}</CustomBadge>
-                  ) : (
-                     <CustomBadge variant="dot" color="gray">{t('private')}</CustomBadge>
+                <Stack gap={2}>
+                  <Group gap="xs">
+                    <IconWorld size={16} color="var(--passport-ink)" />
+                    <Text size="sm" fw={600}>{d.domain}</Text>
+                    {d.isPublic ? (
+                      <CustomBadge variant="dot" color="green">{t('public')}</CustomBadge>
+                    ) : (
+                      <CustomBadge variant="dot" color="gray">{t('private')}</CustomBadge>
+                    )}
+                    {d.category && (
+                      <CustomBadge variant="light" color="blue">
+                        {dirT(`category_${d.category}` as Parameters<typeof dirT>[0])}
+                      </CustomBadge>
+                    )}
+                    {d.boardingUrl && (
+                      <CustomBadge variant="light" color="teal">{t('boarding_enabled_badge')}</CustomBadge>
+                    )}
+                  </Group>
+                  {d.appName && (
+                    <Text size="xs" c="dimmed">{d.appName}</Text>
                   )}
-                </Group>
+                </Stack>
               </Table.Td>
               <Table.Td>
                 <Group gap={4}>
@@ -123,7 +278,7 @@ export function DomainList({ domains, onWithdraw, onUpdateSettings, loading, lis
                       <Menu.Label>{t('settings')}</Menu.Label>
                       <Menu.Item
                         leftSection={d.isPublic ? <IconEyeOff size={14} /> : <IconEye size={14} />}
-                        onClick={() => void onUpdateSettings(d.domain, !d.isPublic)}
+                        onClick={() => void onUpdateSettings(d.domain, { isPublic: !d.isPublic })}
                         disabled={loading}
                       >
                         {d.isPublic ? t('make_private') : t('make_public')}
@@ -131,14 +286,14 @@ export function DomainList({ domains, onWithdraw, onUpdateSettings, loading, lis
 
                       <Menu.Item
                         leftSection={<IconSettings size={14} />}
-                        onClick={() => openFedCmSettings(d)}
+                        onClick={() => openSettingsModal(d)}
                         disabled={loading}
                       >
                         {t('fedcm_settings')}
                       </Menu.Item>
-                      
+
                       <Menu.Divider />
-                      
+
                       <Menu.Item
                         color="red"
                         leftSection={<IconTrash size={14} />}
@@ -160,16 +315,133 @@ export function DomainList({ domains, onWithdraw, onUpdateSettings, loading, lis
         opened={editingDomain !== null}
         onClose={() => setEditingDomain(null)}
         title={t('fedcm_settings')}
+        size="lg"
         centered
       >
         <Stack gap="md">
-          <Text size="sm" c="dimmed">{t('fedcm_settings_description')}</Text>
+          <Group justify="space-between" align="center">
+            <Text size="sm" c="dimmed" style={{ flex: 1 }}>
+              {t('app_settings_description')}
+            </Text>
+            <Button
+              variant="light"
+              size="xs"
+              leftSection={<IconDownload size={14} />}
+              onClick={() => void handleLoadFromAtStore()}
+              loading={atstoreLoading}
+              disabled={loading}
+            >
+              {t('atstore_load')}
+            </Button>
+          </Group>
+
+          <Divider label={t('oauth_metadata_section')} labelPosition="left" />
+
+          <Group align="flex-end" gap="xs" wrap="nowrap">
+            <TextInput
+              style={{ flex: 1 }}
+              label={t('oauth_client_id_label')}
+              description={t('oauth_client_id_description')}
+              placeholder="https://example.com/client-metadata.json"
+              value={oauthClientId}
+              onChange={(event) => setOauthClientId(event.currentTarget.value)}
+              type="url"
+            />
+            {oauthClientId && (
+              <Button variant="subtle" color="gray" size="sm" onClick={() => setOauthClientId('')}>
+                {t('clear')}
+              </Button>
+            )}
+          </Group>
+
+          {editingDomain?.oauthClientId && (
+            <Paper withBorder p="sm" radius="md">
+              <Stack gap={4}>
+                <Group justify="space-between" align="center">
+                  <Text size="xs" fw={600}>{t('oauth_synced_preview')}</Text>
+                  <Button
+                    variant="subtle"
+                    size="xs"
+                    leftSection={<IconRefresh size={12} />}
+                    onClick={() => void saveSettings({ syncMetadata: true })}
+                    loading={loading}
+                  >
+                    {t('oauth_resync')}
+                  </Button>
+                </Group>
+                <Text size="xs" c="dimmed">client_name: {editingDomain.appName ?? '—'}</Text>
+                <Text size="xs" c="dimmed">client_uri: {editingDomain.appUrl ?? '—'}</Text>
+                <Text size="xs" c="dimmed">policy_uri: {editingDomain.privacyPolicyUrl ?? '—'}</Text>
+                <Text size="xs" c="dimmed">tos_uri: {editingDomain.termsOfServiceUrl ?? '—'}</Text>
+                {editingDomain.metadataSyncedAt && (
+                  <Text size="xs" c="dimmed">
+                    {t('oauth_synced_at')}: {new Date(editingDomain.metadataSyncedAt).toLocaleString(locale)}
+                  </Text>
+                )}
+              </Stack>
+            </Paper>
+          )}
+
+          <Divider label={t('directory_listing_section')} labelPosition="left" />
+
+          <Textarea
+            label={t('description_label')}
+            description={`${description.length} / ${MAX_DESCRIPTION_LENGTH}`}
+            placeholder={t('description_placeholder')}
+            value={description}
+            onChange={(event) => setDescription(event.currentTarget.value.slice(0, MAX_DESCRIPTION_LENGTH))}
+            maxLength={MAX_DESCRIPTION_LENGTH}
+            autosize
+            minRows={2}
+            maxRows={4}
+          />
+
+          <Select
+            label={t('category_label')}
+            placeholder={t('category_placeholder')}
+            clearable
+            value={category}
+            onChange={setCategory}
+            data={CATEGORY_VALUES.map((value) => ({
+              value,
+              label: dirT(`category_${value}` as Parameters<typeof dirT>[0]),
+            }))}
+          />
+
+          <Divider label={t('boarding_section')} labelPosition="left" />
+
+          <TextInput
+            label={t('boarding_url_label')}
+            description={t('boarding_url_description')}
+            placeholder="https://example.com/callback"
+            value={boardingUrl}
+            onChange={(event) => setBoardingUrl(event.currentTarget.value)}
+            type="url"
+          />
+
+          <Select
+            label={t('boarding_mode_label')}
+            description={t('boarding_mode_description')}
+            value={boardingMode}
+            onChange={(value) => setBoardingMode(value || 'postmessage')}
+            data={[
+              { value: 'postmessage', label: t('boarding_mode_postmessage') },
+              { value: 'post', label: t('boarding_mode_post') },
+            ]}
+          />
+
+          <Divider label={t('fedcm_settings')} labelPosition="left" />
+
+          <Text size="xs" c="dimmed">
+            {isOauthManaged ? t('policy_managed_by_oauth') : t('fedcm_settings_description')}
+          </Text>
           <TextInput
             label={t('privacy_policy_url')}
             description={t('policy_url_description')}
             placeholder="https://example.com/legal/privacy"
             value={privacyPolicyUrl}
             onChange={(event) => setPrivacyPolicyUrl(event.currentTarget.value)}
+            disabled={isOauthManaged}
             type="url"
           />
           <TextInput
@@ -178,13 +450,15 @@ export function DomainList({ domains, onWithdraw, onUpdateSettings, loading, lis
             placeholder="https://example.com/legal/terms"
             value={termsOfServiceUrl}
             onChange={(event) => setTermsOfServiceUrl(event.currentTarget.value)}
+            disabled={isOauthManaged}
             type="url"
           />
+
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setEditingDomain(null)}>
               {t('cancel')}
             </Button>
-            <Button onClick={() => void saveFedCmSettings()} loading={loading}>
+            <Button onClick={() => void saveSettings()} loading={loading}>
               {t('save')}
             </Button>
           </Group>

@@ -50,6 +50,49 @@ if (!globalForDb.memoryTables) {
 
 const memoryTables = globalForDb.memoryTables;
 
+// Seed deterministic verified domains strictly for local Playwright E2E runs.
+if (
+  process.env.E2E_TEST === "true" &&
+  process.env.NODE_ENV !== "production" &&
+  memoryTables[VERIFIED_DOMAINS_TABLE_NAME].length === 0
+) {
+  memoryTables[VERIFIED_DOMAINS_TABLE_NAME].push(
+    {
+      domain: "pm-rp.example",
+      verifiedByDid: "did:plc:e2eowner",
+      verifiedAt: "2026-12-01T00:00:00.000Z",
+      method: "oauth",
+      isPublic: "true",
+      appName: "PM Boarding App",
+      appUrl: "http://127.0.0.1:4199",
+      description: "Cross-origin postMessage RP",
+      category: "social",
+      boardingUrl: "http://127.0.0.1:4199/callback?from=dir",
+      boardingMode: "postmessage",
+    },
+    {
+      domain: "post-rp.example",
+      verifiedByDid: "did:plc:e2eowner",
+      verifiedAt: "2026-12-01T00:00:00.000Z",
+      method: "oauth",
+      isPublic: "true",
+      appName: "POST Boarding App",
+      appUrl: "http://127.0.0.1:4199",
+      description: "Cross-origin POST RP",
+      category: "tools",
+      boardingUrl: "http://127.0.0.1:4199/post-callback",
+      boardingMode: "post",
+    },
+    {
+      domain: "legacy-rp.example",
+      verifiedByDid: "did:plc:e2eowner",
+      verifiedAt: "2026-12-01T00:00:00.000Z",
+      method: "oauth",
+      isPublic: "true",
+    },
+  );
+}
+
 /**
  * DynamoDB Client Stub
  * AWS に接続できない場合にインメモリで動作をシミュレートします

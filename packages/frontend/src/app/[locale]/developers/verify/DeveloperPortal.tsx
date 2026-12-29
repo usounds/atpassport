@@ -8,7 +8,7 @@ import { useTranslations } from 'next-intl';
 import { initOAuth } from '@/lib/oauth';
 import { createAuthorizationUrl, getStoredSession, listStoredSessions, deleteStoredSession, OAuthUserAgent, Session } from '@atcute/oauth-browser-client';
 import { resolveHandle } from '@/lib/actions';
-import { DomainList } from './DomainList';
+import { DomainList, type DomainSettingsPatch } from './DomainList';
 import { VerifyDomainStepper } from './VerifyDomainStepper';
 import Link from 'next/link';
 import { notifications } from '@mantine/notifications';
@@ -571,9 +571,7 @@ export function DeveloperPortal({
 
   const handleUpdateSettings = async (
     domain: string,
-    isPublic: boolean,
-    privacyPolicyUrl?: string | null,
-    termsOfServiceUrl?: string | null,
+    patch: DomainSettingsPatch,
   ): Promise<boolean> => {
     if (!session) return false;
     setActionLoading(true);
@@ -584,9 +582,15 @@ export function DeveloperPortal({
 
       const input: NetAtpassportVerifyUpdate.Input = {
         domain,
-        isPublic,
-        privacyPolicyUrl: privacyPolicyUrl ?? undefined,
-        termsOfServiceUrl: termsOfServiceUrl ?? undefined,
+        isPublic: patch.isPublic,
+        ...(patch.privacyPolicyUrl !== undefined ? { privacyPolicyUrl: patch.privacyPolicyUrl } : {}),
+        ...(patch.termsOfServiceUrl !== undefined ? { termsOfServiceUrl: patch.termsOfServiceUrl } : {}),
+        ...(patch.oauthClientId !== undefined ? { oauthClientId: patch.oauthClientId } : {}),
+        ...(patch.description !== undefined ? { description: patch.description } : {}),
+        ...(patch.category !== undefined ? { category: patch.category } : {}),
+        ...(patch.boardingUrl !== undefined ? { boardingUrl: patch.boardingUrl } : {}),
+        ...(patch.boardingMode !== undefined ? { boardingMode: patch.boardingMode } : {}),
+        ...(patch.syncMetadata !== undefined ? { syncMetadata: patch.syncMetadata } : {}),
       };
       const res = await proxyClient.post('net.atpassport.verify.update', { input }) as { data?: NetAtpassportVerifyUpdate.Output };
       if (res?.data && !res.data.success) {
@@ -616,9 +620,24 @@ export function DeveloperPortal({
       if (errorKey?.includes('#')) {
         errorKey = errorKey.split('#')[1];
       }
-      const message = errorKey === 'invalid_policy_url'
-        ? t('invalid_policy_url')
+      const knownErrorKeys: Record<string, string> = {
+        invalid_policy_url: 'invalid_policy_url',
+        invalid_oauth_client_id: 'invalid_oauth_client_id',
+        oauth_metadata_fetch_failed: 'oauth_metadata_fetch_failed',
+        invalid_oauth_metadata: 'invalid_oauth_metadata',
+        invalid_description: 'invalid_description',
+        invalid_category: 'invalid_category',
+        invalid_boarding_url: 'invalid_boarding_url',
+        invalid_boarding_mode: 'invalid_boarding_mode',
+        conflict: 'update_conflict',
+      };
+      const translationKey = errorKey ? knownErrorKeys[errorKey] : undefined;
+      const message = translationKey
+        ? t(translationKey as Parameters<typeof t>[0])
         : t('failed_to_update_settings');
+      if (errorKey === 'conflict') {
+        await fetchData(session, { skipProfile: true });
+      }
       notifications.update({ id, title: t('error_title'), message, color: 'red', loading: false, autoClose: true, withCloseButton: true });
       return false;
     } finally {

@@ -26,12 +26,22 @@ vi.mock('@atpassport/client/core', () => ({
   AtPassport: class {
     generateAuthUrl = generateAuthUrlMock;
     generateAddUrl = generateAddUrlMock;
+    resolveCallback = vi.fn();
+    start = vi.fn().mockResolvedValue(null);
+  },
+  AtPassportError: class extends Error {
+    code: string;
+    constructor(code: string, message: string) {
+      super(message);
+      this.code = code;
+    }
   },
   requestHandleAssist: vi.fn(),
   setAtpstateCookie: vi.fn(),
 }));
 
 vi.mock('@atpassport/client/ui', () => ({
+  AtPassportButton: () => <button type="button">v1.1 button</button>,
   AtPassportIcon: () => <span>icon</span>,
   AtPassportUI: {
     en: { title: 'Sign in with @passport', add: 'Register on @passport' },
@@ -48,6 +58,7 @@ describe('ExampleAppClient', () => {
         hostname: 'atpassport.net',
         protocol: 'https:',
         href: 'https://atpassport.net/en/example',
+        search: '',
       },
       configurable: true,
     });
@@ -125,6 +136,7 @@ describe('ExampleAppClient', () => {
         hostname: 'localhost',
         protocol: 'http:',
         href: 'http://localhost:3001/en/example',
+        search: '',
       },
       configurable: true,
     });
