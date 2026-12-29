@@ -6,7 +6,9 @@ Using this client library, you can integrate a @passport-powered "handle input a
 *For the Japanese documentation, please see [README_ja.md](./README_ja.md).*
 
 ## Features
-- **React-free core** (`@atpassport/client` works in Node, edge runtimes, and browsers; the React icon lives in `@atpassport/client/ui`)
+- **React-free core** (`@atpassport/client` works in Node, edge runtimes, and browsers; React components live in `@atpassport/client/ui`)
+- **High-level v1.1.0 helpers** (`start`, `resolveCallback`, `createLoginRedirect`, `handleCallbackRequest`, `<AtPassportButton />`)
+- **Boarding Gate support** (1-click launch from `atpassport.net/directory` via `postMessage` or server-side `POST`)
 - **Typed errors** (`AtPassportError` with a machine-readable `code`)
 - **atpstate cookie helpers** for server (`HttpOnly`) and browser
 - **Cancel handling** (`access_denied` when the user cancels on @passport)
@@ -199,6 +201,69 @@ Every error thrown by this library is an `AtPassportError`. Branch on `error.cod
 | `invalid_callback` | The URL passed to `parseCallback` is not absolute; `username`/`handle`, `did`, or `pdsurl` is missing or invalid (see [Basic Parameters](#basic-parameters-automatically-extracted-by-parsecallback)) |
 | `invalid_token` | A FedCM handle-assist token could not be parsed, or its `username`/`did` fails the same rules as `parseCallback` |
 | `crypto_unavailable` | The Web Crypto API is unavailable |
+| `boarding_unavailable` | Boarding Gate handshake could not start (`window.opener` missing or closed) |
+| `boarding_timeout` | Timed out waiting for the Boarding Gate `postMessage` ticket |
+| `invalid_ticket` | Boarding Gate ticket is missing, expired, already consumed, or malformed |
+| `invalid_origin` | Request `Origin` or `Sec-Fetch-*` header did not match the configured @passport origin |
+| `method_not_allowed` | `handleCallbackRequest()` received an HTTP method other than `GET` or `POST` |
+
+## High-Level API (v1.1.0)
+
+### Browser-only (SPA)
+
+```typescript
+import { AtPassport } from '@atpassport/client';
+
+const passport = new AtPassport({
+  callbackUrl: `${window.location.origin}/callback`,
+  fedcm: true,
+});
+
+// Login button (FedCM -> automatic redirect fallback; returns null on dismissal)
+const picked = await passport.start();
+if (picked) await oauthClient.signIn(picked.username);
+
+// /callback page (handles both ?atpboarding=1 and standard redirect callbacks)
+const result = await passport.resolveCallback();
+await oauthClient.signIn(result.username);
+```
+
+### Server-side (Next.js / Hono / Cloudflare Workers)
+
+```typescript
+// Browser login button (same-origin fallbackUrl only)
+const picked = await passport.start({ fallbackUrl: '/api/atpassport/login' });
+if (picked) await startOAuth(picked.username);
+
+// GET /api/atpassport/login
+export const GET = () => passport.createLoginRedirect();
+
+// GET / POST /api/atpassport/callback
+async function handle(req: Request) {
+  const { result, setCookie } = await passport.handleCallbackRequest(req);
+  const authUrl = await oauthClient.authorize(result.username);
+  return new Response(null, {
+    status: 303,
+    headers: {
+      Location: authUrl.toString(),
+      ...(setCookie ? { 'Set-Cookie': setCookie } : {}),
+    },
+  });
+}
+export const GET = handle;
+export const POST = handle;
+```
+
+### Drop-in React Button (`@atpassport/client/ui`)
+
+```tsx
+import { AtPassportButton } from '@atpassport/client/ui';
+
+<AtPassportButton
+  passport={passport}
+  onSelect={(result) => oauthClient.signIn(result.username)}
+/>
+```
 
 ## Standard UI Texts and Icons for Integration
 

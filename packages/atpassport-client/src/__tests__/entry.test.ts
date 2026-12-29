@@ -73,7 +73,7 @@ describe('entry points', () => {
   });
 
   it('pins the public runtime API of /ui', () => {
-    expect(Object.keys(ui).sort()).toEqual(['AtPassportIcon', 'AtPassportUI']);
+    expect(Object.keys(ui).sort()).toEqual(['AtPassportButton', 'AtPassportIcon', 'AtPassportUI']);
     expect(ui.AtPassportUI).toBe(root.AtPassportUI);
   });
 

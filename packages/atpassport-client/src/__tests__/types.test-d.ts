@@ -8,6 +8,7 @@ import {
   type AtPassportCallbackResult,
   type AtPassportErrorCode,
   type AtPassportLang,
+  type AtPassportResolvedResult,
   AtPassportUI,
 } from '../index';
 
@@ -70,8 +71,46 @@ expectTypeOf<TranslatedLang>().toEqualTypeOf<AtPassportLang>();
 // --- error codes are a closed union ---
 expectTypeOf<'state_mismatch'>().toExtend<AtPassportErrorCode>();
 expectTypeOf<'access_denied'>().toExtend<AtPassportErrorCode>();
+expectTypeOf<'boarding_unavailable'>().toExtend<AtPassportErrorCode>();
+expectTypeOf<'boarding_timeout'>().toExtend<AtPassportErrorCode>();
+expectTypeOf<'invalid_ticket'>().toExtend<AtPassportErrorCode>();
+expectTypeOf<'invalid_origin'>().toExtend<AtPassportErrorCode>();
+expectTypeOf<'method_not_allowed'>().toExtend<AtPassportErrorCode>();
 // @ts-expect-error "error" is a reserved callback parameter
 plain.generateAuthUrl({ error: 'x' });
 // @ts-expect-error unknown error code
 const unknownCode: AtPassportErrorCode = 'whatever';
 void unknownCode;
+
+// --- v1.1.0 high-level API ---
+void plain.start();
+void plain.start({ fallbackUrl: '/api/login' });
+void plain.start({ customParams: { any: 'value' } });
+void strict.start({ customParams: { returnTo: '/', tenant: 't' } });
+void strict.start({ fallbackUrl: '/api/login' });
+// @ts-expect-error strict client requires customParams or fallbackUrl
+void strict.start();
+// @ts-expect-error tenant is missing when no fallbackUrl is provided
+void strict.start({ customParams: { returnTo: '/' } });
+
+plain.createLoginRedirect();
+plain.createLoginRedirect({ any: 'value' });
+strict.createLoginRedirect({ returnTo: '/', tenant: 't' });
+// @ts-expect-error customParams is required
+strict.createLoginRedirect();
+
+async function checkResolved(resolved: AtPassportResolvedResult<'returnTo' | 'tenant'>) {
+  expectTypeOf(resolved.username).toEqualTypeOf<string>();
+  expectTypeOf(resolved.did).toEqualTypeOf<string>();
+  expectTypeOf(resolved.customParams.returnTo).toEqualTypeOf<string | undefined>();
+  if (resolved.source === 'callback') {
+    expectTypeOf(resolved.pdsUrl).toEqualTypeOf<string>();
+    expectTypeOf(resolved.customParams.returnTo).toEqualTypeOf<string>();
+  } else {
+    expectTypeOf(resolved.source).toEqualTypeOf<'boarding'>();
+    expectTypeOf(resolved.pdsUrl).toEqualTypeOf<null>();
+    expectTypeOf(resolved.atpstate).toEqualTypeOf<null>();
+    expectTypeOf(resolved.customParams.returnTo).toEqualTypeOf<string | undefined>();
+  }
+}
+void checkResolved;

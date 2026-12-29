@@ -6,7 +6,9 @@
 *For the English documentation, please see [README.md](./README.md).*
 
 ## 特徴
-- React非依存のコア（`@atpassport/client` は Node・エッジランタイム・ブラウザで動作。Reactアイコンは `@atpassport/client/ui` から）
+- React非依存のコア（`@atpassport/client` は Node・エッジランタイム・ブラウザで動作。Reactコンポーネントは `@atpassport/client/ui` から）
+- v1.1.0 高レベル API（`start`、`resolveCallback`、`createLoginRedirect`、`handleCallbackRequest`、`<AtPassportButton />`）
+- 搭乗ゲート対応（`atpassport.net/directory` からの 1 クリック起動：`postMessage` / サーバー向け `POST`）
 - 型付きエラー（機械判定用の `code` を持つ `AtPassportError`）
 - サーバー用（`HttpOnly`）とブラウザ用の atpstate cookie ヘルパー
 - キャンセルへの対応（@passport でキャンセルされると `access_denied`）
@@ -199,6 +201,69 @@ function safeReturnTo(value: string): string {
 | `invalid_callback` | `parseCallback` に渡した URL が絶対URLではない、または `username`/`handle`・`did`・`pdsurl` が欠けている・規則に合わない（[基本パラメータ](#基本パラメータparsecallback-で自動取得されるもの) を参照） |
 | `invalid_token` | FedCMの入力補助トークンを解析できない、またはその `username`・`did` が `parseCallback` と同じ規則に合わない |
 | `crypto_unavailable` | Web Crypto API が利用できない |
+| `boarding_unavailable` | 搭乗ゲートを開始できない（`window.opener` がない、または閉じられている） |
+| `boarding_timeout` | 搭乗ゲートの `postMessage` チケット待機がタイムアウトした |
+| `invalid_ticket` | 搭乗チケットが欠落・期限切れ・使用済み・不正 |
+| `invalid_origin` | リクエストの `Origin` または `Sec-Fetch-*` ヘッダーが @passport のオリジンと一致しない |
+| `method_not_allowed` | `handleCallbackRequest()` が `GET` / `POST` 以外の HTTP メソッドを受け取った |
+
+## 高レベル API（v1.1.0）
+
+### ブラウザ完結（SPA）
+
+```typescript
+import { AtPassport } from '@atpassport/client';
+
+const passport = new AtPassport({
+  callbackUrl: `${window.location.origin}/callback`,
+  fedcm: true,
+});
+
+// ログインボタン（FedCM → 非対応・エラー時は自動リダイレクト。キャンセル時は null）
+const picked = await passport.start();
+if (picked) await oauthClient.signIn(picked.username);
+
+// /callback ページ（搭乗ゲート ?atpboarding=1 と通常リダイレクト帰りを自動判別）
+const result = await passport.resolveCallback();
+await oauthClient.signIn(result.username);
+```
+
+### サーバーあり（Next.js / Hono / Cloudflare Workers）
+
+```typescript
+// ブラウザのログインボタン（fallbackUrl は同一オリジンのみ許可）
+const picked = await passport.start({ fallbackUrl: '/api/atpassport/login' });
+if (picked) await startOAuth(picked.username);
+
+// GET /api/atpassport/login
+export const GET = () => passport.createLoginRedirect();
+
+// GET / POST /api/atpassport/callback
+async function handle(req: Request) {
+  const { result, setCookie } = await passport.handleCallbackRequest(req);
+  const authUrl = await oauthClient.authorize(result.username);
+  return new Response(null, {
+    status: 303,
+    headers: {
+      Location: authUrl.toString(),
+      ...(setCookie ? { 'Set-Cookie': setCookie } : {}),
+    },
+  });
+}
+export const GET = handle;
+export const POST = handle;
+```
+
+### React ドロップインボタン（`@atpassport/client/ui`）
+
+```tsx
+import { AtPassportButton } from '@atpassport/client/ui';
+
+<AtPassportButton
+  passport={passport}
+  onSelect={(result) => oauthClient.signIn(result.username)}
+/>
+```
 
 ## UI組み込み用の標準テキスト・アイコン
 

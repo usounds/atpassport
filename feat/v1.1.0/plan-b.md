@@ -70,7 +70,7 @@
   - `POST` 限定、確認済みドメインの存在確認、IP / ドメイン単位のレート制限付き。
 
 ### 1.4 確認済みドメイン保存・返却の拡張
-- `packages/frontend/src/lib/security.ts`: `VerifiedDomain` / `VerifiedDomainMetadata` を新フィールド対応に拡張し、初回登録用の `verifyDomainInDb` に加えて、既存ドメイン更新用の **`updateVerifiedDomainInDb`（DynamoDB `UpdateItem` の `SET` / `REMOVE` ＋ `verifiedAt` 楽観ロック）** と `DomainUpdateConflictError` を追加する。
+- `packages/frontend/src/lib/security.ts`: `VerifiedDomain` / `VerifiedDomainMetadata` を新フィールド対応に拡張し、初回登録用の `verifyDomainInDb` に加えて、既存ドメイン更新用の **`updateVerifiedDomainInDb`（DynamoDB `UpdateItem` の `SET` / `REMOVE` ＋ `verifiedAt` 楽観ロック）** と `DomainUpdateConflictError` を追加する（更新成功時は `verifiedAt` も更新し、次回の競合検出に使用する）。
 - `packages/frontend/src/app/xrpc/net.atpassport.verify.list/route.ts`: 任意フィールドをレスポンスへ含める。
 - `packages/frontend/src/app/xrpc/net.atpassport.verify.update/route.ts`:
   - `verifyDomainInDb`（`PutItem` 全置換）による同時更新上書きを避けるため、**`updateVerifiedDomainInDb`（`SET` / `REMOVE` 部分更新＋`verifiedAt` 条件付き楽観ロック）** を使用する。競合時（`DomainUpdateConflictError`）は **`409 Conflict`** `{ success: false, error: 'conflict' }` を返す。
@@ -214,5 +214,5 @@
     - 期限切れ・二重消費・並行起動（連続クリック）・ポップアップブロック・`window.opener === null`・タイムアウト・`ready` 先着パターン
 
 ### 4.2 リリース順序
-1. `frontend` 先行デプロイ（`/api/boarding/{create,redeem}`・`/api/developers/atstore-lookup`・OAuth `client_id` & `at-store` 同期）
+1. `frontend` 先行デプロイ（`/api/boarding/{create,post,redeem}`・`/api/developers/atstore-lookup`・OAuth `client_id` & `at-store` 同期）
 2. `@atpassport/client` v1.1.0 を npm 公開 → `/example`・開発者ガイドのバージョン整合確認
