@@ -8,7 +8,7 @@ import {
   type ExternalAppInfoSource,
 } from '@/lib/app-info-source';
 import styles from './Portal.module.css';
-import { hasReservedBoardingParam } from '@/lib/boarding-url';
+import { isValidBoardingInput, stripHttpsPrefix, toHttpsUrl } from '@/lib/boarding-url';
 import { useRef, useState } from 'react';
 import {
   Title,
@@ -72,15 +72,6 @@ function SettingsSection({ title, children }: { title: string; children: React.R
       {children}
     </section>
   );
-}
-
-function stripHttpsPrefix(value: string): string {
-  return value.replace(/^https:\/\//i, '');
-}
-
-function toHttpsUrl(value: string): string {
-  const trimmed = value.trim();
-  return trimmed ? `https://${stripHttpsPrefix(trimmed)}` : '';
 }
 
 function toChangedNullableUpdate(nextVal: string, prevVal?: string): string | null | undefined {
@@ -209,24 +200,10 @@ function DomainSettingsPanel({
     }
 
     const trimmedBoardingInput = boardingUrl.trim();
-    const fullBoardingUrl = toHttpsUrl(boardingUrl);
     const patch = buildPatch();
 
     if (boardingEnabled) {
-      let validBoardingUrl = false;
-      try {
-        if (trimmedBoardingInput !== '' && !/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmedBoardingInput)) {
-          const url = new URL(fullBoardingUrl);
-          const lowerDomain = domain.domain.toLowerCase();
-          const hostname = url.hostname.toLowerCase();
-          validBoardingUrl = fullBoardingUrl.length <= 2048 && url.protocol === 'https:' &&
-            !hasReservedBoardingParam(url) && !url.username && !url.password && !fullBoardingUrl.includes('#') &&
-            (hostname === lowerDomain || (domain.method === 'oauth' && hostname.endsWith(`.${lowerDomain}`)));
-        }
-      } catch {
-        // Empty and malformed URLs are handled by the field error below.
-      }
-      if (!validBoardingUrl) {
+      if (!isValidBoardingInput(boardingUrl, domain.domain, domain.method)) {
         setBoardingUrlError(t(trimmedBoardingInput ? 'invalid_boarding_url' : 'boarding_url_required'));
         boardingUrlRef.current?.focus();
         return;
@@ -286,7 +263,7 @@ function DomainSettingsPanel({
             <AppInfoSourceSelector
               key={domain.domain}
               domain={domain.domain}
-              method={domain.method === 'file' ? 'file' : 'oauth'}
+              method={domain.method === 'dns' ? 'dns' : domain.method === 'file' ? 'file' : 'oauth'}
               externalEnabled={externalEnabled}
               selectedSources={selectedSources}
               disabled={loading}

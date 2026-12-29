@@ -8,7 +8,7 @@ import {
 
 type Props = {
   domain: string;
-  method: 'file' | 'oauth';
+  method: 'file' | 'oauth' | 'dns';
   externalEnabled: boolean;
   selectedSources: ExternalAppInfoSource[];
   disabled?: boolean;

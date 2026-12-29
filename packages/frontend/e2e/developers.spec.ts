@@ -63,7 +63,7 @@ test.describe('Developer Portal E2E', () => {
       await page.getByRole('button', { name: 'ハンドルを直接入力する' }).click();
       await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
       await page.getByRole('button', { name: '新規アプリ登録' }).click();
-      const card = page.getByRole('button', { name: /ハンドルのドメインで検証/ });
+      const card = page.getByRole('button', { name: /ハンドルで検証/ });
       await expect(card).toBeEnabled();
       await expect(card).toHaveCSS('color-scheme', theme);
 
@@ -85,7 +85,7 @@ test.describe('Developer Portal E2E', () => {
     await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
 
     await page.getByRole('button', { name: '新規アプリ登録' }).click();
-    await expect(page.getByText('方法を選択')).toBeVisible();
+    await expect(page.getByRole('button', { name: /ハンドルで検証/ })).toBeVisible();
 
     await page.getByRole('button', { name: /test\.bsky\.social/ }).click();
     await expect(page.getByRole('heading', { name: 'test.bsky.social' })).toBeVisible();
@@ -136,12 +136,42 @@ test.describe('Developer Portal E2E', () => {
       });
     });
 
-    await page.locator('button:has-text("今すぐ検証する")').last().click();
-    await expect(page.getByText('ドメイン e2e-test.com の所有権を確認しました。')).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: '次へ', exact: true }).click();
+    await page.getByLabel('アプリ名').fill('E2E App');
+    await page.getByLabel('説明文').fill('E2E description');
+    await page.getByRole('button', { name: '次へ', exact: true }).click();
+    await page.getByRole('button', { name: '次へ', exact: true }).click();
+    await expect(page.getByText('登録内容の確認')).toBeVisible();
+    await expect(page.getByText('E2E App', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'アプリを登録', exact: true }).click();
+    await expect(page.getByText('e2e-test.com のアプリを登録しました。')).toBeVisible({ timeout: 10000 });
 
     // Newly verified domain is selected automatically and visible in the sidebar
     await expect(page.getByRole('button', { name: /^e2e-test\.com/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'e2e-test.com' })).toBeVisible();
+  });
+
+  test('registers an app using DNS TXT verification', async ({ page }) => {
+    let submitted: unknown;
+    await page.route('**/xrpc/net.atpassport.verify.submit', async route => {
+      submitted = route.request().postDataJSON();
+      await route.fulfill({ json: { success: true } });
+    });
+    await page.goto('/ja/developers/verify');
+    await page.getByRole('button', { name: 'ハンドルを直接入力する' }).click();
+    await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
+    await page.getByRole('button', { name: '新規アプリ登録' }).click();
+    await page.getByRole('button', { name: /DNS TXT/ }).click();
+    await page.getByRole('textbox', { name: 'ホスト' }).fill('dns-app.example');
+    await expect(page.getByLabel('レコード名', { exact: true })).toHaveValue('_atpassport.dns-app.example');
+    await expect(page.getByLabel('値', { exact: true })).toHaveValue('"did=did:plc:mock"');
+    await page.getByRole('button', { name: '次へ', exact: true }).click();
+    await page.getByRole('switch', { name: '対応アプリに表示する' }).click();
+    await page.getByRole('button', { name: '次へ', exact: true }).click();
+    await expect(page.getByRole('switch', { name: '直接ログインを有効にする' })).not.toBeVisible();
+    await expect(page.getByText('登録内容の確認')).toBeVisible();
+    await page.getByRole('button', { name: 'アプリを登録', exact: true }).click();
+    await expect.poll(() => submitted).toMatchObject({ domain: 'dns-app.example', method: 'dns', isPublic: false });
   });
 
   test('registers a subdomain using the verified parent handle', async ({ page }) => {
@@ -154,16 +184,36 @@ test.describe('Developer Portal E2E', () => {
     await page.getByRole('button', { name: 'ハンドルを直接入力する' }).click();
     await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
     await page.getByRole('button', { name: '新規アプリ登録' }).click();
-    await page.getByRole('button', { name: /ハンドルのドメインで検証/ }).click();
-    const input = page.getByLabel('確認するドメイン');
-    const verify = page.getByRole('button', { name: '今すぐ検証する', exact: true });
+    await page.getByRole('button', { name: /ハンドルで検証/ }).click();
+    const input = page.getByLabel('ホスト');
+    const verify = page.getByRole('button', { name: '次へ', exact: true });
     await expect(verify).toBeDisabled();
     await input.fill('eviltest.bsky.social');
     await expect(verify).toBeDisabled();
     await input.fill('preview.test.bsky.social');
     await expect(verify).toBeEnabled();
     await verify.click();
-    await expect.poll(() => submitted).toMatchObject({ domain: 'preview.test.bsky.social' });
+    await verify.click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      await page.evaluate(() => window.innerWidth),
+    );
+    const switchInput = page.getByRole('switch', { name: '直接ログインを有効にする' });
+    await expect(switchInput).not.toBeChecked();
+    await switchInput.click();
+    const submit = page.getByRole('button', { name: '次へ', exact: true });
+    await submit.click();
+    await expect(page.getByText(/URL.*入力/).last()).toBeVisible();
+    const loginUrl = page.getByLabel('atpassport callback URL');
+    await loginUrl.fill('https://unrelated.example/callback');
+    await submit.click();
+    await expect(page.getByText(/確認対象ホスト/)).toBeVisible();
+    await loginUrl.fill('https://preview.test.bsky.social/callback');
+    await submit.click();
+    await expect(page.getByText('登録内容の確認')).toBeVisible();
+    await page.getByRole('button', { name: 'アプリを登録', exact: true }).click();
+    await expect.poll(() => submitted).toMatchObject({
+      domain: 'preview.test.bsky.social', boardingUrl: 'https://preview.test.bsky.social/callback',
+    });
   });
 
   test('checks both external metadata sources and allows unlinking before registration', async ({ page }) => {
@@ -177,6 +227,7 @@ test.describe('Developer Portal E2E', () => {
     await page.getByRole('button', { name: '新規アプリ登録' }).click();
     await page.getByText('ファイル配置で検証').click();
     await page.getByPlaceholder('example.com').fill('e2e-test.com');
+    await page.getByRole('button', { name: '次へ', exact: true }).click();
     await page.getByRole('switch', { name: 'アプリ情報を外部から取得する' }).click();
     const atstore = page.getByRole('checkbox', { name: 'AT Store' });
     const tokimeki = page.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' });

@@ -43,7 +43,7 @@ const _domainSchema = /*#__PURE__*/ v.object({
   isPublic: /*#__PURE__*/ v.boolean(),
   manualAppName: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.string()),
   metadataSyncedAt: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.datetimeString()),
-  method: /*#__PURE__*/ v.string<"file" | "oauth" | (string & {})>(),
+  method: /*#__PURE__*/ v.string<"dns" | "file" | "oauth" | (string & {})>(),
   oauthClientId: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.genericUriString()),
   privacyPolicyUrl: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.genericUriString(),

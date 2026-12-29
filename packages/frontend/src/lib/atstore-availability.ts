@@ -4,7 +4,7 @@ import type { ExternalAppInfoSource } from './app-info-source';
 export async function checkAppInfoSource(
   source: ExternalAppInfoSource,
   domain: string,
-  method: 'oauth' | 'file',
+  method: 'oauth' | 'file' | 'dns',
 ): Promise<{ error: string | null; hasOAuth: boolean }> {
   try {
     const result = await lookupAppInfoBySource(source, domain, method, source === 'atstore');

@@ -194,3 +194,7 @@ No. The TypeScript client library is recommended, but the same flow can be imple
 ### Why should I verify my domain?
 
 Verified domains avoid the unverified-domain warning during atpassport authentication and give users a clearer trust signal before they continue.
+
+### App host verification
+
+Choose handle, file, or DNS TXT verification when registering an app in the developer portal. For a host such as `app.example.com`, add a TXT record at `_atpassport.app.example.com` with the value `"did=did:plc:..."` using the DID displayed in the portal. DNS and file verification apply only to the registered host.

@@ -1,3 +1,4 @@
+import { verifyDnsTxt } from '@/lib/verification-dns';
 import { checkAppInfoSource } from '@/lib/atstore-availability';
 import {
   isExternalAppInfoSource,
@@ -11,6 +12,7 @@ import { verifyDomainInDb } from '@/lib/security';
 import { resolveIdentity } from '@/lib/atproto-server';
 import { isRateLimited } from '@/lib/rate-limit';
 import { domainSchema } from '@/lib/schemas';
+import { normalizeVerifiedDomainUrl, sanitizePlainText, sanitizeMultilineText, MAX_APP_NAME_LENGTH, MAX_DESCRIPTION_LENGTH } from '@/lib/oauth-client-metadata-fetch';
 import { fetchVerificationFile } from '@/lib/verification-fetch';
 
 export const dynamic = 'force-dynamic';
@@ -37,12 +39,16 @@ export async function POST(request: Request) {
     const body: NetAtpassportVerifySubmit.Input = await request.json();
     const domain = body.domain;
     const isPublic = body.isPublic;
+    const requestedMethod = body.method;
+    if (requestedMethod !== undefined && !['oauth', 'file', 'dns'].includes(requestedMethod)) {
+      return NextResponse.json({ success: false, error: 'invalid_request' }, { status: 400 });
+    }
     if (body.appInfoSources !== undefined && !isValidAppInfoSourcesInput(body.appInfoSources)) {
       return NextResponse.json({ success: false, error: 'invalid_request' }, { status: 400 });
     }
     const appInfoSources = normalizeAppInfoSources(body.appInfoSources);
 
-    if (!domain) {
+    if (typeof domain !== 'string' || !domain.trim()) {
       const response = NextResponse.json({ success: false, error: 'invalid_request', message: 'Domain is required' }, { status: 400 });
       return response;
     }
@@ -56,13 +62,53 @@ export async function POST(request: Request) {
     }
 
     // Resolve identity to check if it's the user's own handle for OAuth verification
-    const identity = await resolveIdentity(did);
-    if (identity && (identity.handle === lowerDomain || lowerDomain.endsWith('.' + identity.handle))) {
+    const identity = !requestedMethod || requestedMethod === 'oauth' ? await resolveIdentity(did) : null;
+    const isHandleDomain = Boolean(identity && (identity.handle === lowerDomain || lowerDomain.endsWith('.' + identity.handle)));
+    if (requestedMethod === 'oauth' && !isHandleDomain) {
+      return NextResponse.json({ success: false, error: 'verification_mismatch' }, { status: 400 });
+    }
+    const method = requestedMethod === 'dns' ? 'dns' : isHandleDomain ? 'oauth' : 'file';
+    let boardingUrl: string | undefined;
+    if (body.boardingUrl !== undefined) {
+      try {
+        if (typeof body.boardingUrl !== 'string') throw new Error('invalid_boarding_url');
+        const normalized = normalizeVerifiedDomainUrl(body.boardingUrl, lowerDomain, method, {
+          boarding: true, disallowHash: true,
+        });
+        if (!normalized) throw new Error('invalid_boarding_url');
+        boardingUrl = normalized;
+      } catch {
+        return NextResponse.json({ success: false, error: 'invalid_boarding_url' }, { status: 400 });
+      }
+    }
+    if ((body.appName !== undefined && typeof body.appName !== 'string') ||
+        (body.description !== undefined && typeof body.description !== 'string')) {
+      return NextResponse.json({ success: false, error: 'invalid_request' }, { status: 400 });
+    }
+    const registrationMetadata = {
+      appInfoSources,
+      ...(boardingUrl ? { boardingUrl } : {}),
+      ...(isPublic && !appInfoSources.some(isExternalAppInfoSource) ? {
+        ...(body.appName ? { appName: sanitizePlainText(body.appName, MAX_APP_NAME_LENGTH) } : {}),
+        ...(body.description ? { description: sanitizeMultilineText(body.description, MAX_DESCRIPTION_LENGTH) } : {}),
+      } : {}),
+    };
+    if (method === 'dns') {
+      const result = await verifyDnsTxt(lowerDomain, did);
+      if (result !== 'verified') return NextResponse.json({ success: false, error: result }, { status: 400 });
+      for (const source of appInfoSources.filter(isExternalAppInfoSource)) {
+        const { error } = await checkAppInfoSource(source, lowerDomain, 'dns');
+        if (error) return NextResponse.json({ success: false, error }, { status: 400 });
+      }
+      await verifyDomainInDb(lowerDomain, did, isPublic, 'dns', registrationMetadata);
+      return NextResponse.json({ success: true });
+    }
+    if (method === 'oauth') {
       for (const source of appInfoSources.filter(isExternalAppInfoSource)) {
         const { error } = await checkAppInfoSource(source, lowerDomain, 'oauth');
         if (error) return NextResponse.json({ success: false, error }, { status: 400 });
       }
-      await verifyDomainInDb(lowerDomain, did, isPublic, 'oauth', { appInfoSources });
+      await verifyDomainInDb(lowerDomain, did, isPublic, 'oauth', registrationMetadata);
       const output: NetAtpassportVerifySubmit.Output = { success: true };
       const response = NextResponse.json(output);
       return response;
@@ -125,7 +171,7 @@ export async function POST(request: Request) {
         const { error } = await checkAppInfoSource(source, lowerDomain, 'file');
         if (error) return NextResponse.json({ success: false, error }, { status: 400 });
       }
-      await verifyDomainInDb(lowerDomain, did, isPublic, 'file', { appInfoSources });
+      await verifyDomainInDb(lowerDomain, did, isPublic, 'file', registrationMetadata);
 
       const output: NetAtpassportVerifySubmit.Output = { success: true };
       const res = NextResponse.json(output);

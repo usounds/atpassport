@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   if (
     domain.length > 253 ||
     !domainSchema.safeParse(domain).success ||
-    !['file', 'oauth'].includes(body?.method) ||
+    !['file', 'oauth', 'dns'].includes(body?.method) ||
     !['atstore', 'tokimeki'].includes(source)
   ) {
     return NextResponse.json({ error: 'invalid_domain_format' }, { status: 400 });

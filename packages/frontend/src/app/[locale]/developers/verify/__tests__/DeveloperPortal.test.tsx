@@ -133,15 +133,16 @@ describe('DeveloperPortal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'new_app_registration' }));
     fireEvent.click(await screen.findByRole('button', { name: /method_file/i }));
     fireEvent.change(screen.getByLabelText(/domain_to_verify/i), { target: { value: 'bad domain!' } });
-    fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
-    await waitFor(() => {
-      expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ color: 'red' }));
-    });
+    expect(screen.getByRole('button', { name: 'next_step' })).toBeDisabled();
+    expect(screen.getByText('invalid_domain_format')).toBeInTheDocument();
 
     // File verify fails with verification_mismatch
     clientPostMock.mockResolvedValueOnce({ data: { success: false, error: 'verification_mismatch' } });
     fireEvent.change(screen.getByLabelText(/domain_to_verify/i), { target: { value: 'fail.example' } });
-    fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
+    fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
+    fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
+    fireEvent.click(screen.getByRole('button', { name: 'register_app' }));
     await waitFor(() => {
       expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'verification_mismatch', color: 'red' }));
     });
@@ -153,10 +154,14 @@ describe('DeveloperPortal', () => {
         domains: [{ domain: 'valid.example', externalAppInfoStale: true, isPublic: true, method: 'file', status: 'approved', verifiedAt: '2026-12-01T00:00:00Z' }],
       },
     });
+    fireEvent.click(screen.getByRole('button', { name: /step_verify/i }));
     fireEvent.change(screen.getByLabelText(/domain_to_verify/i), { target: { value: 'valid.example' } });
     const refresh = Promise.withResolvers<unknown>();
     clientGetMock.mockReturnValueOnce(refresh.promise);
-    fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
+    fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
+    fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
+    fireEvent.click(screen.getByRole('button', { name: 'register_app' }));
     expect(await screen.findByRole('heading', { name: 'valid.example' })).toBeInTheDocument();
 
     await waitFor(() => expect(clientGetMock).toHaveBeenCalledWith('net.atpassport.verify.list', { params: { refreshDomain: 'valid.example' } }));
@@ -230,7 +235,10 @@ describe('DeveloperPortal', () => {
         domains: [{ domain: 'alice.example', isPublic: true, method: 'oauth', status: 'approved', verifiedAt: '2026-12-01T00:00:00Z' }],
       },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
+    fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
+    fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
+    fireEvent.click(screen.getByRole('button', { name: 'register_app' }));
     expect(await screen.findByRole('heading', { name: 'alice.example' })).toBeInTheDocument();
 
     // 401 on withdraw triggers logout
@@ -369,23 +377,31 @@ describe('DeveloperPortal', () => {
     fireEvent.click(await screen.findByRole('button', { name: /method_file/i }));
     clientPostMock.mockRejectedValueOnce({ kind: 'net.atpassport.verify.submit#unreachable_url' });
     fireEvent.change(screen.getByLabelText(/domain_to_verify/i), { target: { value: 'down.example' } });
-    fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
+    fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
+    fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
+    fireEvent.click(screen.getByRole('button', { name: 'register_app' }));
     await waitFor(() => {
       expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'unreachable_url', color: 'red' }));
     });
 
     // OAuth verify -> verification_mismatch error (go back to step 0)
-    fireEvent.click(screen.getByRole('button', { name: /step_method/i }));
+    fireEvent.click(screen.getByRole('button', { name: /step_verify/i }));
     fireEvent.click(await screen.findByRole('button', { name: /method_oauth/i }));
     clientPostMock.mockRejectedValueOnce({ kind: 'net.atpassport.verify.submit#verification_mismatch' });
-    fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
+    const oauthHost = screen.getByLabelText(/domain_to_verify/i) as HTMLInputElement;
+    fireEvent.change(oauthHost, { target: { value: `preview.${oauthHost.value}` } });
+    fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
+    fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
+    fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
+    fireEvent.click(screen.getByRole('button', { name: 'register_app' }));
     await waitFor(() => {
       expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'verification_mismatch', color: 'red' }));
     });
 
     // OAuth verify -> 401 logs out
     clientPostMock.mockRejectedValueOnce({ status: 401 });
-    fireEvent.click(screen.getByRole('button', { name: 'verify_now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'register_app' }));
     expect(await screen.findByRole('button', { name: /passport_login/i })).toBeInTheDocument();
     errSpy.mockRestore();
   });

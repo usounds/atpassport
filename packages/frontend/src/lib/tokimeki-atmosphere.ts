@@ -156,7 +156,7 @@ function resolveExternalUrl(
   rawUrl: string | undefined,
   serviceHost: string,
   verifiedDomain: string,
-  method: "oauth" | "file",
+  method: "oauth" | "file" | "dns",
 ): string | null {
   if (!rawUrl || !rawUrl.trim()) {
     return `https://${serviceHost.toLowerCase()}/`;
@@ -212,7 +212,7 @@ function parseLocalizedMap(
 function findMatchingServices(
   services: TokimekiServiceSummary[],
   lowerDomain: string,
-  method: "oauth" | "file",
+  method: "oauth" | "file" | "dns",
 ): TokimekiServiceSummary[] {
   return services
     .filter((service) => {
@@ -233,7 +233,7 @@ function isServiceVerified(service: TokimekiServiceSummary): boolean {
 
 export async function checkTokimekiVerification(
   verifiedDomain: string,
-  method: "oauth" | "file" = "oauth",
+  method: "oauth" | "file" | "dns" = "oauth",
 ): Promise<{ checked: boolean; verified: boolean }> {
   const lowerDomain = verifiedDomain.trim().toLowerCase();
   const listRes = await fetchAllServices();
@@ -249,7 +249,7 @@ export async function checkTokimekiVerification(
 
 export async function lookupTokimekiAtmosphereByDomain(
   verifiedDomain: string,
-  method: "oauth" | "file" = "oauth",
+  method: "oauth" | "file" | "dns" = "oauth",
 ): Promise<TokimekiLookupResult> {
   const lowerDomain = verifiedDomain.trim().toLowerCase();
   const listRes = await fetchAllServices();

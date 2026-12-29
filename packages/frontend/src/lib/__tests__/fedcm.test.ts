@@ -178,10 +178,10 @@ describe("FedCM helpers", () => {
     await expect(isRegisteredFedCmClient("https://app.example.com")).resolves.toBe(true);
   });
 
-  it("does not extend file verification to subdomains", async () => {
+  it.each(["file", "dns"] as const)("does not extend %s verification to subdomains", async (method) => {
     vi.mocked(getVerifiedDomainFromDb).mockImplementation(async (domain) => (
       domain === "example.com"
-        ? { domain, verifiedByDid: "did:plc:1", status: "approved", verifiedAt: "now", method: "file" }
+        ? { domain, verifiedByDid: "did:plc:1", status: "approved", verifiedAt: "now", method }
         : null
     ));
 

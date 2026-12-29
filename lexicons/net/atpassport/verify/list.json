@@ -38,7 +38,7 @@
         "verifiedAt": { "type": "string", "format": "datetime" },
         "appInfoSources": { "type": "array", "items": { "type": "string", "knownValues": ["manual", "atstore", "tokimeki"] } },
         "isPublic": { "type": "boolean" },
-        "method": { "type": "string", "knownValues": ["oauth", "file"] },
+        "method": { "type": "string", "knownValues": ["oauth", "file", "dns"] },
         "privacyPolicyUrl": { "type": "string", "format": "uri" },
         "termsOfServiceUrl": { "type": "string", "format": "uri" },
         "oauthClientId": { "type": "string", "format": "uri" },

@@ -96,11 +96,11 @@ export function sanitizePlainText(value: string, maxLength: number): string {
 export function isHostnameAllowedForVerifiedDomain(
   hostname: string,
   verifiedDomain: string,
-  method: "oauth" | "file" = "oauth",
+  method: "oauth" | "file" | "dns" = "oauth",
 ): boolean {
   const lowerHost = hostname.toLowerCase();
   const lowerDomain = verifiedDomain.toLowerCase();
-  if (method === "file") {
+  if (method !== "oauth") {
     return lowerHost === lowerDomain;
   }
   return lowerHost === lowerDomain || lowerHost.endsWith(`.${lowerDomain}`);
@@ -109,7 +109,7 @@ export function isHostnameAllowedForVerifiedDomain(
 export function normalizeVerifiedDomainUrl(
   value: string | null | undefined,
   verifiedDomain: string,
-  method: "oauth" | "file" = "oauth",
+  method: "oauth" | "file" | "dns" = "oauth",
   options: { boarding?: boolean; disallowPort?: boolean; disallowHash?: boolean; requireNonRootPath?: boolean } = {},
 ): string | null | undefined {
   if (value === undefined) return undefined;
@@ -149,7 +149,7 @@ export function normalizeVerifiedDomainUrl(
 function normalizeOptionalMetadataUri(
   value: string | undefined,
   verifiedDomain: string,
-  method: "oauth" | "file",
+  method: "oauth" | "file" | "dns",
 ): string | null {
   if (!value) return null;
   const trimmed = value.trim();
@@ -164,7 +164,7 @@ function normalizeOptionalMetadataUri(
 export async function fetchAndValidateOAuthClientMetadata(
   oauthClientId: string,
   verifiedDomain: string,
-  method: "oauth" | "file" = "oauth",
+  method: "oauth" | "file" | "dns" = "oauth",
 ): Promise<FetchOAuthClientMetadataResult> {
   let normalizedClientId: string | null | undefined;
   try {

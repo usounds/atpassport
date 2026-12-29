@@ -22,7 +22,7 @@ export interface VerifiedDomain {
   status: 'approved';
   verifiedAt: string;
   isPublic?: string; // "true" or "false"
-  method?: 'oauth' | 'file';
+  method?: 'oauth' | 'file' | 'dns';
   privacyPolicyUrl?: string | null;
   termsOfServiceUrl?: string | null;
   oauthClientId?: string | null;
@@ -164,7 +164,7 @@ export async function verifyDomainInDb(
   domain: string, 
   did: string, 
   isPublic: boolean = false,
-  method: 'oauth' | 'file' = 'oauth',
+  method: 'oauth' | 'file' | 'dns' = 'oauth',
   metadata: VerifiedDomainMetadata = {},
 ): Promise<void> {
   const item: Record<string, unknown> = {

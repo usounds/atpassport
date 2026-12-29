@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 function parseBoardingTarget(
   boardingUrl: string,
   verifiedDomain: string,
-  method: "oauth" | "file",
+  method: "oauth" | "file" | "dns",
 ): URL | null {
   try {
     const parsed = new URL(boardingUrl);

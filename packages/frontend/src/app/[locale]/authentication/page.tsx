@@ -122,9 +122,9 @@ export default async function AuthPage({
       const currentDomain = domainParts.slice(i).join('.');
       const dbEntry = await getVerifiedDomainFromDb(currentDomain);
       if (dbEntry) {
-        // file (well-known) verification: exact match only, no subdomain coverage
+        // file/DNS verification: exact match only, no subdomain coverage
         // oauth (handle) verification: subdomains are also covered
-        if (i === 0 || dbEntry.method !== 'file') {
+        if (i === 0 || (dbEntry.method ?? 'oauth') === 'oauth') {
           verified = true;
           reason = 'db';
           if (dbEntry.boardingUrl) {

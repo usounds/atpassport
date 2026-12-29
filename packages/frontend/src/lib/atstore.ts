@@ -78,7 +78,7 @@ export interface AtStoreLookupResult {
 function isExternalUrlAllowed(
   externalUrl: string | undefined,
   verifiedDomain: string,
-  method: "oauth" | "file",
+  method: "oauth" | "file" | "dns",
 ): string | null {
   if (!externalUrl) return null;
   try {
@@ -114,7 +114,7 @@ function extractListingFromGetResponse(data: unknown): AtStoreListing | null {
 
 async function lookupAtStoreOnly(
   lowerDomain: string,
-  method: "oauth" | "file",
+  method: "oauth" | "file" | "dns",
   includeOAuth: boolean,
 ): Promise<AtStoreLookupResult> {
   const externalUrlParam = encodeURIComponent(`https://${lowerDomain}`);
@@ -262,7 +262,7 @@ async function lookupAtStoreOnly(
 
 export async function lookupAtStoreByDomain(
   verifiedDomain: string,
-  method: "oauth" | "file" = "oauth",
+  method: "oauth" | "file" | "dns" = "oauth",
   includeOAuth = true,
 ): Promise<AtStoreLookupResult> {
   const lowerDomain = verifiedDomain.trim().toLowerCase();
@@ -327,7 +327,7 @@ export function mergeAppInfoResults(
 export async function lookupAppInfoBySources(
   sources: readonly ExternalAppInfoSource[],
   verifiedDomain: string,
-  method: "oauth" | "file" = "oauth",
+  method: "oauth" | "file" | "dns" = "oauth",
   includeOAuth = true,
 ): Promise<AtStoreLookupResult> {
   const wantAtStore = sources.includes("atstore");
@@ -345,7 +345,7 @@ export async function lookupAppInfoBySources(
 export async function lookupAppInfoBySource(
   source: ExternalAppInfoSource,
   verifiedDomain: string,
-  method: "oauth" | "file" = "oauth",
+  method: "oauth" | "file" | "dns" = "oauth",
   includeOAuth = true,
 ): Promise<AtStoreLookupResult> {
   return lookupAppInfoBySources([source], verifiedDomain, method, includeOAuth);
@@ -353,7 +353,7 @@ export async function lookupAppInfoBySource(
 
 export async function lookupExternalDeveloperVerifications(
   verifiedDomain: string,
-  method: "oauth" | "file" = "oauth",
+  method: "oauth" | "file" | "dns" = "oauth",
 ): Promise<{
   atstore: boolean | undefined;
   tokimeki: boolean | undefined;

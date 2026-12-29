@@ -375,7 +375,7 @@ export function DeveloperPortal({
     }
   }, [handleLogin, locale]);
 
-  const handleVerifyOAuth = useCallback(async (domain: string, isPublic: boolean, appInfoSources: AppInfoSource[]) => {
+  const handleVerifyOAuth = useCallback(async (domain: string, isPublic: boolean, appInfoSources: AppInfoSource[], boardingUrl?: `https://${string}`, manualInfo?: { appName?: string; description?: string }) => {
     if (!session) return;
     setActionLoading(true);
     const id = notifications.show({ title: t('processing'), message: '', loading: true, autoClose: false, withCloseButton: false });
@@ -393,8 +393,11 @@ export function DeveloperPortal({
 
       const input: NetAtpassportVerifySubmit.Input = { 
         domain,
+        method: 'oauth',
         isPublic,
         appInfoSources,
+        ...manualInfo,
+        ...(boardingUrl ? { boardingUrl } : {}),
       };
       const { data } = await proxyClient.post('net.atpassport.verify.submit', { input }) as { data: NetAtpassportVerifySubmit.Output };
       
@@ -464,7 +467,7 @@ export function DeveloperPortal({
     }
   }, [session, profile, getProxyClient, fetchData, handleLogout, t]);
 
-  const handleVerifyFile = useCallback(async (domain: string, isPublic: boolean, appInfoSources: AppInfoSource[]) => {
+  const handleVerifyFile = useCallback(async (domain: string, isPublic: boolean, appInfoSources: AppInfoSource[], boardingUrl?: `https://${string}`, method: 'file' | 'dns' = 'file', manualInfo?: { appName?: string; description?: string }) => {
     if (!session) return;
     setActionLoading(true);
     const id = notifications.show({ title: t('processing'), message: '', loading: true, autoClose: false, withCloseButton: false });
@@ -482,7 +485,7 @@ export function DeveloperPortal({
         return;
       }
 
-      const input: NetAtpassportVerifySubmit.Input = { domain, isPublic, appInfoSources };
+      const input: NetAtpassportVerifySubmit.Input = { domain, method, isPublic, appInfoSources, ...manualInfo, ...(boardingUrl ? { boardingUrl } : {}) };
       const { data } = await proxyClient.post('net.atpassport.verify.submit', { input }) as { data: NetAtpassportVerifySubmit.Output };
       
       if (!data.success) {

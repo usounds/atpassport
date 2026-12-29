@@ -88,7 +88,7 @@ describe("POST /api/boarding/start", () => {
 
   });
 
-  it("rejects subdomain boardingUrl for file-verified domains", async () => {
+  it.each(["file", "dns"] as const)("rejects subdomain boardingUrl for %s-verified domains", async (method) => {
     vi.mocked(getSessionUuid).mockResolvedValueOnce("sess-1");
     vi.mocked(getAssociations).mockResolvedValueOnce([
       { uuid: "sess-1", did: "did:plc:alice", handle: "alice.bsky.social", pdsUrl: "https://bsky.social", createdAt: "now" },
@@ -98,7 +98,7 @@ describe("POST /api/boarding/start", () => {
       verifiedByDid: "did:plc:owner",
       status: "approved",
       verifiedAt: "now",
-      method: "file",
+      method,
       boardingUrl: "https://sub.app.example/auth/atpassport",
     });
 

@@ -5,12 +5,14 @@ import { verifyServiceAuth } from '@/lib/verify-service-auth';
 import { verifyDomainInDb } from '@/lib/security';
 import { resolveIdentity } from '@/lib/atproto-server';
 import { resetRateLimit } from '@/lib/rate-limit';
+import { verifyDnsTxt } from '@/lib/verification-dns';
 import { fetchVerificationFile } from '@/lib/verification-fetch';
 
 vi.mock('@/lib/verify-service-auth');
 vi.mock('@/lib/security');
 vi.mock('@/lib/atproto-server');
 vi.mock('@/lib/verification-fetch');
+vi.mock('@/lib/verification-dns');
 
 describe('XRPC: net.atpassport.verify.submit', () => {
   const mockDid = 'did:plc:user123';
@@ -43,6 +45,64 @@ describe('XRPC: net.atpassport.verify.submit', () => {
 
     expect(data.success).toBe(true);
     expect(verifyDomainInDb).toHaveBeenCalledWith(domain, mockDid, true, 'oauth', { appInfoSources: ['atstore', 'tokimeki'] });
+  });
+
+  it('stores manual app information with the verified host', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(resolveIdentity).mockResolvedValue({ did: mockDid, handle: 'user.test', pdsUrl: 'https://pds.com' });
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.submit', {
+      method: 'POST', body: JSON.stringify({ domain: 'user.test', isPublic: true, appName: 'My App', description: 'App description' }),
+    }));
+    expect(response.status).toBe(200);
+    expect(verifyDomainInDb).toHaveBeenCalledExactlyOnceWith('user.test', mockDid, true, 'oauth', {
+      appInfoSources: ['manual'], appName: 'My App', description: 'App description',
+    });
+  });
+
+  it.each([
+    ['https://preview.user.test/callback', 200],
+    ['https://unrelated.test/callback', 400],
+    ['https://user.test/callback?iss=bad', 400],
+    ['http://user.test/callback', 400],
+    ['', 400],
+  ])('validates optional direct sign-in URL %s', async (boardingUrl, status) => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(resolveIdentity).mockResolvedValue({
+      did: mockDid, handle: 'user.test', pdsUrl: 'https://pds.com',
+    });
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.submit', {
+      method: 'POST', body: JSON.stringify({ domain: 'user.test', isPublic: true, boardingUrl }),
+    }));
+    expect(response.status).toBe(status);
+    if (status === 200) {
+      expect(verifyDomainInDb).toHaveBeenCalledExactlyOnceWith('user.test', mockDid, true, 'oauth', {
+        appInfoSources: ['manual'], boardingUrl,
+      });
+    } else {
+      expect(await response.json()).toMatchObject({ error: 'invalid_boarding_url' });
+      expect(verifyDomainInDb).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each(['verified', 'verification_mismatch', 'dns_failed'] as const)('handles DNS verification result %s', async (result) => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(verifyDnsTxt).mockResolvedValueOnce(result);
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.submit', {
+      method: 'POST', body: JSON.stringify({ domain: 'dns.example', method: 'dns', isPublic: true,
+        boardingUrl: 'https://dns.example/callback' }),
+    }));
+    expect(verifyDnsTxt).toHaveBeenCalledExactlyOnceWith('dns.example', mockDid);
+    expect(fetchVerificationFile).not.toHaveBeenCalled();
+    if (result === 'verified') {
+      expect(response.status).toBe(200);
+      expect(verifyDomainInDb).toHaveBeenCalledExactlyOnceWith('dns.example', mockDid, true, 'dns', {
+        appInfoSources: ['manual'], boardingUrl: 'https://dns.example/callback',
+      });
+    } else {
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: result });
+      expect(verifyDomainInDb).not.toHaveBeenCalled();
+    }
   });
 
   it('should fail if domain is missing', async () => {

@@ -6,6 +6,7 @@ const withNextIntl = createNextIntlPlugin();
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  ...(process.env.E2E_TEST === "true" && process.env.E2E_COVERAGE !== "true" ? { distDir: ".next-e2e" } : {}),
   output: "standalone",
   serverExternalPackages: [
     "sst",
