@@ -3,20 +3,23 @@
 import { Stack, Title, Text, Button, Group, Box, Paper, Avatar, Loader, TextInput, Center } from '@mantine/core';
 import { IconLogin, IconCode, IconExternalLink, IconLogout, IconShieldCheck, IconArrowLeft } from '@tabler/icons-react';
 import styles from './Portal.module.css';
-import { useState, useEffect, useCallback, ChangeEvent, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, ChangeEvent, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { initOAuth } from '@/lib/oauth';
-import { createAuthorizationUrl, getStoredSession, listStoredSessions, deleteStoredSession, OAuthUserAgent, Session } from '@atcute/oauth-browser-client';
-import { resolveHandle } from '@/lib/actions';
+import { createAuthorizationUrl, listStoredSessions, deleteStoredSession, OAuthUserAgent, Session } from '@atcute/oauth-browser-client';
 import { DomainList, type DomainSettingsPatch } from './DomainList';
 import { isExternalAppInfoSource, type AppInfoSource } from '@/lib/app-info-source';
+import {
+  restoreDeveloperSession,
+  useDeveloperPortalStore,
+  type RestoreSessionResult,
+} from '@/lib/developer-portal-store';
 import { VerifyDomainStepper } from './VerifyDomainStepper';
 import Link from 'next/link';
 import { notifications } from '@mantine/notifications';
 import { AtPassport, setAtpstateCookie } from '@atpassport/client/core';
 import { AtPassportIcon } from '@atpassport/client/ui';
 import { atpstateCookieOptions } from '@/lib/atpstate-cookie';
-import { getProfile } from '@/lib/atproto';
 import { Client } from '@atcute/client';
 import { isActorIdentifier } from '@atcute/lexicons/syntax';
 import { NetAtpassportVerifyList, NetAtpassportVerifySubmit, NetAtpassportVerifyWithdraw, NetAtpassportVerifyUpdate } from '@/lexicons/index';
@@ -48,6 +51,17 @@ function stripLoginInitiationParams(): void {
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }
 
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+function getHostname(url?: string): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
+  }
+}
+
 export function DeveloperPortal({ 
   locale, categories = []
 }: { 
@@ -56,24 +70,22 @@ export function DeveloperPortal({
 }) {
   const t = useTranslations('Developers');
   const nav = useTranslations('Nav');
-  const [session, setSession] = useState<Session | null>(null);
-  const [profile, setProfile] = useState<{
-    handle: string;
-    did: string;
-    displayName: string;
-    avatar?: string;
-    pdsUrl: string;
-  } | null>(null);
-  const [initializing, setInitializing] = useState(true);
+  const authStatus = useDeveloperPortalStore((state) => state.authStatus);
+  const session = useDeveloperPortalStore((state) => state.session);
+  const profile = useDeveloperPortalStore((state) => state.profile);
+  const domains = useDeveloperPortalStore((state) => state.domains);
+  const domainsStatus = useDeveloperPortalStore((state) => state.domainsStatus);
+  const setDomains = useDeveloperPortalStore((state) => state.setDomains);
+  const setDomainsStatus = useDeveloperPortalStore((state) => state.setDomainsStatus);
+  const setMockSession = useDeveloperPortalStore((state) => state.setMockSession);
+  const markUnauthenticated = useDeveloperPortalStore((state) => state.markUnauthenticated);
   const [authenticating, setAuthenticating] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
-  const [domains, setDomains] = useState<NetAtpassportVerifyList.Domain[]>([]);
   const [handleInput, setHandleInput] = useState('');
   const [isAdding, setIsAdding] = useState(false);
   const [selectedDomainName, setSelectedDomainName] = useState<string | null>(null);
   const [showManualInput, setShowManualInput] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  const [listLoading, setListLoading] = useState(false);
+  const listLoading = domainsStatus === 'loading' || (Boolean(session) && domainsStatus === 'idle');
 
   // Proxy client setup
   const getProxyClient = useCallback((s?: Session) => {
@@ -110,109 +122,66 @@ export function DeveloperPortal({
     } catch (err) {
       console.warn('Failed to delete stored sessions:', err);
     }
-    setSession(null);
-    setProfile(null);
-    setDomains([]);
+    markUnauthenticated();
     setSelectedDomainName(null);
     setIsAdding(false);
-  }, [session]);
+  }, [session, markUnauthenticated]);
 
-  const fetchData = useCallback(async (s: Session, options: { skipProfile?: boolean } = {}) => {
+  const fetchData = useCallback(async (s: Session, options: { silentList?: boolean } = {}) => {
+    const silentList = options.silentList ?? false;
+    const proxyClient = getProxyClient(s);
+    if (!proxyClient) return;
+
+    if (!silentList) {
+      setDomainsStatus('loading');
+    }
     try {
-      const { skipProfile = false } = options;
-      
-      // 1. すべてのリクエストを並列で開始
-      const proxyClient = getProxyClient(s);
-      const listPromise = proxyClient?.get('net.atpassport.verify.list', { params: {} });
-      
-      const identityPromise = !skipProfile ? resolveHandle(s.info.sub) : Promise.resolve(null);
-      const bskyProfilePromise = !skipProfile ? getProfile(s.info.sub) : Promise.resolve(null);
-
-      // 2. プロフィールの処理
-      if (!skipProfile) {
-        // identity (handle解決) を優先的に待機して表示を更新（通常これが一番早い）
-        const identity = await identityPromise;
-        setProfile({
-          handle: identity?.handle || s.info.sub,
-          did: s.info.sub,
-          displayName: identity?.handle || s.info.sub,
-          avatar: undefined,
-          pdsUrl: identity?.pdsUrl || (s.info.aud as string) || ''
-        });
-
-        // ユーザーにコンテンツを表示開始
-        setInitializing(false);
-
-        // bskyProfile (アバターなど) は準備ができ次第、背景で更新
-        bskyProfilePromise.then(bskyProfile => {
-          if (bskyProfile) {
-            setProfile(prev => prev ? {
-              ...prev,
-              displayName: bskyProfile.displayName || prev.displayName,
-              avatar: bskyProfile.avatar
-            } : null);
-          }
-        }).catch((err: unknown) => {
-          console.warn('Failed to fetch Bluesky profile:', err);
-        });
-      }
-
-      // 3. ドメインリスト（list）の処理
-      if (proxyClient) {
-        setListLoading(true);
-        try {
-          const res = await listPromise;
-          if (res && res.data) {
-            const data = res.data as NetAtpassportVerifyList.Output;
-            if (data && data.domains) {
-              setDomains(data.domains);
-              const stale = data.domains.filter(item => item.externalAppInfoStale);
-              const revalidate = async () => {
-                for (let item = stale.shift(); item; item = stale.shift()) {
-                  const original = item;
-                  try {
-                    const refreshed = await proxyClient.get('net.atpassport.verify.list', {
-                      params: { refreshDomain: original.domain },
-                    });
-                    const updated = 'domains' in refreshed.data ? refreshed.data.domains[0] : undefined;
-                    if (updated?.domain === original.domain) {
-                      setDomains(current => current.map(d => d === original ? updated : d));
-                    }
-                  } catch {
-                    // Keep the cached entry until the next list request.
-                  }
-                }
-              };
-              for (let i = 0, count = Math.min(3, stale.length); i < count; i++) void revalidate();
+      const res = await proxyClient.get('net.atpassport.verify.list', { params: {} });
+      const data = res?.data as NetAtpassportVerifyList.Output | undefined;
+      if (data?.domains) {
+        setDomains(data.domains, s.info.sub);
+        const stale = data.domains.filter(item => item.externalAppInfoStale);
+        const revalidate = async () => {
+          for (let item = stale.shift(); item; item = stale.shift()) {
+            const original = item;
+            try {
+              const refreshed = await proxyClient.get('net.atpassport.verify.list', {
+                params: { refreshDomain: original.domain },
+              });
+              const updated = 'domains' in refreshed.data ? refreshed.data.domains[0] : undefined;
+              if (updated?.domain === original.domain) {
+                setDomains(current => current.map(d => d === original ? updated : d));
+              }
+            } catch {
+              // Keep the cached entry until the next list request.
             }
           }
-        } catch (err: unknown) {
-          // セッション切れのチェック
-          if (isSessionExpiredError(err)) {
-            console.warn('Session expired or unauthorized, logging out...');
-            await handleLogout();
-            notifications.show({
-              title: t('error_title'),
-              message: t('session_expired'),
-              color: 'red'
-            });
-            return;
-          }
-
-          notifications.show({
-            title: t('error_title'),
-            message: t('list_failed'),
-            color: 'red'
-          });
-        } finally {
-          setListLoading(false);
-        }
+        };
+        for (let i = 0, count = Math.min(3, stale.length); i < count; i++) void revalidate();
+      } else {
+        setDomainsStatus('loaded');
       }
-    } catch (error: unknown) {
-      console.error('Failed to fetch data:', error);
-      setInitializing(false);
+    } catch (err: unknown) {
+      // セッション切れのチェック
+      if (isSessionExpiredError(err)) {
+        console.warn('Session expired or unauthorized, logging out...');
+        await handleLogout();
+        notifications.show({
+          title: t('error_title'),
+          message: t('session_expired'),
+          color: 'red'
+        });
+        return;
+      }
+
+      setDomainsStatus('error');
+      notifications.show({
+        title: t('error_title'),
+        message: t('list_failed'),
+        color: 'red'
+      });
     }
-  }, [getProxyClient, handleLogout, t]);
+  }, [getProxyClient, handleLogout, t, setDomains, setDomainsStatus]);
 
   const handleLogin = useCallback(async (handleOverride?: string) => {
     const handle = handleOverride || handleInput;
@@ -266,31 +235,30 @@ export function DeveloperPortal({
       },
     } as unknown as Session;
 
-    setSession(mockSession);
-    setProfile({
-      handle: 'test.bsky.social',
-      did: 'did:plc:mock',
-      displayName: 'Test User',
-      avatar: '/icon128.svg',
-      pdsUrl: 'http://localhost:3001'
-    });
-
-    // Mock fetch data behavior
-    setDomains([
+    setMockSession(
+      mockSession,
       {
-        domain: 'test.bsky.social',
-        status: 'verified',
-        verifiedAt: new Date().toISOString(),
-        isPublic: true,
-        method: 'oauth'
-      } as NetAtpassportVerifyList.Domain
-    ]);
+        handle: 'test.bsky.social',
+        did: 'did:plc:mock',
+        displayName: 'Test User',
+        avatar: '/icon128.svg',
+        pdsUrl: 'http://localhost:3001',
+      },
+      [
+        {
+          domain: 'test.bsky.social',
+          status: 'verified',
+          verifiedAt: new Date().toISOString(),
+          isPublic: true,
+          method: 'oauth',
+        } as NetAtpassportVerifyList.Domain,
+      ],
+    );
 
-    setInitializing(false);
     setActionLoading(false);
     setSelectedDomainName('test.bsky.social');
     setIsAdding(false);
-  }, []);
+  }, [setMockSession]);
 
   const fetchDataRef = useRef(fetchData);
   useEffect(() => {
@@ -303,81 +271,68 @@ export function DeveloperPortal({
   }, [handleLogout]);
 
   const startInitiatedRef = useRef(false);
+  const initialRestoreRef = useRef<RestoreSessionResult | null>(null);
 
-  useEffect(() => {
-    setTimeout(() => setMounted(true), 0);
+  useIsomorphicLayoutEffect(() => {
     const callbackUri = `${window.location.origin}/${locale}/developers/verify/callback`;
     initOAuth(callbackUri);
+    initialRestoreRef.current = restoreDeveloperSession({ prepareDomainsLoading: true });
+  }, [locale]);
 
-    const checkState = async () => {
-      let redirecting = false;
+  useEffect(() => {
+    const syncPortal = async () => {
       try {
-        let restored = false;
-        // セッション復元のみ行う（OAuthコールバックは /callback ページで処理済み）
-        const storedDids = listStoredSessions();
-        if (storedDids.length > 0) {
-          try {
-            const existingSession = getStoredSession(storedDids[0]);
-            if (existingSession) {
-              restored = true;
-              stripLoginInitiationParams();
-              setSession(existingSession);
-              await fetchDataRef.current(existingSession);
-            } else {
-              await handleLogoutRef.current();
-              notifications.show({
-                title: t('error_title'),
-                message: t('session_expired'),
-                color: 'red',
-              });
-            }
-          } catch (e) {
-            console.warn('Failed to restore session:', e);
-            await handleLogoutRef.current();
-            notifications.show({
-              title: t('error_title'),
-              message: t('session_expired'),
-              color: 'red',
-            });
-          }
+        const result = initialRestoreRef.current ?? restoreDeveloperSession({ prepareDomainsLoading: true });
+        initialRestoreRef.current = null;
+        if (result.status === 'authenticated') {
+          stripLoginInitiationParams();
+          await fetchDataRef.current(result.session, {
+            silentList: result.hasCachedDomains,
+          });
+          return;
         }
 
-        if (!restored) {
-          const currentUrl = new URL(window.location.href);
-          if (currentUrl.searchParams.has('iss') || currentUrl.searchParams.has('login_hint')) {
-            if (!startInitiatedRef.current) {
-              startInitiatedRef.current = true;
-              try {
-                const atp = new AtPassport({
-                  callbackUrl: `${window.location.origin}${window.location.pathname}`,
-                  baseUrl: window.location.origin,
-                  lang: locale as 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es',
-                  cookie: atpstateCookieOptions(window.location.protocol),
-                });
-                if (atp.startIfRequested({ fallbackUrl: `/${locale}/developers/verify/atpassport/callback` })) {
-                  redirecting = true;
-                  setAuthenticating(true);
-                  return;
-                }
-              } catch (err) {
-                console.warn('Invalid login initiation parameters:', err);
+        if (result.status === 'expired') {
+          await handleLogoutRef.current();
+          notifications.show({
+            title: t('error_title'),
+            message: t('session_expired'),
+            color: 'red',
+          });
+          return;
+        }
+
+        const currentUrl = new URL(window.location.href);
+        if (currentUrl.searchParams.has('iss') || currentUrl.searchParams.has('login_hint')) {
+          let redirecting = false;
+          if (!startInitiatedRef.current) {
+            startInitiatedRef.current = true;
+            try {
+              const atp = new AtPassport({
+                callbackUrl: `${window.location.origin}${window.location.pathname}`,
+                baseUrl: window.location.origin,
+                lang: locale as 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es',
+                cookie: atpstateCookieOptions(window.location.protocol),
+              });
+              if (atp.startIfRequested({ fallbackUrl: `/${locale}/developers/verify/atpassport/callback` })) {
+                redirecting = true;
+                setAuthenticating(true);
+                return;
               }
+            } catch (err) {
+              console.warn('Invalid login initiation parameters:', err);
             }
-            if (!redirecting) {
-              stripLoginInitiationParams();
-            }
+          }
+          if (!redirecting) {
+            stripLoginInitiationParams();
           }
         }
       } catch (err) {
-        console.error('checkState error:', err);
-      } finally {
-        if (!redirecting) {
-          setInitializing(false);
-        }
+        console.error('syncPortal error:', err);
       }
     };
 
-    void checkState();
+    void syncPortal();
   }, [locale, t]);
 
 
@@ -447,7 +402,7 @@ export function DeveloperPortal({
         throw { kind: data.error, message: data.error };
       }
 
-      await fetchData(session, { skipProfile: true });
+      await fetchData(session);
       notifications.update({ id, title: t('success_title'), message: t('success_message', { domain }), color: 'green', loading: false, autoClose: true, withCloseButton: true });
       setSelectedDomainName(domain);
       setIsAdding(false);
@@ -534,7 +489,7 @@ export function DeveloperPortal({
         throw { kind: data.error, message: data.error };
       }
 
-      await fetchData(session, { skipProfile: true });
+      await fetchData(session);
       notifications.update({ id, title: t('success_title'), message: t('success_message', { domain }), color: 'green', loading: false, autoClose: true, withCloseButton: true });
       setSelectedDomainName(domain.trim().toLowerCase());
       setIsAdding(false);
@@ -601,7 +556,7 @@ export function DeveloperPortal({
 
       const input: NetAtpassportVerifyWithdraw.Input = { domain };
       await proxyClient.post('net.atpassport.verify.withdraw', { input });
-      await fetchData(session, { skipProfile: true });
+      await fetchData(session);
       notifications.update({ id, title: t('success_title'), message: t('withdraw_success'), color: 'blue', loading: false, autoClose: true, withCloseButton: true });
     } catch (error: unknown) {
       console.error('[Withdraw Proxy] Error:', error);
@@ -687,7 +642,7 @@ export function DeveloperPortal({
             }).catch(() => { /* Revalidate when the list is opened again. */ });
         }
       } else {
-        await fetchData(session, { skipProfile: true });
+        await fetchData(session);
       }
       notifications.update({ id, title: t('success_title'), message: t('update_success'), color: 'green', loading: false, autoClose: true, withCloseButton: true });
       return true;
@@ -735,7 +690,7 @@ export function DeveloperPortal({
             : t(translationKey as Parameters<typeof t>[0]))
         : t('failed_to_update_settings');
       if (errorKey === 'conflict') {
-        await fetchData(session, { skipProfile: true });
+        await fetchData(session);
       }
       notifications.update({ id, title: t('error_title'), message, color: 'red', loading: false, autoClose: true, withCloseButton: true });
       return false;
@@ -743,9 +698,6 @@ export function DeveloperPortal({
       setActionLoading(false);
     }
   };
-
-  // Only apply animation classes once mounted to avoid SSR double animation
-  const animationClass = mounted ? 'animate-fade-in' : '';
 
   // Only show the full-screen authenticating overlay during active OAuth/direct sign-in redirects
   if (authenticating) {
@@ -768,12 +720,8 @@ export function DeveloperPortal({
     );
   }
 
-  if (initializing) {
-    return (
-      <Center py="xl">
-        <Loader type="dots" />
-      </Center>
-    );
+  if (authStatus === 'idle') {
+    return <Box mih={320} />;
   }
 
   if (!session) {
@@ -877,8 +825,10 @@ export function DeveloperPortal({
     );
   }
 
+  const pdsHost = getHostname(profile?.pdsUrl || (session.info.aud as string | undefined));
+
   return (
-    <Stack gap="lg" className={animationClass}>
+    <Stack gap="lg">
       <Group justify="space-between" gap="sm">
         <Group gap="sm">
           <span className={styles.icon}><IconCode size={26} /></span>
@@ -902,9 +852,9 @@ export function DeveloperPortal({
               <Text size="xs" c="dimmed" truncate>
                 @{profile?.handle || session.info.sub}
               </Text>
-              {profile?.pdsUrl && (
+              {pdsHost && (
                 <Text size="xs" c="dimmed" truncate>
-                  PDS · {new URL(profile.pdsUrl).hostname}
+                  PDS · {pdsHost}
                 </Text>
               )}
             </Group>

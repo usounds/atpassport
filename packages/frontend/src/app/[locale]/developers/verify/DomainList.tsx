@@ -400,7 +400,7 @@ function DomainSettingsPanel({
         <Button variant="default" onClick={resetForm} disabled={!hasChanges || loading}>
           {t('cancel')}
         </Button>
-        <Button onClick={() => void saveSettings()} loading={loading} disabled={checkingSource}>
+        <Button onClick={() => void saveSettings()} loading={loading} disabled={!hasChanges || checkingSource}>
           {t('save')}
         </Button>
       </div>
@@ -425,6 +425,7 @@ export function DomainList({
   const [internalSelectedDomain, setInternalSelectedDomain] = useState<string | null>(null);
   const [internalAdding, setInternalAdding] = useState(false);
   const [withdrawDomain, setWithdrawDomain] = useState<string | null>(null);
+  const [animateReveal] = useState(() => domains.length === 0);
 
   const adding = isAdding ?? internalAdding;
   const activeDomainName = selectedDomainName !== undefined ? selectedDomainName : internalSelectedDomain;
@@ -439,20 +440,24 @@ export function DomainList({
     else setInternalSelectedDomain(name);
   };
 
-  if (domains.length === 0 && !addNewView) {
+  if (domains.length === 0 && listLoading) {
     return (
       <Center py="xl">
-        {listLoading ? (
-          <Stack align="center" gap="md">
-            <Loader size="sm" variant="bars" color="blue" />
-            <Text size="xs" c="dimmed">{t('fetching')}</Text>
-          </Stack>
-        ) : (
-          <Stack align="center" gap="xs">
-            <IconWorld size={32} />
-            <Text size="sm">{t('empty_domains')}</Text>
-          </Stack>
-        )}
+        <Stack align="center" gap="md">
+          <Loader size="sm" type="dots" color="blue" />
+          <Text size="xs" c="dimmed">{t('fetching')}</Text>
+        </Stack>
+      </Center>
+    );
+  }
+
+  if (domains.length === 0 && !addNewView) {
+    return (
+      <Center py="xl" className={animateReveal ? styles.listReveal : undefined}>
+        <Stack align="center" gap="xs">
+          <IconWorld size={32} />
+          <Text size="sm">{t('empty_domains')}</Text>
+        </Stack>
       </Center>
     );
   }
@@ -460,11 +465,11 @@ export function DomainList({
   const selectedDomain = domains.find((d) => d.domain === activeDomainName) ?? domains[0];
 
   return (
-    <Box style={{ position: 'relative' }}>
+    <Box className={animateReveal ? styles.listReveal : undefined} style={{ position: 'relative' }}>
       <LoadingOverlay
-        visible={!!listLoading}
+        visible={!!listLoading && domains.length > 0}
         overlayProps={{ radius: 'sm', blur: 1 }}
-        loaderProps={{ color: 'blue', variant: 'bars', size: 'sm' }}
+        loaderProps={{ color: 'blue', type: 'dots', size: 'sm' }}
         zIndex={10}
       />
       <div className={styles.masterDetail}>

@@ -2,6 +2,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act, within } from '@/test/utils';
 import { DeveloperPortal } from '../DeveloperPortal';
+import {
+  resetDeveloperPortalStore,
+  useDeveloperPortalStore,
+} from '@/lib/developer-portal-store';
+import { useProfileStore } from '@/lib/profile-store';
 import { getStoredSession, listStoredSessions, deleteStoredSession, createAuthorizationUrl } from '@atcute/oauth-browser-client';
 import { resolveHandle } from '@/lib/actions';
 import { getProfile } from '@/lib/atproto';
@@ -77,6 +82,10 @@ vi.mock('@mantine/notifications', () => ({
 describe('DeveloperPortal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    resetDeveloperPortalStore();
+    useProfileStore.getState().clear();
     vi.mocked(createAuthorizationUrl).mockReset();
     requestHandleAssistMock.mockReset();
     startIfRequestedMock.mockReset();
@@ -464,5 +473,87 @@ describe('DeveloperPortal', () => {
     expect(replaceSpy).toHaveBeenCalledWith(window.history.state, '', '/en/developers/verify');
     replaceSpy.mockRestore();
     warnSpy.mockRestore();
+  });
+
+  it('renders immediately from pre-warmed store without re-resolving handle or flashing loader', async () => {
+    const warmSession = { info: { sub: 'did:plc:warm', aud: 'https://pds.example' } } as any;
+    useDeveloperPortalStore.setState({
+      authStatus: 'authenticated',
+      session: warmSession,
+      profile: {
+        did: 'did:plc:warm',
+        handle: 'warm.example',
+        displayName: 'Warm User',
+        pdsUrl: 'https://pds.example',
+      },
+      domains: [
+        {
+          domain: 'warm.example',
+          status: 'approved',
+          verifiedAt: '2026-12-01T00:00:00Z',
+          isPublic: true,
+          method: 'oauth',
+        } as any,
+      ],
+      domainsForDid: 'did:plc:warm',
+      domainsStatus: 'loaded',
+    });
+    vi.mocked(listStoredSessions).mockReturnValue(['did:plc:warm']);
+    vi.mocked(getStoredSession).mockReturnValue(warmSession);
+    clientGetMock.mockResolvedValueOnce({
+      data: {
+        domains: [
+          {
+            domain: 'warm.example',
+            status: 'approved',
+            verifiedAt: '2026-12-01T00:00:00Z',
+            isPublic: true,
+            method: 'oauth',
+          },
+        ],
+      },
+    });
+
+    render(<DeveloperPortal locale="en" />);
+    expect(screen.getByText('Warm User')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'warm.example' })).toBeInTheDocument();
+    expect(getProfile).not.toHaveBeenCalled();
+    expect(resolveHandle).not.toHaveBeenCalled();
+    await waitFor(() => expect(clientGetMock).toHaveBeenCalledTimes(1));
+  });
+
+  it('hydrates account bar immediately from localStorage profile cache on direct/Footer visit while domains load', async () => {
+    const session = { info: { sub: 'did:plc:passport', aud: 'https://tngl.sh' } } as any;
+    vi.mocked(listStoredSessions).mockReturnValue(['did:plc:passport']);
+    vi.mocked(getStoredSession).mockReturnValue(session);
+    useProfileStore.setState({
+      profiles: {
+        'did:plc:passport': {
+          did: 'did:plc:passport',
+          handle: 'atpassport.net',
+          displayName: '@passport',
+          avatar: 'https://cdn.bsky.app/passport.jpg',
+        } as any,
+      },
+      timestamps: { 'did:plc:passport': Date.now() },
+    });
+
+    let resolveList!: (value: unknown) => void;
+    clientGetMock.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveList = resolve; }),
+    );
+
+    render(<DeveloperPortal locale="en" />);
+    expect(screen.getByText('@passport')).toBeInTheDocument();
+    expect(screen.getByText('@atpassport.net')).toBeInTheDocument();
+    expect(screen.getByText('PDS · tngl.sh')).toBeInTheDocument();
+    expect(screen.getByText('fetching')).toBeInTheDocument();
+    expect(getProfile).not.toHaveBeenCalled();
+    expect(resolveHandle).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveList({ data: { domains: [] } });
+    });
+    await waitFor(() => expect(screen.queryByText('fetching')).not.toBeInTheDocument());
   });
 });

@@ -6,6 +6,10 @@ import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { initOAuth } from '@/lib/oauth';
 import {
+  resetDeveloperPortalStore,
+  warmDeveloperSession,
+} from '@/lib/developer-portal-store';
+import {
   AuthorizationError,
   deleteStoredSession,
   finalizeAuthorization,
@@ -41,6 +45,8 @@ export function CallbackHandler({ locale }: { locale: string }) {
                   }
                 }
               }
+              resetDeveloperPortalStore();
+              warmDeveloperSession(result.session);
             }
           } catch (e: unknown) {
             const isUserCancelled =

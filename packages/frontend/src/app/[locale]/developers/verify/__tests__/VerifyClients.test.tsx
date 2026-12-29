@@ -4,12 +4,17 @@ import { render, screen, waitFor } from '@/test/utils';
 import { DeveloperLoginClient } from '../DeveloperLoginClient';
 import { CallbackHandler } from '../callback/CallbackHandler';
 import { PassportCallbackHandler } from '../atpassport/callback/PassportCallbackHandler';
+import {
+  resetDeveloperPortalStore,
+  useDeveloperPortalStore,
+} from '@/lib/developer-portal-store';
 import { initOAuth } from '@/lib/oauth';
 import {
   AuthorizationError,
   createAuthorizationUrl,
   deleteStoredSession,
   finalizeAuthorization,
+  getStoredSession,
   listStoredSessions,
 } from '@atcute/oauth-browser-client';
 
@@ -53,22 +58,30 @@ vi.mock('@atcute/oauth-browser-client', () => ({
   createAuthorizationUrl: vi.fn(),
   deleteStoredSession: vi.fn(),
   finalizeAuthorization: vi.fn(),
+  getStoredSession: vi.fn(),
   listStoredSessions: vi.fn(() => []),
 }));
 
 vi.mock('@/lib/actions', () => ({
   registerHandle: vi.fn(),
   initializeSession: vi.fn(),
+  resolveHandle: vi.fn().mockResolvedValue(null),
+}));
+
+vi.mock('@/lib/atproto', () => ({
+  getProfile: vi.fn().mockResolvedValue(null),
 }));
 
 describe('Developer verify client components', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetDeveloperPortalStore();
     startIfRequestedMock.mockReset();
     startIfRequestedMock.mockReturnValue(false);
     vi.mocked(createAuthorizationUrl).mockReset();
     vi.mocked(deleteStoredSession).mockReset();
     vi.mocked(finalizeAuthorization).mockReset();
+    vi.mocked(getStoredSession).mockReset();
     vi.mocked(listStoredSessions).mockReset();
     vi.mocked(listStoredSessions).mockReturnValue([]);
     window.history.replaceState(null, '', '/en/developers/verify');
@@ -92,9 +105,23 @@ describe('Developer verify client components', () => {
 
   it('finalizes OAuth authorization when hash contains state and removes stale sessions', async () => {
     window.history.replaceState(null, '', '/en/developers/verify/callback#state=s1&code=c1');
-    vi.mocked(listStoredSessions).mockReturnValueOnce(['did:plc:old', 'did:plc:new']);
+    useDeveloperPortalStore.setState({
+      authStatus: 'authenticated',
+      session: { info: { sub: 'did:plc:old', aud: 'https://pds.example' } } as any,
+      profile: {
+        did: 'did:plc:old',
+        handle: 'old.example',
+        displayName: 'Old User',
+        pdsUrl: 'https://pds.example',
+      },
+    });
+    const newSession = { info: { sub: 'did:plc:new', aud: 'https://pds.example' } } as any;
+    vi.mocked(listStoredSessions)
+      .mockReturnValueOnce(['did:plc:old', 'did:plc:new'])
+      .mockReturnValueOnce(['did:plc:new']);
+    vi.mocked(getStoredSession).mockReturnValue(newSession);
     vi.mocked(finalizeAuthorization).mockResolvedValueOnce({
-      session: { info: { sub: 'did:plc:new' } },
+      session: newSession,
     } as any);
 
     render(<CallbackHandler locale="en" />);
@@ -103,6 +130,8 @@ describe('Developer verify client components', () => {
       expect(deleteStoredSession).toHaveBeenCalledTimes(1);
       expect(deleteStoredSession).toHaveBeenCalledWith('did:plc:old');
       expect(deleteStoredSession).not.toHaveBeenCalledWith('did:plc:new');
+      expect(useDeveloperPortalStore.getState().session?.info.sub).toBe('did:plc:new');
+      expect(useDeveloperPortalStore.getState().profile?.did).not.toBe('did:plc:old');
       expect(replaceMock).toHaveBeenCalledWith('/en/developers/verify');
     });
   });

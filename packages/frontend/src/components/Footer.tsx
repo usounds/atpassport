@@ -28,7 +28,7 @@ export function Footer() {
             {t('extension')}
           </Anchor>
           {/* OAuth needs a fresh document with its route-specific connect-src. */}
-          <Anchor size="xs" c="dimmed" href={`/${locale}/developers/verify`}>
+          <Anchor component={Link} size="xs" c="dimmed" href={{ pathname: '/developers/verify' }} prefetch={false}>
             {t('developers')}
           </Anchor>
           <Group gap={14} align="center">

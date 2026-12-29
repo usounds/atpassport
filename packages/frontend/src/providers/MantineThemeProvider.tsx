@@ -54,7 +54,7 @@ export const theme = createTheme({
         if (!isPrimaryFilled) return { root: {} };
         return {
           root: {
-            '--button-bd': '1px solid light-dark(var(--mantine-color-blue-7), #6581a5)',
+            '--button-bd': '1px solid light-dark(var(--mantine-color-blue-7), rgba(148, 179, 219, 0.28))',
           },
         };
       },

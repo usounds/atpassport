@@ -11,6 +11,7 @@ import { Header } from '@/components/Header';
 import { MantineScript } from '@/components/MantineScript';
 import { Footer } from '@/components/Footer';
 import { FedCmSessionMigration } from '@/components/FedCmSessionMigration';
+import { DeveloperSessionWarmup } from '@/components/DeveloperSessionWarmup';
 import { serializeJsonLd } from '@/lib/seo';
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
@@ -134,6 +135,7 @@ export default async function RootLayout({
         <NextIntlClientProvider messages={messages}>
           <MantineThemeProvider defaultColorScheme={colorScheme} nonce={nonce}>
             {cookieStore.has(SESSION_COOKIE_NAME) && <FedCmSessionMigration />}
+            <DeveloperSessionWarmup />
             <span
               aria-hidden="true"
               style={{

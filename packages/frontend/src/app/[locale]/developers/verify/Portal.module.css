@@ -203,3 +203,22 @@
   .logout :global(.mantine-Button-section) { margin: 0; }
   .accountBar :global(.mantine-Group-root) { gap: 8px; }
 }
+
+@keyframes listReveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.listReveal {
+  animation: listReveal 420ms ease-out backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listReveal {
+    animation: none;
+  }
+}
