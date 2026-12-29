@@ -84,10 +84,11 @@ export function DomainList({ domains, onWithdraw, onUpdateSettings, loading, lis
     setBoardingMode(domain.boardingMode ?? 'postmessage');
   };
 
-  const toNullableUpdate = (nextVal: string, prevVal?: string): string | null | undefined => {
-    const trimmed = nextVal.trim();
-    if (trimmed !== '') return trimmed;
-    return prevVal ? null : undefined;
+  const toChangedNullableUpdate = (nextVal: string, prevVal?: string): string | null | undefined => {
+    const next = nextVal.trim();
+    const prev = (prevVal ?? '').trim();
+    if (next === prev) return undefined;
+    return next === '' ? null : next;
   };
 
   const saveSettings = async (options: { syncMetadata?: boolean } = {}) => {
@@ -98,23 +99,46 @@ export function DomainList({ domains, onWithdraw, onUpdateSettings, loading, lis
 
     const patch: DomainSettingsPatch = {
       isPublic: editingDomain.isPublic,
-      oauthClientId: toNullableUpdate(oauthClientId, editingDomain.oauthClientId),
-      description: toNullableUpdate(description, editingDomain.description),
-      category: category ?? (editingDomain.category ? null : undefined),
-      boardingUrl: toNullableUpdate(boardingUrl, editingDomain.boardingUrl),
-      boardingMode: trimmedBoardingUrl
-        ? boardingMode
-        : editingDomain.boardingMode
-          ? null
-          : undefined,
-      ...(isOauthManaged
-        ? {}
-        : {
-            privacyPolicyUrl: toNullableUpdate(privacyPolicyUrl, editingDomain.privacyPolicyUrl),
-            termsOfServiceUrl: toNullableUpdate(termsOfServiceUrl, editingDomain.termsOfServiceUrl),
-          }),
-      ...(options.syncMetadata ? { syncMetadata: true } : {}),
     };
+
+    const nextOauthClientId = toChangedNullableUpdate(oauthClientId, editingDomain.oauthClientId);
+    if (nextOauthClientId !== undefined) patch.oauthClientId = nextOauthClientId;
+
+    const nextDescription = toChangedNullableUpdate(description, editingDomain.description);
+    if (nextDescription !== undefined) patch.description = nextDescription;
+
+    const prevCategory = editingDomain.category ?? null;
+    if (category !== prevCategory) patch.category = category;
+
+    const nextBoardingUrl = toChangedNullableUpdate(boardingUrl, editingDomain.boardingUrl);
+    if (nextBoardingUrl !== undefined) patch.boardingUrl = nextBoardingUrl;
+
+    if (trimmedBoardingUrl === '') {
+      if (editingDomain.boardingMode) patch.boardingMode = null;
+    } else {
+      const prevMode = editingDomain.boardingUrl
+        ? (editingDomain.boardingMode ?? 'postmessage')
+        : null;
+      if (boardingMode !== prevMode) patch.boardingMode = boardingMode;
+    }
+
+    if (!isOauthManaged) {
+      const nextPrivacyPolicyUrl = toChangedNullableUpdate(privacyPolicyUrl, editingDomain.privacyPolicyUrl);
+      if (nextPrivacyPolicyUrl !== undefined) patch.privacyPolicyUrl = nextPrivacyPolicyUrl;
+
+      const nextTermsOfServiceUrl = toChangedNullableUpdate(termsOfServiceUrl, editingDomain.termsOfServiceUrl);
+      if (nextTermsOfServiceUrl !== undefined) patch.termsOfServiceUrl = nextTermsOfServiceUrl;
+    }
+
+    if (options.syncMetadata) {
+      patch.syncMetadata = true;
+    }
+
+    const hasChanges = Object.keys(patch).some((key) => key !== 'isPublic');
+    if (!hasChanges) {
+      setEditingDomain(null);
+      return;
+    }
 
     const saved = await onUpdateSettings(editingDomain.domain, patch);
     if (saved) setEditingDomain(null);

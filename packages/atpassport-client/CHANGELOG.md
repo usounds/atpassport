@@ -16,6 +16,7 @@ Backward-compatible feature release adding high-level helpers for FedCM, standar
 - `<AtPassportButton />` component exported from `@atpassport/client/ui` (inline-styled baseline, no external CSS import required; `.` and `./core` remain React-free).
 - `AtPassportBoardingResult<R>`, `AtPassportResolvedResult<R>` (discriminated union on `source: 'callback' | 'boarding'`), `AtPassportStartOptions<R>`, `AtPassportResolveCallbackOptions`, `AtPassportHandleCallbackOptions`, and `AtPassportHandleCallbackResult<R>`.
 - Five new `AtPassportErrorCode` values: `boarding_unavailable`, `boarding_timeout`, `invalid_ticket`, `invalid_origin`, and `method_not_allowed`.
+- `atpboarding` is now a reserved callback parameter name (rejected with `reserved_param` in `requiredParams` and `customParams`, and excluded from `parseCallback().customParams`).
 
 ## 1.0.1
 

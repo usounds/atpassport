@@ -5,7 +5,7 @@ import { Alert, Container, Title, Text, Stack, TextInput, ActionIcon, Group, But
 import { IconPlus, IconTrash, IconUserCircle, IconUserPlus, IconSettings, IconRefresh, IconAlertTriangle } from '@tabler/icons-react';
 import { useTranslations } from 'next-intl';
 import { useRouter, usePathname } from 'next/navigation';
-import { AtPassport, AtPassportError, requestHandleAssist, setAtpstateCookie } from '@atpassport/client/core';
+import { AtPassport, AtPassportError, requestHandleAssist, setAtpstateCookie, type AtPassportResolvedResult } from '@atpassport/client/core';
 import { AtPassportButton, AtPassportIcon, AtPassportUI } from '@atpassport/client/ui';
 import { CustomBadge } from '@/components/CustomBadge';
 import { atpstateCookieOptions } from '@/lib/atpstate-cookie';
@@ -60,6 +60,7 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
   const assistedHandleRef = useRef<HTMLInputElement>(null);
   const [result, setResult] = useState<AuthResult | null>(initialResult || null);
   const [boardingError, setBoardingError] = useState<string | null>(null);
+  const boardingPromiseRef = useRef<Promise<AtPassportResolvedResult> | null>(null);
   const callbackError = boardingError ?? initialError;
 
   const demoPassport = useMemo(() => {
@@ -79,11 +80,16 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
     if (params.get('atpboarding') !== '1') return;
     if (!demoPassport) return;
 
-    let cancelled = false;
-    void demoPassport
-      .resolveCallback()
+    // Guard against React Strict Mode double invocation so the one-time ticket is consumed once.
+    if (!boardingPromiseRef.current) {
+      boardingPromiseRef.current = demoPassport.resolveCallback();
+    }
+    const promise = boardingPromiseRef.current;
+
+    let active = true;
+    void promise
       .then((resolved) => {
-        if (cancelled) return;
+        if (!active) return;
         setBoardingError(null);
         setResult({
           source: resolved.source,
@@ -95,7 +101,7 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
         });
       })
       .catch((error: unknown) => {
-        if (cancelled) return;
+        if (!active) return;
         if (error instanceof AtPassportError) {
           setBoardingError(error.code);
         } else {
@@ -104,7 +110,7 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
       });
 
     return () => {
-      cancelled = true;
+      active = false;
     };
   }, [demoPassport, result]);
 
@@ -175,6 +181,7 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
   };
 
   const handleReset = () => {
+    boardingPromiseRef.current = null;
     setResult(null);
     setBoardingError(null);
     router.replace(pathname);

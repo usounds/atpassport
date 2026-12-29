@@ -78,6 +78,10 @@ expectTypeOf<'invalid_origin'>().toExtend<AtPassportErrorCode>();
 expectTypeOf<'method_not_allowed'>().toExtend<AtPassportErrorCode>();
 // @ts-expect-error "error" is a reserved callback parameter
 plain.generateAuthUrl({ error: 'x' });
+// @ts-expect-error "atpboarding" is a reserved callback parameter
+plain.generateAuthUrl({ atpboarding: '1' });
+// @ts-expect-error "atpboarding" is a reserved callback parameter
+void plain.start({ customParams: { atpboarding: '1' } });
 // @ts-expect-error unknown error code
 const unknownCode: AtPassportErrorCode = 'whatever';
 void unknownCode;

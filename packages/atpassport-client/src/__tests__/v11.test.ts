@@ -129,6 +129,33 @@ describe("AtPassport v1.1.0 high-level API", () => {
       }
     });
 
+    it("rejects atpboarding as a reserved callback parameter", async () => {
+      expect(() => new AtPassport({
+        baseUrl: BASE_URL,
+        callbackUrl: CALLBACK_URL,
+        requiredParams: ["atpboarding"],
+      })).toThrow(AtPassportError);
+
+      const passport = new AtPassport({ baseUrl: BASE_URL, callbackUrl: CALLBACK_URL });
+      // @ts-expect-error atpboarding is reserved
+      expect(() => passport.generateAuthUrl({ atpboarding: "1" })).toThrow(
+        expect.objectContaining({ code: "reserved_param" }),
+      );
+      await expect(
+        // @ts-expect-error atpboarding is reserved
+        passport.start({ customParams: { atpboarding: "1" } }),
+      ).rejects.toSatisfy((e) => {
+        expectCode(e, "reserved_param");
+        return true;
+      });
+
+      const parsed = passport.parseCallback(
+        `${CALLBACK_URL}?username=alice.bsky.social&did=did:plc:alice123&pdsurl=https://bsky.social&atpstate=atpstate-1&atpboarding=1&foo=bar`,
+        "atpstate-1",
+      );
+      expect(parsed.customParams).toEqual({ foo: "bar" });
+    });
+
     it("enforces requiredParams at runtime when no fallbackUrl is passed", async () => {
       const passport = new AtPassport({
         baseUrl: BASE_URL,

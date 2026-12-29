@@ -191,7 +191,7 @@ function safeReturnTo(value: string): string {
 | `code` | 発生条件 |
 | :--- | :--- |
 | `invalid_options` | `callbackUrl`・`baseUrl`・FedCM の `configURL` が `https:` の URL ではない（`http:` は localhost のみ可）、`lang` が未対応、`generateAddUrl` にハンドルでも DID でもない値を渡した、または cookie ヘルパーのオプションが不正 |
-| `reserved_param` | `username`・`handle`・`did`・`pdsurl`・`atpstate`・`error` をカスタムパラメータに使用した |
+| `reserved_param` | `username`・`handle`・`did`・`pdsurl`・`atpstate`・`error`・`atpboarding` をカスタムパラメータに使用した |
 | `missing_params` | `requiredParams` のパラメータが欠けている、または空 |
 | `callback_mismatch` | コールバックのオリジンまたはパスが `callbackUrl` と一致しない |
 | `missing_state` | URLに `atpstate` がない、または `expectedState` が空 |

@@ -234,7 +234,7 @@ export async function requestHandleAssist(
 /** `error` values exposed via `AtPassportError#serviceError`: lowercase codes like `server_error`. */
 const SERVICE_ERROR_PATTERN = /^[a-z0-9_]{1,64}$/;
 
-const RESERVED_CALLBACK_PARAM_KEYS = ["username", "handle", "did", "pdsurl", "atpstate", "error"] as const;
+const RESERVED_CALLBACK_PARAM_KEYS = ["username", "handle", "did", "pdsurl", "atpstate", "error", "atpboarding"] as const;
 
 type ReservedCallbackParamKey = typeof RESERVED_CALLBACK_PARAM_KEYS[number];
 

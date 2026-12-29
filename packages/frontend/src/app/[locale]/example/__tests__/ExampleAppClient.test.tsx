@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@/test/utils';
 import { ExampleAppClient } from '../ExampleAppClient';
@@ -8,6 +9,7 @@ const replaceMock = vi.fn();
 const pushMock = vi.fn();
 const generateAuthUrlMock = vi.fn(() => ({ url: 'https://atpassport.net/en/authentication?cb=1', atpstate: 'st-1' }));
 const generateAddUrlMock = vi.fn(() => ({ url: 'https://atpassport.net/en/add?cb=1', atpstate: 'st-2' }));
+const resolveCallbackMock = vi.fn();
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: replaceMock, push: pushMock }),
@@ -26,7 +28,7 @@ vi.mock('@atpassport/client/core', () => ({
   AtPassport: class {
     generateAuthUrl = generateAuthUrlMock;
     generateAddUrl = generateAddUrlMock;
-    resolveCallback = vi.fn();
+    resolveCallback = resolveCallbackMock;
     start = vi.fn().mockResolvedValue(null);
   },
   AtPassportError: class extends Error {
@@ -174,5 +176,46 @@ describe('ExampleAppClient', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'try_another' }));
     expect(replaceMock).toHaveBeenCalledWith('/en/example');
+  });
+
+  it('calls resolveCallback only once under React StrictMode', async () => {
+    let resolveDeferred!: (value: unknown) => void;
+    resolveCallbackMock.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveDeferred = resolve; }),
+    );
+    Object.defineProperty(window, 'location', {
+      value: {
+        origin: 'https://atpassport.net',
+        pathname: '/en/example',
+        hostname: 'atpassport.net',
+        protocol: 'https:',
+        href: 'https://atpassport.net/en/example?atpboarding=1',
+        search: '?atpboarding=1',
+      },
+      configurable: true,
+    });
+
+    render(
+      <React.StrictMode>
+        <ExampleAppClient locale="en" />
+      </React.StrictMode>,
+    );
+
+    await waitFor(() => expect(resolveCallbackMock).toHaveBeenCalledTimes(1));
+
+    resolveDeferred({
+      source: 'boarding',
+      username: 'alice.bsky.social',
+      handle: 'alice.bsky.social',
+      did: 'did:plc:alice-boarded',
+      pdsUrl: null,
+      atpstate: null,
+      customParams: {},
+    });
+
+    expect(await screen.findByText('boarding')).toBeInTheDocument();
+    expect(screen.getByText('alice.bsky.social')).toBeInTheDocument();
+    expect(screen.getByText('did:plc:alice-boarded')).toBeInTheDocument();
+    expect(resolveCallbackMock).toHaveBeenCalledTimes(1);
   });
 });
