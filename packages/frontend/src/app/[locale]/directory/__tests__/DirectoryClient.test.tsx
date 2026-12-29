@@ -56,11 +56,11 @@ const sampleDomains: VerifiedDomain[] = [
   },
 ];
 
-function renderDirectory() {
+function renderDirectory(locale = 'en', domains = sampleDomains) {
   return render(
     <MantineProvider>
-      <NextIntlClientProvider locale="en" messages={enMessages}>
-        <DirectoryClient locale="en" initialDomains={sampleDomains} />
+      <NextIntlClientProvider locale={locale} messages={enMessages}>
+        <DirectoryClient locale={locale} initialDomains={domains} />
       </NextIntlClientProvider>
     </MantineProvider>,
   );
@@ -70,7 +70,9 @@ describe('DirectoryClient', () => {
   it('links supported apps to /authentication?boarding= and preserves fallback link for legacy domains', () => {
     renderDirectory();
 
-    expect(screen.getByText('Alpha App')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Alpha App' })).toHaveAttribute('href', 'https://alpha.example/home');
+    expect(screen.getByRole('link', { name: 'Beta Tool' })).toHaveAttribute('href', 'https://beta.example');
+    expect(screen.getByRole('link', { name: 'legacy.example' })).toHaveAttribute('href', 'https://legacy.example');
     expect(screen.getByText('alpha.example')).toBeInTheDocument();
 
     const loginLinks = screen.getAllByRole('link', { name: enMessages.Directory.login_with_passport });
@@ -79,8 +81,8 @@ describe('DirectoryClient', () => {
     expect(loginLinks[1]).toHaveAttribute('href', '/en/authentication?boarding=beta.example');
 
     const openLinks = screen.getAllByRole('link', { name: enMessages.Directory.open_app });
-    expect(openLinks[0]).toHaveAttribute('href', 'https://alpha.example/home');
-    expect(openLinks[2]).toHaveAttribute('href', 'https://legacy.example');
+    expect(openLinks).toHaveLength(1);
+    expect(openLinks[0]).toHaveAttribute('href', 'https://legacy.example');
   });
 
   it('shows valid HTTPS terms of service and privacy policy links and drops unsafe URLs', () => {
@@ -95,11 +97,75 @@ describe('DirectoryClient', () => {
     expect(privacyLinks[0]).toHaveAttribute('href', 'https://alpha.example/privacy');
   });
 
-  it('filters cards by search query', () => {
-    renderDirectory();
-    const search = screen.getByLabelText(enMessages.Directory.search_placeholder);
-    fireEvent.change(search, { target: { value: 'microblog' } });
+  it('renders cdn.bsky.app app icons and ignores unsafe icon hosts', () => {
+    const validIcon = 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alpha/icon@jpeg';
+    const domains: VerifiedDomain[] = [
+      { ...sampleDomains[0], atstoreIconUrl: validIcon },
+      { ...sampleDomains[1], atstoreIconUrl: 'https://evil.example/icon.png' },
+    ];
+    const { container } = renderDirectory('en', domains);
+    const images = Array.from(container.querySelectorAll('img')).map((img) => img.getAttribute('src'));
+    expect(images).toContain(validIcon);
+    expect(images).not.toContain('https://evil.example/icon.png');
+  });
 
+  it('prefers atstoreFullDescription when managed, preserves manual override, and applies locale-aware text', () => {
+    const localizedDomain: VerifiedDomain = {
+      ...sampleDomains[0],
+      description: '伏せ字ツール',
+      atstoreDescription: '伏せ字ツール',
+      atstoreFullDescription: 'SkyblurはBlueskyの投稿を伏せ字にできるツールです。',
+      atstoreLocalized: {
+        en: {
+          name: 'Skyblur EN',
+          description: 'Spoiler tool',
+          fullDescription: 'Full English spoiler protection details.',
+        },
+      },
+    };
+    const manualDomain: VerifiedDomain = {
+      ...sampleDomains[1],
+      description: 'Custom manual summary',
+      atstoreDescription: 'Old catalog summary',
+      atstoreFullDescription: 'Should not override manual description.',
+    };
+
+    const jaView = renderDirectory('ja', [localizedDomain, manualDomain]);
+    expect(screen.getByText('SkyblurはBlueskyの投稿を伏せ字にできるツールです。')).toBeInTheDocument();
+    expect(screen.getByText('Custom manual summary')).toBeInTheDocument();
+    expect(screen.queryByText('Should not override manual description.')).toBeNull();
+    jaView.unmount();
+
+    const enView = renderDirectory('en', [localizedDomain]);
+    expect(screen.getByRole('link', { name: 'Skyblur EN' })).toBeInTheDocument();
+    expect(screen.getByText('Full English spoiler protection details.')).toBeInTheDocument();
+    enView.unmount();
+
+    renderDirectory('fr', [localizedDomain]);
+    expect(screen.getByText('Full English spoiler protection details.')).toBeInTheDocument();
+  });
+
+  it('filters cards by search query including full description and localized text', () => {
+    const domains: VerifiedDomain[] = [
+      {
+        ...sampleDomains[0],
+        atstoreFullDescription: 'Bracket-based masking tool',
+        atstoreLocalized: {
+          ja: {
+            fullDescription: '伏せ字でネタバレ防止',
+          },
+        },
+      },
+      sampleDomains[1],
+    ];
+    renderDirectory('en', domains);
+    const search = screen.getByLabelText(enMessages.Directory.search_placeholder);
+
+    fireEvent.change(search, { target: { value: 'masking' } });
+    expect(screen.getByText('Alpha App')).toBeInTheDocument();
+    expect(screen.queryByText('Beta Tool')).toBeNull();
+
+    fireEvent.change(search, { target: { value: 'ネタバレ' } });
     expect(screen.getByText('Alpha App')).toBeInTheDocument();
     expect(screen.queryByText('Beta Tool')).toBeNull();
   });

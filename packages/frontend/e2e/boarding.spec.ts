@@ -218,6 +218,7 @@ test.describe('Rich Directory & Boarding Gate E2E', () => {
       'href',
       '/ja/authentication?boarding=pm-rp.example',
     );
+    await expect(pmCard.getByRole('link', { name: 'アプリを開く' })).toHaveCount(0);
 
     // Legacy domain falls back to https://<domain> and has no direct sign-in link
     const legacyCard = page.locator('article', { hasText: 'legacy-rp.example' });

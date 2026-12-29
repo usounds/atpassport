@@ -48,6 +48,7 @@ describe('XRPC: net.atpassport.verify.update', () => {
     expect(response.status).toBe(200);
     expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(domain, mockDid, undefined, {
       atstoreLinked: false, categorySlugs: ['tools'], atstoreCategorySlugs: null, atstoreDescription: null,
+      atstoreFullDescription: null, atstoreIconUrl: null, atstoreLocalized: null,
       atstoreOAuthClientId: null, atstoreProfileCheckedAt: null, atstoreCategoriesCheckedAt: null,
     }, 'v1');
   });

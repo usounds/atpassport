@@ -12,7 +12,6 @@ import {
   Stack,
 } from '@mantine/core';
 import {
-  IconShieldCheck as TablerShieldCheck,
   IconSearch,
   IconExternalLink,
   IconFileText,
@@ -25,8 +24,10 @@ import { AtPassportIcon } from '@atpassport/client/ui';
 import { CustomBadge } from '@/components/CustomBadge';
 import { useProfileStore } from '@/lib/profile-store';
 import styles from './Directory.module.css';
-import type { VerifiedDomain } from '@/lib/security';
+import type { LocalizedAppMetadata, VerifiedDomain } from '@/lib/security';
 import { categoryPathLabel, getCategorySlugs } from '@/lib/atstore-category-types';
+
+const KANA_PATTERN = /[\u3040-\u30FF]/;
 
 interface DirectoryClientProps {
   locale: string;
@@ -44,6 +45,56 @@ function safeHttpsUrl(raw?: string | null): string | null {
   } catch {
     return null;
   }
+}
+
+function safeBskyCdnUrl(raw?: string | null): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    if (
+      parsed.protocol !== 'https:' ||
+      parsed.hostname.toLowerCase() !== 'cdn.bsky.app' ||
+      parsed.username ||
+      parsed.password ||
+      parsed.port !== '' ||
+      parsed.hash !== ''
+    ) {
+      return null;
+    }
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+function findLocalizedEntry(
+  localizedMap: Record<string, LocalizedAppMetadata> | null | undefined,
+  targetLocale: string,
+): LocalizedAppMetadata | undefined {
+  if (!localizedMap) return undefined;
+  const lower = targetLocale.toLowerCase();
+  if (localizedMap[lower]) return localizedMap[lower];
+  const base = lower.split('-')[0];
+  if (localizedMap[base]) return localizedMap[base];
+  const prefixKey = Object.keys(localizedMap).find((key) => key.toLowerCase().startsWith(`${base}-`));
+  return prefixKey ? localizedMap[prefixKey] : undefined;
+}
+
+function resolveLocalizedCardText(domain: VerifiedDomain, locale: string): { title: string; description: string | null } {
+  const baseLocale = locale.toLowerCase().split('-')[0];
+  let localized = findLocalizedEntry(domain.atstoreLocalized, locale);
+  if (!localized && baseLocale !== 'ja') {
+    const defaultText = domain.atstoreFullDescription ?? domain.description ?? '';
+    if (KANA_PATTERN.test(defaultText)) {
+      localized = findLocalizedEntry(domain.atstoreLocalized, 'en');
+    }
+  }
+  const catalogDescManaged = !domain.description || domain.description === domain.atstoreDescription;
+  const title = localized?.name || domain.appName || domain.domain;
+  const description = catalogDescManaged
+    ? (localized?.fullDescription || localized?.description || domain.atstoreFullDescription || domain.description || null)
+    : (domain.description || null);
+  return { title, description };
 }
 
 export default function DirectoryClient({
@@ -70,7 +121,18 @@ export default function DirectoryClient({
         return false;
       }
       if (!q) return true;
-      const haystack = [domain.appName, domain.domain, domain.description]
+      const localizedTexts = Object.values(domain.atstoreLocalized ?? {}).flatMap((entry) => [
+        entry.name,
+        entry.description,
+        entry.fullDescription,
+      ]);
+      const haystack = [
+        domain.appName,
+        domain.domain,
+        domain.description,
+        domain.atstoreFullDescription,
+        ...localizedTexts,
+      ]
         .filter((v): v is string => typeof v === 'string' && v.length > 0)
         .join(' ')
         .toLowerCase();
@@ -114,26 +176,41 @@ export default function DirectoryClient({
         <div className={styles.grid}>
           {filteredDomains.map((domain) => {
             const profile = profiles[domain.verifiedByDid];
-            const appHref = domain.appUrl ?? `https://${domain.domain}`;
-            const title = domain.appName || domain.domain;
+            const appHref = safeHttpsUrl(domain.appUrl) ?? `https://${domain.domain}`;
+            const { title, description: displayDescription } = resolveLocalizedCardText(domain, locale);
+            const iconUrl = safeBskyCdnUrl(domain.atstoreIconUrl);
             const termsUrl = safeHttpsUrl(domain.termsOfServiceUrl);
             const privacyUrl = safeHttpsUrl(domain.privacyPolicyUrl);
             const hasLegalLinks = Boolean(termsUrl || privacyUrl);
 
             return (
               <article key={domain.domain} className={styles.card}>
-                <Group wrap="nowrap" justify="space-between" align="flex-start" gap="xs" mb={6}>
+                <Group wrap="nowrap" align="flex-start" gap="sm" mb={6}>
+                  {iconUrl && (
+                    <Avatar
+                      src={iconUrl}
+                      alt=""
+                      radius="md"
+                      size={40}
+                      className={styles.appIcon}
+                    />
+                  )}
                   <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
                     <Title order={2} size="h4" className={styles.cardTitle}>
-                      {title}
+                      <Anchor
+                        href={appHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={styles.titleLink}
+                      >
+                        <span>{title}</span>
+                        <IconExternalLink size={14} className={styles.titleExternalIcon} aria-hidden />
+                      </Anchor>
                     </Title>
                     <Text size="xs" c="dimmed" dir="ltr" className={styles.domainText}>
                       {domain.domain}
                     </Text>
                   </Stack>
-                  <span className={styles.seal} aria-hidden>
-                    <TablerShieldCheck size={19} />
-                  </span>
                 </Group>
 
                 {getCategorySlugs(domain).length > 0 && (
@@ -146,9 +223,9 @@ export default function DirectoryClient({
                   </Group>
                 )}
 
-                {domain.description && (
+                {displayDescription && (
                   <Text size="sm" className={styles.description}>
-                    {domain.description}
+                    {displayDescription}
                   </Text>
                 )}
 
@@ -180,7 +257,7 @@ export default function DirectoryClient({
                 )}
 
                 <Group gap="xs" mt="sm" mb="sm" wrap="wrap" className={styles.actions}>
-                  {domain.boardingUrl && (
+                  {domain.boardingUrl ? (
                     <Button
                       component={Link}
                       href={`/${locale}/authentication?boarding=${encodeURIComponent(domain.domain)}`}
@@ -190,19 +267,20 @@ export default function DirectoryClient({
                     >
                       {t('login_with_passport')}
                     </Button>
+                  ) : (
+                    <Button
+                      component="a"
+                      href={appHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      size="xs"
+                      radius="md"
+                      variant="default"
+                      rightSection={<IconExternalLink size={14} />}
+                    >
+                      {t('open_app')}
+                    </Button>
                   )}
-                  <Button
-                    component="a"
-                    href={appHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    size="xs"
-                    radius="md"
-                    variant="default"
-                    rightSection={<IconExternalLink size={14} />}
-                  >
-                    {t('open_app')}
-                  </Button>
                 </Group>
 
                 <Group wrap="nowrap" className={styles.owner} gap={8}>

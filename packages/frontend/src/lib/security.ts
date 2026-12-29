@@ -9,6 +9,12 @@ export class DomainUpdateConflictError extends Error {
   }
 }
 
+export interface LocalizedAppMetadata {
+  name?: string;
+  description?: string;
+  fullDescription?: string;
+}
+
 export interface VerifiedDomain {
   domain: string;
   verifiedByDid: string;
@@ -28,6 +34,9 @@ export interface VerifiedDomain {
   atstoreProfileCheckedAt?: number;
   atstoreOAuthClientId?: string;
   atstoreDescription?: string | null;
+  atstoreFullDescription?: string | null;
+  atstoreIconUrl?: string | null;
+  atstoreLocalized?: Record<string, LocalizedAppMetadata> | null;
   atstoreCategorySlugs?: string[] | null;
   atstoreCategoriesCheckedAt?: number;
   boardingUrl?: string | null;
@@ -41,6 +50,9 @@ export interface VerifiedDomainMetadata {
   atstoreCategoriesCheckedAt?: number | null;
   atstoreCategorySlugs?: string[] | null;
   atstoreDescription?: string | null;
+  atstoreFullDescription?: string | null;
+  atstoreIconUrl?: string | null;
+  atstoreLocalized?: Record<string, LocalizedAppMetadata> | null;
   atstoreOAuthClientId?: string | null;
   privacyPolicyUrl?: string | null;
   termsOfServiceUrl?: string | null;
@@ -173,6 +185,9 @@ const METADATA_FIELDS = [
   "atstoreCategoriesCheckedAt",
   "atstoreCategorySlugs",
   "atstoreDescription",
+  "atstoreFullDescription",
+  "atstoreIconUrl",
+  "atstoreLocalized",
   "atstoreOAuthClientId",
   "privacyPolicyUrl",
   "termsOfServiceUrl",

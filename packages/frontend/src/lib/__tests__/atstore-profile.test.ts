@@ -9,10 +9,21 @@ vi.mock('../db', () => ({ db: { send }, VERIFIED_DOMAINS_TABLE_NAME: 'domains' }
 
 const domain: VerifiedDomain = { atstoreLinked: true, domain: 'app.example', verifiedByDid: 'did:plc:dev', verifiedAt: 'v1', status: 'approved' };
 const oauthClientId = 'https://app.example/client.json';
+const iconUrl = 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:dev/icon@jpeg';
+const localized = { en: { name: 'App', description: 'Fresh EN' } };
 describe('at-store profile refresh', () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    lookup.mockResolvedValue({ data: { description: 'Fresh', categorySlugs: ['tools'], oauthClientId } });
+    lookup.mockResolvedValue({
+      data: {
+        description: 'Fresh',
+        fullDescription: 'Fresh long description',
+        iconUrl,
+        localized,
+        categorySlugs: ['tools'],
+        oauthClientId,
+      },
+    });
     metadata.mockResolvedValue({ ok: true, metadata: { oauthClientId, appName: 'App' } });
     send.mockResolvedValue({ Attributes: { ...domain, appName: 'App' } });
   });
@@ -23,14 +34,36 @@ describe('at-store profile refresh', () => {
   });
 
   it('skips fresh profiles and shares concurrent requests', async () => {
-    await refreshProfile({ ...domain, atstoreProfileCheckedAt: Date.now() });
+    await refreshProfile({
+      ...domain,
+      atstoreProfileCheckedAt: Date.now(),
+      atstoreIconUrl: null,
+      atstoreFullDescription: null,
+      atstoreLocalized: null,
+    });
     expect(lookup).not.toHaveBeenCalled();
     const [updated] = await Promise.all([refreshProfile(domain), refreshProfile(domain)]);
     expect(lookup).toHaveBeenCalledTimes(1);
     expect(updated.appName).toBe('App');
     expect(send.mock.calls[0][0].input.ExpressionAttributeValues).toMatchObject({
-      ':expectedDid': domain.verifiedByDid, ':expectedVerifiedAt': 'v1',
-      ':description': 'Fresh', ':atstoreCategorySlugs': ['tools'], ':atstoreOAuthClientId': oauthClientId,
+      ':expectedDid': domain.verifiedByDid,
+      ':expectedVerifiedAt': 'v1',
+      ':description': 'Fresh',
+      ':atstoreFullDescription': 'Fresh long description',
+      ':atstoreIconUrl': iconUrl,
+      ':atstoreLocalized': localized,
+      ':atstoreCategorySlugs': ['tools'],
+      ':atstoreOAuthClientId': oauthClientId,
+    });
+  });
+
+  it('backfills fresh profiles missing icon, full description, or localized metadata', async () => {
+    await refreshProfile({ ...domain, atstoreProfileCheckedAt: Date.now() });
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0].input.ExpressionAttributeValues).toMatchObject({
+      ':atstoreIconUrl': iconUrl,
+      ':atstoreFullDescription': 'Fresh long description',
+      ':atstoreLocalized': localized,
     });
   });
 

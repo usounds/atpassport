@@ -9,7 +9,30 @@ export type BoardingMode = (typeof BOARDING_MODES)[number];
 
 export const MAX_APP_NAME_LENGTH = 60;
 export const MAX_DESCRIPTION_LENGTH = 160;
+export const MAX_FULL_DESCRIPTION_LENGTH = 600;
 export const MAX_VERIFIED_URL_LENGTH = 2048;
+
+export function normalizeAtStoreIconUrl(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_VERIFIED_URL_LENGTH) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      parsed.protocol !== "https:" ||
+      parsed.hostname.toLowerCase() !== "cdn.bsky.app" ||
+      parsed.username ||
+      parsed.password ||
+      parsed.port !== "" ||
+      parsed.hash !== ""
+    ) {
+      return null;
+    }
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
 
 const CONTROL_AND_BIDI_PATTERN = /[\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
 

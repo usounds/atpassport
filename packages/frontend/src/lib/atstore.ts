@@ -4,19 +4,27 @@ import {
   isHostnameAllowedForVerifiedDomain,
   MAX_APP_NAME_LENGTH,
   MAX_DESCRIPTION_LENGTH,
+  MAX_FULL_DESCRIPTION_LENGTH,
+  normalizeAtStoreIconUrl,
   normalizeVerifiedDomainUrl,
   sanitizePlainText,
 } from "./oauth-client-metadata-fetch";
 import { isAtStoreCategorySlug } from './atstore-category-types';
+import { lookupTokimekiAtmosphereByDomain } from "./tokimeki-atmosphere";
+import type { LocalizedAppMetadata } from "./security";
+
+export { MAX_FULL_DESCRIPTION_LENGTH, normalizeAtStoreIconUrl };
 
 const ATSTORE_XRPC_BASE = "https://atstore.fyi/xrpc";
 const MAX_DETAIL_LOOKUPS = 3;
+const KANA_PATTERN = /[\u3040-\u30FF]/;
 
 const atStoreListingSchema = z.object({
   uri: z.string().optional(),
   name: z.string().optional(),
   tagline: z.string().optional(),
   description: z.string().optional(),
+  iconUrl: z.string().optional(),
   externalUrl: z.string().optional(),
   categorySlug: z.union([z.string(), z.array(z.string())]).optional(),
   categorySlugs: z.array(z.string()).optional(),
@@ -26,6 +34,7 @@ const atStoreListingSchema = z.object({
 const atStoreGetListingResponseSchema = z.object({
   listing: atStoreListingSchema.optional(),
   externalUrl: z.string().optional(),
+  sourceFullDescription: z.string().optional(),
 }).passthrough();
 
 const atStoreSearchResponseSchema = z.object({
@@ -44,6 +53,9 @@ export interface AtStoreLookupData {
   uri: string | null;
   name: string | null;
   description: string | null;
+  fullDescription: string | null;
+  iconUrl: string | null;
+  localized: Record<string, LocalizedAppMetadata> | null;
   categorySlugs: string[];
   oauthClientId: string | null;
   externalUrl: string;
@@ -80,6 +92,7 @@ function extractListingFromGetResponse(data: unknown): AtStoreListing | null {
   if (wrapped.success && wrapped.data.listing) {
     return {
       ...wrapped.data.listing,
+      description: wrapped.data.listing.description ?? wrapped.data.sourceFullDescription,
       externalUrl: wrapped.data.externalUrl ?? wrapped.data.listing.externalUrl,
     };
   }
@@ -90,12 +103,11 @@ function extractListingFromGetResponse(data: unknown): AtStoreListing | null {
   return null;
 }
 
-export async function lookupAtStoreByDomain(
-  verifiedDomain: string,
-  method: "oauth" | "file" = "oauth",
-  includeOAuth = true,
+async function lookupAtStoreOnly(
+  lowerDomain: string,
+  method: "oauth" | "file",
+  includeOAuth: boolean,
 ): Promise<AtStoreLookupResult> {
-  const lowerDomain = verifiedDomain.trim().toLowerCase();
   const externalUrlParam = encodeURIComponent(`https://${lowerDomain}`);
 
   let unavailable = false;
@@ -161,8 +173,12 @@ export async function lookupAtStoreByDomain(
     return { found: false, data: null, ...(unavailable ? { unavailable: true } : {}) };
   }
 
-  const rawDesc = matchedListing.tagline?.trim() || matchedListing.description?.trim() || "";
-  const description = rawDesc ? sanitizePlainText(rawDesc, MAX_DESCRIPTION_LENGTH) : null;
+  const rawTagline = matchedListing.tagline?.trim() || "";
+  const rawFullDesc = matchedListing.description?.trim() || "";
+  const rawDesc = rawTagline || rawFullDesc;
+  const description = rawDesc ? sanitizePlainText(rawDesc, MAX_DESCRIPTION_LENGTH) || null : null;
+  const fullDescription = rawFullDesc ? sanitizePlainText(rawFullDesc, MAX_FULL_DESCRIPTION_LENGTH) || null : null;
+  const iconUrl = normalizeAtStoreIconUrl(matchedListing.iconUrl);
   const name = matchedListing.name ? sanitizePlainText(matchedListing.name, MAX_APP_NAME_LENGTH) : null;
   const uri = matchedListing.uri && matchedListing.uri.startsWith("at://") ? matchedListing.uri : null;
 
@@ -196,10 +212,74 @@ export async function lookupAtStoreByDomain(
     data: {
       uri,
       name: name || null,
-      description: description || null,
+      description,
+      fullDescription,
+      iconUrl,
+      localized: null,
       categorySlugs: [...new Set((matchedListing.categorySlugs?.length ? matchedListing.categorySlugs : [matchedListing.categorySlug].flat()).filter(isAtStoreCategorySlug))],
       oauthClientId,
       externalUrl: matchedExternalUrl,
+    },
+  };
+}
+
+export async function lookupAtStoreByDomain(
+  verifiedDomain: string,
+  method: "oauth" | "file" = "oauth",
+  includeOAuth = true,
+): Promise<AtStoreLookupResult> {
+  const lowerDomain = verifiedDomain.trim().toLowerCase();
+  const [atStoreRes, tokimekiRes] = await Promise.all([
+    lookupAtStoreOnly(lowerDomain, method, includeOAuth),
+    lookupTokimekiAtmosphereByDomain(lowerDomain, method),
+  ]);
+
+  const atStore = atStoreRes.found ? atStoreRes.data : null;
+  const tokimeki = tokimekiRes.found ? tokimekiRes.data : null;
+
+  if (!atStore && !tokimeki) {
+    const unavailable = Boolean(atStoreRes.unavailable || tokimekiRes.unavailable);
+    return { found: false, data: null, ...(unavailable ? { unavailable: true } : {}) };
+  }
+
+  let localized: Record<string, LocalizedAppMetadata> | null = tokimeki?.localized
+    ? { ...tokimeki.localized }
+    : null;
+  const hasEn = localized
+    ? Object.keys(localized).some((lang) => lang === "en" || lang.startsWith("en-"))
+    : false;
+
+  if (
+    tokimeki &&
+    atStore &&
+    !hasEn &&
+    KANA_PATTERN.test(tokimeki.fullDescription ?? tokimeki.description ?? "")
+  ) {
+    const enEntry: LocalizedAppMetadata = {};
+    if (atStore.name && !KANA_PATTERN.test(atStore.name)) enEntry.name = atStore.name;
+    if (atStore.description && !KANA_PATTERN.test(atStore.description)) enEntry.description = atStore.description;
+    if (atStore.fullDescription && !KANA_PATTERN.test(atStore.fullDescription)) enEntry.fullDescription = atStore.fullDescription;
+    if (enEntry.description || enEntry.fullDescription) {
+      localized = { ...(localized ?? {}), en: enEntry };
+    }
+  }
+
+  const categorySlugs = atStore?.categorySlugs.length
+    ? atStore.categorySlugs
+    : (tokimeki?.categorySlugs ?? []);
+
+  return {
+    found: true,
+    data: {
+      uri: atStore?.uri ?? tokimeki?.uri ?? null,
+      name: tokimeki?.name ?? atStore?.name ?? null,
+      description: tokimeki?.description ?? atStore?.description ?? null,
+      fullDescription: tokimeki?.fullDescription ?? atStore?.fullDescription ?? null,
+      iconUrl: tokimeki?.iconUrl ?? atStore?.iconUrl ?? null,
+      localized,
+      categorySlugs,
+      oauthClientId: atStore?.oauthClientId ?? null,
+      externalUrl: (atStore?.externalUrl ?? tokimeki?.externalUrl)!,
     },
   };
 }

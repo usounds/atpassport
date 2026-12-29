@@ -88,6 +88,9 @@ export async function POST(request: Request) {
         if (existing.atstoreCategorySlugs?.length) metadata.categorySlugs = existing.atstoreCategorySlugs;
         metadata.atstoreCategorySlugs = null;
         metadata.atstoreDescription = null;
+        metadata.atstoreFullDescription = null;
+        metadata.atstoreIconUrl = null;
+        metadata.atstoreLocalized = null;
         metadata.atstoreOAuthClientId = null;
       }
     }

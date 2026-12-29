@@ -9,7 +9,13 @@ const TTL = 24 * 60 * 60 * 1000;
 const pending = new Map<string, Promise<VerifiedDomain>>();
 
 export function isProfileStale(domain: VerifiedDomain) {
-  return isAtStoreLinked(domain) && Date.now() - (domain.atstoreProfileCheckedAt ?? 0) >= TTL;
+  return (
+    isAtStoreLinked(domain) &&
+    (Date.now() - (domain.atstoreProfileCheckedAt ?? 0) >= TTL ||
+      domain.atstoreIconUrl === undefined ||
+      domain.atstoreFullDescription === undefined ||
+      domain.atstoreLocalized === undefined)
+  );
 }
 
 export function refreshProfile(domain: VerifiedDomain): Promise<VerifiedDomain> {
@@ -32,9 +38,16 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
     if (data.name && !domain.oauthClientId) patch.appName = data.name;
     patch.atstoreCategoriesCheckedAt = now;
     patch.atstoreCategorySlugs = data.categorySlugs;
+    patch.atstoreIconUrl = data.iconUrl ?? null;
+    patch.atstoreFullDescription = data.fullDescription ?? null;
+    patch.atstoreLocalized = data.localized ?? null;
     if (data.description && (!domain.description || domain.description === domain.atstoreDescription || domain.description === data.description)) {
       patch.description = patch.atstoreDescription = data.description;
     }
+  } else {
+    if (domain.atstoreIconUrl === undefined) patch.atstoreIconUrl = null;
+    if (domain.atstoreFullDescription === undefined) patch.atstoreFullDescription = null;
+    if (domain.atstoreLocalized === undefined) patch.atstoreLocalized = null;
   }
   const managed = domain.oauthClientId && domain.oauthClientId === domain.atstoreOAuthClientId;
   const hasManualLinks = !domain.oauthClientId && (domain.privacyPolicyUrl || domain.termsOfServiceUrl);
