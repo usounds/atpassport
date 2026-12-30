@@ -42,12 +42,12 @@ describe('AppInfoSourceSelector', () => {
     );
 
     expect(screen.getByRole('switch', { name: 'app_info_external_toggle' })).toBeDisabled();
-    expect(screen.getByRole('checkbox', { name: 'AT Store' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'at-store' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' })).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent('app_info_source_required');
   });
 
-  it('selects AT Store and TOKIMEKI Atmosphere, reports hasOAuth, and unchecks cleanly', async () => {
+  it('selects at-store and TOKIMEKI Atmosphere, reports hasOAuth, and unchecks cleanly', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(Response.json({ found: true, hasOAuth: true }))
@@ -66,7 +66,7 @@ describe('AppInfoSourceSelector', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'AT Store' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'at-store' }));
     await waitFor(() => {
       expect(onSelectedSourcesChange).toHaveBeenCalledWith(['atstore']);
       expect(onAtStoreOAuthAvailability).toHaveBeenCalledWith(true);
@@ -90,7 +90,7 @@ describe('AppInfoSourceSelector', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'AT Store' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'at-store' }));
     expect(onSelectedSourcesChange).toHaveBeenCalledWith(['tokimeki']);
     expect(onAtStoreOAuthAvailability).toHaveBeenCalledWith(false);
     expect(fetchSpy).toHaveBeenCalledTimes(2);
@@ -117,7 +117,7 @@ describe('AppInfoSourceSelector', () => {
       />,
     );
 
-    const atstoreCheckbox = screen.getByRole('checkbox', { name: 'AT Store' });
+    const atstoreCheckbox = screen.getByRole('checkbox', { name: 'at-store' });
     const tokimekiCheckbox = screen.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' });
 
     fireEvent.click(atstoreCheckbox);
@@ -127,7 +127,7 @@ describe('AppInfoSourceSelector', () => {
     expect(await screen.findByText('invalid_domain_format')).toBeInTheDocument();
 
     fireEvent.click(atstoreCheckbox);
-    expect(await screen.findByText('app_info_not_found:AT Store')).toBeInTheDocument();
+    expect(await screen.findByText('app_info_not_found:at-store')).toBeInTheDocument();
 
     fireEvent.click(tokimekiCheckbox);
     expect(await screen.findByText('app_info_lookup_failed:TOKIMEKI Atmosphere')).toBeInTheDocument();
@@ -158,7 +158,7 @@ describe('AppInfoSourceSelector', () => {
     );
 
     // Uncheck then rerender with controlled empty sources and re-check to start an in-flight request
-    fireEvent.click(screen.getByRole('checkbox', { name: 'AT Store' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'at-store' }));
     rerender(
       <AppInfoSourceSelector
         domain="app.example"
@@ -171,7 +171,7 @@ describe('AppInfoSourceSelector', () => {
         onChecking={onChecking}
       />,
     );
-    fireEvent.click(screen.getByRole('checkbox', { name: 'AT Store' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'at-store' }));
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
 
     // Toggle external switch OFF while request is pending

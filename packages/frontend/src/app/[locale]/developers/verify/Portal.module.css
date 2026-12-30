@@ -15,19 +15,13 @@
   border-radius: 14px;
 }
 
-.login .icon {
-  width: 56px;
-  height: 56px;
-  margin-bottom: 6px;
-}
-
 .muted {
   color: light-dark(#52637b, #bdc9db);
   line-height: 1.8;
   text-wrap: balance;
 }
 
-.link, .guide {
+.link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -37,13 +31,7 @@
   text-decoration: none;
 }
 
-.link:hover, .guide:hover { text-decoration: underline; }
-
-.guide {
-  justify-content: center;
-  padding-top: 20px;
-  border-top: 1px solid light-dark(#dce4ef, #464b54);
-}
+.link:hover { text-decoration: underline; }
 
 .accountBar {
   padding-block: 12px;

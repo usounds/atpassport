@@ -2,7 +2,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@/test/utils';
 import DeveloperVerifyPage, { generateMetadata } from '../page';
+import Loading from '../loading';
 import { getPublicVerifiedDomains } from '@/lib/security';
+
+vi.mock('next-intl', async (importOriginal) => ({
+  ...await importOriginal<typeof import('next-intl')>(),
+  useLocale: () => 'en',
+  useTranslations: () => (key: string) => key,
+}));
 
 vi.mock('next-intl/server', () => ({
   getTranslations: vi.fn(async () => (key: string) => key),
@@ -23,6 +30,14 @@ vi.mock('../DeveloperPortal', () => ({
 }));
 
 describe('DeveloperVerifyPage', () => {
+  it('shows the same heading and navigation while the portal content loads', () => {
+    render(<Loading />);
+    expect(screen.getByRole('heading', { name: 'title' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'guide' })).toHaveAttribute('href', '/en/developers/guide');
+    expect(screen.getByRole('link', { name: 'view_directory' })).toHaveAttribute('href', '/en/directory');
+    expect(screen.getByRole('status')).toHaveTextContent('portal_loading');
+  });
+
   it('generates noindex metadata and passes deduplicated categories to DeveloperPortal', async () => {
     vi.mocked(getPublicVerifiedDomains).mockResolvedValueOnce([
       {
@@ -50,6 +65,7 @@ describe('DeveloperVerifyPage', () => {
     const ui = await DeveloperVerifyPage({ params: Promise.resolve({ locale: 'en' }) });
     render(ui);
 
+    expect(screen.getByRole('heading', { name: 'title' })).toBeInTheDocument();
     expect(screen.getByTestId('developer-portal')).toHaveTextContent('en:apps/bluesky,tools,social');
   });
 });

@@ -1,4 +1,5 @@
 import { Text, Title } from '@mantine/core';
+import { IconExternalLink } from '@tabler/icons-react';
 import { getTranslations } from 'next-intl/server';
 import { getPublicVerifiedDomains } from '@/lib/security';
 import { createPageMetadata } from '@/lib/seo';
@@ -42,6 +43,25 @@ export default async function DirectoryPage({
           <Text size="sm" mt={6}>{t('description')}</Text>
         </header>
         <DirectoryClient locale={locale} initialDomains={domains} />
+        <section className={styles.sourceSection} aria-label={t('directory_sources')}>
+          <Text size="sm" fw={600} mb="sm">{t('directory_sources')}</Text>
+          <div className={styles.sourceBanners}>
+            <a href="https://tokimeki.blue/atmosphere" className={styles.tokimekiBanner} target="_blank" rel="noopener noreferrer">
+              <div>
+                <span className={styles.bannerName}>TOKIMEKI Atmosphere</span>
+                <span className={styles.bannerDomain}>tokimeki.blue/atmosphere</span>
+              </div>
+              <IconExternalLink size={20} aria-hidden />
+            </a>
+            <a href="https://atstore.fyi/" className={styles.atstoreBanner} target="_blank" rel="noopener noreferrer">
+              <div>
+                <span className={styles.bannerName}>at-store</span>
+                <span className={styles.bannerDomain}>atstore.fyi</span>
+              </div>
+              <IconExternalLink size={20} aria-hidden />
+            </a>
+          </div>
+        </section>
       </div>
     </div>
   );

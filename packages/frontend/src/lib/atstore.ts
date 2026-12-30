@@ -23,6 +23,7 @@ export { MAX_FULL_DESCRIPTION_LENGTH, normalizeAtStoreIconUrl };
 
 const ATSTORE_XRPC_BASE = "https://atstore.fyi/xrpc";
 const MAX_DETAIL_LOOKUPS = 3;
+const MAX_SCREENSHOTS = 20;
 const KANA_PATTERN = /[\u3040-\u30FF]/;
 
 const atStoreListingSchema = z.object({
@@ -32,6 +33,7 @@ const atStoreListingSchema = z.object({
   description: z.string().optional(),
   iconUrl: z.string().nullish(),
   heroImageUrl: z.string().nullish(),
+  screenshots: z.array(z.string()).nullish(),
   externalUrl: z.string().optional(),
   categorySlug: z.union([z.string(), z.array(z.string())]).optional(),
   categorySlugs: z.array(z.string()).optional(),
@@ -42,6 +44,7 @@ const atStoreGetListingResponseSchema = z.object({
   listing: atStoreListingSchema.optional(),
   externalUrl: z.string().optional(),
   sourceFullDescription: z.string().optional(),
+  screenshots: z.array(z.string()).nullish(),
   isStoreManaged: z.boolean().optional(),
 }).passthrough();
 
@@ -64,6 +67,7 @@ export interface AtStoreLookupData {
   fullDescription: string | null;
   iconUrl: string | null;
   heroImageUrl?: string | null;
+  screenshotUrls?: string[];
   localized: Record<string, LocalizedAppMetadata> | null;
   publishedByDeveloper: boolean | null;
   categorySlugs: string[];
@@ -103,6 +107,7 @@ function extractListingFromGetResponse(data: unknown): AtStoreListing | null {
     return {
       ...wrapped.data.listing,
       description: wrapped.data.listing.description ?? wrapped.data.sourceFullDescription,
+      screenshots: wrapped.data.screenshots ?? wrapped.data.listing.screenshots,
       externalUrl: wrapped.data.externalUrl ?? wrapped.data.listing.externalUrl,
       ...(typeof wrapped.data.isStoreManaged === "boolean" ? { isStoreManaged: wrapped.data.isStoreManaged } : {}),
     };
@@ -157,6 +162,7 @@ async function lookupAtStoreOnly(
       let detailLookups = 0;
       for (const candidate of candidates) {
         let listing = candidate;
+        let candidateFetchedDetail = false;
         if (!listing.externalUrl && listing.uri?.startsWith("at://")) {
           if (detailLookups >= MAX_DETAIL_LOOKUPS) continue;
           detailLookups++;
@@ -170,13 +176,14 @@ async function lookupAtStoreOnly(
           }
           const resolved = extractListingFromGetResponse(detail.data);
           if (!resolved) continue;
-          fetchedDetail = true;
+          candidateFetchedDetail = true;
           listing = resolved;
         }
         const validExternal = isExternalUrlAllowed(listing.externalUrl, lowerDomain, method);
         if (validExternal) {
           matchedListing = listing;
           matchedExternalUrl = validExternal;
+          fetchedDetail = candidateFetchedDetail;
           break;
         }
       }
@@ -196,6 +203,7 @@ async function lookupAtStoreOnly(
     if (detailRes.ok) {
       const resolved = extractListingFromGetResponse(detailRes.data);
       if (resolved) {
+        fetchedDetail = true;
         matchedListing = {
           ...matchedListing,
           ...resolved,
@@ -212,6 +220,12 @@ async function lookupAtStoreOnly(
   const fullDescription = rawFullDesc ? sanitizeMultilineText(rawFullDesc, MAX_FULL_DESCRIPTION_LENGTH) || null : null;
   const iconUrl = normalizeAtStoreIconUrl(matchedListing.iconUrl);
   const heroImageUrl = normalizeAtStoreIconUrl(matchedListing.heroImageUrl);
+  const screenshotUrls = fetchedDetail || matchedListing.screenshots
+    ? [...new Set((matchedListing.screenshots ?? [])
+      .slice(0, MAX_SCREENSHOTS)
+      .map(normalizeAtStoreIconUrl)
+      .filter((url): url is string => url !== null))]
+    : undefined;
   const name = matchedListing.name ? sanitizePlainText(matchedListing.name, MAX_APP_NAME_LENGTH) : null;
   const uri = matchedListing.uri && matchedListing.uri.startsWith("at://") ? matchedListing.uri : null;
   const publishedByDeveloper =
@@ -255,6 +269,7 @@ async function lookupAtStoreOnly(
       fullDescription,
       iconUrl,
       heroImageUrl,
+      screenshotUrls,
       localized: null,
       publishedByDeveloper,
       categorySlugs: [...new Set((matchedListing.categorySlugs?.length ? matchedListing.categorySlugs : [matchedListing.categorySlug].flat()).filter(isAtStoreCategorySlug))],
@@ -320,6 +335,7 @@ export function mergeAppInfoResults(
       fullDescription: tokimeki?.fullDescription ?? atStore?.fullDescription ?? null,
       iconUrl: tokimeki?.iconUrl ?? atStore?.iconUrl ?? null,
       heroImageUrl: atStoreRes?.unavailable ? undefined : atStore?.heroImageUrl ?? null,
+      screenshotUrls: atStoreRes?.unavailable ? undefined : atStore ? atStore.screenshotUrls : [],
       localized,
       publishedByDeveloper: atStore?.publishedByDeveloper ?? null,
       categorySlugs,

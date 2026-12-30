@@ -28,6 +28,7 @@ describe("atstore lookup", () => {
   it("loads listing via getListing and OAuth clientMetadataUrl via getListingAuth", async () => {
     const iconUrl = "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:abc123/icon@png";
     const heroImageUrl = "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:abc123/cover@jpeg";
+    const screenshot = "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:abc123/screenshot@jpeg";
     const fullDescription = `Line 1  keeps spaces\n\n${"A".repeat(180)}`;
     vi.mocked(fetchPinnedJson)
       .mockResolvedValueOnce({
@@ -44,6 +45,7 @@ describe("atstore lookup", () => {
             categorySlug: "tools/scheduling",
           },
           sourceFullDescription: fullDescription,
+          screenshots: [screenshot, "https://evil.example/screenshot.png", screenshot],
         },
       })
       .mockResolvedValueOnce({
@@ -63,6 +65,7 @@ describe("atstore lookup", () => {
         fullDescription,
         iconUrl,
         heroImageUrl,
+        screenshotUrls: [screenshot],
         localized: null,
         publishedByDeveloper: true,
         categorySlugs: ["tools/scheduling"],
@@ -128,6 +131,7 @@ describe("atstore lookup", () => {
       fullDescription: "A helpful app for Bluesky.",
       iconUrl: null,
       heroImageUrl: null,
+      screenshotUrls: [],
       localized: null,
       publishedByDeveloper: false,
       categorySlugs: [],
@@ -214,6 +218,7 @@ describe("atstore lookup", () => {
         fullDescription: "SkyblurはBlueskyの投稿を伏せ字にします。",
         iconUrl: "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:abc123/tokimeki@jpeg",
         heroImageUrl: null,
+        screenshotUrls: [],
         localized: {
           en: {
             name: "Skyblur",

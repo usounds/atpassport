@@ -1,4 +1,5 @@
-import { Container, Loader, Center } from '@mantine/core';
+import { PortalShell } from './PortalShell';
+import { PortalLoading } from './PortalLoading';
 import { DeveloperPortal } from './DeveloperPortal';
 import { Suspense } from 'react';
 import { getTranslations } from 'next-intl/server';
@@ -32,12 +33,10 @@ export default async function DeveloperVerifyPage({
   const categories = [...new Set((await getPublicVerifiedDomains()).flatMap(getCategorySlugs))];
 
   return (
-    <div className="lp-hero">
-      <Container size={1000} py={{ base: 32, sm: 56 }}>
-        <Suspense fallback={<Center><Loader type="dots" /></Center>}>
-          <DeveloperPortal locale={locale} categories={categories} />
-        </Suspense>
-      </Container>
-    </div>
+    <PortalShell>
+      <Suspense fallback={<PortalLoading />}>
+        <DeveloperPortal locale={locale} categories={categories} />
+      </Suspense>
+    </PortalShell>
   );
 }

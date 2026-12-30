@@ -117,7 +117,7 @@ describe('DirectoryClient', () => {
     expect(images).not.toContain('https://evil.example/icon.png');
   });
 
-  it('shows short descriptions until expanded and uses localized detail and safe AT Store cover images', () => {
+  it('shows short descriptions until expanded and uses localized detail and safe at-store cover images', () => {
     const localizedDomain: VerifiedDomain = {
       ...sampleDomains[0],
       appInfoSources: ['atstore', 'tokimeki'],
@@ -144,10 +144,10 @@ describe('DirectoryClient', () => {
     const jaView = renderDirectory('ja', [localizedDomain, manualDomain]);
     expect(screen.getByText('伏せ字ツール')).toBeInTheDocument();
     expect(screen.queryByText('SkyblurはBlueskyの投稿を伏せ字にできるツールです。')).not.toBeInTheDocument();
-    expect(jaView.container.querySelector('img[src*="cover@jpeg"]')).toBeNull();
+    expect(jaView.container.querySelector('img[src*="cover%40jpeg"]')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.description_expand }));
     expect(screen.getByText('SkyblurはBlueskyの投稿を伏せ字にできるツールです。')).toBeInTheDocument();
-    expect(jaView.container.querySelector('img[src*="cover@jpeg"]')).toBeInTheDocument();
+    expect(jaView.container.querySelector('img[src*="cover%40jpeg"]')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.description_collapse }));
     expect(screen.getByText('伏せ字ツール')).toBeInTheDocument();
     expect(screen.getByText('Custom manual summary')).toBeInTheDocument();
@@ -187,6 +187,19 @@ describe('DirectoryClient', () => {
     expect(screen.getByText(tagline)).toBeVisible();
   });
 
+  it('renders a long detailed description as separate paragraphs', () => {
+    const first = 'SkyblurはBlueskyへの投稿を伏せ字にします。';
+    const second = '公開範囲を選べます。';
+    renderDirectory('ja', [{
+      ...sampleDomains[0], appInfoSources: ['tokimeki'],
+      externalAppInfoDescription: '短い紹介文', externalAppInfoFullDescription: `${first}\n\n${second}`,
+    }]);
+    fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.description_expand }));
+    expect(screen.getByText(first).tagName).toBe('P');
+    expect(screen.getByText(second).tagName).toBe('P');
+    expect(screen.getByText(first)).not.toBe(screen.getByText(second));
+  });
+
   it('filters cards by search query including full description and localized text', () => {
     const domains: VerifiedDomain[] = [
       {
@@ -213,7 +226,7 @@ describe('DirectoryClient', () => {
     expect(screen.queryByText('Beta Tool')).toBeNull();
   });
 
-  it('shows the top-right Verified icon regardless of appInfoSource and preserves line breaks & spaces', () => {
+  it('labels the actual app information sources and preserves line breaks & spaces', () => {
     const multilineDesc = 'Line 1  with spaces\n\nLine 2';
     const domains: VerifiedDomain[] = [
       {
@@ -232,23 +245,18 @@ describe('DirectoryClient', () => {
       },
       {
         ...sampleDomains[2],
-        appInfoSources: ['manual'],
+        appInfoSources: ['atstore', 'tokimeki'],
         atstorePublishedByDeveloper: false,
         tokimekiVerifiedByDeveloper: false,
       },
     ];
     const { container } = renderDirectory('en', domains);
 
-    const verifiedButtons = screen.getAllByRole('button', { name: /Verified by the developer/i });
-    expect(verifiedButtons).toHaveLength(2);
-    expect(verifiedButtons[0]).toHaveAttribute(
-      'aria-label',
-      'Verified by the developer: AT Store, TOKIMEKI Atmosphere',
-    );
-    expect(verifiedButtons[1]).toHaveAttribute(
-      'aria-label',
-      'Verified by the developer: TOKIMEKI Atmosphere',
-    );
+    const sourceButtons = screen.getAllByRole('button', { name: /App information source/i });
+    expect(sourceButtons).toHaveLength(3);
+    expect(sourceButtons[0]).toHaveAttribute('aria-label', 'App information source: Information registered by the developer on atpassport');
+    expect(sourceButtons[1]).toHaveAttribute('aria-label', 'App information source: at-store');
+    expect(sourceButtons[2]).toHaveAttribute('aria-label', 'App information source: at-store, TOKIMEKI Atmosphere');
 
     const descEl = Array.from(container.querySelectorAll('p')).find(
       (p) => p.textContent === multilineDesc,

@@ -179,6 +179,15 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(page.getByText('SSR Boarding App')).toBeVisible();
     await expect(page.getByText('SPA Boarding App')).toBeVisible();
     await expect(page.getByText('legacy-rp.example').first()).toBeVisible();
+    const sources = page.getByRole('region', { name: 'アプリの情報提供元' });
+    const tokimeki = sources.getByRole('link', { name: /TOKIMEKI Atmosphere/ });
+    const atstore = sources.getByRole('link', { name: /at-store/ });
+    await expect(tokimeki).toHaveAttribute('href', 'https://tokimeki.blue/atmosphere');
+    await expect(atstore).toHaveAttribute('href', 'https://atstore.fyi/');
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const [tokimekiBox, atstoreBox] = await Promise.all([tokimeki.boundingBox(), atstore.boundingBox()]);
+    expect(atstoreBox!.x).toBeGreaterThan(tokimekiBox!.x);
+    expect(Math.abs(atstoreBox!.y - tokimekiBox!.y)).toBeLessThan(1);
 
     const ssrCard = page.locator('article', { hasText: 'SSR Boarding App' });
     await expect(ssrCard.getByRole('link', { name: 'atpassportでログイン' })).toHaveAttribute(
@@ -203,6 +212,8 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await page.goto('/ja/directory');
     const card = page.locator('article', { hasText: 'SSR Boarding App' });
     const toggle = card.getByRole('button', { name: '続きを読む' });
+    const loginLinks = card.getByRole('link', { name: 'atpassportでログイン' });
+    await expect(loginLinks).toHaveCount(1);
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     const content = card.getByRole('region');
     const collapsedHeight = await content.evaluate(element => element.clientHeight);
@@ -210,6 +221,10 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     const gridWidth = await card.evaluate(element => element.parentElement!.getBoundingClientRect().width);
     await toggle.click();
     await expect(card.getByRole('button', { name: '折りたたむ' })).toHaveAttribute('aria-expanded', 'true');
+    await expect(loginLinks).toHaveCount(2);
+    await expect(loginLinks.first()).toHaveText('atpassportでログイン');
+    await expect(loginLinks.last()).toHaveText('atpassportでログイン');
+    await expect(loginLinks.last()).toHaveAttribute('href', '/ja/authentication?boarding=ssr-rp.example');
     await expect.poll(() => card.evaluate(element => element.getBoundingClientRect().width)).toBeCloseTo(gridWidth, 0);
     await expect.poll(() => content.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
     if (gridWidth > collapsedWidth) {
@@ -217,28 +232,95 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     }
     await card.getByRole('button', { name: '折りたたむ' }).click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(loginLinks).toHaveCount(1);
+    await expect(loginLinks.first()).toHaveText('ログイン');
     await expect.poll(() => card.evaluate(element => element.getBoundingClientRect().width)).toBeCloseTo(collapsedWidth, 0);
     await expect.poll(() => content.evaluate(element => element.clientHeight)).toBe(collapsedHeight);
     await expect(page.locator('article', { hasText: 'Express Boarding App' }).getByRole('button', { name: '続きを読む' })).toHaveCount(0);
   });
 
-  test('shows the catalog tagline first and reveals the cover and detailed description in a full-width card', async ({ page }) => {
+  test('shows the catalog tagline first and reveals the cover and detailed description in a full-width card', async ({ page, isMobile }) => {
     const cover = 'https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:e2eowner/cover@jpeg';
-    await page.route(cover, route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="navy"/></svg>' }));
+    await page.route('**/_next/image?**', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="navy"/></svg>' }));
     await page.goto('/ja/directory');
+    await expect(async () => {
+      await page.getByRole('textbox', { name: 'アプリ名・ドメイン・説明で検索...' }).fill('Rich Catalog App');
+      await expect(page.locator('article')).toHaveCount(1, { timeout: 500 });
+    }).toPass({ timeout: 10000 });
     const card = page.locator('article', { hasText: 'Rich Catalog App' });
-    const cardImage = card.locator(`img[src="${cover}"]`);
+    const openLinks = card.getByRole('link', { name: 'アプリを開く' });
+    await expect(openLinks).toHaveCount(1);
+    const cardImage = card.locator(`img[src*="${encodeURIComponent(cover)}"]`);
+    const heading = card.getByRole('heading');
+    await expect(heading.getByRole('button', { name: 'アプリの情報の取得元: at-store' })).toBeVisible();
+    await expect.poll(() => heading.evaluate(element => {
+      const name = element.querySelector('a > span')!;
+      const arrow = element.querySelector('a > svg')!;
+      const badge = element.querySelector('button')!;
+      const centers = [name, arrow, badge].map(node => {
+        const rect = node.getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      });
+      return Math.max(...centers) - Math.min(...centers);
+    })).toBeLessThan(1);
     await expect(card.getByText('A short introduction.')).toBeVisible();
     await expect(card.getByText(/The detailed description of the catalog app/)).toHaveCount(0);
     await expect(cardImage).toHaveCount(0);
+    await expect(card.getByRole('region', { name: 'スクリーンショット' })).toHaveCount(0);
     await card.getByRole('button', { name: '続きを読む' }).click();
     await expect(cardImage).toBeVisible();
     await expect.poll(() => cardImage.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await expect(cardImage).toHaveAttribute('src', /^\/_next\/image\?/);
+    await expect.poll(() => cardImage.evaluate(image => {
+      const width = image.getBoundingClientRect().width;
+      const region = image.closest('[role=region]')!;
+      return Math.abs(width - Math.min(800, region.getBoundingClientRect().width));
+    })).toBeLessThan(1);
     await expect(card.getByText(/The detailed description of the catalog app/)).toBeVisible();
+    const summary = card.getByText('A short introduction.');
+    const tag = card.getByRole('button', { name: 'ツール', exact: true });
+    await expect(summary).toBeVisible();
+    await expect(tag).toBeVisible();
+    if (!isMobile) {
+      const summaryBox = await summary.boundingBox();
+      const tagBox = await tag.boundingBox();
+      expect(tagBox!.x).toBeGreaterThan(summaryBox!.x);
+      expect(Math.abs(tagBox!.y + tagBox!.height / 2 - summaryBox!.y - summaryBox!.height / 2)).toBeLessThan(1);
+    }
     await expect.poll(() => card.evaluate(element => Math.abs(element.getBoundingClientRect().width - element.parentElement!.getBoundingClientRect().width))).toBeLessThan(1);
+    const gallery = card.getByRole('region', { name: 'スクリーンショット' });
+    await expect(gallery).toBeVisible();
+    await expect(openLinks).toHaveCount(2);
+    await expect(openLinks.last()).toHaveAttribute('href', 'https://rich-catalog.example');
+    await expect(openLinks.last()).toHaveAttribute('data-variant', 'default');
+    await expect(openLinks.last()).toHaveAttribute('data-size', 'xs');
+    const ownerBox = await card.locator('a[href="https://bsky.app/profile/did:plc:e2eowner"]').boundingBox();
+    const openBox = await openLinks.last().boundingBox();
+    const galleryBox = await gallery.boundingBox();
+    expect(openBox!.y).toBeGreaterThan(galleryBox!.y + galleryBox!.height);
+    expect(Math.abs(openBox!.y + openBox!.height / 2 - ownerBox!.y - ownerBox!.height / 2)).toBeLessThan(1);
+    await expect(gallery.getByRole('button', { name: /スクリーンショット \d+ を開く/ })).toHaveCount(4);
+    const tabsBefore = page.context().pages().length;
+    await gallery.getByRole('button', { name: 'スクリーンショット 1 を開く' }).click();
+    const preview = page.getByRole('dialog', { name: 'スクリーンショット 1' });
+    await expect(preview.getByRole('img', { name: 'スクリーンショット 1' })).toBeVisible();
+    expect(page.context().pages()).toHaveLength(tabsBefore);
+    await preview.getByRole('button', { name: '閉じる' }).click();
+    await expect(preview).not.toBeVisible();
+    await gallery.getByRole('button', { name: 'スクリーンショット 1 を開く' }).click();
+    await expect(preview).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(preview).not.toBeVisible();
+    const track = gallery.getByRole('group', { name: 'スクリーンショット' });
+    await gallery.getByRole('button', { name: '次のスクリーンショット' }).click();
+    await expect.poll(() => track.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+    await gallery.getByRole('button', { name: '前のスクリーンショット' }).click();
+    await expect.poll(() => track.evaluate(element => element.scrollLeft)).toBeLessThanOrEqual(1);
     await card.getByRole('button', { name: '折りたたむ' }).click();
     await expect(card.getByText('A short introduction.')).toBeVisible();
     await expect(cardImage).toHaveCount(0);
+    await expect(gallery).toHaveCount(0);
+    await expect(openLinks).toHaveCount(1);
   });
 
   test('supports same-tab SSR direct sign-in with unchanged GET callback and requiredParams', async ({ page }) => {

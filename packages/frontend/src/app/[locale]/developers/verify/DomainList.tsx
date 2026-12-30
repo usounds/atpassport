@@ -1,3 +1,4 @@
+import { PortalLoading } from './PortalLoading';
 import { AppInfoSourceSelector } from './AppInfoSourceSelector';
 import {
   getAppInfoSources,
@@ -441,14 +442,7 @@ export function DomainList({
   };
 
   if (domains.length === 0 && listLoading) {
-    return (
-      <Center py="xl">
-        <Stack align="center" gap="md">
-          <Loader size="sm" type="dots" color="blue" />
-          <Text size="xs" c="dimmed">{t('fetching')}</Text>
-        </Stack>
-      </Center>
-    );
+    return <PortalLoading listOnly />;
   }
 
   if (domains.length === 0 && !addNewView) {

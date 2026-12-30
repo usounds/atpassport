@@ -8,6 +8,10 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   ...(process.env.E2E_TEST === "true" && process.env.E2E_COVERAGE !== "true" ? { distDir: ".next-e2e" } : {}),
   output: "standalone",
+  images: {
+    remotePatterns: [{ protocol: "https", hostname: "cdn.bsky.app", port: "", pathname: "/img/**", search: "" }],
+    maximumRedirects: 0,
+  },
   serverExternalPackages: [
     "sst",
     "@atcute/client",

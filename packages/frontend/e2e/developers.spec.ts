@@ -271,7 +271,7 @@ test.describe('Developer Portal E2E', () => {
     await page.getByPlaceholder('example.com').fill('e2e-test.com');
     await page.getByRole('button', { name: '次へ', exact: true }).click();
     await page.getByRole('switch', { name: 'アプリ情報を外部から取得する' }).click();
-    const atstore = page.getByRole('checkbox', { name: 'AT Store' });
+    const atstore = page.getByRole('checkbox', { name: 'at-store' });
     const tokimeki = page.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' });
     await atstore.click();
     await expect(atstore).toBeChecked();
@@ -283,7 +283,7 @@ test.describe('Developer Portal E2E', () => {
     await expect(atstore).not.toBeChecked();
   });
 
-  test('allows manual OAuth metadata while AT Store is selected and synchronization is pending', async ({ page }) => {
+  test('allows manual OAuth metadata while at-store is selected and synchronization is pending', async ({ page }) => {
     let saved: unknown;
     await page.route('**/api/developers/atstore-availability', route =>
       route.fulfill({ json: { found: true, hasOAuth: true } }));
@@ -295,8 +295,8 @@ test.describe('Developer Portal E2E', () => {
     await page.getByRole('button', { name: 'ハンドルを直接入力する' }).click();
     await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
     await page.getByRole('switch', { name: 'アプリ情報を外部から取得する' }).click();
-    await page.getByRole('checkbox', { name: 'AT Store' }).click();
-    await expect(page.getByRole('checkbox', { name: 'AT Store' })).toBeChecked();
+    await page.getByRole('checkbox', { name: 'at-store' }).click();
+    await expect(page.getByRole('checkbox', { name: 'at-store' })).toBeChecked();
     await page.getByLabel('OAuth client_id URL').fill('test.bsky.social/client.json');
     await page.getByRole('button', { name: '保存' }).click();
     await expect.poll(() => saved).toMatchObject({

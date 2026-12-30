@@ -29,7 +29,7 @@ function needsAppInfoRefresh(domain: VerifiedDomain, now: number): boolean {
     (domain.externalAppInfoSourcesKey !== sources.join(',') ||
       now - (domain.externalAppInfoCategoriesCheckedAt ?? 0) >= CACHE_AGE_MS ||
       needsRichBackfill(domain) ||
-      (sources.includes('atstore') && domain.externalAppInfoHeroImageUrl === undefined))
+      (sources.includes('atstore') && (domain.externalAppInfoHeroImageUrl === undefined || domain.externalAppInfoScreenshotUrls === undefined)))
   );
 }
 
@@ -88,6 +88,12 @@ export async function cacheAtStoreCategories(
         set.push('#heroImageUrl = :heroImageUrl');
       }
 
+      if (result.data.screenshotUrls !== undefined) {
+        names['#screenshots'] = 'externalAppInfoScreenshotUrls';
+        values[':screenshots'] = result.data.screenshotUrls;
+        set.push('#screenshots = :screenshots');
+      }
+
       names['#fullDesc'] = 'externalAppInfoFullDescription';
       values[':fullDesc'] = result.data.fullDescription ?? null;
       set.push('#fullDesc = :fullDesc');
@@ -123,6 +129,11 @@ export async function cacheAtStoreCategories(
         names['#heroImageUrl'] = 'externalAppInfoHeroImageUrl';
         values[':heroImageUrl'] = null;
         set.push('#heroImageUrl = :heroImageUrl');
+      }
+      if (domain.externalAppInfoScreenshotUrls === undefined) {
+        names['#screenshots'] = 'externalAppInfoScreenshotUrls';
+        values[':screenshots'] = [];
+        set.push('#screenshots = :screenshots');
       }
       if (domain.externalAppInfoFullDescription === undefined) {
         names['#fullDesc'] = 'externalAppInfoFullDescription';

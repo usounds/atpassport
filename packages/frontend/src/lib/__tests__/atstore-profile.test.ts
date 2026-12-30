@@ -18,6 +18,7 @@ const domain: VerifiedDomain = {
 const oauthClientId = 'https://app.example/client.json';
 const iconUrl = 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:dev/icon@jpeg';
 const heroImageUrl = 'https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:dev/cover@jpeg';
+const screenshotUrls = ['https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:dev/screenshot@jpeg'];
 const localized = { en: { name: 'App', description: 'Fresh EN' } };
 
 describe('at-store profile refresh', () => {
@@ -31,6 +32,7 @@ describe('at-store profile refresh', () => {
         fullDescription: 'Fresh long description',
         iconUrl,
         heroImageUrl,
+        screenshotUrls,
         localized,
         publishedByDeveloper: true,
         categorySlugs: ['tools'],
@@ -64,6 +66,7 @@ describe('at-store profile refresh', () => {
       externalAppInfoCheckedAt: Date.now(),
       externalAppInfoIconUrl: null,
       externalAppInfoHeroImageUrl: null,
+      externalAppInfoScreenshotUrls: [],
       externalAppInfoFullDescription: null,
       externalAppInfoLocalized: null,
       atstorePublishedByDeveloper: null,
@@ -83,6 +86,7 @@ describe('at-store profile refresh', () => {
       ':externalAppInfoFullDescription': 'Fresh long description',
       ':externalAppInfoIconUrl': iconUrl,
       ':externalAppInfoHeroImageUrl': heroImageUrl,
+      ':externalAppInfoScreenshotUrls': screenshotUrls,
       ':externalAppInfoLocalized': localized,
       ':atstorePublishedByDeveloper': true,
       ':externalAppInfoCategorySlugs': ['tools'],
@@ -101,12 +105,13 @@ describe('at-store profile refresh', () => {
     expect(values).not.toHaveProperty(':appUrl');
   });
 
-  it('backfills fresh profiles missing cover image metadata', async () => {
+  it('backfills fresh profiles missing screenshot metadata', async () => {
     await refreshProfile({
       ...domain,
       externalAppInfoSourcesKey: 'atstore',
       externalAppInfoCheckedAt: Date.now(),
       externalAppInfoIconUrl: null,
+      externalAppInfoHeroImageUrl: null,
       externalAppInfoFullDescription: null,
       externalAppInfoLocalized: null,
       atstorePublishedByDeveloper: null,
@@ -116,6 +121,7 @@ describe('at-store profile refresh', () => {
     expect(send.mock.calls[0][0].input.ExpressionAttributeValues).toMatchObject({
       ':externalAppInfoIconUrl': iconUrl,
       ':externalAppInfoHeroImageUrl': heroImageUrl,
+      ':externalAppInfoScreenshotUrls': screenshotUrls,
       ':externalAppInfoFullDescription': 'Fresh long description',
       ':externalAppInfoLocalized': localized,
       ':atstorePublishedByDeveloper': true,
@@ -139,7 +145,7 @@ describe('at-store profile refresh', () => {
     expect(values[':atstoreOAuthClientId']).toBe(oauthClientId);
   });
 
-  it('allows manual OAuth when AT Store discovers a client ID but cannot fetch its metadata', async () => {
+  it('allows manual OAuth when at-store discovers a client ID but cannot fetch its metadata', async () => {
     metadata.mockResolvedValue({ ok: false });
     const previous = { ...domain, atstoreOAuthClientId: 'https://app.example/old.json',
       atstoreOAuthSyncedAt: '2026-12-29T00:00:00.000Z' };
@@ -173,6 +179,7 @@ describe('at-store profile refresh', () => {
       externalAppInfoCheckedAt: Date.now(),
       externalAppInfoIconUrl: null,
       externalAppInfoHeroImageUrl: null,
+      externalAppInfoScreenshotUrls: [],
       externalAppInfoFullDescription: null,
       externalAppInfoLocalized: null,
       atstorePublishedByDeveloper: true,

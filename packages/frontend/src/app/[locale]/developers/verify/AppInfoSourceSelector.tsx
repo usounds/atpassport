@@ -21,11 +21,11 @@ type Props = {
 
 type SourceErrorState = {
   key: 'app_info_not_found' | 'app_info_lookup_failed' | 'invalid_domain_format' | 'rate_limited';
-  source?: 'AT Store' | 'TOKIMEKI Atmosphere';
+  source?: 'at-store' | 'TOKIMEKI Atmosphere';
 };
 
-function sourceLabel(source: ExternalAppInfoSource): 'AT Store' | 'TOKIMEKI Atmosphere' {
-  return source === 'tokimeki' ? 'TOKIMEKI Atmosphere' : 'AT Store';
+function sourceLabel(source: ExternalAppInfoSource): 'at-store' | 'TOKIMEKI Atmosphere' {
+  return source === 'tokimeki' ? 'TOKIMEKI Atmosphere' : 'at-store';
 }
 
 export function AppInfoSourceSelector({

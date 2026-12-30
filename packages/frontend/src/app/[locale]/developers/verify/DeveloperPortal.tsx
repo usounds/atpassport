@@ -1,7 +1,8 @@
 'use client';
 
+import { PortalLoading } from './PortalLoading';
 import { Stack, Title, Text, Button, Group, Box, Paper, Avatar, Loader, TextInput, Center } from '@mantine/core';
-import { IconLogin, IconCode, IconExternalLink, IconLogout, IconShieldCheck, IconArrowLeft } from '@tabler/icons-react';
+import { IconLogin, IconLogout, IconShieldCheck, IconArrowLeft } from '@tabler/icons-react';
 import styles from './Portal.module.css';
 import { useState, useEffect, useLayoutEffect, useCallback, ChangeEvent, useRef } from 'react';
 import { useTranslations } from 'next-intl';
@@ -15,7 +16,6 @@ import {
   type RestoreSessionResult,
 } from '@/lib/developer-portal-store';
 import { VerifyDomainStepper } from './VerifyDomainStepper';
-import Link from 'next/link';
 import { notifications } from '@mantine/notifications';
 import { AtPassport, setAtpstateCookie } from '@atpassport/client/core';
 import { AtPassportIcon } from '@atpassport/client/ui';
@@ -69,7 +69,6 @@ export function DeveloperPortal({
   categories?: string[];
 }) {
   const t = useTranslations('Developers');
-  const nav = useTranslations('Nav');
   const authStatus = useDeveloperPortalStore((state) => state.authStatus);
   const session = useDeveloperPortalStore((state) => state.session);
   const profile = useDeveloperPortalStore((state) => state.profile);
@@ -440,7 +439,7 @@ export function DeveloperPortal({
 
       if (errorKey) {
         try {
-          const label = appInfoSources.includes('tokimeki') ? 'TOKIMEKI Atmosphere' : 'AT Store';
+          const label = appInfoSources.includes('tokimeki') ? 'TOKIMEKI Atmosphere' : 'at-store';
           const translated = (errorKey === 'app_info_not_found' || errorKey === 'app_info_lookup_failed')
             ? t(errorKey as 'app_info_not_found' | 'app_info_lookup_failed', { source: label })
             : t(errorKey as Parameters<typeof t>[0]);
@@ -524,7 +523,7 @@ export function DeveloperPortal({
 
       if (errorKey) {
         try {
-          const label = appInfoSources.includes('tokimeki') ? 'TOKIMEKI Atmosphere' : 'AT Store';
+          const label = appInfoSources.includes('tokimeki') ? 'TOKIMEKI Atmosphere' : 'at-store';
           const translated = (errorKey === 'app_info_not_found' || errorKey === 'app_info_lookup_failed')
             ? t(errorKey as 'app_info_not_found' | 'app_info_lookup_failed', { source: label })
             : t(errorKey as Parameters<typeof t>[0]);
@@ -685,7 +684,7 @@ export function DeveloperPortal({
         invalid_boarding_mode: 'invalid_boarding_mode',
         conflict: 'update_conflict',
       };
-      const sourceName = patch.appInfoSources?.includes('tokimeki') ? 'TOKIMEKI Atmosphere' : 'AT Store';
+      const sourceName = patch.appInfoSources?.includes('tokimeki') ? 'TOKIMEKI Atmosphere' : 'at-store';
       const translationKey = errorKey ? knownErrorKeys[errorKey] : undefined;
       const message = translationKey
         ? (translationKey === 'app_info_not_found' || translationKey === 'app_info_lookup_failed'
@@ -724,18 +723,14 @@ export function DeveloperPortal({
   }
 
   if (authStatus === 'idle') {
-    return <Box mih={320} />;
+    return <PortalLoading />;
   }
 
   if (!session) {
     return (
       <Paper className={styles.login} radius="lg" withBorder shadow="sm">
         <Stack gap="lg">
-          <Stack align="center" gap="xs" ta="center">
-            <span className={styles.icon}><IconCode size={30} /></span>
-            <Title order={1} size="h2">{t('title')}</Title>
-            <Text size="sm" className={styles.muted}>{t('description')}</Text>
-          </Stack>
+          <Text size="sm" ta="center" className={styles.muted}>{t('description')}</Text>
           {!showManualInput ? (
             <Stack gap="sm">
               <Button
@@ -820,9 +815,6 @@ export function DeveloperPortal({
               </Button>
             </Stack>
           )}
-          <Link className={styles.guide} href={`/${locale}/developers/guide`} prefetch={false}>
-            {nav('guide')} <IconExternalLink size={15} />
-          </Link>
         </Stack>
       </Paper>
     );
@@ -832,18 +824,6 @@ export function DeveloperPortal({
 
   return (
     <Stack gap="lg">
-      <Group justify="space-between" gap="sm">
-        <Group gap="sm">
-          <span className={styles.icon}><IconCode size={26} /></span>
-          <Title order={1} size="h2">{t('title')}</Title>
-        </Group>
-        <Group gap="lg">
-          <Link className={styles.link} href={`/${locale}/developers/guide`} prefetch={false}>{nav('guide')}</Link>
-          <Link className={styles.link} href={`/${locale}/directory`} prefetch={false}>
-            {t('view_directory')} <IconExternalLink size={15} />
-          </Link>
-        </Group>
-      </Group>
       <Box className={styles.accountBar}>
         <Group justify="space-between" align="center" wrap="nowrap" gap="md">
           <Group wrap="nowrap" gap="sm" align="center" style={{ flex: 1, minWidth: 0 }}>

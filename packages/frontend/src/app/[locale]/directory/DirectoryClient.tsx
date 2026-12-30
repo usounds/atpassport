@@ -11,27 +11,28 @@ import {
   Button,
   Stack,
   Spoiler,
-  Image,
   Tooltip,
 } from '@mantine/core';
 import {
-  IconCheck,
-  IconShieldCheck,
+  IconInfoCircle,
   IconSearch,
   IconExternalLink,
   IconFileText,
   IconShieldLock,
 } from '@tabler/icons-react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { AtPassportIcon } from '@atpassport/client/ui';
 import { CustomBadge } from '@/components/CustomBadge';
 import { useProfileStore } from '@/lib/profile-store';
 import styles from './Directory.module.css';
+import { ScreenshotGallery } from './ScreenshotGallery';
 import type { LocalizedAppMetadata, VerifiedDomain } from '@/lib/security';
 import { categoryTagLabel, getCategoryTags } from '@/lib/atstore-category-types';
 import { resolveDomainDisplay } from '@/lib/domain-display';
+import { getExternalAppInfoSources } from '@/lib/app-info-source';
 
 const KANA_PATTERN = /[\u3040-\u30FF]/;
 
@@ -71,6 +72,53 @@ function safeBskyCdnUrl(raw?: string | null): string | null {
   } catch {
     return null;
   }
+}
+
+function safeOptimizedImageUrl(raw?: string | null): string | null {
+  const url = safeBskyCdnUrl(raw);
+  if (!url) return null;
+  const parsed = new URL(url);
+  return parsed.pathname.startsWith('/img/') && !parsed.search ? url : null;
+}
+
+function DirectoryCoverImage({ url }: { url: string }) {
+  const [aspectRatio, setAspectRatio] = useState(16 / 9);
+  return (
+    <div className={styles.coverFrame} style={{ aspectRatio }}>
+      <Image src={url} alt="" fill sizes="(max-width: 800px) 100vw, 800px"
+        className={styles.coverImage} onLoad={event => {
+          const { naturalWidth, naturalHeight } = event.currentTarget;
+          if (naturalWidth && naturalHeight) setAspectRatio(naturalWidth / naturalHeight);
+        }} />
+    </div>
+  );
+}
+
+function DescriptionParagraphs({ description, locale }: { description: string; locale: string }) {
+  const segmenter = new Intl.Segmenter(locale, { granularity: 'sentence' });
+  const paragraphs = description.split(/\n\s*\n/).flatMap(block => {
+    const trimmed = block.trim();
+    if (!trimmed) return [];
+    if (trimmed.length <= 200 || trimmed.includes('\n')) return [trimmed];
+    const result: string[] = [];
+    let paragraph = '';
+    for (const { segment } of segmenter.segment(trimmed)) {
+      if (paragraph.trim() && paragraph.length + segment.length > 200) {
+        result.push(paragraph.trim());
+        paragraph = '';
+      }
+      paragraph += segment;
+    }
+    if (paragraph.trim()) result.push(paragraph.trim());
+    return result;
+  });
+  return (
+    <div className={styles.descriptionParagraphs}>
+      {paragraphs.map((paragraph, index) => (
+        <Text key={index} size="sm" className={styles.description}>{paragraph}</Text>
+      ))}
+    </div>
+  );
 }
 
 function findLocalizedEntry(
@@ -204,16 +252,20 @@ export default function DirectoryClient({
             const display = resolveDomainDisplay(domain);
             const appHref = safeHttpsUrl(display.appUrl) ?? `https://${domain.domain}`;
             const { title, description: displayDescription, fullDescription } = resolveLocalizedCardText(domain, locale);
-            const coverUrl = display.usesAtStore ? safeBskyCdnUrl(domain.externalAppInfoHeroImageUrl) : null;
-            const hasDetails = Boolean(coverUrl || (fullDescription && fullDescription !== displayDescription));
+            const coverUrl = display.usesAtStore ? safeOptimizedImageUrl(domain.externalAppInfoHeroImageUrl) : null;
+            const screenshots = display.usesAtStore && Array.isArray(domain.externalAppInfoScreenshotUrls)
+              ? [...new Set(domain.externalAppInfoScreenshotUrls.map(safeOptimizedImageUrl).filter((url): url is string => url !== null))]
+              : [];
+            const hasDetails = Boolean(coverUrl || screenshots.length || (fullDescription && fullDescription !== displayDescription));
             const iconUrl = safeBskyCdnUrl(display.iconUrl);
             const termsUrl = safeHttpsUrl(display.termsOfServiceUrl);
             const privacyUrl = safeHttpsUrl(display.privacyPolicyUrl);
             const hasLegalLinks = Boolean(termsUrl || privacyUrl);
             const categoryTags = getCategoryTags(domain);
-            const verifiedSources: string[] = [];
-            if (domain.atstorePublishedByDeveloper === true) verifiedSources.push('AT Store');
-            if (domain.tokimekiVerifiedByDeveloper === true) verifiedSources.push('TOKIMEKI Atmosphere');
+            const externalSources = getExternalAppInfoSources(domain);
+            const infoSources = externalSources.length
+              ? externalSources.map(source => source === 'atstore' ? 'at-store' : 'TOKIMEKI Atmosphere')
+              : [t('app_info_source_manual')];
             const showDomainSubtitle = title.trim().toLowerCase() !== domain.domain.trim().toLowerCase();
             const descriptionExpanded = expandedDomains.has(domain.domain);
             const setDescriptionExpanded = (expanded: boolean) => {
@@ -226,17 +278,49 @@ export default function DirectoryClient({
             };
             const ownerLabel = profile?.handle ? `@${profile.handle}` : domain.verifiedByDid;
 
+            const renderAppAction = () => (
+              domain.boardingUrl ? (
+                <Tooltip withArrow label={t('login_with_passport')}>
+                  <Button
+                    component={Link}
+                    href={`/${locale}/authentication?boarding=${encodeURIComponent(domain.domain)}`}
+                    prefetch={false}
+                    size="xs"
+                    radius="md"
+                    px={10}
+                    leftSection={<AtPassportIcon size={14} />}
+                    aria-label={t('login_with_passport')}
+                    className={styles.actionButton}
+                  >
+                    {t(descriptionExpanded ? 'login_with_passport' : 'login_short')}
+                  </Button>
+                </Tooltip>
+              ) : (
+                <Tooltip withArrow label={t('open_app')}>
+                  <Button
+                    component="a"
+                    href={appHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    size="xs"
+                    radius="md"
+                    px={10}
+                    variant="default"
+                    leftSection={<IconExternalLink size={14} />}
+                    aria-label={t('open_app')}
+                    className={styles.actionButton}
+                  >
+                    {t('open_short')}
+                  </Button>
+                </Tooltip>
+              )
+            );
+
             return (
               <article key={domain.domain} className={styles.card} data-expanded={descriptionExpanded || undefined}>
                 <div className={styles.cardHeader}>
                   {iconUrl && (
-                    <Avatar
-                      src={iconUrl}
-                      alt=""
-                      radius="md"
-                      size={40}
-                      className={styles.appIcon}
-                    />
+                    <Avatar src={iconUrl} alt="" radius="md" size={40} className={styles.appIcon} />
                   )}
                   <div className={styles.headerMeta}>
                     <Title order={2} size="h4" className={styles.cardTitle}>
@@ -246,35 +330,25 @@ export default function DirectoryClient({
                         rel="noopener noreferrer"
                         className={styles.titleLink}
                       >
-                        {title}
+                        <span className={styles.titleText}>{title}</span>
                         <IconExternalLink size={14} className={styles.titleExternalIcon} aria-hidden />
                       </Anchor>
-                      {verifiedSources.length > 0 && (
-                        <Tooltip
-                          withArrow
-                          multiline
-                          events={{ hover: true, focus: true, touch: true }}
-                          label={
-                            <Stack gap={2}>
-                              <Text size="xs" fw={600}>{t('developer_verified_title')}</Text>
-                              {verifiedSources.map((src) => (
-                                <Group key={src} gap={4} wrap="nowrap">
-                                  <IconCheck size={12} aria-hidden />
-                                  <Text size="xs">{src}</Text>
-                                </Group>
-                              ))}
-                            </Stack>
-                          }
-                        >
-                          <button
-                            type="button"
-                            className={styles.verifiedBadge}
-                            aria-label={t('developer_verified_aria', { sources: verifiedSources.join(', ') })}
-                          >
-                            <IconShieldCheck size={13} aria-hidden />
-                          </button>
-                        </Tooltip>
-                      )}
+                      <Tooltip
+                        withArrow
+                        multiline
+                        events={{ hover: true, focus: true, touch: true }}
+                        label={
+                          <Stack gap={2}>
+                            <Text size="xs" fw={600}>{t('app_info_source_title')}</Text>
+                            {infoSources.map(source => <Text key={source} size="xs">{source}</Text>)}
+                          </Stack>
+                        }
+                      >
+                        <button type="button" className={styles.sourceBadge}
+                          aria-label={t('app_info_source_aria', { sources: infoSources.join(', ') })}>
+                          <IconInfoCircle size={14} aria-hidden />
+                        </button>
+                      </Tooltip>
                     </Title>
                     {showDomainSubtitle && (
                       <Text size="xs" c="dimmed" dir="ltr" className={styles.domainText}>
@@ -283,75 +357,53 @@ export default function DirectoryClient({
                     )}
                   </div>
                   <div className={styles.headerAction}>
-                    {domain.boardingUrl ? (
-                      <Tooltip withArrow label={t('login_with_passport')}>
-                        <Button
-                          component={Link}
-                          href={`/${locale}/authentication?boarding=${encodeURIComponent(domain.domain)}`}
-                          prefetch={false}
-                          size="xs"
-                          radius="md"
-                          px={10}
-                          leftSection={<AtPassportIcon size={14} />}
-                          aria-label={t('login_with_passport')}
-                          className={styles.actionButton}
-                        >
-                          {t('login_short')}
-                        </Button>
-                      </Tooltip>
-                    ) : (
-                      <Tooltip withArrow label={t('open_app')}>
-                        <Button
-                          component="a"
-                          href={appHref}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          size="xs"
-                          radius="md"
-                          px={10}
-                          variant="default"
-                          leftSection={<IconExternalLink size={14} />}
-                          aria-label={t('open_app')}
-                          className={styles.actionButton}
-                        >
-                          {t('open_short')}
-                        </Button>
-                      </Tooltip>
-                    )}
+                    {renderAppAction()}
                   </div>
                 </div>
 
-                {categoryTags.length > 0 && (
-                  <Group gap={6} className={styles.categoryTags}>
-                    {categoryTags.map((tag) => {
-                      const active = category === tag;
-                      return (
-                        <button
-                          key={tag}
-                          type="button"
-                          className={styles.categoryTagButton}
-                          aria-pressed={active}
-                          onClick={() => setCategory((prev) => (prev === tag ? 'all' : tag))}
-                        >
-                          <CustomBadge variant={active ? 'filled' : 'light'} color="blue">
-                            {displayTag(tag)}
-                          </CustomBadge>
-                        </button>
-                      );
-                    })}
-                  </Group>
+                {((descriptionExpanded && hasDetails && displayDescription) || categoryTags.length > 0) && (
+                  <div className={styles.cardMetadata}>
+                    {descriptionExpanded && hasDetails && displayDescription && (
+                      <Text size="sm" className={styles.expandedSummary}>{displayDescription}</Text>
+                    )}
+                    {categoryTags.length > 0 && (
+                      <Group gap={6} className={styles.categoryTags}>
+                        {categoryTags.map((tag) => {
+                          const active = category === tag;
+                          return (
+                            <button
+                              key={tag}
+                              type="button"
+                              className={styles.categoryTagButton}
+                              aria-pressed={active}
+                              onClick={() => setCategory((prev) => (prev === tag ? 'all' : tag))}
+                            >
+                              <CustomBadge variant={active ? 'filled' : 'light'} color="blue">
+                                {displayTag(tag)}
+                              </CustomBadge>
+                            </button>
+                          );
+                        })}
+                      </Group>
+                    )}
+                  </div>
                 )}
 
                 {hasDetails ? (
                   <div className={styles.descriptionSpoiler}>
                     <div id={`app-description-${domain.domain}`} role="region">
                       {descriptionExpanded ? (
-                        <div className={styles.expandedDetails} data-has-cover={Boolean(coverUrl && fullDescription) || undefined}>
-                          {coverUrl && (
-                            <Image src={coverUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className={styles.coverImage} />
+                        <>
+                          {(coverUrl || (fullDescription && fullDescription !== displayDescription)) && (
+                            <div className={styles.expandedDetails}>
+                              {coverUrl && <DirectoryCoverImage key={coverUrl} url={coverUrl} />}
+                              {fullDescription && fullDescription !== displayDescription && (
+                                <DescriptionParagraphs description={fullDescription} locale={locale} />
+                              )}
+                            </div>
                           )}
-                          {fullDescription && <Text size="sm" className={styles.description}>{fullDescription}</Text>}
-                        </div>
+                          {screenshots.length > 0 && <ScreenshotGallery urls={screenshots} />}
+                        </>
                       ) : displayDescription && (
                         <Text size="sm" lineClamp={3} className={styles.description}>{displayDescription}</Text>
                       )}
@@ -373,7 +425,9 @@ export default function DirectoryClient({
                     className={styles.descriptionSpoiler}
                     classNames={{ control: styles.descriptionControl }}
                   >
-                    <Text size="sm" className={styles.description}>{displayDescription}</Text>
+                    {descriptionExpanded ? <DescriptionParagraphs description={displayDescription} locale={locale} /> : (
+                      <Text size="sm" className={styles.description}>{displayDescription}</Text>
+                    )}
                   </Spoiler>
                 )}
 
@@ -407,18 +461,21 @@ export default function DirectoryClient({
                     </div>
                   )}
 
-                  <Group wrap="nowrap" className={styles.owner} gap={8}>
-                    <Avatar src={profile?.avatar} radius="xl" size={24} />
-                    <Anchor
-                      href={`https://bsky.app/profile/${domain.verifiedByDid}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      size="sm"
-                      truncate="end"
-                      title={`${t('verified_by')}: ${ownerLabel}`}
-                    >
-                      {ownerLabel}
-                    </Anchor>
+                  <Group justify="space-between" wrap="nowrap" className={styles.owner} gap={8}>
+                    <Group wrap="nowrap" gap={8} className={styles.ownerIdentity}>
+                      <Avatar src={profile?.avatar} radius="xl" size={24} />
+                      <Anchor
+                        href={`https://bsky.app/profile/${domain.verifiedByDid}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        size="sm"
+                        truncate="end"
+                        title={`${t('verified_by')}: ${ownerLabel}`}
+                      >
+                        {ownerLabel}
+                      </Anchor>
+                    </Group>
+                    {descriptionExpanded && <div className={styles.headerAction}>{renderAppAction()}</div>}
                   </Group>
                 </div>
               </article>
