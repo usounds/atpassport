@@ -58,7 +58,7 @@ describe("app access confirmation and boarding tokens", () => {
     expect(new Date(confirmation.confirmedAt).toISOString()).toBe(confirmation.confirmedAt);
     const command = vi.mocked(db.send).mock.calls[0][0] as PutCommand;
     expect(command).toBeInstanceOf(PutCommand);
-    expect(command.input.Key).toBeUndefined();
+    expect((command.input as Record<string, unknown>).Key).toBeUndefined();
     expect(command.input.Item).toMatchObject({
       uuid: "session-1",
       recordType: "app_confirmation",

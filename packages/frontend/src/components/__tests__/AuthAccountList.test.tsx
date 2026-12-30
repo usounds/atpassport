@@ -349,6 +349,7 @@ describe('AuthAccountList', () => {
         act(() => { vi.advanceTimersByTime(5000); });
         expect(window.location.replace).not.toHaveBeenCalled();
         expect(fetchSpy).not.toHaveBeenCalled();
+        vi.useRealTimers();
 
         fireEvent.click(screen.getByTestId('auth-account-select'));
         const dialog = await screen.findByRole('dialog');

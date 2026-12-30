@@ -24,7 +24,7 @@ vi.mock("@/lib/app-access", async (importOriginal) => {
 const association = {
   uuid: "sess-1",
   did: "did:plc:alice",
-  handle: "alice.bsky.social",
+  handle: "alice.bsky.social" as `${string}.${string}`,
   pdsUrl: "https://bsky.social",
   createdAt: "now",
 };
