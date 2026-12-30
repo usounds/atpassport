@@ -140,7 +140,7 @@ describe("atstore lookup", () => {
     });
   });
 
-  it("queries only TOKIMEKI Atmosphere when lookupAppInfoBySources(['tokimeki']) is called", async () => {
+  it("queries only TOKIMEKIアプリ when lookupAppInfoBySources(['tokimeki']) is called", async () => {
     vi.mocked(lookupTokimekiAtmosphereByDomain).mockResolvedValueOnce({
       found: true,
       data: {
@@ -241,7 +241,7 @@ describe("atstore lookup", () => {
     });
   });
 
-  it("returns independent developer verification flags from both at-store and TOKIMEKI Atmosphere", async () => {
+  it("returns independent developer verification flags from both at-store and TOKIMEKIアプリ", async () => {
     vi.mocked(fetchPinnedJson).mockResolvedValueOnce({
       ok: true,
       data: {

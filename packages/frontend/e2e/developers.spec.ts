@@ -272,11 +272,11 @@ test.describe('Developer Portal E2E', () => {
     await page.getByRole('button', { name: '次へ', exact: true }).click();
     await page.getByRole('switch', { name: 'アプリ情報を外部から取得する' }).click();
     const atstore = page.getByRole('checkbox', { name: 'at-store' });
-    const tokimeki = page.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' });
+    const tokimeki = page.getByRole('checkbox', { name: 'TOKIMEKIアプリ' });
     await atstore.click();
     await expect(atstore).toBeChecked();
     await tokimeki.click();
-    await expect(page.getByText('TOKIMEKI Atmosphere に対象ドメインの掲載が見つかりませんでした。')).toBeVisible();
+    await expect(page.getByText('TOKIMEKIアプリ に対象ドメインの掲載が見つかりませんでした。')).toBeVisible();
     await expect(tokimeki).not.toBeChecked();
     await expect(atstore).toBeChecked();
     await atstore.click();

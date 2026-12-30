@@ -436,7 +436,7 @@ describe('DirectoryClient', () => {
     expect(sourceButtons).toHaveLength(3);
     expect(sourceButtons[0]).toHaveAttribute('aria-label', 'App information source: Information registered by the developer on atpassport');
     expect(sourceButtons[1]).toHaveAttribute('aria-label', 'App information source: at-store');
-    expect(sourceButtons[2]).toHaveAttribute('aria-label', 'App information source: at-store, TOKIMEKI Atmosphere');
+    expect(sourceButtons[2]).toHaveAttribute('aria-label', 'App information source: at-store, TOKIMEKIアプリ');
 
     const descEl = Array.from(container.querySelectorAll('p')).find(
       (p) => p.textContent === multilineDesc,
@@ -551,9 +551,9 @@ describe('DirectoryClient', () => {
       enMessages.Directory.source_field_screenshots,
     ]);
     expect(values).toEqual([
-      'TOKIMEKI Atmosphere',
-      'TOKIMEKI Atmosphere',
-      'TOKIMEKI Atmosphere',
+      'TOKIMEKIアプリ',
+      'TOKIMEKIアプリ',
+      'TOKIMEKIアプリ',
       'at-store',
       'at-store',
     ]);
@@ -577,7 +577,7 @@ describe('DirectoryClient', () => {
     ]);
     expect(splitValues.slice(0, 2)).toEqual([
       'at-store',
-      'TOKIMEKI Atmosphere',
+      'TOKIMEKIアプリ',
     ]);
   });
 });

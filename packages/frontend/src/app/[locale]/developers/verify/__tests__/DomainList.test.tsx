@@ -142,7 +142,7 @@ describe('DomainList', () => {
     const externalToggle = await screen.findByRole('switch', { name: 'app_info_external_toggle' });
     fireEvent.click(externalToggle);
     expect(screen.getByRole('checkbox', { name: 'at-store' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'TOKIMEKIアプリ' })).toBeInTheDocument();
     expect(screen.queryByLabelText('description_label')).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText('category_placeholder')).not.toBeInTheDocument();
 
@@ -155,9 +155,9 @@ describe('DomainList', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(Response.json({ found: true, hasOAuth: true })));
     try {
       fireEvent.click(screen.getByRole('checkbox', { name: 'at-store' }));
-      fireEvent.click(screen.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'TOKIMEKIアプリ' }));
       await waitFor(() => expect(screen.getByRole('checkbox', { name: 'at-store' })).toBeChecked());
-      await waitFor(() => expect(screen.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' })).toBeChecked());
+      await waitFor(() => expect(screen.getByRole('checkbox', { name: 'TOKIMEKIアプリ' })).toBeChecked());
     } finally {
       fetchSpy.mockRestore();
     }
@@ -209,7 +209,7 @@ describe('DomainList', () => {
       try {
         render(<DomainList domains={[sampleDomains[0]]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
         fireEvent.click(screen.getByRole('switch', { name: 'app_info_external_toggle' }));
-        const tokimekiCheckbox = await screen.findByRole('checkbox', { name: 'TOKIMEKI Atmosphere' });
+        const tokimekiCheckbox = await screen.findByRole('checkbox', { name: 'TOKIMEKIアプリ' });
         fireEvent.click(tokimekiCheckbox);
         await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeDisabled());
         await screen.findByText(error);
@@ -254,14 +254,14 @@ describe('DomainList', () => {
     }));
   });
 
-  it('keeps manual OAuth and policy links available when only TOKIMEKI Atmosphere is selected', () => {
+  it('keeps manual OAuth and policy links available when only TOKIMEKIアプリ is selected', () => {
     const domain: NetAtpassportVerifyList.Domain = {
       ...sampleDomains[0],
       appInfoSources: ['tokimeki'],
       externalAppInfoCategorySlugs: ['social'],
     };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
-    expect(screen.getByRole('checkbox', { name: 'TOKIMEKI Atmosphere' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'TOKIMEKIアプリ' })).toBeChecked();
     expect(screen.getByLabelText('oauth_client_id_label')).toBeInTheDocument();
     expect(screen.getByLabelText('privacy_policy_url')).toBeInTheDocument();
     expect(screen.getByLabelText('terms_of_service_url')).toBeInTheDocument();

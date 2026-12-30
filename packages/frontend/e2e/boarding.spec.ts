@@ -186,7 +186,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
       expect(Math.abs(boxes[1].y - boxes[0].y)).toBeLessThan(1);
     }
     const sources = page.getByRole('region', { name: 'アプリの情報提供元' });
-    const tokimeki = sources.getByRole('link', { name: /TOKIMEKI Atmosphere/ });
+    const tokimeki = sources.getByRole('link', { name: /TOKIMEKIアプリ/ });
     const atstore = sources.getByRole('link', { name: /at-store/ });
     await expect(tokimeki).toHaveAttribute('href', 'https://tokimeki.blue/atmosphere');
     await expect(atstore).toHaveAttribute('href', 'https://atstore.fyi/');

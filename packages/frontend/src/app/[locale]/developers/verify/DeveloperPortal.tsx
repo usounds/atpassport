@@ -439,7 +439,7 @@ export function DeveloperPortal({
 
       if (errorKey) {
         try {
-          const label = appInfoSources.includes('tokimeki') ? 'TOKIMEKI Atmosphere' : 'at-store';
+          const label = appInfoSources.includes('tokimeki') ? 'TOKIMEKIアプリ' : 'at-store';
           const translated = (errorKey === 'app_info_not_found' || errorKey === 'app_info_lookup_failed')
             ? t(errorKey as 'app_info_not_found' | 'app_info_lookup_failed', { source: label })
             : t(errorKey as Parameters<typeof t>[0]);
@@ -523,7 +523,7 @@ export function DeveloperPortal({
 
       if (errorKey) {
         try {
-          const label = appInfoSources.includes('tokimeki') ? 'TOKIMEKI Atmosphere' : 'at-store';
+          const label = appInfoSources.includes('tokimeki') ? 'TOKIMEKIアプリ' : 'at-store';
           const translated = (errorKey === 'app_info_not_found' || errorKey === 'app_info_lookup_failed')
             ? t(errorKey as 'app_info_not_found' | 'app_info_lookup_failed', { source: label })
             : t(errorKey as Parameters<typeof t>[0]);
@@ -684,7 +684,7 @@ export function DeveloperPortal({
         invalid_boarding_mode: 'invalid_boarding_mode',
         conflict: 'update_conflict',
       };
-      const sourceName = patch.appInfoSources?.includes('tokimeki') ? 'TOKIMEKI Atmosphere' : 'at-store';
+      const sourceName = patch.appInfoSources?.includes('tokimeki') ? 'TOKIMEKIアプリ' : 'at-store';
       const translationKey = errorKey ? knownErrorKeys[errorKey] : undefined;
       const message = translationKey
         ? (translationKey === 'app_info_not_found' || translationKey === 'app_info_lookup_failed'
