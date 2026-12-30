@@ -51,7 +51,8 @@ export async function POST(request: Request) {
     }
 
     const ip = getClientIp(request.headers);
-    if (await isRateLimited(`api:boarding.start:ip:${ip}`, 20, 60000)) {
+    const limit = process.env.E2E_TEST === "true" ? 100 : 20;
+    if (await isRateLimited(`api:boarding.start:ip:${ip}`, limit, 60000)) {
       return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     }
 
@@ -60,7 +61,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
 
-    if (await isRateLimited(`api:boarding.start:uuid:${uuid}`, 20, 60000)) {
+    if (await isRateLimited(`api:boarding.start:uuid:${uuid}`, limit, 60000)) {
       return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     }
 

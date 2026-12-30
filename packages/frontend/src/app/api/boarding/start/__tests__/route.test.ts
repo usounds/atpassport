@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "../route";
 import { getSessionUuid } from "@/lib/session";
 import { getAssociations } from "@/lib/models";
@@ -13,6 +13,10 @@ describe("POST /api/boarding/start", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetRateLimit();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   function makeReq(body: unknown, origin = "https://atpassport.net") {
@@ -37,6 +41,16 @@ describe("POST /api/boarding/start", () => {
     vi.mocked(getSessionUuid).mockResolvedValueOnce(null);
     const res = await POST(makeReq({ domain: "app.example", did: "did:plc:alice" }));
     expect(res.status).toBe(401);
+  });
+
+  it("raises the boarding start rate limit for E2E runs", async () => {
+    vi.stubEnv("E2E_TEST", "true");
+    vi.mocked(getSessionUuid).mockResolvedValue(null);
+
+    for (let attempt = 0; attempt < 21; attempt += 1) {
+      const res = await POST(makeReq({ domain: "app.example", did: "did:plc:alice" }));
+      expect(res.status).toBe(401);
+    }
   });
 
   it("rejects DIDs not owned by the current session with 403", async () => {
