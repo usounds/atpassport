@@ -69,6 +69,7 @@ describe('at-store profile refresh', () => {
       externalAppInfoScreenshotUrls: [],
       externalAppInfoFullDescription: null,
       externalAppInfoLocalized: null,
+      externalAppInfoFieldSources: null,
       atstorePublishedByDeveloper: null,
       atstoreOAuthClientId: null,
     });
@@ -88,6 +89,7 @@ describe('at-store profile refresh', () => {
       ':externalAppInfoHeroImageUrl': heroImageUrl,
       ':externalAppInfoScreenshotUrls': screenshotUrls,
       ':externalAppInfoLocalized': localized,
+      ':externalAppInfoFieldSources': { name: 'atstore' },
       ':atstorePublishedByDeveloper': true,
       ':externalAppInfoCategorySlugs': ['tools'],
       ':atstoreOAuthClientId': oauthClientId,
@@ -114,6 +116,7 @@ describe('at-store profile refresh', () => {
       externalAppInfoHeroImageUrl: null,
       externalAppInfoFullDescription: null,
       externalAppInfoLocalized: null,
+      externalAppInfoFieldSources: null,
       atstorePublishedByDeveloper: null,
       atstoreOAuthClientId: null,
     });
@@ -124,6 +127,7 @@ describe('at-store profile refresh', () => {
       ':externalAppInfoScreenshotUrls': screenshotUrls,
       ':externalAppInfoFullDescription': 'Fresh long description',
       ':externalAppInfoLocalized': localized,
+      ':externalAppInfoFieldSources': { name: 'atstore' },
       ':atstorePublishedByDeveloper': true,
       ':atstoreOAuthClientId': oauthClientId,
     });
@@ -182,6 +186,7 @@ describe('at-store profile refresh', () => {
       externalAppInfoScreenshotUrls: [],
       externalAppInfoFullDescription: null,
       externalAppInfoLocalized: null,
+      externalAppInfoFieldSources: null,
       atstorePublishedByDeveloper: true,
     });
     expect(lookup).not.toHaveBeenCalled();

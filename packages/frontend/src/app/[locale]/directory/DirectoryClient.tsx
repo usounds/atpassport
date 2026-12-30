@@ -283,7 +283,7 @@ export default function DirectoryClient({
             const profile = profiles[domain.verifiedByDid];
             const display = resolveDomainDisplay(domain, { includeDeveloperApprovedAtStore: true });
             const appHref = safeHttpsUrl(display.appUrl) ?? `https://${domain.domain}`;
-            const { title, description: displayDescription, fullDescription } = resolveLocalizedCardText(domain, locale);
+            const { title, description: displayDescription, fullDescription, sources: fieldSources } = resolveLocalizedCardText(domain, locale);
             const coverUrl = display.usesAtStore ? safeOptimizedImageUrl(domain.externalAppInfoHeroImageUrl) : null;
             const screenshots = display.usesAtStore && Array.isArray(domain.externalAppInfoScreenshotUrls)
               ? [...new Set(domain.externalAppInfoScreenshotUrls.map(safeOptimizedImageUrl).filter((url): url is string => url !== null))]
@@ -302,6 +302,66 @@ export default function DirectoryClient({
             const descriptionExpanded = detail;
             const detailPath = `/${locale}/directory/${encodeURIComponent(domain.domain)}`;
             const ownerLabel = profile?.handle ? `@${profile.handle}` : domain.verifiedByDid;
+
+            const showShortDescription = descriptionExpanded && hasDetails && Boolean(displayDescription);
+            const showLongDescription = Boolean(fullDescription && (!hasDetails || fullDescription !== displayDescription));
+            const formatFieldSource = (source: 'atstore' | 'tokimeki' | 'manual') =>
+              source === 'atstore'
+                ? 'at-store'
+                : source === 'tokimeki'
+                  ? 'TOKIMEKI Atmosphere'
+                  : t('app_info_source_manual');
+            const attributionRows: { key: string; label: string; value: string }[] = [];
+            if (descriptionExpanded) {
+              if (iconUrl && fieldSources.icon && fieldSources.name === fieldSources.icon) {
+                attributionRows.push({
+                  key: 'name-icon',
+                  label: t('source_field_name_and_icon'),
+                  value: formatFieldSource(fieldSources.name),
+                });
+              } else {
+                attributionRows.push({
+                  key: 'name',
+                  label: t('source_field_name'),
+                  value: formatFieldSource(fieldSources.name),
+                });
+                if (iconUrl && fieldSources.icon) {
+                  attributionRows.push({
+                    key: 'icon',
+                    label: t('source_field_icon'),
+                    value: formatFieldSource(fieldSources.icon),
+                  });
+                }
+              }
+              if (showShortDescription && fieldSources.shortDescription) {
+                attributionRows.push({
+                  key: 'short-description',
+                  label: t('source_field_short_description'),
+                  value: formatFieldSource(fieldSources.shortDescription),
+                });
+              }
+              if (showLongDescription && fieldSources.longDescription) {
+                attributionRows.push({
+                  key: 'long-description',
+                  label: t('source_field_long_description'),
+                  value: formatFieldSource(fieldSources.longDescription),
+                });
+              }
+              if (coverUrl) {
+                attributionRows.push({
+                  key: 'hero-image',
+                  label: t('source_field_hero_image'),
+                  value: formatFieldSource(domain.externalAppInfoFieldSources?.heroImageUrl ?? 'atstore'),
+                });
+              }
+              if (screenshots.length > 0) {
+                attributionRows.push({
+                  key: 'screenshots',
+                  label: t('source_field_screenshots'),
+                  value: formatFieldSource(domain.externalAppInfoFieldSources?.screenshotUrls ?? 'atstore'),
+                });
+              }
+            }
 
             const renderAppAction = () => (
               domain.boardingUrl ? (
@@ -358,22 +418,24 @@ export default function DirectoryClient({
                         <span className={styles.titleText}>{title}</span>
                         <IconExternalLink size={14} className={styles.titleExternalIcon} aria-hidden />
                       </Anchor>
-                      <Tooltip
-                        withArrow
-                        multiline
-                        events={{ hover: true, focus: true, touch: true }}
-                        label={
-                          <Stack gap={2}>
-                            <Text size="xs" fw={600}>{t('app_info_source_title')}</Text>
-                            {infoSources.map(source => <Text key={source} size="xs">{source}</Text>)}
-                          </Stack>
-                        }
-                      >
-                        <button type="button" className={styles.sourceBadge}
-                          aria-label={t('app_info_source_aria', { sources: infoSources.join(', ') })}>
-                          <IconInfoCircle size={14} aria-hidden />
-                        </button>
-                      </Tooltip>
+                      {!descriptionExpanded && (
+                        <Tooltip
+                          withArrow
+                          multiline
+                          events={{ hover: true, focus: true, touch: true }}
+                          label={
+                            <Stack gap={2}>
+                              <Text size="xs" fw={600}>{t('app_info_source_title')}</Text>
+                              {infoSources.map(source => <Text key={source} size="xs">{source}</Text>)}
+                            </Stack>
+                          }
+                        >
+                          <button type="button" className={styles.sourceBadge}
+                            aria-label={t('app_info_source_aria', { sources: infoSources.join(', ') })}>
+                            <IconInfoCircle size={14} aria-hidden />
+                          </button>
+                        </Tooltip>
+                      )}
                     </Title>
                     {showDomainSubtitle && (
                       <Text size="xs" c="dimmed" dir="ltr" className={styles.domainText}>
@@ -486,6 +548,22 @@ export default function DirectoryClient({
                     </Group>
                     {descriptionExpanded && <div className={styles.headerAction}>{renderAppAction()}</div>}
                   </Group>
+
+                  {descriptionExpanded && attributionRows.length > 0 && (
+                    <section aria-label={t('app_info_source_title')} className={styles.attribution}>
+                      <Text size="xs" fw={600} className={styles.attributionTitle}>
+                        {t('app_info_source_title')}
+                      </Text>
+                      <dl className={styles.attributionList}>
+                        {attributionRows.map((row) => (
+                          <div key={row.key} style={{ display: 'contents' }}>
+                            <dt className={styles.attributionTerm}>{row.label}</dt>
+                            <dd className={styles.attributionValue}>{row.value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </section>
+                  )}
                 </div>
               </article>
             );

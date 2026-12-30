@@ -16,7 +16,7 @@ import {
   lookupTokimekiAtmosphereByDomain,
   type TokimekiLookupResult,
 } from "./tokimeki-atmosphere";
-import type { LocalizedAppMetadata } from "./security";
+import type { ExternalAppInfoFieldSources, LocalizedAppMetadata } from "./security";
 import type { ExternalAppInfoSource } from "./app-info-source";
 
 export { MAX_FULL_DESCRIPTION_LENGTH, normalizeAtStoreIconUrl };
@@ -69,6 +69,7 @@ export interface AtStoreLookupData {
   heroImageUrl?: string | null;
   screenshotUrls?: string[];
   localized: Record<string, LocalizedAppMetadata> | null;
+  fieldSources?: ExternalAppInfoFieldSources;
   publishedByDeveloper: boolean | null;
   categorySlugs: string[];
   oauthClientId: string | null;
@@ -301,7 +302,12 @@ export function mergeAppInfoResults(
   }
 
   let localized: Record<string, LocalizedAppMetadata> | null = tokimeki?.localized
-    ? { ...tokimeki.localized }
+    ? Object.fromEntries(
+        Object.entries(tokimeki.localized).map(([lang, entry]) => [
+          lang,
+          { ...entry, source: "tokimeki" as const },
+        ]),
+      )
     : null;
   const hasEn = localized
     ? Object.keys(localized).some((lang) => lang === "en" || lang.startsWith("en-"))
@@ -318,13 +324,25 @@ export function mergeAppInfoResults(
     if (atStore.description && !KANA_PATTERN.test(atStore.description)) enEntry.description = atStore.description;
     if (atStore.fullDescription && !KANA_PATTERN.test(atStore.fullDescription)) enEntry.fullDescription = atStore.fullDescription;
     if (enEntry.description || enEntry.fullDescription) {
-      localized = { ...(localized ?? {}), en: enEntry };
+      localized = { ...(localized ?? {}), en: { ...enEntry, source: "atstore" } };
     }
   }
 
   const categorySlugs = atStore?.categorySlugs.length
     ? atStore.categorySlugs
     : (tokimeki?.categorySlugs ?? []);
+
+  const fieldSources: ExternalAppInfoFieldSources = {};
+  if (tokimeki?.name) fieldSources.name = "tokimeki";
+  else if (atStore?.name) fieldSources.name = "atstore";
+  if (tokimeki?.description) fieldSources.description = "tokimeki";
+  else if (atStore?.description) fieldSources.description = "atstore";
+  if (tokimeki?.fullDescription) fieldSources.fullDescription = "tokimeki";
+  else if (atStore?.fullDescription) fieldSources.fullDescription = "atstore";
+  if (tokimeki?.iconUrl) fieldSources.iconUrl = "tokimeki";
+  else if (atStore?.iconUrl) fieldSources.iconUrl = "atstore";
+  if (!atStoreRes?.unavailable && atStore?.heroImageUrl) fieldSources.heroImageUrl = "atstore";
+  if (!atStoreRes?.unavailable && atStore?.screenshotUrls?.length) fieldSources.screenshotUrls = "atstore";
 
   return {
     found: true,
@@ -337,6 +355,7 @@ export function mergeAppInfoResults(
       heroImageUrl: atStoreRes?.unavailable ? undefined : atStore?.heroImageUrl ?? null,
       screenshotUrls: atStoreRes?.unavailable ? undefined : atStore ? atStore.screenshotUrls : [],
       localized,
+      fieldSources,
       publishedByDeveloper: atStore?.publishedByDeveloper ?? null,
       categorySlugs,
       oauthClientId: atStore?.oauthClientId ?? null,

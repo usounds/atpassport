@@ -18,7 +18,8 @@ function needsRichBackfill(domain: VerifiedDomain): boolean {
   return (
     domain.externalAppInfoIconUrl === undefined ||
     domain.externalAppInfoFullDescription === undefined ||
-    domain.externalAppInfoLocalized === undefined
+    domain.externalAppInfoLocalized === undefined ||
+    domain.externalAppInfoFieldSources === undefined
   );
 }
 
@@ -102,6 +103,10 @@ export async function cacheAtStoreCategories(
       values[':localized'] = result.data.localized ?? null;
       set.push('#localized = :localized');
 
+      names['#fieldSources'] = 'externalAppInfoFieldSources';
+      values[':fieldSources'] = result.data.fieldSources ?? null;
+      set.push('#fieldSources = :fieldSources');
+
       if (result.data.name) {
         names['#externalAppInfoName'] = 'externalAppInfoName';
         values[':externalAppInfoName'] = result.data.name;
@@ -144,6 +149,11 @@ export async function cacheAtStoreCategories(
         names['#localized'] = 'externalAppInfoLocalized';
         values[':localized'] = null;
         set.push('#localized = :localized');
+      }
+      if (domain.externalAppInfoFieldSources === undefined) {
+        names['#fieldSources'] = 'externalAppInfoFieldSources';
+        values[':fieldSources'] = null;
+        set.push('#fieldSources = :fieldSources');
       }
     }
   }

@@ -417,3 +417,44 @@
   .tokimekiBanner, .atstoreBanner { padding: 12px; gap: 4px; }
   .sourceBanners svg { width: 14px; height: 14px; }
 }
+
+.attribution {
+  margin-top: 12px;
+  padding-top: 16px;
+  border-top: 1px solid light-dark(#dfe5ee, rgba(255, 255, 255, 0.1));
+}
+
+.attributionTitle {
+  color: light-dark(#526580, #9db2ce);
+  margin-bottom: 8px;
+}
+
+.attributionList {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0;
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.5;
+}
+
+.attributionTerm {
+  color: light-dark(#526580, #9db2ce);
+}
+
+.attributionValue {
+  margin: 0;
+  color: light-dark(#19365e, #e1eaff);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 40em) {
+  .attributionList {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .attributionValue {
+    margin-bottom: 6px;
+  }
+}

@@ -149,6 +149,7 @@ describe('at-store category & verification cache', () => {
       externalAppInfoScreenshotUrls: [],
       externalAppInfoFullDescription: null,
       externalAppInfoLocalized: null,
+      externalAppInfoFieldSources: null,
       atstorePublishedByDeveloper: false,
       tokimekiVerifiedByDeveloper: false,
     }]);
@@ -171,6 +172,11 @@ describe('at-store category & verification cache', () => {
           fullDescription: 'Full EN',
           iconUrl: null,
           localized: null,
+          fieldSources: {
+            name: 'atstore',
+            description: 'atstore',
+            fullDescription: 'atstore',
+          },
           publishedByDeveloper: true,
           categorySlugs: ['apps/bluesky/moderation'],
           oauthClientId: null,
@@ -204,7 +210,18 @@ describe('at-store category & verification cache', () => {
         ':slugs': ['apps/bluesky/moderation'],
         ':iconUrl': iconUrl,
         ':fullDesc': '詳しい説明',
-        ':localized': localized,
+        ':localized': {
+          en: {
+            ...localized.en,
+            source: 'tokimeki',
+          },
+        },
+        ':fieldSources': {
+          name: 'tokimeki',
+          description: 'tokimeki',
+          fullDescription: 'tokimeki',
+          iconUrl: 'tokimeki',
+        },
         ':publishedByDev': true,
         ':tokimekiVerified': true,
       }),

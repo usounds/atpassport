@@ -335,5 +335,78 @@ describe('DirectoryClient', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'AT Store Name' })).toBeInTheDocument();
     expect(screen.getByText('AT Store Full Detail')).toBeInTheDocument();
     expect(detailView.container.querySelector('img[src*="approved-cover%40jpeg"]')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /App information source/i })).toBeNull();
+    const attribution = screen.getByRole('region', { name: enMessages.Directory.app_info_source_title });
+    expect(attribution).toHaveTextContent(enMessages.Directory.source_field_name);
+    expect(attribution).toHaveTextContent(enMessages.Directory.source_field_hero_image);
+    expect(attribution).toHaveTextContent('at-store');
+  });
+
+  it('shows per-field attribution at the bottom of detail pages and hides the header info icon', () => {
+    const iconUrl = 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alpha/icon@jpeg';
+    const coverUrl = 'https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alpha/cover@jpeg';
+    const shotUrl = 'https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alpha/shot1@jpeg';
+    const mixedDomain: VerifiedDomain = {
+      ...sampleDomains[0],
+      domain: 'skyblur.uk',
+      appInfoSources: ['atstore', 'tokimeki'],
+      externalAppInfoName: 'Skyblur',
+      externalAppInfoIconUrl: iconUrl,
+      externalAppInfoDescription: '短い説明',
+      externalAppInfoFullDescription: '長い説明',
+      externalAppInfoHeroImageUrl: coverUrl,
+      externalAppInfoScreenshotUrls: [shotUrl],
+      externalAppInfoFieldSources: {
+        name: 'tokimeki',
+        iconUrl: 'tokimeki',
+        description: 'tokimeki',
+        fullDescription: 'tokimeki',
+        heroImageUrl: 'atstore',
+        screenshotUrls: 'atstore',
+      },
+    };
+
+    const view = renderDirectory('ja', [mixedDomain], true);
+    expect(screen.queryByRole('button', { name: /App information source/i })).toBeNull();
+    const region = screen.getByRole('region', { name: enMessages.Directory.app_info_source_title });
+    expect(region.querySelectorAll('dt')).toHaveLength(5);
+    const terms = Array.from(region.querySelectorAll('dt')).map((el) => el.textContent);
+    const values = Array.from(region.querySelectorAll('dd')).map((el) => el.textContent);
+    expect(terms).toEqual([
+      enMessages.Directory.source_field_name_and_icon,
+      enMessages.Directory.source_field_short_description,
+      enMessages.Directory.source_field_long_description,
+      enMessages.Directory.source_field_hero_image,
+      enMessages.Directory.source_field_screenshots,
+    ]);
+    expect(values).toEqual([
+      'TOKIMEKI Atmosphere',
+      'TOKIMEKI Atmosphere',
+      'TOKIMEKI Atmosphere',
+      'at-store',
+      'at-store',
+    ]);
+    view.unmount();
+
+    // Separate rows when name and icon come from different sources
+    renderDirectory('ja', [{
+      ...mixedDomain,
+      externalAppInfoFieldSources: {
+        ...mixedDomain.externalAppInfoFieldSources,
+        name: 'atstore',
+        iconUrl: 'tokimeki',
+      },
+    }], true);
+    const splitRegion = screen.getByRole('region', { name: enMessages.Directory.app_info_source_title });
+    const splitTerms = Array.from(splitRegion.querySelectorAll('dt')).map((el) => el.textContent);
+    const splitValues = Array.from(splitRegion.querySelectorAll('dd')).map((el) => el.textContent);
+    expect(splitTerms.slice(0, 2)).toEqual([
+      enMessages.Directory.source_field_name,
+      enMessages.Directory.source_field_icon,
+    ]);
+    expect(splitValues.slice(0, 2)).toEqual([
+      'at-store',
+      'TOKIMEKI Atmosphere',
+    ]);
   });
 });

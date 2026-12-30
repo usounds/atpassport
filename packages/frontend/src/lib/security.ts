@@ -1,7 +1,7 @@
 import { db, VERIFIED_DOMAINS_TABLE_NAME } from "./db";
 import { GetCommand, PutCommand, QueryCommand, DeleteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import type { DomainCategory } from "./oauth-client-metadata-fetch";
-import type { AppInfoSource } from "./app-info-source";
+import type { AppInfoSource, ExternalAppInfoSource } from "./app-info-source";
 
 export class DomainUpdateConflictError extends Error {
   constructor(message = "Domain settings were modified concurrently.") {
@@ -14,6 +14,16 @@ export interface LocalizedAppMetadata {
   name?: string;
   description?: string;
   fullDescription?: string;
+  source?: ExternalAppInfoSource;
+}
+
+export interface ExternalAppInfoFieldSources {
+  name?: ExternalAppInfoSource;
+  iconUrl?: ExternalAppInfoSource;
+  description?: ExternalAppInfoSource;
+  fullDescription?: ExternalAppInfoSource;
+  heroImageUrl?: ExternalAppInfoSource;
+  screenshotUrls?: ExternalAppInfoSource;
 }
 
 export interface VerifiedDomain {
@@ -46,6 +56,7 @@ export interface VerifiedDomain {
   externalAppInfoHeroImageUrl?: string | null;
   externalAppInfoScreenshotUrls?: string[] | null;
   externalAppInfoLocalized?: Record<string, LocalizedAppMetadata> | null;
+  externalAppInfoFieldSources?: ExternalAppInfoFieldSources | null;
   atstorePublishedByDeveloper?: boolean | null;
   tokimekiVerifiedByDeveloper?: boolean | null;
   externalVerificationsCheckedAt?: number | null;
@@ -71,6 +82,7 @@ export interface VerifiedDomainMetadata {
   externalAppInfoHeroImageUrl?: string | null;
   externalAppInfoScreenshotUrls?: string[] | null;
   externalAppInfoLocalized?: Record<string, LocalizedAppMetadata> | null;
+  externalAppInfoFieldSources?: ExternalAppInfoFieldSources | null;
   atstorePublishedByDeveloper?: boolean | null;
   tokimekiVerifiedByDeveloper?: boolean | null;
   externalVerificationsCheckedAt?: number | null;
@@ -215,6 +227,7 @@ const METADATA_FIELDS = [
   "externalAppInfoHeroImageUrl",
   "externalAppInfoScreenshotUrls",
   "externalAppInfoLocalized",
+  "externalAppInfoFieldSources",
   "atstorePublishedByDeveloper",
   "tokimekiVerifiedByDeveloper",
   "externalVerificationsCheckedAt",

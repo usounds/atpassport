@@ -18,6 +18,7 @@ function isExternalStale(domain: VerifiedDomain): boolean {
       domain.externalAppInfoIconUrl === undefined ||
       domain.externalAppInfoFullDescription === undefined ||
       domain.externalAppInfoLocalized === undefined ||
+      domain.externalAppInfoFieldSources === undefined ||
       (sources.includes('atstore') &&
         (domain.externalAppInfoHeroImageUrl === undefined || domain.externalAppInfoScreenshotUrls === undefined || domain.atstorePublishedByDeveloper === undefined || domain.atstoreOAuthClientId === undefined)))
   );
@@ -80,6 +81,7 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
       if (data.screenshotUrls !== undefined) patch.externalAppInfoScreenshotUrls = data.screenshotUrls;
       patch.externalAppInfoFullDescription = data.fullDescription ?? null;
       patch.externalAppInfoLocalized = data.localized ?? null;
+      patch.externalAppInfoFieldSources = data.fieldSources ?? null;
       if (data.description) patch.externalAppInfoDescription = data.description;
       if (sources.includes('atstore')) {
         patch.atstorePublishedByDeveloper = data.publishedByDeveloper ?? null;
@@ -91,6 +93,7 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
       if (domain.externalAppInfoScreenshotUrls === undefined) patch.externalAppInfoScreenshotUrls = [];
       if (domain.externalAppInfoFullDescription === undefined) patch.externalAppInfoFullDescription = null;
       if (domain.externalAppInfoLocalized === undefined) patch.externalAppInfoLocalized = null;
+      if (domain.externalAppInfoFieldSources === undefined) patch.externalAppInfoFieldSources = null;
       if (sources.includes('atstore')) {
         if (domain.atstorePublishedByDeveloper === undefined) patch.atstorePublishedByDeveloper = null;
         patch.atstoreOAuthClientId = null;
@@ -107,6 +110,12 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
       if (result.ok) {
         patch.atstoreOAuthClientId = result.metadata.oauthClientId;
         patch.externalAppInfoName = result.metadata.appName ?? data?.name ?? domain.externalAppInfoName ?? null;
+        if (result.metadata.appName) {
+          patch.externalAppInfoFieldSources = {
+            ...(patch.externalAppInfoFieldSources ?? domain.externalAppInfoFieldSources ?? {}),
+            name: 'atstore',
+          };
+        }
         patch.externalAppInfoUrl = result.metadata.appUrl ?? data?.externalUrl ?? domain.externalAppInfoUrl ?? null;
         patch.atstorePrivacyPolicyUrl = result.metadata.privacyPolicyUrl;
         patch.atstoreTermsOfServiceUrl = result.metadata.termsOfServiceUrl;
