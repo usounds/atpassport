@@ -219,14 +219,20 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     const portalHeading = page.getByRole('heading', { name: '開発者ポータル', exact: true });
     await expect(portalHeading).toBeVisible();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    const portalBox = await portalHeading.boundingBox();
+    const portalBox = await portalHeading.evaluate(element => {
+      const { x, y } = element.getBoundingClientRect();
+      return { x, y };
+    });
     await page.goto('/ja/directory');
     const directoryHeading = page.getByRole('heading', { name: '対応アプリ', exact: true });
     await expect(directoryHeading).toBeVisible();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    const directoryBox = await directoryHeading.boundingBox();
-    expect(Math.abs(directoryBox!.x - portalBox!.x)).toBeLessThan(1);
-    expect(Math.abs(directoryBox!.y - portalBox!.y)).toBeLessThan(1);
+    const directoryBox = await directoryHeading.evaluate(element => {
+      const { x, y } = element.getBoundingClientRect();
+      return { x, y };
+    });
+    expect(Math.abs(directoryBox.x - portalBox.x)).toBeLessThan(1);
+    expect(Math.abs(directoryBox.y - portalBox.y)).toBeLessThan(1);
   });
 
   test('expands and collapses long app descriptions within their card', async ({ page }) => {
@@ -354,6 +360,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
   });
 
   test('loads a shared app URL directly with metadata and rejects missing apps', async ({ page }) => {
+    await page.route('**/_next/image?**', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"/>' }));
     const response = await page.goto('/ja/directory/rich-catalog.example');
     expect(response?.status()).toBe(200);
     expect(response?.headers()['x-proxy-status']).toBe('active');

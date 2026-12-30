@@ -32,7 +32,6 @@ import type { VerifiedDomain } from '@/lib/security';
 import { categoryTagLabel, getCategoryTags } from '@/lib/atstore-category-types';
 import { resolveDomainDisplay } from '@/lib/domain-display';
 import { getExternalAppInfoSources } from '@/lib/app-info-source';
-
 import { resolveLocalizedCardText } from '@/lib/directory-display';
 
 const RETURN_KEY = 'atpassport.directory.return';
@@ -102,7 +101,7 @@ function DirectoryCoverImage({ url }: { url: string }) {
   const [aspectRatio, setAspectRatio] = useState(16 / 9);
   return (
     <div className={styles.coverFrame} style={{ aspectRatio }}>
-      <Image src={url} alt="" fill sizes="(max-width: 800px) 100vw, 800px"
+      <Image src={url} alt="" fill loading="eager" sizes="(max-width: 800px) 100vw, 800px"
         className={styles.coverImage} onLoad={event => {
           const { naturalWidth, naturalHeight } = event.currentTarget;
           if (naturalWidth && naturalHeight) setAspectRatio(naturalWidth / naturalHeight);
