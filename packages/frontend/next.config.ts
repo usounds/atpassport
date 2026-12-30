@@ -106,6 +106,11 @@ const nextConfig: NextConfig = {
         headers: commonHeaders,
       },
       {
+        source: "/:locale/authentication",
+        has: [{ type: "query", key: "boarding_token" }],
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
+      {
         source: "/((?!_next/static|_next/image|icon128\\.png|icon128\\.svg|fedcm-icon128\\.png|atpassportOgp\\.png|llms\\.txt|\\.well-known/|fedcm/config\\.json|oauth-client-metadata\\.json).*)",
         headers: noCacheHeaders,
       },
