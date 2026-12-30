@@ -332,7 +332,7 @@ export default function DirectoryClient({
             const categoryTags = getCategoryTags(domain);
             const externalSources = getDirectoryExternalAppInfoSources(domain);
             const infoSources = externalSources.length
-              ? externalSources.map(source => source === 'atstore' ? 'at-store' : 'TOKIMEKIアプリ')
+              ? externalSources.map(source => source === 'atstore' ? 'at-store' : t('source_tokimeki'))
               : [t('app_info_source_manual')];
             const showDomainSubtitle = title.trim().toLowerCase() !== domain.domain.trim().toLowerCase();
             const descriptionExpanded = detail;
@@ -345,7 +345,7 @@ export default function DirectoryClient({
               source === 'atstore'
                 ? 'at-store'
                 : source === 'tokimeki'
-                  ? 'TOKIMEKIアプリ'
+                  ? t('source_tokimeki')
                   : t('app_info_source_manual');
             const attributionRows: { key: string; label: string; value: string }[] = [];
             if (descriptionExpanded) {

@@ -352,7 +352,7 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
                   ...(method === 'dns' ? [[t('dns_record_name'), `_atpassport.${normalizedDomain}`], [t('dns_record_value'), `"did=${did}"`]] : []),
                   ...(method === 'file' ? [[t('file_content_label'), verificationString]] : []),
                   [t('directory_listing_section'), t(isPublic ? 'public' : 'private')],
-                  ...(isPublic ? [[t('step_app_info'), externalEnabled ? selectedSources.map(source => source === 'atstore' ? 'at-store' : 'TOKIMEKIアプリ').join(', ') : t('manual_entry')]] : []),
+                  ...(isPublic ? [[t('step_app_info'), externalEnabled ? selectedSources.map(source => source === 'atstore' ? 'at-store' : t('source_tokimeki')).join(', ') : t('manual_entry')]] : []),
                   ...(isPublic && !externalEnabled ? [[t('app_name_label'), appName || normalizedDomain], ...(description ? [[t('description_label'), description]] : [])] : []),
                   [t('boarding_section'), isPublic && boardingEnabled ? toHttpsUrl(boardingUrl) : t('boarding_not_configured')],
                 ].map(([label, value]) => (

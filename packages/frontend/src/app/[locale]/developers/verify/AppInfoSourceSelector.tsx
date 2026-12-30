@@ -21,12 +21,8 @@ type Props = {
 
 type SourceErrorState = {
   key: 'app_info_not_found' | 'app_info_lookup_failed' | 'invalid_domain_format' | 'rate_limited';
-  source?: 'at-store' | 'TOKIMEKIアプリ';
+  source?: string;
 };
-
-function sourceLabel(source: ExternalAppInfoSource): 'at-store' | 'TOKIMEKIアプリ' {
-  return source === 'tokimeki' ? 'TOKIMEKIアプリ' : 'at-store';
-}
 
 export function AppInfoSourceSelector({
   domain,
@@ -41,6 +37,7 @@ export function AppInfoSourceSelector({
   onChecking,
 }: Props) {
   const t = useTranslations('Developers');
+  const sourceLabel = (source: ExternalAppInfoSource) => source === 'tokimeki' ? t('source_tokimeki') : 'at-store';
   const [checkingMap, setCheckingMap] = useState<Partial<Record<ExternalAppInfoSource, boolean>>>({});
   const [errors, setErrors] = useState<Partial<Record<ExternalAppInfoSource, SourceErrorState>>>({});
   const requestsRef = useRef<Partial<Record<ExternalAppInfoSource, AbortController>>>({});

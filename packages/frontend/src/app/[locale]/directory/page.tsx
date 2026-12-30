@@ -56,7 +56,7 @@ export default async function DirectoryPage({
           <div className={styles.sourceBanners}>
             <a href="https://tokimeki.blue/atmosphere" className={styles.tokimekiBanner} target="_blank" rel="noopener noreferrer">
               <div>
-                <span className={styles.bannerName}>TOKIMEKIアプリ</span>
+                <span className={styles.bannerName}>{t('source_tokimeki')}</span>
                 <span className={styles.bannerDomain}>tokimeki.blue/atmosphere</span>
               </div>
               <IconExternalLink size={20} aria-hidden />
