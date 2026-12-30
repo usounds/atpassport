@@ -1,5 +1,5 @@
 import { Text, Title } from '@mantine/core';
-import { IconExternalLink } from '@tabler/icons-react';
+import { IconApps, IconExternalLink } from '@tabler/icons-react';
 import { getTranslations } from 'next-intl/server';
 import { getPublicVerifiedDomains } from '@/lib/security';
 import { createPageMetadata } from '@/lib/seo';
@@ -39,8 +39,11 @@ export default async function DirectoryPage({
     <div className="lp-hero">
       <div className={styles.catalog}>
         <header className={styles.heading}>
-          <Title order={1} size="h2" className="lp-display">{t('title')}</Title>
-          <Text size="sm" mt={6}>{t('description')}</Text>
+          <div className={styles.headingTitle}>
+            <span className={styles.headingIcon} aria-hidden><IconApps size={26} /></span>
+            <Title order={1} size="h2">{t('title')}</Title>
+          </div>
+          <Text size="sm" c="dimmed" mt="sm">{t('description')}</Text>
         </header>
         <DirectoryClient locale={locale} initialDomains={domains} />
         <section className={styles.sourceSection} aria-label={t('directory_sources')}>

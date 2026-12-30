@@ -6,12 +6,24 @@
 }
 
 .heading {
-  padding: 18px 24px;
-  margin-bottom: 20px;
+  margin-bottom: 24px;
+}
+
+.headingTitle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.headingIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
   background: var(--mantine-primary-color-filled);
-  color: white;
-  border-bottom: 3px solid var(--passport-gold);
-  border-radius: 16px;
+  color: var(--passport-gold);
+  border-radius: 14px;
 }
 
 .toolbar {
