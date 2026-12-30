@@ -495,16 +495,30 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
+  gap: 2px 14px;
 }
 
 .legalLink {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+  min-height: 32px;
+  padding: 2px;
+  border-radius: 6px;
   font-size: 12px;
-  line-height: 1;
+  font-weight: 500;
+  line-height: 1.25;
   color: light-dark(#3b567e, #a5c4f3);
+  text-decoration: none;
+}
+
+.legalLink:hover {
+  text-decoration: underline;
+}
+
+.legalLink:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
 }
 
 .legalLinkIcon {
@@ -629,42 +643,69 @@
 }
 
 .attribution {
-  margin-top: 12px;
-  padding-top: 16px;
-  border-top: 1px solid light-dark(#dfe5ee, rgba(255, 255, 255, 0.1));
+  margin-top: 6px;
 }
 
 .attributionTitle {
+  margin: 0 0 8px;
   color: light-dark(#526580, #9db2ce);
-  margin-bottom: 8px;
 }
 
 .attributionList {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 6px 16px;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 14px;
+  row-gap: 6px;
   margin: 0;
   font-size: var(--mantine-font-size-xs);
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
-.attributionTerm {
+.attributionGroup {
+  display: contents;
+}
+
+.attributionSource {
+  min-width: 0;
   color: light-dark(#526580, #9db2ce);
-}
-
-.attributionValue {
-  margin: 0;
-  color: light-dark(#19365e, #e1eaff);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
+.attributionFields {
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 0;
+  color: light-dark(#19365e, #e1eaff);
+}
+
+.attributionField {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.attributionSeparator {
+  color: light-dark(#8a9ab0, #718196);
+  white-space: pre;
+}
+
 @media (max-width: 40em) {
-  .attributionList {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
+  .legalLinks {
+    gap: 2px 12px;
   }
 
-  .attributionValue {
+  .attributionTitle {
     margin-bottom: 6px;
+  }
+
+  .attributionList {
+    column-gap: 12px;
+    row-gap: 6px;
   }
 }

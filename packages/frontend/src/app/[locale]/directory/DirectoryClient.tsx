@@ -398,6 +398,12 @@ export default function DirectoryClient({
                 });
               }
             }
+            const attributionGroups: { source: string; fields: string[] }[] = [];
+            for (const row of attributionRows) {
+              const group = attributionGroups.find((item) => item.source === row.value);
+              if (group) group.fields.push(row.label);
+              else attributionGroups.push({ source: row.value, fields: [row.label] });
+            }
 
             const renderAppAction = (floating = false) => {
               const showFloatingIcon = floating && Boolean(iconUrl);
@@ -556,7 +562,23 @@ export default function DirectoryClient({
                 </div>
 
                 <div className={styles.cardFooter}>
-                  {hasLegalLinks && (
+                  <Group justify="space-between" wrap="nowrap" className={styles.owner} gap={8}>
+                    <Group wrap="nowrap" gap={8} className={styles.ownerIdentity}>
+                      <Avatar src={profile?.avatar} radius="xl" size={24} />
+                      <Anchor
+                        href={`https://bsky.app/profile/${domain.verifiedByDid}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        size="sm"
+                        truncate={descriptionExpanded ? undefined : 'end'}
+                        title={`${t('verified_by')}: ${ownerLabel}`}
+                      >
+                        {ownerLabel}
+                      </Anchor>
+                    </Group>
+                  </Group>
+
+                  {descriptionExpanded && hasLegalLinks && (
                     <div className={styles.legalLinks}>
                       {termsUrl && (
                         <Anchor
@@ -585,32 +607,25 @@ export default function DirectoryClient({
                     </div>
                   )}
 
-                  <Group justify="space-between" wrap="nowrap" className={styles.owner} gap={8}>
-                    <Group wrap="nowrap" gap={8} className={styles.ownerIdentity}>
-                      <Avatar src={profile?.avatar} radius="xl" size={24} />
-                      <Anchor
-                        href={`https://bsky.app/profile/${domain.verifiedByDid}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        size="sm"
-                        truncate={descriptionExpanded ? undefined : 'end'}
-                        title={`${t('verified_by')}: ${ownerLabel}`}
-                      >
-                        {ownerLabel}
-                      </Anchor>
-                    </Group>
-                  </Group>
-
-                  {descriptionExpanded && attributionRows.length > 0 && (
+                  {descriptionExpanded && attributionGroups.length > 0 && (
                     <section aria-label={t('app_info_source_title')} className={styles.attribution}>
                       <Text size="xs" fw={600} className={styles.attributionTitle}>
                         {t('app_info_source_title')}
                       </Text>
                       <dl className={styles.attributionList}>
-                        {attributionRows.map((row) => (
-                          <div key={row.key} style={{ display: 'contents' }}>
-                            <dt className={styles.attributionTerm}>{row.label}</dt>
-                            <dd className={styles.attributionValue}>{row.value}</dd>
+                        {attributionGroups.map((group) => (
+                          <div key={group.source} className={styles.attributionGroup}>
+                            <dt className={styles.attributionSource}>{group.source}</dt>
+                            <dd className={styles.attributionFields}>
+                              {group.fields.map((field, index) => (
+                                <span key={field} className={styles.attributionField}>
+                                  {index > 0 && (
+                                    <span className={styles.attributionSeparator}>{' · '}</span>
+                                  )}
+                                  {field}
+                                </span>
+                              ))}
+                            </dd>
                           </div>
                         ))}
                       </dl>

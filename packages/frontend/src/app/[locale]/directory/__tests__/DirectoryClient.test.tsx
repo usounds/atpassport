@@ -272,16 +272,40 @@ describe('DirectoryClient', () => {
     detailView.unmount();
   });
 
-  it('shows valid HTTPS terms of service and privacy policy links and drops unsafe URLs', () => {
-    renderDirectory();
+  it('hides legal links on list cards and shows only valid HTTPS links above the detail attribution section', () => {
+    const listView = renderDirectory();
+    expect(screen.queryByRole('link', { name: enMessages.Directory.terms_of_service })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: enMessages.Directory.privacy_policy })).not.toBeInTheDocument();
+    listView.unmount();
 
-    const termsLinks = screen.getAllByRole('link', { name: enMessages.Directory.terms_of_service });
-    expect(termsLinks).toHaveLength(1);
-    expect(termsLinks[0]).toHaveAttribute('href', 'https://alpha.example/terms');
+    const detailView = renderDirectory('en', [sampleDomains[0]], true);
+    const sourceRegion = screen.getByRole('region', { name: enMessages.Directory.app_info_source_title });
+    const ownerLink = screen.getByRole('link', { name: 'did:plc:alpha' });
+    const termsLink = screen.getByRole('link', { name: enMessages.Directory.terms_of_service });
+    const privacyLink = screen.getByRole('link', { name: enMessages.Directory.privacy_policy });
+    expect(within(sourceRegion).queryByRole('link', { name: enMessages.Directory.terms_of_service })).not.toBeInTheDocument();
+    expect(within(sourceRegion).queryByRole('link', { name: enMessages.Directory.privacy_policy })).not.toBeInTheDocument();
+    expect(termsLink).toHaveAttribute('href', 'https://alpha.example/terms');
+    expect(termsLink).toHaveAttribute('target', '_blank');
+    expect(termsLink).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(privacyLink).toHaveAttribute('href', 'https://alpha.example/privacy');
+    expect(privacyLink).toHaveAttribute('target', '_blank');
+    expect(privacyLink).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(ownerLink.compareDocumentPosition(termsLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(termsLink.compareDocumentPosition(sourceRegion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    detailView.unmount();
 
-    const privacyLinks = screen.getAllByRole('link', { name: enMessages.Directory.privacy_policy });
-    expect(privacyLinks).toHaveLength(1);
-    expect(privacyLinks[0]).toHaveAttribute('href', 'https://alpha.example/privacy');
+    const unsafeView = renderDirectory('en', [sampleDomains[1]], true);
+    expect(screen.queryByRole('link', { name: enMessages.Directory.terms_of_service })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: enMessages.Directory.privacy_policy })).not.toBeInTheDocument();
+    unsafeView.unmount();
+
+    const noLinksView = renderDirectory('en', [sampleDomains[2]], true);
+    const noLinksRegion = screen.getByRole('region', { name: enMessages.Directory.app_info_source_title });
+    expect(within(noLinksRegion).queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: enMessages.Directory.terms_of_service })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: enMessages.Directory.privacy_policy })).not.toBeInTheDocument();
+    noLinksView.unmount();
   });
 
   it('renders cdn.bsky.app app icons and ignores unsafe icon hosts', () => {
@@ -513,7 +537,7 @@ describe('DirectoryClient', () => {
     expect(attribution).toHaveTextContent('at-store');
   });
 
-  it('shows per-field attribution at the bottom of detail pages and hides the header info icon', () => {
+  it('groups per-field attribution by source at the bottom of detail pages and hides the header info icon', () => {
     const iconUrl = 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alpha/icon@jpeg';
     const coverUrl = 'https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alpha/cover@jpeg';
     const shotUrl = 'https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alpha/shot1@jpeg';
@@ -540,26 +564,28 @@ describe('DirectoryClient', () => {
     const view = renderDirectory('ja', [mixedDomain], true);
     expect(screen.queryByRole('button', { name: /App information source/i })).toBeNull();
     const region = screen.getByRole('region', { name: enMessages.Directory.app_info_source_title });
-    expect(region.querySelectorAll('dt')).toHaveLength(5);
+    expect(region.querySelectorAll('dt')).toHaveLength(2);
+    expect(region.querySelectorAll('dd')).toHaveLength(2);
     const terms = Array.from(region.querySelectorAll('dt')).map((el) => el.textContent);
     const values = Array.from(region.querySelectorAll('dd')).map((el) => el.textContent);
     expect(terms).toEqual([
-      enMessages.Directory.source_field_name_and_icon,
-      enMessages.Directory.source_field_short_description,
-      enMessages.Directory.source_field_long_description,
-      enMessages.Directory.source_field_hero_image,
-      enMessages.Directory.source_field_screenshots,
+      'TOKIMEKI Apps',
+      'at-store',
     ]);
     expect(values).toEqual([
-      'TOKIMEKI Apps',
-      'TOKIMEKI Apps',
-      'TOKIMEKI Apps',
-      'at-store',
-      'at-store',
+      [
+        enMessages.Directory.source_field_name_and_icon,
+        enMessages.Directory.source_field_short_description,
+        enMessages.Directory.source_field_long_description,
+      ].join(' · '),
+      [
+        enMessages.Directory.source_field_hero_image,
+        enMessages.Directory.source_field_screenshots,
+      ].join(' · '),
     ]);
     view.unmount();
 
-    // Separate rows when name and icon come from different sources
+    // Name and icon from different sources are grouped under each source
     renderDirectory('ja', [{
       ...mixedDomain,
       externalAppInfoFieldSources: {
@@ -571,13 +597,21 @@ describe('DirectoryClient', () => {
     const splitRegion = screen.getByRole('region', { name: enMessages.Directory.app_info_source_title });
     const splitTerms = Array.from(splitRegion.querySelectorAll('dt')).map((el) => el.textContent);
     const splitValues = Array.from(splitRegion.querySelectorAll('dd')).map((el) => el.textContent);
-    expect(splitTerms.slice(0, 2)).toEqual([
-      enMessages.Directory.source_field_name,
-      enMessages.Directory.source_field_icon,
-    ]);
-    expect(splitValues.slice(0, 2)).toEqual([
+    expect(splitTerms).toEqual([
       'at-store',
       'TOKIMEKI Apps',
+    ]);
+    expect(splitValues).toEqual([
+      [
+        enMessages.Directory.source_field_name,
+        enMessages.Directory.source_field_hero_image,
+        enMessages.Directory.source_field_screenshots,
+      ].join(' · '),
+      [
+        enMessages.Directory.source_field_icon,
+        enMessages.Directory.source_field_short_description,
+        enMessages.Directory.source_field_long_description,
+      ].join(' · '),
     ]);
   });
 });
