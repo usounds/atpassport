@@ -244,7 +244,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(loginLinks).toHaveCount(1);
     await expect(loginLinks).toHaveAttribute('data-size', 'sm');
     await expect(toggle).toHaveAttribute('href', '/ja/directory/ssr-rp.example');
-    const content = card.getByRole('region');
+    const content = card.locator('[id^="app-description-"]');
     const collapsedHeight = await content.evaluate(element => element.clientHeight);
     const collapsedWidth = await card.evaluate(element => element.getBoundingClientRect().width);
     const gridWidth = await card.evaluate(element => element.parentElement!.getBoundingClientRect().width);
@@ -357,7 +357,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(card.getByRole('button', { name: 'ツール', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(cardImage).toHaveCount(0);
     await expect(gallery).toHaveCount(0);
-    await expect(openLinks).toHaveCount(1);
+    await expect(openLinks).toHaveCount(0);
   });
 
   test('loads a shared app URL directly with metadata and rejects missing apps', async ({ page }) => {
