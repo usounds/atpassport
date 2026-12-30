@@ -83,6 +83,19 @@ describe('Models Library (IdentityAssociation)', () => {
       expect(result).toHaveLength(1);
       expect(result[0].did).toBe('did:1');
     });
+
+    it('excludes app confirmations and one-time boarding tokens from associations', async () => {
+      vi.mocked(db.send).mockResolvedValue({
+        Items: [
+          { uuid: mockUuid, did: '__app_confirmation__:abc', recordType: 'app_confirmation', appOrigin: 'https://app.example' },
+          { uuid: mockUuid, did: '__boarding_token__:def', recordType: 'boarding_token', targetDid: 'did:1' },
+          { uuid: mockUuid, did: 'did:1', handle: 'h1.test' as any, createdAt: '2024-01-01' },
+        ],
+      });
+
+      const result = await getAssociations(mockUuid);
+      expect(result.map((item) => item.did)).toEqual(['did:1']);
+    });
   });
 
   describe('getSessionAssociationsAndSettings & updateExpressLoginSetting', () => {
@@ -229,6 +242,24 @@ describe('Models Library (IdentityAssociation)', () => {
       const updateCalls = vi.mocked(db.send).mock.calls.filter(call => call[0] instanceof UpdateCommand);
       expect(updateCalls).toHaveLength(1);
       expect((updateCalls[0][0] as UpdateCommand).input.Key).toEqual({ uuid: mockUuid, did: 'did:stale' });
+    });
+
+    it('extends confirmations but never extends one-time boarding tokens', async () => {
+      const mockItems = [
+        { uuid: mockUuid, did: 'did:1', handle: 'h1' },
+        { uuid: mockUuid, did: '__app_confirmation__:abc', recordType: 'app_confirmation' },
+        { uuid: mockUuid, did: '__boarding_token__:def', recordType: 'boarding_token' },
+      ];
+      vi.mocked(db.send).mockResolvedValueOnce({ Items: mockItems });
+      vi.mocked(db.send).mockResolvedValue({});
+
+      await touchSession(mockUuid);
+
+      const updateCalls = vi.mocked(db.send).mock.calls.filter(call => call[0] instanceof UpdateCommand);
+      expect(updateCalls.map(([command]) => (command as UpdateCommand).input.Key?.did)).toEqual([
+        'did:1',
+        '__app_confirmation__:abc',
+      ]);
     });
 
     it('touchSessionSafely swallows write errors', async () => {

@@ -233,7 +233,8 @@ const SERVICE_ERROR_PATTERN = /^[a-z0-9_]{1,64}$/;
 
 const CALLBACK_PAYLOAD_PARAM_KEYS = ["username", "handle", "did", "pdsurl", "atpstate", "error"] as const;
 
-const RESERVED_CALLBACK_PARAM_KEYS = [...CALLBACK_PAYLOAD_PARAM_KEYS, "iss", "login_hint"] as const;
+const RESERVED_CALLBACK_PARAM_KEYS = [...CALLBACK_PAYLOAD_PARAM_KEYS, "iss", "login_hint", "boarding_token"] as const;
+const BOARDING_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 type ReservedCallbackParamKey = typeof RESERVED_CALLBACK_PARAM_KEYS[number];
 
@@ -644,7 +645,7 @@ export class AtPassport<R extends string = never> {
     const url = new URL(`${this.baseUrl}/${this.lang ? `${this.lang}/` : ""}${path}`);
 
     const callback = new URL(this.callbackUrl);
-    for (const key of ["iss", "login_hint"]) callback.searchParams.delete(key);
+    for (const key of ["iss", "login_hint", "boarding_token"]) callback.searchParams.delete(key);
     for (const [key, value] of Object.entries(customParams ?? {})) {
       callback.searchParams.set(key, value);
     }
@@ -742,7 +743,7 @@ export class AtPassport<R extends string = never> {
       );
     }
 
-    if (["iss", "login_hint"].some(key => url.searchParams.has(key))) {
+    if (["iss", "login_hint", "boarding_token"].some(key => url.searchParams.has(key))) {
       throw new AtPassportError(
         "invalid_callback",
         "Invalid callback: Login initiation cannot be processed as a callback result.",
@@ -916,8 +917,11 @@ export class AtPassport<R extends string = never> {
 
     const issuers = url.searchParams.getAll("iss");
     const hints = url.searchParams.getAll("login_hint");
+    const boardingTokens = url.searchParams.getAll("boarding_token");
     if (issuers.length !== 1 || issuers[0] !== this.baseUrl || hints.length > 1 ||
-        (hints.length === 1 && (!hints[0].trim() || hints[0].length > 253))) {
+        (hints.length === 1 && (!hints[0].trim() || hints[0].length > 253)) ||
+        boardingTokens.length > 1 ||
+        (boardingTokens.length === 1 && !BOARDING_TOKEN_PATTERN.test(boardingTokens[0]))) {
       throw new AtPassportError("invalid_callback", "Invalid login initiation parameters.");
     }
 
@@ -966,7 +970,7 @@ export class AtPassport<R extends string = never> {
     }
 
     const startParams: Record<string, string> = {};
-    for (const key of ["login_hint"]) {
+    for (const key of ["login_hint", "boarding_token"]) {
       const value = url.searchParams.get(key);
       if (value !== null) startParams[key] = value;
     }
@@ -1016,7 +1020,7 @@ export class AtPassport<R extends string = never> {
 
     const redirect = this.createLoginRedirect(...([customParams] as AtPassportCustomParamsArg<R>));
     const location = new URL(redirect.headers.get("Location")!);
-    for (const key of ["login_hint"]) {
+    for (const key of ["login_hint", "boarding_token"]) {
       const value = url.searchParams.get(key);
       if (value !== null) location.searchParams.set(key, value);
     }

@@ -1,4 +1,4 @@
-const reserved = ['username', 'handle', 'did', 'pdsurl', 'atpstate', 'error', 'iss', 'login_hint'];
+const reserved = ['username', 'handle', 'did', 'pdsurl', 'atpstate', 'error', 'iss', 'login_hint', 'boarding_token'];
 
 export function hasReservedBoardingParam(url: URL): boolean {
   return reserved.some(key => url.searchParams.has(key));

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '../../test/utils';
+import { render, screen, fireEvent, waitFor, act, within } from '../../test/utils';
 import { AuthAccountList } from '../AuthAccountList';
 import { type AssociationWithProfile } from '@/lib/models';
 import * as actions from '@/lib/actions';
@@ -62,6 +62,12 @@ vi.mock('next-intl', async (importOriginal) => {
             'express_destination': 'For {domain}',
             'express_auto_departing': 'Auto-departing with Express Pass',
             'express_paused': 'Auto-redirect paused',
+            'first_use_title': 'First time using this app',
+            'first_use_notice': 'Domain ownership does not guarantee app safety',
+            'first_use_message': 'Check the actual destination before sharing account information',
+            'first_use_origin': 'Actual destination',
+            'first_use_account': 'Share account information for {handle}',
+            'confirm_and_continue': 'Confirm and continue',
           };
           let msg = messages[key] || key;
           if (values) {
@@ -317,6 +323,144 @@ describe('AuthAccountList', () => {
     expect(link).toHaveAttribute('href', cancelUrl);
     fireEvent.click(link);
     expect(window.location.replace).toHaveBeenCalledWith(cancelUrl);
+  });
+
+  describe('first-use app confirmation', () => {
+    it('shows the actual origin and never auto-selects before confirmation', async () => {
+      vi.useFakeTimers();
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      try {
+        render(
+          <AuthAccountList
+            initialItems={[mockItems[0]]}
+            domain="app.example"
+            appOrigin="https://app.example:443"
+            callback="https://app.example/callback"
+            atpstate="state-1"
+            isVerified
+            expressLogin
+            requiresConfirmation
+            secureCompletion
+          />,
+        );
+
+        expect(screen.getByTestId('first-use-notice')).toHaveTextContent('Domain ownership does not guarantee app safety');
+        expect(screen.getByTestId('first-use-notice')).toHaveTextContent('https://app.example:443');
+        act(() => { vi.advanceTimersByTime(5000); });
+        expect(window.location.replace).not.toHaveBeenCalled();
+        expect(fetchSpy).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByTestId('auth-account-select'));
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByText('https://app.example:443')).toBeInTheDocument();
+        expect(within(dialog).getByText('Share account information for @user1.test')).toBeInTheDocument();
+        expect(window.location.replace).not.toHaveBeenCalled();
+      } finally {
+        fetchSpy.mockRestore();
+        vi.useRealTimers();
+      }
+    });
+
+    it('does not save consent or provide account information when cancelled', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      try {
+        render(
+          <AuthAccountList
+            initialItems={[mockItems[0]]}
+            domain="app.example"
+            appOrigin="https://app.example"
+            callback="https://app.example/callback"
+            isVerified
+            requiresConfirmation
+            secureCompletion
+          />,
+        );
+        fireEvent.click(screen.getByTestId('auth-account-select'));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        expect(fetchSpy).not.toHaveBeenCalled();
+        expect(window.location.replace).not.toHaveBeenCalled();
+        expect(screen.getByTestId('auth-account-select')).toBeVisible();
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('sends confirm=true only after explicit confirmation', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        Response.json({ redirectUrl: 'https://app.example/callback?username=user1.test' }),
+      );
+      try {
+        render(
+          <AuthAccountList
+            initialItems={[mockItems[0]]}
+            domain="app.example"
+            appOrigin="https://app.example"
+            callback="https://app.example/callback"
+            atpstate="state-1"
+            isVerified
+            requiresConfirmation
+            secureCompletion
+          />,
+        );
+        fireEvent.click(screen.getByTestId('auth-account-select'));
+        const dialog = await screen.findByRole('dialog');
+        expect(fetchSpy).not.toHaveBeenCalled();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm and continue' }));
+
+        await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith(
+          '/api/authentication/complete',
+          expect.objectContaining({
+            body: JSON.stringify({
+              callback: 'https://app.example/callback',
+              atpstate: 'state-1',
+              did: 'did:plc:1',
+              confirm: true,
+            }),
+          }),
+        ));
+        await waitFor(() => expect(window.location.replace).toHaveBeenCalledWith(
+          'https://app.example/callback?username=user1.test',
+        ));
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('omits the dialog and confirm flag for an already confirmed origin', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        Response.json({ redirectUrl: 'https://app.example/callback?username=user1.test' }),
+      );
+      try {
+        render(
+          <AuthAccountList
+            initialItems={[mockItems[0]]}
+            domain="app.example"
+            appOrigin="https://app.example"
+            callback="https://app.example/callback"
+            isVerified
+            secureCompletion
+          />,
+        );
+        fireEvent.click(screen.getByTestId('auth-account-select'));
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith(
+          '/api/authentication/complete',
+          expect.objectContaining({
+            body: JSON.stringify({
+              callback: 'https://app.example/callback',
+              atpstate: undefined,
+              did: 'did:plc:1',
+            }),
+          }),
+        ));
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
   });
 
   describe('Express Login', () => {

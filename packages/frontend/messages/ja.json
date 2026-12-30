@@ -94,7 +94,13 @@
     "boarding_popup_blocked": "ポップアップがブロックされました。ポップアップを許可してからもう一度お試しください。",
     "boarding_timeout": "アプリからの応答がタイムアウトしました。",
     "boarding_window_closed": "引き継ぎ完了前にアプリのウィンドウが閉じられました。",
-    "boarding_failed": "ログインの開始に失敗しました。もう一度お試しください。"
+    "boarding_failed": "ログインの開始に失敗しました。もう一度お試しください。",
+    "first_use_title": "はじめて利用するアプリです",
+    "first_use_notice": "ドメインの所有者は確認されていますが、アプリの安全性を保証するものではありません。",
+    "first_use_message": "アカウント情報を提供する前に、実際の接続先を確認してください。",
+    "first_use_origin": "実際の接続先",
+    "first_use_account": "{handle} のハンドル、DID、PDS情報をこのアプリに提供します。",
+    "confirm_and_continue": "確認して進む"
   },
   "Add": {
     "title": "ハンドルの追加",

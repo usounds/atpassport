@@ -5,11 +5,17 @@ import styles from '@/components/AssociationList.module.css';
 import { AuthAccountList, type AuthBoardingConfig } from '@/components/AuthAccountList';
 import { getSessionAssociationsAndSettings, type AssociationWithProfile, type ExpressDelay } from '@/lib/models';
 import { getSessionUuid } from '@/lib/session';
-import { verifyDomain, getVerifiedDomainFromDb } from '@/lib/security';
+import { verifyDomain, getVerifiedDomainFromDb, findVerifiedDomainForHostname } from '@/lib/security';
 import { resolveDomainDisplay } from '@/lib/domain-display';
 import { buildSuccessCallbackUrl, getCallbackUrlError, getCancelCallbackUrl } from '@/lib/callback-url';
 import { domainSchema } from '@/lib/schemas';
 import { noIndexMetadata } from '@/lib/seo';
+import {
+  consumeBoardingToken,
+  isAppAccessConfirmed,
+  isRegisteredCallbackUrl,
+  normalizeAppOrigin,
+} from '@/lib/app-access';
 
 export const dynamic = 'force-dynamic';
 export const metadata = noIndexMetadata;
@@ -19,10 +25,10 @@ export default async function AuthPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ callback?: string; atpstate?: string; login_hint?: string | string[]; return_errors?: string; boarding?: string }>;
+  searchParams: Promise<{ callback?: string; atpstate?: string; login_hint?: string | string[]; return_errors?: string; boarding?: string; boarding_token?: string | string[] }>;
 }) {
   const { locale } = await params;
-  const { callback: rawCallback, atpstate, login_hint, return_errors: returnErrors, boarding: rawBoarding } = await searchParams;
+  const { callback: rawCallback, atpstate, login_hint, return_errors: returnErrors, boarding: rawBoarding, boarding_token: rawBoardingToken } = await searchParams;
   const t = await getTranslations({ locale, namespace: 'Auth' });
 
   let callback = rawCallback ?? '';
@@ -31,6 +37,8 @@ export default async function AuthPage({
   let verified = false;
   let reason: string | undefined = undefined;
   let matchesRegisteredLoginOrigin = false;
+  let matchesRegisteredLoginCallback = false;
+  let registeredLoginCallbackUrl: string | null = null;
   let boardingConfig: AuthBoardingConfig | null = null;
   let termsOfServiceUrl: string | undefined;
   let privacyPolicyUrl: string | undefined;
@@ -60,6 +68,9 @@ export default async function AuthPage({
     }
 
     callback = verifiedEntry.boardingUrl;
+    matchesRegisteredLoginOrigin = true;
+    matchesRegisteredLoginCallback = true;
+    registeredLoginCallbackUrl = verifiedEntry.boardingUrl;
     domain = verifiedEntry.domain;
     verified = true;
     reason = 'db';
@@ -115,31 +126,24 @@ export default async function AuthPage({
       );
     }
 
-    // 1. Check if domain is already verified in DB (including parent domains)
-    const lowerDomain = domain.toLowerCase();
-    const domainParts = lowerDomain.split('.');
-    for (let i = 0; i < domainParts.length - 1; i++) {
-      const currentDomain = domainParts.slice(i).join('.');
-      const dbEntry = await getVerifiedDomainFromDb(currentDomain);
-      if (dbEntry) {
-        // file/DNS verification: exact match only, no subdomain coverage
-        // oauth (handle) verification: subdomains are also covered
-        if (i === 0 || (dbEntry.method ?? 'oauth') === 'oauth') {
-          verified = true;
-          reason = 'db';
-          if (dbEntry.boardingUrl) {
-            try {
-              matchesRegisteredLoginOrigin = new URL(dbEntry.boardingUrl).origin === new URL(callback).origin;
-            } catch {
-              matchesRegisteredLoginOrigin = false;
-            }
-          }
-          const dbDisplay = resolveDomainDisplay(dbEntry);
-          termsOfServiceUrl = dbDisplay.termsOfServiceUrl ?? undefined;
-          privacyPolicyUrl = dbDisplay.privacyPolicyUrl ?? undefined;
-          break;
+    // Check exact host and any parent domains covered by OAuth/handle verification.
+    const dbEntry = await findVerifiedDomainForHostname(domain);
+    if (dbEntry) {
+      verified = true;
+      reason = 'db';
+      if (dbEntry.boardingUrl) {
+        try {
+          matchesRegisteredLoginOrigin = new URL(dbEntry.boardingUrl).origin === new URL(callback).origin;
+          matchesRegisteredLoginCallback = isRegisteredCallbackUrl(callback, dbEntry.boardingUrl);
+          if (matchesRegisteredLoginCallback) registeredLoginCallbackUrl = dbEntry.boardingUrl;
+        } catch {
+          matchesRegisteredLoginOrigin = false;
+          matchesRegisteredLoginCallback = false;
         }
       }
+      const dbDisplay = resolveDomainDisplay(dbEntry);
+      termsOfServiceUrl = dbDisplay.termsOfServiceUrl ?? undefined;
+      privacyPolicyUrl = dbDisplay.privacyPolicyUrl ?? undefined;
     }
 
     cancelUrl = getCancelCallbackUrl(callback, atpstate, returnErrors);
@@ -162,14 +166,6 @@ export default async function AuthPage({
     }));
   }
 
-  // Resolve the hint only against accounts in the current session.
-  if (!boardingConfig && uuid && typeof atpstate === 'string' && atpstate.trim()
-    && typeof login_hint === 'string' && login_hint
-    && (matchesRegisteredLoginOrigin || (isLoopback && process.env.NODE_ENV !== 'production'))) {
-    const account = items.find(item => item.handle === login_hint);
-    if (account) redirect(buildSuccessCallbackUrl(callback, account, atpstate));
-  }
-
   // 3. If not verified in DB, check against user's current handles
   if (!verified) {
     const handles = items.map(i => i.handle);
@@ -189,6 +185,46 @@ export default async function AuthPage({
     );
   }
 
+  const appOrigin = normalizeAppOrigin(callback) ?? '';
+  const appAccessConfirmed = Boolean(
+    uuid && appOrigin && await isAppAccessConfirmed(uuid, appOrigin),
+  );
+  const requiresAppConfirmation = Boolean(
+    appOrigin
+    && !appAccessConfirmed
+    && ((verified && !isLoopback) || matchesRegisteredLoginOrigin || boardingConfig),
+  );
+
+  // A direct-login return is automatic only with a valid, bound, one-time token.
+  // Consent history alone, iss, login_hint, and atpstate are never sufficient.
+  if (
+    !boardingConfig
+    && uuid
+    && appAccessConfirmed
+    && matchesRegisteredLoginCallback
+    && registeredLoginCallbackUrl
+    && typeof rawBoardingToken === 'string'
+    && typeof atpstate === 'string'
+    && atpstate.trim()
+    && typeof login_hint === 'string'
+    && login_hint
+  ) {
+    const account = items.find(item => item.handle === login_hint);
+    if (account) {
+      const consumed = await consumeBoardingToken({
+        uuid,
+        token: rawBoardingToken,
+        targetDid: account.did,
+        callback,
+        registeredCallbackUrl: registeredLoginCallbackUrl,
+      });
+      if (consumed) redirect(buildSuccessCallbackUrl(callback, account, atpstate));
+    }
+  }
+
+  const isDirectLoginReturn = login_hint !== undefined || rawBoardingToken !== undefined;
+  const secureCompletion = Boolean(appOrigin && (requiresAppConfirmation || (verified && appAccessConfirmed)));
+
   return (
     <div className="lp-hero">
       <Container size={568} className={styles.container}>
@@ -200,9 +236,12 @@ export default async function AuthPage({
           domain={domain}
           isVerified={verified}
           isLoopback={isLoopback}
-          expressLogin={expressLogin}
+          expressLogin={expressLogin && !requiresAppConfirmation && !isDirectLoginReturn}
           expressTargetDid={expressTargetDid}
           expressDelay={expressDelay}
+          appOrigin={appOrigin}
+          requiresConfirmation={requiresAppConfirmation}
+          secureCompletion={secureCompletion}
           cancelUrl={cancelUrl}
           boarding={boardingConfig}
           termsOfServiceUrl={termsOfServiceUrl}

@@ -7,6 +7,7 @@ import { getClientIp, isRateLimited } from "@/lib/rate-limit";
 import { didSchema, domainSchema } from "@/lib/schemas";
 import { getPublicRequestOrigin, normalizeClientOrigin } from "@/lib/fedcm";
 import { isHostnameAllowedForVerifiedDomain } from "@/lib/oauth-client-metadata-fetch";
+import { confirmAppAccess, createBoardingToken, isAppAccessConfirmed } from "@/lib/app-access";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +51,10 @@ export async function POST(request: Request) {
       }
     }
 
+    if (request.headers.get("sec-fetch-site") === "cross-site") {
+      return NextResponse.json({ error: "invalid_origin" }, { status: 403 });
+    }
+
     const ip = getClientIp(request.headers);
     const limit = process.env.E2E_TEST === "true" ? 100 : 20;
     if (await isRateLimited(`api:boarding.start:ip:${ip}`, limit, 60000)) {
@@ -65,9 +70,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     }
 
-    let body: { domain?: unknown; did?: unknown };
+    let body: { domain?: unknown; did?: unknown; confirm?: unknown };
     try {
-      body = (await request.json()) as { domain?: unknown; did?: unknown };
+      body = (await request.json()) as { domain?: unknown; did?: unknown; confirm?: unknown };
     } catch {
       return NextResponse.json({ error: "invalid_request" }, { status: 400 });
     }
@@ -98,8 +103,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "invalid_boarding_url" }, { status: 400 });
     }
 
+    const alreadyConfirmed = await isAppAccessConfirmed(uuid, target.origin);
+    if (!alreadyConfirmed && body.confirm !== true) {
+      return NextResponse.json(
+        { error: "confirmation_required", appOrigin: target.origin },
+        { status: 403 },
+      );
+    }
+    if (!alreadyConfirmed) {
+      await confirmAppAccess(uuid, target.origin);
+    }
+
+    const boardingToken = await createBoardingToken(uuid, association.did, target.href);
     target.searchParams.set("iss", getPublicRequestOrigin(request));
     target.searchParams.set("login_hint", association.handle);
+    target.searchParams.set("boarding_token", boardingToken);
     return NextResponse.json(
       { redirectUrl: target.href },
       {

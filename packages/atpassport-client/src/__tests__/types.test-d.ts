@@ -82,6 +82,10 @@ void plain.start({ customParams: { login_hint: '1' } });
 plain.startIfRequested({ customParams: { login_hint: '1' } });
 // @ts-expect-error "login_hint" is a reserved callback parameter
 plain.createStartRedirectIfRequested(new Request(callbackUrl), { login_hint: '1' });
+// @ts-expect-error "boarding_token" is a reserved callback parameter
+plain.generateAuthUrl({ boarding_token: 'token' });
+// @ts-expect-error "boarding_token" is a reserved callback parameter
+plain.startIfRequested({ customParams: { boarding_token: 'token' } });
 // @ts-expect-error unknown error code
 const unknownCode: AtPassportErrorCode = 'whatever';
 void unknownCode;

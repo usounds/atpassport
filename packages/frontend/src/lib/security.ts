@@ -131,6 +131,19 @@ export async function getVerifiedDomainFromDb(domain: string, consistentRead = f
   }
 }
 
+/** Exact host first; parent coverage is available only to OAuth/handle verification. */
+export async function findVerifiedDomainForHostname(hostname: string): Promise<VerifiedDomain | null> {
+  const domainParts = hostname.toLowerCase().split(".");
+  for (let index = 0; index < domainParts.length - 1; index += 1) {
+    const candidate = domainParts.slice(index).join(".");
+    const entry = await getVerifiedDomainFromDb(candidate);
+    if (entry && (index === 0 || (entry.method ?? "oauth") === "oauth")) {
+      return entry;
+    }
+  }
+  return null;
+}
+
 /**
  * Fetches all publicly listed verified domains
  */

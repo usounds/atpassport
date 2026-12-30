@@ -1,7 +1,7 @@
 'use client';
 
 import { Globe, Plane } from 'lucide-react';
-import { Text, Stack, Box, Alert, Avatar, Button, VisuallyHidden, Anchor } from '@mantine/core';
+import { Text, Stack, Box, Alert, Avatar, Button, VisuallyHidden, Anchor, Group, Modal } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { AuthAccountItem } from "./AuthAccountItem";
 import { RegisterForm } from "./RegisterForm";
@@ -69,6 +69,9 @@ export function AuthAccountList({
   expressLogin = false,
   expressTargetDid = null,
   expressDelay = 'normal',
+  appOrigin = '',
+  requiresConfirmation = false,
+  secureCompletion = false,
   cancelUrl = null,
   boarding = null,
   termsOfServiceUrl,
@@ -83,6 +86,12 @@ export function AuthAccountList({
   expressLogin?: boolean;
   expressTargetDid?: string | null;
   expressDelay?: ExpressDelay;
+  /** Normalized scheme/host/port shown and verified for first-use consent. */
+  appOrigin?: string;
+  /** Server-computed first-use state for this session and appOrigin. */
+  requiresConfirmation?: boolean;
+  /** Complete verified-app callbacks through the server-side consent check. */
+  secureCompletion?: boolean;
   /** Set only for clients that opted in to error callbacks. */
   cancelUrl?: string | null;
   /** Set when launching via /authentication?boarding=<domain>. */
@@ -111,6 +120,7 @@ export function AuthAccountList({
 
   const expressDelayMs = getExpressDelayMs(expressDelay);
   const [autoCancelled, setAutoCancelled] = useState(false);
+  const [pendingConfirmation, setPendingConfirmation] = useState<AssociationWithProfile | null>(null);
   const [buttonPaused, setButtonPaused] = useState(false);
   const [pageHidden, setPageHidden] = useState(
     () => typeof document !== 'undefined' && document.visibilityState === 'hidden',
@@ -140,7 +150,7 @@ export function AuthAccountList({
       : null;
 
   const shouldAutoSelect =
-    expressLogin && !autoCancelled && targetItem !== null && isVerified && !isLoopback;
+    expressLogin && !requiresConfirmation && !autoCancelled && targetItem !== null && isVerified && !isLoopback;
   const autoItem = shouldAutoSelect ? targetItem : null;
   const autoDid = autoItem?.did;
   const autoHandle = autoItem?.handle;
@@ -171,7 +181,7 @@ export function AuthAccountList({
     topLoaderRef.current.done?.();
   }, [expressDelayMs]);
 
-  const startBoarding = useCallback((boardingDomain: string, did: string) => {
+  const startRedirectRequest = useCallback((endpoint: string, body: Record<string, unknown>) => {
     boardingAbortRef.current?.();
     let cancelled = false;
     let redirectUrl: string | null = null;
@@ -192,15 +202,15 @@ export function AuthAccountList({
       }
     };
 
-    void fetch('/api/boarding/start', {
+    void fetch(endpoint, {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ domain: boardingDomain, did }),
+      body: JSON.stringify(body),
     })
       .then(async (res) => {
         if (!res.ok) {
-          throw new Error('boarding_start_failed');
+          throw new Error('authentication_start_failed');
         }
         const data = (await res.json()) as { redirectUrl?: unknown };
         if (typeof data.redirectUrl !== 'string' || !data.redirectUrl) {
@@ -228,6 +238,23 @@ export function AuthAccountList({
         });
       });
   }, [t]);
+
+  const startBoarding = useCallback((boardingDomain: string, did: string, confirm = false) => {
+    startRedirectRequest('/api/boarding/start', {
+      domain: boardingDomain,
+      did,
+      ...(confirm ? { confirm: true } : {}),
+    });
+  }, [startRedirectRequest]);
+
+  const startServerCompletion = useCallback((item: AssociationWithProfile, confirm = false) => {
+    startRedirectRequest('/api/authentication/complete', {
+      callback,
+      atpstate,
+      did: item.did,
+      ...(confirm ? { confirm: true } : {}),
+    });
+  }, [atpstate, callback, startRedirectRequest]);
 
   useEffect(() => {
     if (!shouldAutoSelect || expressStamped || !autoDid || !autoHandle || !autoPdsUrl) return;
@@ -350,13 +377,20 @@ export function AuthAccountList({
         boardingAbortRef.current = null;
       };
     }
+    if (secureCompletion && autoItem) {
+      startServerCompletion(autoItem);
+      return () => {
+        boardingAbortRef.current?.();
+        boardingAbortRef.current = null;
+      };
+    }
     return scheduleCallbackRedirect(
       callback,
       { did: autoDid, handle: autoHandle, pdsUrl: autoPdsUrl },
       atpstate,
       { delayMs: DEPARTURE_DELAY_MS, alwaysWait: true },
     );
-  }, [shouldAutoSelect, expressStamped, autoDid, autoHandle, autoPdsUrl, callback, atpstate, boarding, startBoarding]);
+  }, [shouldAutoSelect, expressStamped, autoDid, autoHandle, autoPdsUrl, autoItem, callback, atpstate, boarding, secureCompletion, startBoarding, startServerCompletion]);
 
   useEffect(() => {
     if (!shouldAutoSelect) return;
@@ -391,13 +425,46 @@ export function AuthAccountList({
   const { pending, handleMove, handleRefresh, handleDelete } = useHandleActions();
 
   const handleSelect = (item: AssociationWithProfile) => {
+    if (requiresConfirmation) {
+      topLoaderRef.current.done?.();
+      setPendingConfirmation(item);
+      return;
+    }
+
     setIsAutoSelected(false);
     setSelectedItem(item);
     setDepartureDate(formatDepartureDate());
 
-    if (!boarding) return;
+    if (boarding) {
+      topLoaderRef.current.start();
+      startBoarding(boarding.domain, item.did);
+    } else if (secureCompletion) {
+      topLoaderRef.current.start();
+      startServerCompletion(item);
+    }
+  };
+
+  const cancelConfirmation = () => {
+    topLoaderRef.current.done?.();
+    setPendingConfirmation(null);
+  };
+
+  const confirmSelection = () => {
+    const item = pendingConfirmation;
+    if (!item) return;
+    setPendingConfirmation(null);
+    setIsAutoSelected(false);
+    setSelectedItem(item);
+    setDepartureDate(formatDepartureDate());
     topLoaderRef.current.start();
-    startBoarding(boarding.domain, item.did);
+
+    if (boarding) {
+      startBoarding(boarding.domain, item.did, true);
+    } else if (secureCompletion) {
+      startServerCompletion(item, true);
+    } else {
+      scheduleCallbackRedirect(callback, item, atpstate);
+    }
   };
 
   const activeSelectedItem = selectedItem
@@ -534,8 +601,23 @@ export function AuthAccountList({
   }
 
   return (
-    <Stack gap="lg">
-      <PassportBook title={t('title')} destination={{ label: t('destination'), domain }}>
+    <>
+      <Stack gap="lg">
+        <PassportBook title={t('title')} destination={{ label: t('destination'), domain }}>
+        {requiresConfirmation && (
+          <Alert
+            color="blue"
+            radius={0}
+            className={styles.firstUse}
+            icon={<IconShieldLock size={18} />}
+            title={t('first_use_title')}
+            data-testid="first-use-notice"
+          >
+            <Text size="xs" lh={1.65}>{t('first_use_notice')}</Text>
+            <Text size="xs" fw={700} lh={1.65} dir="ltr">{appOrigin || domain}</Text>
+          </Alert>
+        )}
+
         {(isLoopback || !isVerified) && (
           <Alert
             color="orange"
@@ -586,7 +668,7 @@ export function AuthAccountList({
                   isLast={index === items.length - 1}
                   disabled={pending || !!departureDate}
                   index={index}
-                  disableDefaultRedirect={Boolean(boarding)}
+                  disableDefaultRedirect={Boolean(boarding) || secureCompletion || requiresConfirmation}
                 />
               ))}
             </Stack>
@@ -595,11 +677,37 @@ export function AuthAccountList({
             </Box>
           </>
         )}
-      </PassportBook>
+        </PassportBook>
 
-      {cancelUrl && (
-        <CancelReturnLink href={cancelUrl} label={t('cancel_and_return')} />
-      )}
-    </Stack>
+        {cancelUrl && (
+          <CancelReturnLink href={cancelUrl} label={t('cancel_and_return')} />
+        )}
+      </Stack>
+
+      <Modal
+        opened={pendingConfirmation !== null}
+        onClose={cancelConfirmation}
+        title={t('first_use_title')}
+        centered
+        closeOnClickOutside={false}
+      >
+        {pendingConfirmation && (
+          <Stack gap="md">
+            <Text size="sm" lh={1.65}>{t('first_use_message')}</Text>
+            <Box className={styles.firstUseOrigin}>
+              <Text size="xs" c="dimmed">{t('first_use_origin')}</Text>
+              <Text fw={700} dir="ltr" style={{ overflowWrap: 'anywhere' }}>{appOrigin || domain}</Text>
+            </Box>
+            <Text size="sm" lh={1.65}>
+              {t('first_use_account', { handle: `@${pendingConfirmation.handle}` })}
+            </Text>
+            <Group justify="flex-end" gap="xs">
+              <Button variant="default" onClick={cancelConfirmation}>{t('cancel')}</Button>
+              <Button onClick={confirmSelection}>{t('confirm_and_continue')}</Button>
+            </Group>
+          </Stack>
+        )}
+      </Modal>
+    </>
   );
 }

@@ -94,7 +94,13 @@
     "boarding_popup_blocked": "Popup was blocked by your browser. Please allow popups and try again.",
     "boarding_timeout": "Timed out waiting for the app to respond.",
     "boarding_window_closed": "The app window was closed before handoff completed.",
-    "boarding_failed": "Failed to start sign-in. Please try again."
+    "boarding_failed": "Failed to start sign-in. Please try again.",
+    "first_use_title": "First time using this app",
+    "first_use_notice": "The domain owner is verified, but this does not guarantee that the app is safe.",
+    "first_use_message": "Before sharing your account information, check the actual destination.",
+    "first_use_origin": "Actual destination",
+    "first_use_account": "Share the handle, DID, and PDS information for {handle} with this app.",
+    "confirm_and_continue": "Confirm and continue"
   },
   "Add": {
     "title": "Add Handle",

@@ -94,7 +94,13 @@
     "boarding_popup_blocked": "Pop-up wurde blockiert. Bitte erlaube Pop-ups und versuche es erneut.",
     "boarding_timeout": "Zeitüberschreitung beim Warten auf die App.",
     "boarding_window_closed": "Das App-Fenster wurde vor Abschluss geschlossen.",
-    "boarding_failed": "Anmeldung konnte nicht gestartet werden. Bitte versuche es erneut."
+    "boarding_failed": "Anmeldung konnte nicht gestartet werden. Bitte versuche es erneut.",
+    "first_use_title": "Du verwendest diese App zum ersten Mal",
+    "first_use_notice": "Der Domain-Inhaber ist bestätigt, aber dies garantiert nicht, dass die App sicher ist.",
+    "first_use_message": "Prüfe das tatsächliche Ziel, bevor du deine Kontoinformationen weitergibst.",
+    "first_use_origin": "Tatsächliches Ziel",
+    "first_use_account": "Handle, DID und PDS-Informationen von {handle} an diese App weitergeben.",
+    "confirm_and_continue": "Bestätigen und fortfahren"
   },
   "Add": {
     "title": "Handle hinzufügen",

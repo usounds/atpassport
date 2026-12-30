@@ -122,6 +122,20 @@
   border-bottom: 1px dashed light-dark(#dfbd91, #896243);
 }
 
+.firstUse {
+  padding-inline: clamp(16px, 4vw, 28px);
+  overflow-wrap: anywhere;
+  border-bottom: 1px dashed light-dark(#a9bfdc, #52667f);
+  background: light-dark(#f3f7fc, #242c38);
+}
+
+.firstUseOrigin {
+  padding: 12px 14px;
+  border: 1px solid light-dark(#c4d3e5, #52667f);
+  border-radius: 12px;
+  background: light-dark(#f6f1e6, #22262e);
+}
+
 .legalBar {
   padding: 12px clamp(16px, 4vw, 28px);
   background: light-dark(#f6f1e6, #22262e);

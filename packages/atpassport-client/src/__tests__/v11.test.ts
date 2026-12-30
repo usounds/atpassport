@@ -3,6 +3,7 @@ import { AtPassport, AtPassportError, setAtpstateCookie } from "../core";
 
 const BASE_URL = "https://atpassport.example";
 const CALLBACK_URL = "https://rp.example/callback";
+const BOARDING_TOKEN = "a".repeat(43);
 
 function expectCode(err: unknown, code: string) {
   expect(err).toBeInstanceOf(AtPassportError);
@@ -162,13 +163,13 @@ describe("AtPassport v1.1.0 high-level API", () => {
 
       const passport = new AtPassport({
         baseUrl: BASE_URL,
-        callbackUrl: `${CALLBACK_URL}?iss=${BASE_URL}&login_hint=alice.bsky.social`,
+        callbackUrl: `${CALLBACK_URL}?iss=${BASE_URL}&login_hint=alice.bsky.social&boarding_token=${BOARDING_TOKEN}`,
         fedcm: true,
         cookie: { name: "atpstate", secure: false },
       });
 
       const started = passport.startIfRequested({
-        currentUrl: `${CALLBACK_URL}?iss=${BASE_URL}&login_hint=alice.bsky.social`,
+        currentUrl: `${CALLBACK_URL}?iss=${BASE_URL}&login_hint=alice.bsky.social&boarding_token=${BOARDING_TOKEN}`,
         customParams: { returnTo: "/dashboard" },
       });
       expect(started).toBe(true);
@@ -180,7 +181,10 @@ describe("AtPassport v1.1.0 high-level API", () => {
       expect(target).toContain("returnTo%3D%252Fdashboard");
       // login_hint must be stripped from the callback URL to prevent redirect loops
       expect(new URL(target).searchParams.get("login_hint")).toBe("alice.bsky.social");
-      expect(new URL(new URL(target).searchParams.get("callback")!).searchParams.has("login_hint")).toBe(false);
+      expect(new URL(target).searchParams.get("boarding_token")).toBe(BOARDING_TOKEN);
+      const callback = new URL(new URL(target).searchParams.get("callback")!);
+      expect(callback.searchParams.has("login_hint")).toBe(false);
+      expect(callback.searchParams.has("boarding_token")).toBe(false);
     });
 
     it("supports same-origin fallbackUrl on ?iss=${BASE_URL}&login_hint=alice.bsky.social", () => {
@@ -191,11 +195,12 @@ describe("AtPassport v1.1.0 high-level API", () => {
 
       expect(
         passport.startIfRequested({
-          currentUrl: `${CALLBACK_URL}?iss=${BASE_URL}&login_hint=alice.bsky.social`,
+          currentUrl: `${CALLBACK_URL}?iss=${BASE_URL}&login_hint=alice.bsky.social&boarding_token=${BOARDING_TOKEN}`,
           fallbackUrl: "/api/atpassport/login",
         }),
       ).toBe(true);
       expect(window.location.replace).toHaveBeenCalledWith(expect.stringContaining("/api/atpassport/login?iss="));
+      expect(new URL((window.location.replace as ReturnType<typeof vi.fn>).mock.calls[0][0]).searchParams.get("boarding_token")).toBe(BOARDING_TOKEN);
     });
 
     it("allows normal callbacks and cancel callbacks to proceed to resolveCallback()", () => {
@@ -242,6 +247,8 @@ describe("AtPassport v1.1.0 high-level API", () => {
         `${CALLBACK_URL}?iss=${BASE_URL}&login_hint=alice.bsky.social&error=access_denied`,
         `${CALLBACK_URL}?iss=https://evil.example`,
         `${CALLBACK_URL}?iss=${BASE_URL}&iss=${BASE_URL}`,
+        `${CALLBACK_URL}?iss=${BASE_URL}&boarding_token=short`,
+        `${CALLBACK_URL}?iss=${BASE_URL}&boarding_token=${BOARDING_TOKEN}&boarding_token=${BOARDING_TOKEN}`,
       ]) {
         expect(() => passport.startIfRequested({ currentUrl: bad })).toThrow(
           expect.objectContaining({ code: "invalid_callback" }),
@@ -279,18 +286,21 @@ describe("AtPassport v1.1.0 high-level API", () => {
     it("returns a 302 redirect Response for ?iss=${BASE_URL}&login_hint=alice.bsky.social and strips login_hint from callbackUrl", () => {
       const passport = new AtPassport({
         baseUrl: BASE_URL,
-        callbackUrl: `${CALLBACK_URL}?iss=${BASE_URL}&login_hint=alice.bsky.social`,
+        callbackUrl: `${CALLBACK_URL}?iss=${BASE_URL}&login_hint=alice.bsky.social&boarding_token=${BOARDING_TOKEN}`,
         requiredParams: ["returnTo"],
       });
 
-      const req = new Request(`${CALLBACK_URL}?iss=${BASE_URL}&login_hint=alice.bsky.social`, { method: "GET" });
+      const req = new Request(`${CALLBACK_URL}?iss=${BASE_URL}&login_hint=alice.bsky.social&boarding_token=${BOARDING_TOKEN}`, { method: "GET" });
       const res = passport.createStartRedirectIfRequested(req, { returnTo: "/home" });
       expect(res).not.toBeNull();
       expect(res!.status).toBe(302);
       const location = res!.headers.get("Location")!;
       expect(location).toContain(`${BASE_URL}/authentication?`);
       expect(new URL(location).searchParams.get("login_hint")).toBe("alice.bsky.social");
-      expect(new URL(new URL(location).searchParams.get("callback")!).searchParams.has("login_hint")).toBe(false);
+      expect(new URL(location).searchParams.get("boarding_token")).toBe(BOARDING_TOKEN);
+      const callback = new URL(new URL(location).searchParams.get("callback")!);
+      expect(callback.searchParams.has("login_hint")).toBe(false);
+      expect(callback.searchParams.has("boarding_token")).toBe(false);
       expect(res!.headers.get("Cache-Control")).toBe("no-store");
       expect(res!.headers.get("X-Frame-Options")).toBe("DENY");
       expect(res!.headers.get("Content-Security-Policy")).toBe("frame-ancestors 'none'");
@@ -339,8 +349,8 @@ describe("AtPassport v1.1.0 high-level API", () => {
     });
   });
 
-  describe("reserved login_hint parameter", () => {
-    it("rejects login_hint in requiredParams and customParams", () => {
+  describe("reserved direct-login parameters", () => {
+    it("rejects login_hint and boarding_token in requiredParams and customParams", () => {
       expect(() =>
         new AtPassport({
           baseUrl: BASE_URL,
@@ -352,6 +362,16 @@ describe("AtPassport v1.1.0 high-level API", () => {
       const passport = new AtPassport({ baseUrl: BASE_URL, callbackUrl: CALLBACK_URL });
       expect(() =>
         passport.generateAuthUrl({ login_hint: "1" } as unknown as Record<string, string>),
+      ).toThrow(expect.objectContaining({ code: "reserved_param" }));
+      expect(() =>
+        passport.generateAuthUrl({ boarding_token: BOARDING_TOKEN } as unknown as Record<string, string>),
+      ).toThrow(expect.objectContaining({ code: "reserved_param" }));
+      expect(() =>
+        new AtPassport({
+          baseUrl: BASE_URL,
+          callbackUrl: CALLBACK_URL,
+          requiredParams: ["boarding_token"] as unknown as readonly string[],
+        }),
       ).toThrow(expect.objectContaining({ code: "reserved_param" }));
     });
   });

@@ -94,7 +94,13 @@
     "boarding_popup_blocked": "El navegador bloqueó la ventana emergente. Permite ventanas emergentes e inténtalo de nuevo.",
     "boarding_timeout": "Tiempo de espera agotado esperando respuesta de la aplicación.",
     "boarding_window_closed": "La ventana de la aplicación se cerró antes de completar el proceso.",
-    "boarding_failed": "No se pudo iniciar sesión. Inténtalo de nuevo."
+    "boarding_failed": "No se pudo iniciar sesión. Inténtalo de nuevo.",
+    "first_use_title": "Primera vez que usas esta aplicación",
+    "first_use_notice": "El propietario del dominio está verificado, pero esto no garantiza que la aplicación sea segura.",
+    "first_use_message": "Antes de compartir la información de tu cuenta, comprueba el destino real.",
+    "first_use_origin": "Destino real",
+    "first_use_account": "Compartir el handle, el DID y la información del PDS de {handle} con esta aplicación.",
+    "confirm_and_continue": "Confirmar y continuar"
   },
   "Add": {
     "title": "Añadir Handle",

@@ -221,4 +221,46 @@ describe('Database Library (Stub)', () => {
       TransactItems: [{ Put: { TableName: SESSION_TABLE_NAME, Item: {} } }],
     }))).rejects.toThrow('Unsupported transaction');
   });
+
+  it('enforces boarding-token delete conditions and single consumption', async () => {
+    const key = { uuid: 'u-boarding-token', did: '__boarding_token__:hash' };
+    const now = Math.floor(Date.now() / 1000);
+    await db.send(new PutCommand({
+      TableName: SESSION_TABLE_NAME,
+      Item: {
+        ...key,
+        recordType: 'boarding_token',
+        targetDid: 'did:plc:alice',
+        registeredCallbackUrl: 'https://app.example/callback',
+        appOrigin: 'https://app.example',
+        expiresAt: now + 100,
+      },
+    }));
+    const consume = (targetDid = 'did:plc:alice', expiresAt = now) => new DeleteCommand({
+      TableName: SESSION_TABLE_NAME,
+      Key: key,
+      ConditionExpression: 'attribute_exists(did) AND recordType = :recordType AND targetDid = :targetDid AND registeredCallbackUrl = :registeredCallbackUrl AND appOrigin = :appOrigin AND expiresAt > :now',
+      ExpressionAttributeValues: {
+        ':recordType': 'boarding_token',
+        ':targetDid': targetDid,
+        ':registeredCallbackUrl': 'https://app.example/callback',
+        ':appOrigin': 'https://app.example',
+        ':now': expiresAt,
+      },
+      ReturnValues: 'ALL_OLD',
+    });
+
+    await expect(db.send(consume('did:plc:other'))).rejects.toMatchObject({
+      name: 'ConditionalCheckFailedException',
+    });
+    await expect(db.send(consume('did:plc:alice', now + 101))).rejects.toMatchObject({
+      name: 'ConditionalCheckFailedException',
+    });
+    await expect(db.send(consume())).resolves.toMatchObject({
+      Attributes: { targetDid: 'did:plc:alice' },
+    });
+    await expect(db.send(consume())).rejects.toMatchObject({
+      name: 'ConditionalCheckFailedException',
+    });
+  });
 });

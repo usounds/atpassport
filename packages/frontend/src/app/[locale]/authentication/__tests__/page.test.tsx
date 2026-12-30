@@ -5,7 +5,8 @@ import { redirect } from 'next/navigation';
 import AuthPage from '../page';
 import { getSessionUuid } from '@/lib/session';
 import { getSessionAssociationsAndSettings } from '@/lib/models';
-import { getVerifiedDomainFromDb, verifyDomain } from '@/lib/security';
+import { getVerifiedDomainFromDb, verifyDomain, findVerifiedDomainForHostname } from '@/lib/security';
+import { consumeBoardingToken, isAppAccessConfirmed } from '@/lib/app-access';
 
 vi.mock('next/navigation', () => ({
   redirect: vi.fn((url: string) => {
@@ -32,8 +33,18 @@ vi.mock('@/lib/models', () => ({
 
 vi.mock('@/lib/security', () => ({
   getVerifiedDomainFromDb: vi.fn(),
+  findVerifiedDomainForHostname: vi.fn(),
   verifyDomain: vi.fn(),
 }));
+
+vi.mock('@/lib/app-access', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/app-access')>();
+  return {
+    ...actual,
+    consumeBoardingToken: vi.fn(),
+    isAppAccessConfirmed: vi.fn(),
+  };
+});
 
 
 vi.mock('@/components/AuthAccountList', () => ({
@@ -44,6 +55,10 @@ vi.mock('@/components/AuthAccountList', () => ({
     boarding,
     termsOfServiceUrl,
     privacyPolicyUrl,
+    appOrigin,
+    requiresConfirmation,
+    secureCompletion,
+    expressLogin,
   }: {
     domain: string;
     isVerified: boolean;
@@ -51,12 +66,20 @@ vi.mock('@/components/AuthAccountList', () => ({
     boarding?: { domain: string; boardingUrl: string } | null;
     termsOfServiceUrl?: string;
     privacyPolicyUrl?: string;
+    appOrigin?: string;
+    requiresConfirmation?: boolean;
+    secureCompletion?: boolean;
+    expressLogin?: boolean;
   }) => (
     <div
       data-testid="auth-account-list"
       data-boarding={boarding ? boarding.domain : ''}
       data-terms={termsOfServiceUrl ?? ''}
       data-privacy={privacyPolicyUrl ?? ''}
+      data-origin={appOrigin ?? ''}
+      data-requires-confirmation={String(requiresConfirmation)}
+      data-secure-completion={String(secureCompletion)}
+      data-express-login={String(expressLogin)}
     >
       {`${domain}:${isVerified}:${isLoopback}`}
     </div>
@@ -65,7 +88,13 @@ vi.mock('@/components/AuthAccountList', () => ({
 
 describe('AuthPage', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    vi.mocked(findVerifiedDomainForHostname).mockImplementation(
+      async (hostname) => getVerifiedDomainFromDb(hostname),
+    );
+    vi.mocked(isAppAccessConfirmed).mockResolvedValue(false);
+    vi.mocked(consumeBoardingToken).mockResolvedValue(null);
+    vi.mocked(verifyDomain).mockReturnValue({ verified: false, reason: 'unverified' });
   });
 
   it('shows error for missing callback or invalid callback URL', async () => {
@@ -149,37 +178,139 @@ describe('AuthPage', () => {
     expect(list).toHaveAttribute('data-privacy', 'https://app.example/privacy');
   });
 
-  it('matches a session login hint and auto-redirects to the RP callback with atpstate', async () => {
-    vi.mocked(getSessionUuid).mockResolvedValueOnce('uuid-1');
-    vi.mocked(getSessionAssociationsAndSettings).mockResolvedValueOnce({
+  function mockDirectLoginSession(expressLogin = false) {
+    vi.mocked(getSessionUuid).mockResolvedValue('uuid-1');
+    vi.mocked(getSessionAssociationsAndSettings).mockResolvedValue({
       associations: [{ uuid: 'uuid-1', did: 'did:plc:1', handle: 'alice.bsky.social', pdsUrl: 'https://bsky.social', createdAt: 'now' }],
-      expressLogin: false,
+      expressLogin,
       expressTargetDid: null,
       expressDelay: 'normal',
     });
-    vi.mocked(getVerifiedDomainFromDb).mockResolvedValueOnce({
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
       domain: 'app.example',
       verifiedByDid: 'did:plc:owner',
       status: 'approved',
       verifiedAt: '2026-01-01',
-      method: 'oauth', boardingUrl: 'https://app.example/callback',
+      method: 'oauth',
+      boardingUrl: 'https://app.example/callback',
     });
+  }
+
+  it('auto-redirects only after validating and consuming a bound one-time boarding token', async () => {
+    mockDirectLoginSession();
+    vi.mocked(isAppAccessConfirmed).mockResolvedValue(true);
+    vi.mocked(consumeBoardingToken).mockResolvedValue({
+      targetDid: 'did:plc:1',
+      registeredCallbackUrl: 'https://app.example/callback',
+      appOrigin: 'https://app.example',
+    });
+    const token = 'a'.repeat(43);
 
     await expect(
       AuthPage({
         params: Promise.resolve({ locale: 'en' }),
         searchParams: Promise.resolve({
           callback: 'https://app.example/callback?returnTo=%2Fhome',
-          atpstate: 'atpstate-xyz', login_hint: 'alice.bsky.social',
+          atpstate: 'atpstate-xyz',
+          login_hint: 'alice.bsky.social',
+          boarding_token: token,
         }),
       }),
     ).rejects.toThrow(/NEXT_REDIRECT:https:\/\/app\.example\/callback\?/);
 
+    expect(consumeBoardingToken).toHaveBeenCalledWith({
+      uuid: 'uuid-1',
+      token,
+      targetDid: 'did:plc:1',
+      callback: 'https://app.example/callback?returnTo=%2Fhome',
+      registeredCallbackUrl: 'https://app.example/callback',
+    });
     const redirectTarget = vi.mocked(redirect).mock.calls[0][0] as string;
     expect(redirectTarget).toContain('returnTo=%2Fhome');
     expect(redirectTarget).toContain('username=alice.bsky.social');
     expect(redirectTarget).toContain('did=did%3Aplc%3A1');
     expect(redirectTarget).toContain('atpstate=atpstate-xyz');
+  });
+
+  it('requires first-use confirmation and disables Express without a confirmation record or token', async () => {
+    mockDirectLoginSession(true);
+
+    const ui = await AuthPage({
+      params: Promise.resolve({ locale: 'en' }),
+      searchParams: Promise.resolve({
+        callback: 'https://app.example/callback',
+        atpstate: 'arbitrary-state',
+        login_hint: 'alice.bsky.social',
+      }),
+    });
+    render(ui);
+
+    expect(redirect).not.toHaveBeenCalled();
+    expect(consumeBoardingToken).not.toHaveBeenCalled();
+    const list = screen.getByTestId('auth-account-list');
+    expect(list).toHaveAttribute('data-requires-confirmation', 'true');
+    expect(list).toHaveAttribute('data-express-login', 'false');
+    expect(list).toHaveAttribute('data-origin', 'https://app.example');
+  });
+
+  it('falls back to manual selection for a confirmed origin when an old SDK omits the token', async () => {
+    mockDirectLoginSession(true);
+    vi.mocked(isAppAccessConfirmed).mockResolvedValue(true);
+
+    const ui = await AuthPage({
+      params: Promise.resolve({ locale: 'en' }),
+      searchParams: Promise.resolve({
+        callback: 'https://app.example/callback',
+        atpstate: 'arbitrary-state',
+        login_hint: 'alice.bsky.social',
+      }),
+    });
+    render(ui);
+
+    expect(redirect).not.toHaveBeenCalled();
+    const list = screen.getByTestId('auth-account-list');
+    expect(list).toHaveAttribute('data-requires-confirmation', 'false');
+    expect(list).toHaveAttribute('data-express-login', 'false');
+    expect(list).toHaveAttribute('data-secure-completion', 'true');
+  });
+
+  it.each(['expired', 'reused', 'invalid'])('does not auto-select for a %s token', async () => {
+    mockDirectLoginSession(true);
+    vi.mocked(isAppAccessConfirmed).mockResolvedValue(true);
+    vi.mocked(consumeBoardingToken).mockResolvedValue(null);
+
+    const ui = await AuthPage({
+      params: Promise.resolve({ locale: 'en' }),
+      searchParams: Promise.resolve({
+        callback: 'https://app.example/callback',
+        atpstate: 'atpstate-xyz',
+        login_hint: 'alice.bsky.social',
+        boarding_token: 'b'.repeat(43),
+      }),
+    });
+    render(ui);
+
+    expect(redirect).not.toHaveBeenCalled();
+    expect(screen.getByTestId('auth-account-list')).toHaveAttribute('data-express-login', 'false');
+  });
+
+  it('does not auto-select or consume a token when the registered callback path is modified', async () => {
+    mockDirectLoginSession();
+    vi.mocked(isAppAccessConfirmed).mockResolvedValue(true);
+
+    const ui = await AuthPage({
+      params: Promise.resolve({ locale: 'en' }),
+      searchParams: Promise.resolve({
+        callback: 'https://app.example/other-callback',
+        atpstate: 'atpstate-xyz',
+        login_hint: 'alice.bsky.social',
+        boarding_token: 'c'.repeat(43),
+      }),
+    });
+    render(ui);
+
+    expect(redirect).not.toHaveBeenCalled();
+    expect(consumeBoardingToken).not.toHaveBeenCalled();
   });
 
   it('does not redirect for a login hint when atpstate is missing', async () => {

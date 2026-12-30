@@ -3,10 +3,14 @@ import { PutCommand, QueryCommand, DeleteCommand, TransactWriteCommand, UpdateCo
 import { type AppBskyActorDefs } from "@atcute/bluesky";
 import type { Handle } from "@atcute/lexicons/syntax";
 import type { ExpressDelay } from "./callback-redirect";
+import {
+  SESSION_SETTINGS_SORT_KEY,
+  isAssociationRecord as isAssociationSessionRecord,
+  isSessionRetainedRecord,
+} from "./session-records";
 
 export type { ExpressDelay };
-
-export const SESSION_SETTINGS_SORT_KEY = "__settings__";
+export { SESSION_SETTINGS_SORT_KEY };
 
 export interface IdentityAssociation {
   uuid: string;
@@ -42,7 +46,7 @@ export type AssociationWithProfile = IdentityAssociation & {
 const TTL_DURATION = 60 * 60 * 24 * 365; // 365 days
 
 function isAssociationRecord(item: Record<string, unknown>): item is Record<string, unknown> & IdentityAssociation {
-  return item.did !== SESSION_SETTINGS_SORT_KEY;
+  return isAssociationSessionRecord(item);
 }
 
 function sortAssociations(items: IdentityAssociation[]): IdentityAssociation[] {
@@ -106,7 +110,8 @@ export async function touchSession(uuid: string, preloaded?: IdentityAssociation
   const records = preloaded ?? (await querySessionRecords(uuid));
   const newExpiresAt = Math.floor(Date.now() / 1000) + TTL_DURATION;
   const stale = records.filter(
-    (record) => ((record.expiresAt as number | undefined) ?? 0) < newExpiresAt - TOUCH_INTERVAL
+    (record) => isSessionRetainedRecord(record)
+      && ((record.expiresAt as number | undefined) ?? 0) < newExpiresAt - TOUCH_INTERVAL
   );
 
   await Promise.all(

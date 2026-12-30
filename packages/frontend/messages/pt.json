@@ -94,7 +94,13 @@
     "boarding_popup_blocked": "O pop-up foi bloqueado pelo navegador. Permita pop-ups e tente novamente.",
     "boarding_timeout": "Tempo esgotado aguardando resposta do aplicativo.",
     "boarding_window_closed": "A janela do aplicativo foi fechada antes da conclusão.",
-    "boarding_failed": "Falha ao iniciar o login. Tente novamente."
+    "boarding_failed": "Falha ao iniciar o login. Tente novamente.",
+    "first_use_title": "Primeira vez usando este aplicativo",
+    "first_use_notice": "O proprietário do domínio foi verificado, mas isso não garante que o aplicativo seja seguro.",
+    "first_use_message": "Antes de compartilhar as informações da sua conta, confira o destino real.",
+    "first_use_origin": "Destino real",
+    "first_use_account": "Compartilhar o handle, o DID e as informações do PDS de {handle} com este aplicativo.",
+    "confirm_and_continue": "Confirmar e continuar"
   },
   "Add": {
     "title": "Adicionar Handle",

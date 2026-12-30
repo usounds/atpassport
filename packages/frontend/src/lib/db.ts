@@ -189,10 +189,30 @@ async function handleStubCommand(command: StubCommand) {
     );
 
     const condition = input.ConditionExpression || "";
-    if (condition.includes("attribute_exists") && idx < 0) {
-      throw Object.assign(new Error("The conditional request failed"), {
-        name: "ConditionalCheckFailedException",
-      });
+    const values = input.ExpressionAttributeValues || {};
+    const existing = idx >= 0 ? table[idx] : undefined;
+    const conditionalFailure = () => Object.assign(new Error("The conditional request failed"), {
+      name: "ConditionalCheckFailedException",
+    });
+    if (condition.includes("attribute_exists") && !existing) {
+      throw conditionalFailure();
+    }
+    if (condition.includes("recordType = :recordType") && existing?.recordType !== values[":recordType"]) {
+      throw conditionalFailure();
+    }
+    if (condition.includes("targetDid = :targetDid") && existing?.targetDid !== values[":targetDid"]) {
+      throw conditionalFailure();
+    }
+    if (condition.includes("registeredCallbackUrl = :registeredCallbackUrl")
+      && existing?.registeredCallbackUrl !== values[":registeredCallbackUrl"]) {
+      throw conditionalFailure();
+    }
+    if (condition.includes("appOrigin = :appOrigin") && existing?.appOrigin !== values[":appOrigin"]) {
+      throw conditionalFailure();
+    }
+    if (condition.includes("expiresAt > :now")
+      && (typeof existing?.expiresAt !== "number" || existing.expiresAt <= (values[":now"] as number))) {
+      throw conditionalFailure();
     }
 
     if (idx >= 0) {

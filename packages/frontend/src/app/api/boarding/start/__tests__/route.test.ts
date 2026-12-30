@@ -4,14 +4,26 @@ import { getSessionUuid } from "@/lib/session";
 import { getAssociations } from "@/lib/models";
 import { getVerifiedDomainFromDb } from "@/lib/security";
 import { resetRateLimit } from "@/lib/rate-limit";
+import { confirmAppAccess, createBoardingToken, isAppAccessConfirmed } from "@/lib/app-access";
 
 vi.mock("@/lib/session", () => ({ getSessionUuid: vi.fn() }));
 vi.mock("@/lib/models", () => ({ getAssociations: vi.fn() }));
 vi.mock("@/lib/security", () => ({ getVerifiedDomainFromDb: vi.fn() }));
+vi.mock("@/lib/app-access", () => ({
+  confirmAppAccess: vi.fn(),
+  createBoardingToken: vi.fn(),
+  isAppAccessConfirmed: vi.fn(),
+}));
 
 describe("POST /api/boarding/start", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(isAppAccessConfirmed).mockResolvedValue(true);
+    vi.mocked(createBoardingToken).mockResolvedValue("a".repeat(43));
+    vi.mocked(confirmAppAccess).mockImplementation(async (_uuid, appOrigin) => ({
+      appOrigin,
+      confirmedAt: "2026-01-01T00:00:00.000Z",
+    }));
     resetRateLimit();
   });
 
@@ -79,6 +91,52 @@ describe("POST /api/boarding/start", () => {
     expect((await POST(makeReq({ domain: "app.example", did: "did:plc:alice" }))).status).toBe(400);
   });
 
+  it("requires explicit first-use confirmation before issuing a boarding token", async () => {
+    vi.mocked(getSessionUuid).mockResolvedValueOnce("sess-1");
+    vi.mocked(getAssociations).mockResolvedValueOnce([
+      { uuid: "sess-1", did: "did:plc:alice", handle: "alice.bsky.social", pdsUrl: "https://bsky.social", createdAt: "now" },
+    ]);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValueOnce({
+      domain: "app.example",
+      verifiedByDid: "did:plc:owner",
+      status: "approved",
+      verifiedAt: "now",
+      method: "oauth",
+      boardingUrl: "https://app.example/callback",
+    });
+    vi.mocked(isAppAccessConfirmed).mockResolvedValueOnce(false);
+
+    const res = await POST(makeReq({ domain: "app.example", did: "did:plc:alice" }));
+    expect(res.status).toBe(403);
+    await expect(res.json()).resolves.toEqual({
+      error: "confirmation_required",
+      appOrigin: "https://app.example",
+    });
+    expect(confirmAppAccess).not.toHaveBeenCalled();
+    expect(createBoardingToken).not.toHaveBeenCalled();
+  });
+
+  it("stores confirmation only when confirm=true and then issues a token", async () => {
+    vi.mocked(getSessionUuid).mockResolvedValueOnce("sess-1");
+    vi.mocked(getAssociations).mockResolvedValueOnce([
+      { uuid: "sess-1", did: "did:plc:alice", handle: "alice.bsky.social", pdsUrl: "https://bsky.social", createdAt: "now" },
+    ]);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValueOnce({
+      domain: "app.example",
+      verifiedByDid: "did:plc:owner",
+      status: "approved",
+      verifiedAt: "now",
+      method: "oauth",
+      boardingUrl: "https://app.example/callback",
+    });
+    vi.mocked(isAppAccessConfirmed).mockResolvedValueOnce(false);
+
+    const res = await POST(makeReq({ domain: "app.example", did: "did:plc:alice", confirm: true }));
+    expect(res.status).toBe(200);
+    expect(confirmAppAccess).toHaveBeenCalledWith("sess-1", "https://app.example");
+    expect(createBoardingToken).toHaveBeenCalledOnce();
+  });
+
   it("appends issuer and login hint to redirectUrl", async () => {
     vi.mocked(getSessionUuid).mockResolvedValueOnce("sess-1");
     vi.mocked(getAssociations).mockResolvedValueOnce([
@@ -96,10 +154,19 @@ describe("POST /api/boarding/start", () => {
     const res = await POST(makeReq({ domain: "app.example", did: "did:plc:alice" }));
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toContain("no-store");
-    await expect(res.json()).resolves.toEqual({
-      redirectUrl: "https://app.example/callback?from=dir&iss=https%3A%2F%2Fatpassport.net&login_hint=alice.bsky.social",
-    });
-
+    const data = await res.json() as { redirectUrl: string };
+    const redirectUrl = new URL(data.redirectUrl);
+    expect(redirectUrl.origin).toBe("https://app.example");
+    expect(redirectUrl.pathname).toBe("/callback");
+    expect(redirectUrl.searchParams.get("from")).toBe("dir");
+    expect(redirectUrl.searchParams.get("iss")).toBe("https://atpassport.net");
+    expect(redirectUrl.searchParams.get("login_hint")).toBe("alice.bsky.social");
+    expect(redirectUrl.searchParams.get("boarding_token")).toBe("a".repeat(43));
+    expect(createBoardingToken).toHaveBeenCalledWith(
+      "sess-1",
+      "did:plc:alice",
+      "https://app.example/callback?from=dir",
+    );
   });
 
   it.each(["file", "dns"] as const)("rejects subdomain boardingUrl for %s-verified domains", async (method) => {

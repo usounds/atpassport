@@ -94,7 +94,13 @@
     "boarding_popup_blocked": "La fenêtre contextuelle a été bloquée. Autorisez les pop-ups et réessayez.",
     "boarding_timeout": "Délai dépassé en attendant la réponse de l’application.",
     "boarding_window_closed": "La fenêtre de l’application a été fermée avant la fin.",
-    "boarding_failed": "Échec du démarrage de la connexion. Veuillez réessayer."
+    "boarding_failed": "Échec du démarrage de la connexion. Veuillez réessayer.",
+    "first_use_title": "Première utilisation de cette application",
+    "first_use_notice": "Le propriétaire du domaine est vérifié, mais cela ne garantit pas la sécurité de l’application.",
+    "first_use_message": "Avant de partager les informations de votre compte, vérifiez la destination réelle.",
+    "first_use_origin": "Destination réelle",
+    "first_use_account": "Partager le handle, le DID et les informations PDS de {handle} avec cette application.",
+    "confirm_and_continue": "Confirmer et continuer"
   },
   "Add": {
     "title": "Ajouter un handle",
