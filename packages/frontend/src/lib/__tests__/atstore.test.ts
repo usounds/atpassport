@@ -140,6 +140,54 @@ describe("atstore lookup", () => {
     });
   });
 
+  it.each(["file", "dns"] as const)("allows subdomain clientMetadataUrl for %s-verified domains", async (method) => {
+    vi.mocked(fetchPinnedJson)
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          listing: {
+            uri: "at://did:plc:abc123/fyi.atstore.listing.detail/sub",
+            name: "Example App",
+            externalUrl: "https://example.com/",
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          clientMetadataUrl: "https://api.example.com/oauth-client-metadata.json",
+        },
+      });
+
+    const result = await lookupAtStoreByDomain("example.com", method);
+    expect(result.found).toBe(true);
+    expect(result.data?.oauthClientId).toBe("https://api.example.com/oauth-client-metadata.json");
+  });
+
+  it.each(["file", "dns"] as const)("drops suffix-confused clientMetadataUrl for %s-verified domains", async (method) => {
+    vi.mocked(fetchPinnedJson)
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          listing: {
+            uri: "at://did:plc:abc123/fyi.atstore.listing.detail/suffix",
+            name: "Example App",
+            externalUrl: "https://example.com/",
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          clientMetadataUrl: "https://evilexample.com/oauth-client-metadata.json",
+        },
+      });
+
+    const result = await lookupAtStoreByDomain("example.com", method);
+    expect(result.found).toBe(true);
+    expect(result.data?.oauthClientId).toBeNull();
+  });
+
   it("queries only TOKIMEKI Apps when lookupAppInfoBySources(['tokimeki']) is called", async () => {
     vi.mocked(lookupTokimekiAtmosphereByDomain).mockResolvedValueOnce({
       found: true,

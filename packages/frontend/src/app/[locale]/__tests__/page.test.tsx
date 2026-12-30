@@ -37,7 +37,8 @@ describe('HomePage', () => {
 
     vi.mocked(getSessionUuid).mockResolvedValueOnce(null);
     const guestUi = await HomePage({ params: Promise.resolve({ locale: 'en' }) });
-    const { rerender } = render(guestUi);
+    const { rerender, container } = render(guestUi);
+    expect(container.querySelectorAll('[data-reveal]')).toHaveLength(4);
     expect(screen.getAllByRole('link', { name: 'get_started' })[0]).toHaveAttribute('href', '/en/handles?register=1');
     const guestDirectoryLinks = screen.getAllByRole('link', { name: 'browse_apps' });
     expect(guestDirectoryLinks.length).toBeGreaterThan(0);

@@ -126,62 +126,61 @@
   }
 }
 
-@keyframes revealUp {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.992);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+.reveal[data-reveal-state='hidden'] {
+  opacity: 0;
+  transform: translateY(14px) scale(0.992);
 }
 
-@keyframes stampPress {
-  from {
-    opacity: 0;
-    scale: 1.16;
+.reveal[data-reveal-state='visible'] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* STEP stamps press in sequence; keeps existing transform: rotate(...) */
+.steps li:nth-child(1) .stamp { --stamp-delay: 120ms; }
+.steps li:nth-child(2) .stamp { --stamp-delay: 220ms; }
+.steps li:nth-child(3) .stamp { --stamp-delay: 320ms; }
+
+.reveal[data-reveal-state='hidden'] .stamp {
+  opacity: 0;
+  scale: 1.16;
+}
+
+.reveal[data-reveal-state='visible'] .stamp {
+  opacity: 1;
+  scale: 1;
+  transition:
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1) var(--stamp-delay, 120ms),
+    scale 360ms cubic-bezier(0.2, 0.9, 0.3, 1) var(--stamp-delay, 120ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal[data-reveal-state] {
+    opacity: 1;
+    transform: none;
+    transition: none;
   }
-  to {
+
+  .reveal[data-reveal-state] .stamp {
     opacity: 1;
     scale: 1;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: view()) {
-    .reveal {
-      animation: revealUp linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 80%;
-    }
-
-    .stamp {
-      animation: stampPress linear both;
-      animation-timeline: view();
-      animation-range: entry 10% entry 55%;
-    }
-
-    .steps li:nth-child(2) .stamp {
-      animation-range: entry 20% entry 65%;
-    }
-
-    .steps li:nth-child(3) .stamp {
-      animation-range: entry 30% entry 75%;
-    }
+    transition: none;
   }
 }
 
 @media print {
-  .reveal {
-    animation: none;
+  .reveal[data-reveal-state] {
     opacity: 1;
     transform: none;
+    transition: none;
   }
 
-  .stamp {
-    animation: none;
+  .reveal[data-reveal-state] .stamp {
     opacity: 1;
     scale: 1;
+    transition: none;
   }
 }

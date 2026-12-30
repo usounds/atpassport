@@ -165,6 +165,47 @@ describe('VerifyDomainStepper', () => {
     expect(onVerifyOAuth).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', true, ['manual'], 'https://dev.alice.bsky.social/callback');
   });
 
+  it.each([
+    ['file', /method_file/i],
+    ['dns', /method_dns/i],
+  ] as const)('accepts subdomain direct sign-in URLs for %s verification', (method, methodLabel) => {
+    render(
+      <VerifyDomainStepper
+        did="did:plc:alice"
+        handle="alice.bsky.social"
+        onVerifyOAuth={onVerifyOAuth}
+        onVerifyFile={onVerifyFile}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: methodLabel }));
+    fireEvent.change(screen.getByLabelText(/domain_to_verify/i), { target: { value: 'app.example' } });
+    fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
+    fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'boarding_enable_toggle' }));
+    fireEvent.change(screen.getByLabelText(/boarding_url_label/i), { target: { value: 'api.app.example/callback' } });
+    fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
+    expect(screen.queryByText('invalid_boarding_url')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'register_app' }));
+
+    if (method === 'dns') {
+      expect(onVerifyFile).toHaveBeenCalledExactlyOnceWith(
+        'app.example',
+        true,
+        ['manual'],
+        'https://api.app.example/callback',
+        'dns',
+      );
+    } else {
+      expect(onVerifyFile).toHaveBeenCalledExactlyOnceWith(
+        'app.example',
+        true,
+        ['manual'],
+        'https://api.app.example/callback',
+      );
+    }
+  });
+
   it('disables domain input, directory switch, external source selector, and cancel button while loading', () => {
     const props = {
       did: 'did:plc:alice',

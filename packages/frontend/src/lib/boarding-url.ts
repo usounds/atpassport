@@ -13,7 +13,7 @@ export function toHttpsUrl(value: string): `https://${string}` | '' {
   return trimmed ? `https://${trimmed}` : '';
 }
 
-export function isValidBoardingInput(value: string, domain: string, _method: string): boolean {
+export function isValidBoardingInput(value: string, domain: string): boolean {
   const input = value.trim();
   if (!input || /^[a-z][a-z0-9+.-]*:\/\//i.test(input)) return false;
   const fullUrl = toHttpsUrl(input);

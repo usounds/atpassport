@@ -388,7 +388,7 @@ function DomainSettingsPanel({
     const patch = buildPatch();
 
     if (effectiveBoardingEnabled) {
-      if (!isValidBoardingInput(effectiveBoardingUrl, domain.domain, domain.method)) {
+      if (!isValidBoardingInput(effectiveBoardingUrl, domain.domain)) {
         setBoardingUrlError(t(trimmedBoardingInput ? 'invalid_boarding_url' : 'boarding_url_required'));
         boardingUrlRef.current?.focus();
         return;

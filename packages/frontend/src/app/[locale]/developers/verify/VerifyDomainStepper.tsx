@@ -81,7 +81,7 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
   };
   const validateBoarding = () => {
     if (!canContinue || (isPublic && externalEnabled && selectedSources.length === 0)) return false;
-    if (isPublic && boardingEnabled && !isValidBoardingInput(boardingUrl, normalizedDomain, method!)) {
+    if (isPublic && boardingEnabled && !isValidBoardingInput(boardingUrl, normalizedDomain)) {
       setBoardingError(t(boardingUrl.trim() ? 'invalid_boarding_url' : 'boarding_url_required'));
       return false;
     }

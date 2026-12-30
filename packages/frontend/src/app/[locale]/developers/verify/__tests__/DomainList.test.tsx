@@ -405,6 +405,37 @@ describe('DomainList', () => {
     });
   });
 
+  it.each([
+    ['file', 'app.example.com'],
+    ['dns', 'dns.example.com'],
+  ] as const)('accepts a subdomain boardingUrl for %s-verified domains', async (method, verifiedDomain) => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+    const domain: NetAtpassportVerifyList.Domain = {
+      domain: verifiedDomain,
+      isPublic: true,
+      method,
+      status: 'approved',
+      verifiedAt: '2026-12-02T00:00:00Z',
+      privacyPolicyUrl: `https://${verifiedDomain}/privacy`,
+      termsOfServiceUrl: `https://${verifiedDomain}/terms`,
+    };
+    render(
+      <DomainList
+        domains={[domain]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+      />,
+    );
+    fireEvent.click(screen.getByRole('switch', { name: 'boarding_enable_toggle' }));
+    fireEvent.change(screen.getByLabelText('boarding_url_label'), {
+      target: { value: `api.${verifiedDomain}/callback` },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith(verifiedDomain, {
+      boardingUrl: `https://api.${verifiedDomain}/callback`,
+    }));
+  });
+
   it('disables an existing boarding gate using the enable toggle', async () => {
     onUpdateSettings.mockResolvedValueOnce(true);
     render(<DomainList domains={[sampleDomains[0]]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);

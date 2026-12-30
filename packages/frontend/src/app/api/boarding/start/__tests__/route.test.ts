@@ -238,7 +238,7 @@ describe("POST /api/boarding/start", () => {
     );
   });
 
-  it.each(["file", "dns"] as const)("rejects subdomain boardingUrl for %s-verified domains", async (method) => {
+  it.each(["file", "dns"] as const)("accepts subdomain boardingUrl for %s-verified domains", async (method) => {
     vi.mocked(getSessionUuid).mockResolvedValueOnce("sess-1");
     vi.mocked(getAssociations).mockResolvedValueOnce([
       { uuid: "sess-1", did: "did:plc:alice", handle: "alice.bsky.social", pdsUrl: "https://bsky.social", createdAt: "now" },
@@ -252,8 +252,48 @@ describe("POST /api/boarding/start", () => {
       boardingUrl: "https://sub.app.example/auth/atpassport",
     });
 
-    const res = await POST(makeReq({ domain: "app.example", did: "did:plc:alice" }));
+    const res = await POST(makeReq({
+      domain: "app.example",
+      did: "did:plc:alice",
+      appOrigin: "https://sub.app.example",
+    }));
+    expect(res.status).toBe(200);
+    const data = await res.json() as { redirectUrl: string };
+    const redirectUrl = new URL(data.redirectUrl);
+    expect(redirectUrl.origin).toBe("https://sub.app.example");
+    expect(redirectUrl.pathname).toBe("/auth/atpassport");
+    expect(redirectUrl.searchParams.get("boarding_token")).toBe("a".repeat(43));
+    expect(createBoardingToken).toHaveBeenCalledWith(
+      "sess-1",
+      "did:plc:alice",
+      "alice.bsky.social",
+      "https://bsky.social",
+      "https://sub.app.example/auth/atpassport",
+      "app.example",
+    );
+  });
+
+  it.each(["file", "dns"] as const)("rejects suffix-confused boardingUrl for %s-verified domains", async (method) => {
+    vi.mocked(getSessionUuid).mockResolvedValueOnce("sess-1");
+    vi.mocked(getAssociations).mockResolvedValueOnce([
+      { uuid: "sess-1", did: "did:plc:alice", handle: "alice.bsky.social", pdsUrl: "https://bsky.social", createdAt: "now" },
+    ]);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValueOnce({
+      domain: "app.example",
+      verifiedByDid: "did:plc:owner",
+      status: "approved",
+      verifiedAt: "now",
+      method,
+      boardingUrl: "https://evilapp.example/auth/atpassport",
+    });
+
+    const res = await POST(makeReq({
+      domain: "app.example",
+      did: "did:plc:alice",
+      appOrigin: "https://evilapp.example",
+    }));
     expect(res.status).toBe(400);
     await expect(res.json()).resolves.toEqual({ error: "invalid_boarding_url" });
+    expect(createBoardingToken).not.toHaveBeenCalled();
   });
 });

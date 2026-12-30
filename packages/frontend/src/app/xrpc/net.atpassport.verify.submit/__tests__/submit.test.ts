@@ -96,6 +96,53 @@ describe('XRPC: net.atpassport.verify.submit', () => {
     }
   });
 
+  it.each([
+    ['file', 'file-domain.com'],
+    ['dns', 'dns.example'],
+  ] as const)('accepts subdomain boardingUrl for %s verification', async (method, domain) => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    const boardingUrl = `https://api.${domain}/callback`;
+    if (method === 'dns') {
+      vi.mocked(verifyDnsTxt).mockResolvedValueOnce('verified');
+    } else {
+      vi.mocked(fetchVerificationFile).mockResolvedValueOnce({
+        ok: true,
+        content: `atpassport-verification: ${mockDid}`,
+      });
+    }
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.submit', {
+      method: 'POST',
+      body: JSON.stringify({ domain, method, isPublic: true, boardingUrl }),
+    }));
+
+    expect(response.status).toBe(200);
+    expect(verifyDomainInDb).toHaveBeenCalledExactlyOnceWith(domain, mockDid, true, method, {
+      appInfoSources: ['manual'], boardingUrl,
+    });
+  });
+
+  it.each([
+    ['file', 'file-domain.com'],
+    ['dns', 'dns.example'],
+  ] as const)('rejects suffix-confused boardingUrl for %s verification', async (method, domain) => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.submit', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain,
+        method,
+        isPublic: true,
+        boardingUrl: `https://evil${domain}/callback`,
+      }),
+    }));
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({ error: 'invalid_boarding_url' });
+    expect(verifyDomainInDb).not.toHaveBeenCalled();
+  });
+
   it.each(['verified', 'verification_mismatch', 'dns_failed'] as const)('handles DNS verification result %s', async (result) => {
     vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
     vi.mocked(verifyDnsTxt).mockResolvedValueOnce(result);

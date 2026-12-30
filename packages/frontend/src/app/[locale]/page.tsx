@@ -6,6 +6,7 @@ import { getSessionUuid } from '@/lib/session';
 import { contentLocales, createPageMetadata } from '@/lib/seo';
 import { ExtensionSection } from '@/components/ExtensionSection';
 import { PassportVisual } from '@/components/PassportVisual';
+import { ScrollReveal } from '@/components/ScrollReveal';
 import styles from './home.module.css';
 
 // Apps that offer "Sign in with atpassport" (also listed on the about page)
@@ -86,6 +87,7 @@ export default async function HomePage({
 
   return (
     <>
+      <ScrollReveal />
       <Box className="lp-hero">
         <Container size="lg" py={{ base: 40, md: 72 }}>
           <SimpleGrid cols={{ base: 1, md: 2 }} spacing={48} style={{ alignItems: 'center' }}>
@@ -109,7 +111,7 @@ export default async function HomePage({
       </Box>
 
       <Container size="lg" className={styles.content}>
-        <section aria-labelledby="home-steps" className={styles.reveal}>
+        <section aria-labelledby="home-steps" className={styles.reveal} data-reveal>
           <Title order={2} className="lp-display" id="home-steps" ta="center" mb="xl">{t('steps_title')}</Title>
           <ol className={styles.steps}>
             {steps.map((step, index) => (
@@ -122,11 +124,11 @@ export default async function HomePage({
           </ol>
         </section>
 
-        <div className={styles.reveal}>
+        <div className={styles.reveal} data-reveal>
           <ExtensionSection />
         </div>
 
-        <section aria-labelledby="home-faq" className={`${styles.faq} ${styles.reveal}`}>
+        <section aria-labelledby="home-faq" className={`${styles.faq} ${styles.reveal}`} data-reveal>
           <div>
             <Title order={2} className="lp-display" id="home-faq">{t('faq_title')}</Title>
             <Anchor href={`/${aboutLocale}/about`} size="sm" className={styles.more}>
@@ -148,7 +150,7 @@ export default async function HomePage({
 
       <Box className={styles.closing}>
         <Container size="sm" py={64} style={{ textAlign: 'center' }}>
-          <section aria-labelledby="home-cta" className={styles.reveal}>
+          <section aria-labelledby="home-cta" className={styles.reveal} data-reveal>
             <Title order={2} className="lp-display" id="home-cta" mb="xl">{t('cta_title')}</Title>
             <Stack align="center" gap="sm">
               {cta}
