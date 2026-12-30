@@ -103,13 +103,14 @@ SDK が発行元を照合して通常のログインを開始します。セッ�
 
 ```ts
 async function callback() {
-  if (window.self !== window.top) return;
   if (passport.startIfRequested()) return;
 
   const result = passport.resolveCallback();
   await oauthClient.signIn(result.username);
 }
 ```
+
+`start()` / `startIfRequested()` / `resolveCallback()` は、`window.self !== window.top`（クロスオリジンの `SecurityError` を含む）を検出すると `AtPassportError`（コード: `embedded_context`）を投げて iframe 内での実行を自動で拒否します。
 
 ### サーバー側
 
@@ -137,9 +138,13 @@ export async function callback(req: Request) {
 ## 共通の注意事項
 
 - 受け取ったハンドルはログイン補助情報です。AT Protocol OAuth の完了後にアプリのセッションを発行してください。返された DID や PDS URL を認証やサーバーからのアクセスに使用しないでください。
-- ログイン開始・コールバックページの HTTP レスポンスには `Content-Security-Policy: frame-ancestors 'none'` と `X-Frame-Options: DENY` を設定してください。既存 CSP に統合します。
+- `createLoginRedirect()` と `createStartRedirectIfRequested()` は `Cache-Control: no-store`、`X-Frame-Options: DENY`、`Content-Security-Policy: frame-ancestors 'none'` を自動付与します。サーバーヘルパーは `Sec-Fetch-Dest` が `iframe` / `frame` / `fencedframe` / `embed` / `object` のリクエストも `AtPassportError`（コード: `embedded_context`）で拒否します。
+- HTML を返すログイン開始・コールバックページにも `Content-Security-Policy: frame-ancestors 'none'` と `X-Frame-Options: DENY` を設定してください（既存 CSP に統合します）。
+- `callbackUrl` が plain HTTP の loopback（`http://localhost` / `http://127.0.0.1` / `http://[::1]`）の場合、Cookie オプションは自動的に `{ name: 'atpstate', secure: false }` がデフォルトになります。`https://localhost` を含む HTTPS URL では `__Host-atpstate` と `Secure` が維持されます。
+- エラーハンドラー（`catch` など）で Cookie を削除する際は、`passport.clearAtpstateCookie()` を使うとインスタンスの Cookie 設定に一致する `Set-Cookie` ヘッダーを得られます。
+- Next.js standalone・Docker・Cloud Run などのリバースプロキシ構成で `req.url` が `http://0.0.0.0:3000` のような内部ホストになる場合は、`new AtPassport({ ..., trustCallbackOrigin: true })` を指定してください。`Host` / `X-Forwarded-Host` ヘッダーは信用せず、`req.url` の `pathname` と `search` を設定済みの `callbackUrl` のオリジンに載せ替えて `pathname` を厳密に検証します。
 - カスタムパラメータをリダイレクト先に使用する場合は、同一オリジンの安全な URL であることを検証してください。
-- `AtPassportError.code` でエラーを判別できます。キャンセルは `access_denied`、state の欠落・不一致は `missing_state` / `state_mismatch` です。
+- `AtPassportError.code` でエラーを判別できます。キャンセルは `access_denied`、state の欠落・不一致は `missing_state` / `state_mismatch`、iframe などの埋め込み要求は `embedded_context` です。
 
 API の変更履歴は [CHANGELOG.md](./CHANGELOG.md) を参照してください。
 

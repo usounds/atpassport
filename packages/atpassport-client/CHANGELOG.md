@@ -17,7 +17,12 @@ Backward-compatible feature release adding high-level helpers for FedCM, standar
 - `AtPassport#handleCallbackRequest(req)`: synchronous `GET` callback handler returning `{ result, setCookie }`.
 - `<AtPassportButton />` component exported from `@atpassport/client/ui` (inline-styled baseline, no external CSS import required; `.` and `./core` remain React-free).
 - `AtPassportStartIfRequestedOptions<R>`, `AtPassportResolveCallbackOptions`, and `AtPassportHandleCallbackResult<R>`.
-- `method_not_allowed` `AtPassportErrorCode` value.
+- `method_not_allowed` and `embedded_context` `AtPassportErrorCode` values.
+- Automatic `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'` headers on `createLoginRedirect()` and `createStartRedirectIfRequested()`.
+- Embedded-frame rejection (`embedded_context`): server helpers reject `Sec-Fetch-Dest` values `iframe`, `frame`, `fencedframe`, `embed`, and `object`; browser helpers (`start()`, `startIfRequested()`, `resolveCallback()`) reject when `window.self !== window.top` or when accessing `window.top` throws.
+- Automatic `{ name: "atpstate", secure: false }` cookie defaults when `callbackUrl` is a plain-HTTP loopback URL (`http://localhost`, `127.0.0.1`, `[::1]`). HTTPS URLs (including `https://localhost`) keep `__Host-atpstate` with `Secure`.
+- `AtPassport#clearAtpstateCookie(options?)` instance method matching the client's resolved cookie options.
+- `trustCallbackOrigin` opt-in constructor option for reverse-proxy deployments where `req.url` reflects an internal bind address (resolves `pathname` and `search` against `callbackUrl.origin` without reading `Host` / `X-Forwarded-Host`).
 - `iss` and `login_hint` are now reserved callback parameter names (rejected with `reserved_param` in `requiredParams` and `customParams`, stripped from outgoing callback URLs, and rejected by `parseCallback()` with `invalid_callback`).
 
 ## 1.0.1

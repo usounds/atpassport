@@ -26,7 +26,9 @@ export type AtPassportErrorCode =
   /** The Web Crypto API needed to generate `atpstate` is unavailable. */
   | "crypto_unavailable"
   /** Callback request used an HTTP method other than GET. */
-  | "method_not_allowed";
+  | "method_not_allowed"
+  /** Request or browser call originated inside an embedded frame (e.g. iframe). */
+  | "embedded_context";
 
 /**
  * Error thrown by @atpassport/client. Inspect `code` to handle specific failures.

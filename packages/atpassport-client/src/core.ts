@@ -5,6 +5,7 @@ import {
   serializeAtpstateCookie,
   setAtpstateCookie,
   type AtpstateCookieOptions,
+  type AtpstateServerCookieOptions,
 } from "./cookie";
 import {
   isAllowedDid,
@@ -297,9 +298,21 @@ export interface AtPassportOptions<R extends string = never> {
   /**
    * Default `atpstate` cookie options shared by `start`, `startIfRequested`,
    * `resolveCallback`, `createLoginRedirect`, `createStartRedirectIfRequested`,
-   * and `handleCallbackRequest`.
+   * `handleCallbackRequest`, and `clearAtpstateCookie`.
    */
   cookie?: AtpstateCookieOptions;
+
+  /**
+   * Opt-in (default `false`) for reverse-proxy deployments (Next.js standalone,
+   * Docker, Cloud Run) where `req.url` reflects an internal bind address such as
+   * `http://0.0.0.0:3000`.
+   *
+   * When `true`, `createStartRedirectIfRequested` and `handleCallbackRequest`
+   * resolve `req.url`'s `pathname` and `search` against the configured
+   * `callbackUrl`'s origin instead of reading untrusted `Host` /
+   * `X-Forwarded-Host` headers. `pathname` is still strictly validated.
+   */
+  trustCallbackOrigin?: boolean;
 }
 
 /**
@@ -370,6 +383,39 @@ export interface AtPassportHandleCallbackResult<R extends string = never> {
   result: AtPassportCallbackResult<R>;
   /** `Set-Cookie` header to clear the one-time `atpstate` cookie. */
   setCookie: string;
+}
+
+const EMBEDDED_FETCH_DESTINATIONS = new Set([
+  "iframe",
+  "frame",
+  "fencedframe",
+  "embed",
+  "object",
+]);
+
+function assertNotEmbeddedRequest(req: Request): void {
+  const dest = req.headers.get("sec-fetch-dest")?.trim().toLowerCase();
+  if (dest && EMBEDDED_FETCH_DESTINATIONS.has(dest)) {
+    throw new AtPassportError(
+      "embedded_context",
+      "Embedded frame requests are not allowed.",
+    );
+  }
+}
+
+function assertTopLevelWindow(): void {
+  let isEmbedded = false;
+  try {
+    isEmbedded = window.self !== window.top;
+  } catch {
+    isEmbedded = true;
+  }
+  if (isEmbedded) {
+    throw new AtPassportError(
+      "embedded_context",
+      "atpassport login cannot run inside an embedded frame.",
+    );
+  }
 }
 
 function resolveSameOriginFallbackUrl(fallbackUrl: string): string {
@@ -481,6 +527,7 @@ export class AtPassport<R extends string = never> {
   private readonly requiredKeys: readonly string[];
   private readonly fedCm: AtPassportFedCmOptions | null;
   private readonly cookieOptions?: AtpstateCookieOptions;
+  private readonly trustCallbackOrigin: boolean;
 
   /**
    * Creates a new instance of the AtPassport client.
@@ -509,11 +556,31 @@ export class AtPassport<R extends string = never> {
       );
     }
 
+    if (options.trustCallbackOrigin !== undefined && typeof options.trustCallbackOrigin !== "boolean") {
+      throw new AtPassportError(
+        "invalid_options",
+        "trustCallbackOrigin must be a boolean.",
+      );
+    }
+
     this.baseUrl = parseServiceUrl("baseUrl", options.baseUrl || AT_PASSPORT_MAINNET).toString().replace(/\/$/, "");
     this.callbackUrl = callbackUrl;
     this.lang = options.lang;
     this.requiredKeys = [...requiredKeys];
-    this.cookieOptions = options.cookie;
+    this.trustCallbackOrigin = options.trustCallbackOrigin === true;
+
+    const isHttpLoopback =
+      callbackUrl.protocol === "http:" && isLoopbackHost(callbackUrl.hostname);
+    if (isHttpLoopback) {
+      this.cookieOptions = {
+        ...options.cookie,
+        name: options.cookie?.name ?? "atpstate",
+        secure: options.cookie?.secure ?? false,
+      };
+    } else {
+      this.cookieOptions = options.cookie ? { ...options.cookie } : undefined;
+    }
+
     this.fedCm = options.fedcm === true
       ? {}
       : options.fedcm && typeof options.fedcm === "object"
@@ -749,6 +816,39 @@ export class AtPassport<R extends string = never> {
   }
 
   /**
+   * Builds a `Set-Cookie` header value that clears this client's `atpstate` cookie,
+   * matching its resolved cookie options (including HTTP loopback defaults).
+   */
+  clearAtpstateCookie(
+    options?: Pick<AtpstateServerCookieOptions, "httpOnly">,
+  ): string {
+    return clearAtpstateCookie({
+      ...this.cookieOptions,
+      ...(options?.httpOnly !== undefined ? { httpOnly: options.httpOnly } : {}),
+    });
+  }
+
+  private _resolveServerRequestUrl(req: Request, methodName: string): URL {
+    let rawUrl: URL;
+    try {
+      rawUrl = new URL(req.url);
+    } catch (cause) {
+      throw new AtPassportError(
+        "invalid_callback",
+        `${methodName} needs an absolute request URL.`,
+        { cause },
+      );
+    }
+    if (!this.trustCallbackOrigin) {
+      return rawUrl;
+    }
+    const resolved = new URL(this.callbackUrl.origin);
+    resolved.pathname = rawUrl.pathname;
+    resolved.search = rawUrl.search;
+    return resolved;
+  }
+
+  /**
    * Starts handle selection in the browser.
    *
    * If `fedcm` is enabled, attempts FedCM first:
@@ -763,6 +863,7 @@ export class AtPassport<R extends string = never> {
     if (typeof window === "undefined") {
       throw new AtPassportError("invalid_options", "start() can only be called in the browser.");
     }
+    assertTopLevelWindow();
 
     const resolvedFallback = options?.fallbackUrl !== undefined
       ? resolveSameOriginFallbackUrl(options.fallbackUrl)
@@ -846,6 +947,7 @@ export class AtPassport<R extends string = never> {
     if (typeof window === "undefined") {
       throw new AtPassportError("invalid_options", "startIfRequested() can only be called in the browser.");
     }
+    assertTopLevelWindow();
 
     const rawUrl = options?.currentUrl ?? window.location.href;
     let url: URL;
@@ -904,17 +1006,9 @@ export class AtPassport<R extends string = never> {
         `Unsupported callback HTTP method: ${method}. Use GET.`,
       );
     }
+    assertNotEmbeddedRequest(req);
 
-    let url: URL;
-    try {
-      url = new URL(req.url);
-    } catch (cause) {
-      throw new AtPassportError(
-        "invalid_callback",
-        "createStartRedirectIfRequested needs an absolute request URL.",
-        { cause },
-      );
-    }
+    const url = this._resolveServerRequestUrl(req, "createStartRedirectIfRequested");
 
     if (this._classifyStartRequest(url) === "none") {
       return null;
@@ -939,6 +1033,9 @@ export class AtPassport<R extends string = never> {
   ): AtPassportCallbackResult<R> {
     if (typeof document === "undefined") {
       throw new AtPassportError("invalid_options", "resolveCallback requires document.");
+    }
+    if (typeof window !== "undefined") {
+      assertTopLevelWindow();
     }
 
     const rawUrl = options.currentUrl ?? (typeof window !== "undefined" ? window.location.href : undefined);
@@ -973,6 +1070,8 @@ export class AtPassport<R extends string = never> {
         Location: url,
         "Set-Cookie": setCookie,
         "Cache-Control": "no-store",
+        "X-Frame-Options": "DENY",
+        "Content-Security-Policy": "frame-ancestors 'none'",
       },
     });
   }
@@ -989,12 +1088,14 @@ export class AtPassport<R extends string = never> {
         `Unsupported callback HTTP method: ${method}. Use GET.`,
       );
     }
+    assertNotEmbeddedRequest(req);
 
+    const url = this._resolveServerRequestUrl(req, "handleCallbackRequest");
     const expectedState = readAtpstateCookie(req.headers.get("cookie"), this.cookieOptions);
-    const result = this.parseCallback(req, expectedState);
+    const result = this.parseCallback(url, expectedState);
     return {
       result,
-      setCookie: clearAtpstateCookie(this.cookieOptions),
+      setCookie: this.clearAtpstateCookie(),
     };
   }
 }

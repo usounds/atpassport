@@ -103,13 +103,14 @@ Replace the callback from section 1 with the following.
 
 ```ts
 async function callback() {
-  if (window.self !== window.top) return;
   if (passport.startIfRequested()) return;
 
   const result = passport.resolveCallback();
   await oauthClient.signIn(result.username);
 }
 ```
+
+`start()`, `startIfRequested()`, and `resolveCallback()` automatically reject execution inside an embedded frame (`window.self !== window.top` or cross-origin `SecurityError`) with `AtPassportError` code `embedded_context`.
 
 ### Server-side
 
@@ -137,9 +138,13 @@ If you use `requiredParams`, pass the required values when initiating login.
 ## Security and error handling
 
 - The returned handle assists login. Complete AT Protocol OAuth before issuing an application session. Do not use the returned DID or PDS URL for authentication or server-side requests.
-- Protect login initiation and callback pages using HTTP response headers `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY`. Integrate the directive with your existing CSP.
+- `createLoginRedirect()` and `createStartRedirectIfRequested()` automatically set `Cache-Control: no-store`, `X-Frame-Options: DENY`, and `Content-Security-Policy: frame-ancestors 'none'`. Server helpers also reject embedded `Sec-Fetch-Dest` requests (`iframe`, `frame`, `fencedframe`, `embed`, `object`) with `AtPassportError` code `embedded_context`.
+- You should still set `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` on your rendered HTML login initiation and callback pages (integrating with your existing CSP).
+- When `callbackUrl` uses plain HTTP on a loopback host (`http://localhost`, `http://127.0.0.1`, `http://[::1]`), the SDK automatically defaults cookie options to `{ name: 'atpstate', secure: false }` so local development works without extra configuration. HTTPS URLs (including `https://localhost`) keep `__Host-atpstate` with `Secure`.
+- Use `passport.clearAtpstateCookie()` in error handlers (e.g. `catch`) to emit a `Set-Cookie` header matching this client's resolved cookie options.
+- Behind a reverse proxy or in container deployments (Next.js standalone, Docker, Cloud Run) where `req.url` reflects an internal bind address like `http://0.0.0.0:3000`, pass `trustCallbackOrigin: true` to `new AtPassport(...)`. The SDK resolves `req.url`'s `pathname` and `search` against the configured `callbackUrl`'s origin without trusting `Host` / `X-Forwarded-Host` headers, while still validating `pathname`.
 - Validate custom parameters used as redirect destinations and restrict them to safe same-origin URLs.
-- Use `AtPassportError.code` to handle errors. Cancellation is `access_denied`; missing or mismatched state produces `missing_state` / `state_mismatch`.
+- Use `AtPassportError.code` to handle errors. Cancellation is `access_denied`; missing or mismatched state produces `missing_state` / `state_mismatch`; embedded frame requests produce `embedded_context`.
 
 See [CHANGELOG.md](./CHANGELOG.md) for API version history.
 

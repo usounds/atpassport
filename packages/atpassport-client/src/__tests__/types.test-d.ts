@@ -71,6 +71,7 @@ expectTypeOf<TranslatedLang>().toEqualTypeOf<AtPassportLang>();
 expectTypeOf<'state_mismatch'>().toExtend<AtPassportErrorCode>();
 expectTypeOf<'access_denied'>().toExtend<AtPassportErrorCode>();
 expectTypeOf<'method_not_allowed'>().toExtend<AtPassportErrorCode>();
+expectTypeOf<'embedded_context'>().toExtend<AtPassportErrorCode>();
 // @ts-expect-error "error" is a reserved callback parameter
 plain.generateAuthUrl({ error: 'x' });
 // @ts-expect-error "login_hint" is a reserved callback parameter
@@ -119,3 +120,10 @@ expectTypeOf(resolved).toEqualTypeOf<AtPassportCallbackResult<'returnTo' | 'tena
 const handled = strict.handleCallbackRequest(new Request(callbackUrl));
 expectTypeOf(handled.result).toEqualTypeOf<AtPassportCallbackResult<'returnTo' | 'tenant'>>();
 expectTypeOf(handled.setCookie).toEqualTypeOf<string>();
+
+// --- trustCallbackOrigin & clearAtpstateCookie ---
+new AtPassport({ callbackUrl, trustCallbackOrigin: true });
+// @ts-expect-error trustCallbackOrigin must be boolean
+new AtPassport({ callbackUrl, trustCallbackOrigin: 'yes' });
+expectTypeOf(plain.clearAtpstateCookie()).toEqualTypeOf<string>();
+expectTypeOf(plain.clearAtpstateCookie({ httpOnly: false })).toEqualTypeOf<string>();

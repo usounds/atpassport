@@ -292,6 +292,8 @@ describe("AtPassport v1.1.0 high-level API", () => {
       expect(new URL(location).searchParams.get("login_hint")).toBe("alice.bsky.social");
       expect(new URL(new URL(location).searchParams.get("callback")!).searchParams.has("login_hint")).toBe(false);
       expect(res!.headers.get("Cache-Control")).toBe("no-store");
+      expect(res!.headers.get("X-Frame-Options")).toBe("DENY");
+      expect(res!.headers.get("Content-Security-Policy")).toBe("frame-ancestors 'none'");
       expect(res!.headers.get("Set-Cookie")).toContain("__Host-atpstate=atpstate-");
       expect(res!.headers.get("Set-Cookie")).toContain("HttpOnly");
     });
@@ -387,6 +389,8 @@ describe("AtPassport v1.1.0 high-level API", () => {
       expect(res.status).toBe(302);
       expect(res.headers.get("Location")).toContain(`${BASE_URL}/authentication?`);
       expect(res.headers.get("Cache-Control")).toBe("no-store");
+      expect(res.headers.get("X-Frame-Options")).toBe("DENY");
+      expect(res.headers.get("Content-Security-Policy")).toBe("frame-ancestors 'none'");
       expect(res.headers.get("Set-Cookie")).toContain("__Host-atpstate=atpstate-");
       expect(res.headers.get("Set-Cookie")).toContain("HttpOnly");
     });
@@ -419,6 +423,315 @@ describe("AtPassport v1.1.0 high-level API", () => {
       expect(() => passport.handleCallbackRequest(req)).toThrow(
         expect.objectContaining({ code: "method_not_allowed" }),
       );
+    });
+  });
+
+  describe("embedded frame protection", () => {
+    const originalSelfDescriptor = Object.getOwnPropertyDescriptor(window, "self");
+
+    afterEach(() => {
+      if (originalSelfDescriptor) {
+        Object.defineProperty(window, "self", originalSelfDescriptor);
+      }
+    });
+
+    it.each(["iframe", "frame", "fencedframe", "embed", "object", " IFRAME "])(
+      "rejects server requests with Sec-Fetch-Dest: %s",
+      (dest) => {
+        const passport = new AtPassport({ baseUrl: BASE_URL, callbackUrl: CALLBACK_URL });
+        const startReq = new Request(
+          `${CALLBACK_URL}?iss=${BASE_URL}&login_hint=alice.bsky.social`,
+          { method: "GET", headers: { "Sec-Fetch-Dest": dest } },
+        );
+        expect(() => passport.createStartRedirectIfRequested(startReq)).toThrow(
+          expect.objectContaining({ code: "embedded_context" }),
+        );
+
+        const callbackReq = new Request(
+          `${CALLBACK_URL}?username=alice.bsky.social&did=did:plc:alice123&pdsurl=https://bsky.social&atpstate=atpstate-xyz`,
+          {
+            method: "GET",
+            headers: {
+              Cookie: "__Host-atpstate=atpstate-xyz",
+              "Sec-Fetch-Dest": dest,
+            },
+          },
+        );
+        expect(() => passport.handleCallbackRequest(callbackReq)).toThrow(
+          expect.objectContaining({ code: "embedded_context" }),
+        );
+      },
+    );
+
+    it("allows server requests with Sec-Fetch-Dest: document or omitted header", () => {
+      const passport = new AtPassport({ baseUrl: BASE_URL, callbackUrl: CALLBACK_URL });
+      const startReq = new Request(
+        `${CALLBACK_URL}?iss=${BASE_URL}&login_hint=alice.bsky.social`,
+        { method: "GET", headers: { "Sec-Fetch-Dest": "document" } },
+      );
+      expect(passport.createStartRedirectIfRequested(startReq)?.status).toBe(302);
+
+      const callbackReq = new Request(
+        `${CALLBACK_URL}?username=alice.bsky.social&did=did:plc:alice123&pdsurl=https://bsky.social&atpstate=atpstate-xyz`,
+        {
+          method: "GET",
+          headers: {
+            Cookie: "__Host-atpstate=atpstate-xyz",
+            "Sec-Fetch-Dest": "document",
+          },
+        },
+      );
+      expect(passport.handleCallbackRequest(callbackReq).result.username).toBe("alice.bsky.social");
+    });
+
+    it("rejects start(), startIfRequested(), and resolveCallback() when framed without redirecting or clearing cookies", async () => {
+      const passport = new AtPassport({
+        baseUrl: BASE_URL,
+        callbackUrl: CALLBACK_URL,
+        cookie: { name: "atpstate", secure: false },
+      });
+      setAtpstateCookie("atpstate-keep", { name: "atpstate", secure: false });
+
+      Object.defineProperty(window, "self", {
+        configurable: true,
+        get: () => ({} as Window & typeof globalThis),
+      });
+
+      await expect(passport.start()).rejects.toSatisfy((err) => {
+        expectCode(err, "embedded_context");
+        return true;
+      });
+      expect(window.location.assign).not.toHaveBeenCalled();
+
+      expect(() =>
+        passport.startIfRequested({ currentUrl: `${CALLBACK_URL}?iss=${BASE_URL}&login_hint=alice.bsky.social` }),
+      ).toThrow(expect.objectContaining({ code: "embedded_context" }));
+      expect(window.location.replace).not.toHaveBeenCalled();
+
+      expect(() =>
+        passport.resolveCallback({
+          currentUrl: `${CALLBACK_URL}?username=alice.bsky.social&did=did:plc:alice123&pdsurl=https://bsky.social&atpstate=atpstate-keep`,
+        }),
+      ).toThrow(expect.objectContaining({ code: "embedded_context" }));
+      expect(document.cookie).toContain("atpstate=atpstate-keep");
+    });
+
+    it("treats SecurityError when checking frame ancestry as embedded", async () => {
+      const passport = new AtPassport({
+        baseUrl: BASE_URL,
+        callbackUrl: CALLBACK_URL,
+        cookie: { name: "atpstate", secure: false },
+      });
+      setAtpstateCookie("atpstate-keep", { name: "atpstate", secure: false });
+
+      Object.defineProperty(window, "self", {
+        configurable: true,
+        get: () => {
+          throw new DOMException("Blocked a frame with origin", "SecurityError");
+        },
+      });
+
+      await expect(passport.start()).rejects.toSatisfy((err) => {
+        expectCode(err, "embedded_context");
+        return true;
+      });
+      expect(() =>
+        passport.startIfRequested({ currentUrl: `${CALLBACK_URL}?iss=${BASE_URL}&login_hint=alice.bsky.social` }),
+      ).toThrow(expect.objectContaining({ code: "embedded_context" }));
+      expect(() =>
+        passport.resolveCallback({
+          currentUrl: `${CALLBACK_URL}?username=alice.bsky.social&did=did:plc:alice123&pdsurl=https://bsky.social&atpstate=atpstate-keep`,
+        }),
+      ).toThrow(expect.objectContaining({ code: "embedded_context" }));
+      expect(document.cookie).toContain("atpstate=atpstate-keep");
+    });
+  });
+
+  describe("HTTP loopback cookie defaults & clearAtpstateCookie()", () => {
+    it.each([
+      "http://localhost:3000/callback",
+      "http://127.0.0.1:3000/callback",
+      "http://[::1]:3000/callback",
+    ])("auto-switches cookie defaults to plain-http atpstate for %s", (loopbackUrl) => {
+      const passport = new AtPassport({ baseUrl: BASE_URL, callbackUrl: loopbackUrl });
+
+      const redirect = passport.createLoginRedirect();
+      const setCookie = redirect.headers.get("Set-Cookie")!;
+      expect(setCookie).toMatch(/^atpstate=atpstate-/);
+      expect(setCookie).toContain("HttpOnly");
+      expect(setCookie).toContain("SameSite=Lax");
+      expect(setCookie).not.toContain("__Host-");
+      expect(setCookie).not.toContain("Secure");
+
+      const state = new URL(redirect.headers.get("Location")!).searchParams.get("atpstate")!;
+      const req = new Request(
+        `${loopbackUrl}?username=alice.bsky.social&did=did:plc:alice123&pdsurl=http://127.0.0.1:2583&atpstate=${state}`,
+        { method: "GET", headers: { Cookie: `atpstate=${state}` } },
+      );
+      const handled = passport.handleCallbackRequest(req);
+      expect(handled.result.username).toBe("alice.bsky.social");
+      expect(handled.setCookie).toBe("atpstate=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax");
+      expect(passport.clearAtpstateCookie()).toBe("atpstate=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax");
+      expect(passport.clearAtpstateCookie({ httpOnly: false })).toBe("atpstate=; Path=/; Max-Age=0; SameSite=Lax");
+    });
+
+    it("supports browser start() and resolveCallback() on http://localhost without cookie option", async () => {
+      const localhostCallback = "http://localhost:3000/callback";
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: {
+          href: localhostCallback,
+          origin: "http://localhost:3000",
+          protocol: "http:",
+          hostname: "localhost",
+          assign: vi.fn(),
+          replace: vi.fn(),
+        },
+      });
+
+      const passport = new AtPassport({ baseUrl: BASE_URL, callbackUrl: localhostCallback });
+      await passport.start();
+      expect(window.location.assign).toHaveBeenCalledTimes(1);
+      const assigned = new URL((window.location.assign as ReturnType<typeof vi.fn>).mock.calls[0][0] as string);
+      const state = assigned.searchParams.get("atpstate")!;
+      expect(document.cookie).toContain(`atpstate=${state}`);
+
+      const result = passport.resolveCallback({
+        currentUrl: `${localhostCallback}?username=alice.bsky.social&did=did:plc:alice123&pdsurl=http://localhost:2583&atpstate=${state}`,
+      });
+      expect(result.username).toBe("alice.bsky.social");
+      expect(document.cookie).not.toContain(state);
+    });
+
+    it("keeps __Host-atpstate and Secure for https://localhost", () => {
+      const passport = new AtPassport({
+        baseUrl: BASE_URL,
+        callbackUrl: "https://localhost:3000/callback",
+      });
+      const setCookie = passport.createLoginRedirect().headers.get("Set-Cookie")!;
+      expect(setCookie).toMatch(/^__Host-atpstate=atpstate-/);
+      expect(setCookie).toContain("Secure");
+      expect(passport.clearAtpstateCookie()).toBe(
+        "__Host-atpstate=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax",
+      );
+    });
+
+    it("preserves HTTP loopback defaults when partial cookie options are provided", () => {
+      const passport = new AtPassport({
+        baseUrl: BASE_URL,
+        callbackUrl: "http://localhost:3000/callback",
+        cookie: { maxAge: 120 },
+      });
+      const setCookie = passport.createLoginRedirect().headers.get("Set-Cookie")!;
+      expect(setCookie).toMatch(/^atpstate=atpstate-/);
+      expect(setCookie).toContain("Max-Age=120");
+      expect(setCookie).not.toContain("__Host-");
+      expect(setCookie).not.toContain("Secure");
+    });
+
+    it("reflects custom cookie options in clearAtpstateCookie()", () => {
+      const passport = new AtPassport({
+        baseUrl: BASE_URL,
+        callbackUrl: CALLBACK_URL,
+        cookie: { name: "custom_state", path: "/auth/callback", domain: "rp.example" },
+      });
+      expect(passport.clearAtpstateCookie()).toBe(
+        "custom_state=; Path=/auth/callback; Max-Age=0; Domain=rp.example; HttpOnly; Secure; SameSite=Lax",
+      );
+    });
+  });
+
+  describe("trustCallbackOrigin", () => {
+    it("resolves pathname and search against callbackUrl.origin when enabled", () => {
+      const passport = new AtPassport({
+        baseUrl: BASE_URL,
+        callbackUrl: CALLBACK_URL,
+        trustCallbackOrigin: true,
+      });
+
+      const startReq = new Request(
+        `http://0.0.0.0:3000/callback?iss=${BASE_URL}&login_hint=alice.bsky.social`,
+        { method: "GET", headers: { "X-Forwarded-Host": "evil.example" } },
+      );
+      const res = passport.createStartRedirectIfRequested(startReq);
+      expect(res).not.toBeNull();
+      expect(res!.status).toBe(302);
+      const location = new URL(res!.headers.get("Location")!);
+      expect(location.searchParams.get("callback")).toBe(CALLBACK_URL);
+      expect(location.searchParams.get("login_hint")).toBe("alice.bsky.social");
+
+      const callbackReq = new Request(
+        "http://0.0.0.0:3000/callback?username=alice.bsky.social&did=did:plc:alice123&pdsurl=https://bsky.social&atpstate=atpstate-xyz",
+        {
+          method: "GET",
+          headers: {
+            Cookie: "__Host-atpstate=atpstate-xyz",
+            "X-Forwarded-Host": "evil.example",
+          },
+        },
+      );
+      expect(passport.handleCallbackRequest(callbackReq).result.username).toBe("alice.bsky.social");
+    });
+
+    it("still rejects mismatched and protocol-relative pathnames when enabled", () => {
+      const passport = new AtPassport({
+        baseUrl: BASE_URL,
+        callbackUrl: CALLBACK_URL,
+        trustCallbackOrigin: true,
+      });
+
+      for (const badUrl of [
+        `http://0.0.0.0:3000/other?iss=${BASE_URL}&login_hint=alice.bsky.social`,
+        `http://0.0.0.0:3000//evil.example/callback?iss=${BASE_URL}&login_hint=alice.bsky.social`,
+      ]) {
+        expect(() => passport.createStartRedirectIfRequested(new Request(badUrl))).toThrow(
+          expect.objectContaining({ code: "callback_mismatch" }),
+        );
+      }
+
+      for (const badUrl of [
+        "http://0.0.0.0:3000/other?username=alice.bsky.social&did=did:plc:alice123&pdsurl=https://bsky.social&atpstate=atpstate-xyz",
+        "http://0.0.0.0:3000//evil.example/callback?username=alice.bsky.social&did=did:plc:alice123&pdsurl=https://bsky.social&atpstate=atpstate-xyz",
+      ]) {
+        expect(() =>
+          passport.handleCallbackRequest(
+            new Request(badUrl, { headers: { Cookie: "__Host-atpstate=atpstate-xyz" } }),
+          ),
+        ).toThrow(expect.objectContaining({ code: "callback_mismatch" }));
+      }
+    });
+
+    it("rejects mismatched request origin when omitted or false", () => {
+      for (const opt of [undefined, false] as const) {
+        const passport = new AtPassport({
+          baseUrl: BASE_URL,
+          callbackUrl: CALLBACK_URL,
+          ...(opt !== undefined ? { trustCallbackOrigin: opt } : {}),
+        });
+        expect(() =>
+          passport.createStartRedirectIfRequested(
+            new Request(`http://0.0.0.0:3000/callback?iss=${BASE_URL}&login_hint=alice.bsky.social`),
+          ),
+        ).toThrow(expect.objectContaining({ code: "callback_mismatch" }));
+        expect(() =>
+          passport.handleCallbackRequest(
+            new Request(
+              "http://0.0.0.0:3000/callback?username=alice.bsky.social&did=did:plc:alice123&pdsurl=https://bsky.social&atpstate=atpstate-xyz",
+              { headers: { Cookie: "__Host-atpstate=atpstate-xyz" } },
+            ),
+          ),
+        ).toThrow(expect.objectContaining({ code: "callback_mismatch" }));
+      }
+    });
+
+    it("rejects non-boolean trustCallbackOrigin", () => {
+      expect(() =>
+        new AtPassport({
+          baseUrl: BASE_URL,
+          callbackUrl: CALLBACK_URL,
+          trustCallbackOrigin: "true" as unknown as boolean,
+        }),
+      ).toThrow(expect.objectContaining({ code: "invalid_options" }));
     });
   });
 });
