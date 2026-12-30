@@ -107,10 +107,10 @@ describe('VerifyDomainStepper', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(Response.json({ found: true })));
     try {
       fireEvent.click(screen.getByRole('checkbox', { name: 'at-store' }));
-      fireEvent.click(screen.getByRole('checkbox', { name: 'TOKIMEKIアプリ' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'source_tokimeki' }));
       expect(infoNext).toBeDisabled();
       await waitFor(() => expect(screen.getByRole('checkbox', { name: 'at-store' })).toBeChecked());
-      await waitFor(() => expect(screen.getByRole('checkbox', { name: 'TOKIMEKIアプリ' })).toBeChecked());
+      await waitFor(() => expect(screen.getByRole('checkbox', { name: 'source_tokimeki' })).toBeChecked());
     } finally {
       fetchSpy.mockRestore();
     }

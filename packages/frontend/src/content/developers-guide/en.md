@@ -167,7 +167,7 @@ We have a [sample application](/example) where you can check the actual behavior
 
 In the Developer Portal settings for each verified domain, you can optionally configure:
 
-- **External app info sources**: sync description, icon, localized text, and categories from `at-store` and/or `TOKIMEKIアプリ`.
+- **External app info sources**: sync description, icon, localized text, and categories from `at-store` and/or `TOKIMEKI Apps`.
 - **OAuth `client_id` URL**: fetches your OAuth client metadata JSON with IP pinning and syncs `client_name`, `client_uri`, `policy_uri`, and `tos_uri` (`logo_uri` is ignored).
 - **atpassport callback URL**: register your existing callback URL (calling `startIfRequested()` / `createStartRedirectIfRequested()` first) or an existing login initiation URL. `atpassport` automatically appends `iss` / `login_hint` when launching, and falls back to normal authentication if the hint does not identify a session account, including automatic selection when Express Login is enabled.
 - **Terms of Service & Privacy Policy consent**: atpassport displays links to your registered Terms of Service and Privacy Policy on the authentication screen and Apps directory, but obtaining legal consent, recording consent evidence, and prompting for re-consent after policy updates remain the responsibility of your app.

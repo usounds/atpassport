@@ -43,11 +43,11 @@ describe('AppInfoSourceSelector', () => {
 
     expect(screen.getByRole('switch', { name: 'app_info_external_toggle' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: 'at-store' })).toBeDisabled();
-    expect(screen.getByRole('checkbox', { name: 'TOKIMEKIアプリ' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'source_tokimeki' })).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent('app_info_source_required');
   });
 
-  it('selects at-store and TOKIMEKIアプリ, reports hasOAuth, and unchecks cleanly', async () => {
+  it('selects at-store and TOKIMEKI Apps, reports hasOAuth, and unchecks cleanly', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(Response.json({ found: true, hasOAuth: true }))
@@ -72,7 +72,7 @@ describe('AppInfoSourceSelector', () => {
       expect(onAtStoreOAuthAvailability).toHaveBeenCalledWith(true);
     });
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'TOKIMEKIアプリ' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'source_tokimeki' }));
     await waitFor(() => {
       expect(onSelectedSourcesChange).toHaveBeenCalledWith(['atstore', 'tokimeki']);
     });
@@ -118,7 +118,7 @@ describe('AppInfoSourceSelector', () => {
     );
 
     const atstoreCheckbox = screen.getByRole('checkbox', { name: 'at-store' });
-    const tokimekiCheckbox = screen.getByRole('checkbox', { name: 'TOKIMEKIアプリ' });
+    const tokimekiCheckbox = screen.getByRole('checkbox', { name: 'source_tokimeki' });
 
     fireEvent.click(atstoreCheckbox);
     expect(await screen.findByText('rate_limited')).toBeInTheDocument();
@@ -130,10 +130,10 @@ describe('AppInfoSourceSelector', () => {
     expect(await screen.findByText('app_info_not_found:at-store')).toBeInTheDocument();
 
     fireEvent.click(tokimekiCheckbox);
-    expect(await screen.findByText('app_info_lookup_failed:TOKIMEKIアプリ')).toBeInTheDocument();
+    expect(await screen.findByText('app_info_lookup_failed:source_tokimeki')).toBeInTheDocument();
 
     fireEvent.click(tokimekiCheckbox);
-    expect(await screen.findByText('app_info_lookup_failed:TOKIMEKIアプリ')).toBeInTheDocument();
+    expect(await screen.findByText('app_info_lookup_failed:source_tokimeki')).toBeInTheDocument();
   });
 
   it('aborts in-flight check and resets selected sources when toggled off', async () => {
