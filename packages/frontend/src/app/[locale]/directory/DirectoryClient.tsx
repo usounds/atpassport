@@ -428,7 +428,11 @@ export default function DirectoryClient({
                     size={descriptionExpanded ? "md" : "sm"}
                     radius="md"
                     px={descriptionExpanded ? 18 : 12}
-                    leftSection={showFloatingIcon ? floatingAppIcon : <AtPassportIcon size={descriptionExpanded ? 20 : 16} />}
+                    leftSection={
+                      showFloatingIcon
+                        ? floatingAppIcon
+                        : <AtPassportIcon size={16} aria-hidden />
+                    }
                     aria-label={t('login_with_passport')}
                     className={styles.actionButton}
                   >
