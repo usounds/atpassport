@@ -219,6 +219,9 @@
 }
 
 .legalBar {
+  display: flex;
+  align-items: center;
+  min-height: 50px;
   margin: 14px clamp(12px, 3.5vw, 20px) 4px;
   padding: 6px 14px;
   overflow-wrap: anywhere;
@@ -242,6 +245,15 @@
   align-items: center;
   gap: 0 2px;
   margin-inline: -8px;
+}
+
+.legalBar .legalLinks {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 36px;
+  margin-block: 0;
+  margin-inline: -8px;
+  align-items: center;
 }
 
 .legalLink {
@@ -322,6 +334,10 @@
 
   .legalLinks {
     gap: 0;
+    margin-inline: -5px;
+  }
+
+  .legalBar .legalLinks {
     margin-inline: -5px;
   }
 

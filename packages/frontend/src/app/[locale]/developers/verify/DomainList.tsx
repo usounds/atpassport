@@ -634,17 +634,17 @@ function DomainSettingsPanel({
           {atStoreOAuthLoading ? (
             <div className={styles.oauthLoading} role="status" aria-live="polite" aria-busy="true">
               <div className={styles.oauthManagedBanner}>
-                <Skeleton height={18} width={18} circle />
+                <Skeleton height={18} width={18} circle animate={false} className={styles.skeleton} />
                 <Stack gap={4} style={{ flex: 1 }}>
                   <Text size="sm" fw={600}>{t('oauth_metadata_loading')}</Text>
-                  <Skeleton height={11} width="48%" radius="sm" />
+                  <Skeleton height={11} width="48%" radius="sm" animate={false} className={styles.skeleton} />
                 </Stack>
               </div>
               <div className={styles.oauthSkeletonFields} aria-hidden="true">
                 {[0, 1, 2].map((index) => (
                   <div key={index} className={styles.oauthSkeletonField}>
-                    <Skeleton height={10} width={index === 0 ? 132 : 112} radius="sm" />
-                    <Skeleton height={36} radius="sm" />
+                    <Skeleton height={10} width={index === 0 ? 132 : 112} radius="sm" animate={false} className={styles.skeleton} />
+                    <Skeleton height={36} radius="sm" animate={false} className={styles.skeleton} />
                   </div>
                 ))}
               </div>

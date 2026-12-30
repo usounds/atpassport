@@ -685,7 +685,7 @@
 .attributionList {
   display: grid;
   grid-template-columns: fit-content(40%) minmax(0, 1fr);
-  align-items: baseline;
+  align-items: center;
   column-gap: 14px;
   row-gap: 6px;
   margin: 0;
@@ -700,7 +700,7 @@
 .attributionSource {
   min-width: 0;
   color: light-dark(#526580, #9db2ce);
-  font-size: 11px;
+  font-size: var(--mantine-font-size-xs);
   font-weight: 600;
   line-height: 1.55;
   overflow-wrap: anywhere;
@@ -711,7 +711,7 @@
   margin: 0;
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 2px 0;
   color: light-dark(#19365e, #e1eaff);
 }

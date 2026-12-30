@@ -324,3 +324,43 @@
     animation: none;
   }
 }
+
+@keyframes portalShimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton {
+  --skeleton-base: light-dark(#e0e7f0, #2f3743);
+  --skeleton-highlight: light-dark(#eef3fa, #3a4453);
+}
+
+/* .skeleton.skeleton で Mantine の ::after ルールより詳細度を上げる */
+.skeleton.skeleton::after {
+  background: var(--skeleton-base);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton.skeleton::after {
+    background: linear-gradient(
+      105deg,
+      var(--skeleton-base) 30%,
+      var(--skeleton-highlight) 50%,
+      var(--skeleton-base) 70%
+    );
+    background-size: 200% 100%;
+    background-position: 200% 0;
+    animation: portalShimmer 2.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton.skeleton::after {
+    animation: none;
+    background: var(--skeleton-base);
+  }
+}

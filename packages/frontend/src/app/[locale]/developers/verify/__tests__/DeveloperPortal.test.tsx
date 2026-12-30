@@ -571,7 +571,7 @@ describe('DeveloperPortal', () => {
     render(<DeveloperPortal locale="en" />);
     expect(screen.getByText('@passport')).toBeInTheDocument();
     expect(screen.getByText('@atpassport.net')).toBeInTheDocument();
-    expect(screen.getByText('PDS · tngl.sh')).toBeInTheDocument();
+    expect(screen.queryByText(/PDS/)).not.toBeInTheDocument();
     expect(screen.getByText('fetching')).toBeInTheDocument();
     expect(getProfile).not.toHaveBeenCalled();
     expect(resolveHandle).not.toHaveBeenCalled();

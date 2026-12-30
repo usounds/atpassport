@@ -53,15 +53,6 @@ function stripLoginInitiationParams(): void {
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
-function getHostname(url?: string): string | null {
-  if (!url) return null;
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return null;
-  }
-}
-
 export function DeveloperPortal({ 
   locale, categories = []
 }: { 
@@ -907,8 +898,6 @@ export function DeveloperPortal({
     );
   }
 
-  const pdsHost = getHostname(profile?.pdsUrl || (session.info.aud as string | undefined));
-
   return (
     <Stack gap="lg">
       <Box className={styles.accountBar}>
@@ -922,11 +911,6 @@ export function DeveloperPortal({
               <Text size="xs" c="dimmed" truncate>
                 @{profile?.handle || session.info.sub}
               </Text>
-              {pdsHost && (
-                <Text size="xs" c="dimmed" truncate>
-                  PDS · {pdsHost}
-                </Text>
-              )}
             </Group>
           </Group>
           <Button
