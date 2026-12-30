@@ -65,7 +65,38 @@
 }
 
 .detailPage .cardHeader {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
+  column-gap: 10px;
+  row-gap: 2px;
+}
+
+.detailPage .appIcon {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
+
+.detailPage .headerMeta {
+  display: contents;
+}
+
+.detailPage .cardTitle,
+.detailPage .domainText {
+  grid-column: 2;
+}
+
+.detailPage .cardTitle {
+  grid-row: 1;
+}
+
+.detailPage .domainText {
+  grid-row: 2;
+}
+
+.detailPage .headerAction {
+  grid-column: 3;
+  grid-row: 1;
 }
 
 .detailPage .descriptionSpoiler {
@@ -102,6 +133,191 @@
 
 .actionButton {
   white-space: nowrap;
+}
+
+@media (max-width: 40em) {
+  .detailPage .cardHeader {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .detailPage .headerAction {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    width: 100%;
+    margin-top: 12px;
+  }
+
+  .detailPage .headerAction .actionButton {
+    width: 100%;
+  }
+}
+
+/* Floating app launcher docked to the bottom-right of the viewport. The icon
+   and the action read as one solid capsule. It stays mounted and fades in
+   softly once visible. */
+.stickyActionBar {
+  position: fixed;
+  z-index: 100;
+  right: 24px;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  left: auto;
+  display: flex;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--mantine-color-blue-7), var(--mantine-color-blue-6));
+  box-shadow:
+    0 16px 36px light-dark(rgba(13, 40, 74, 0.34), rgba(0, 0, 0, 0.5)),
+    0 4px 12px light-dark(rgba(13, 40, 74, 0.2), rgba(0, 0, 0, 0.32)),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  color: #fff;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(12px) scale(0.96);
+  transition:
+    opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 260ms;
+}
+
+:global([data-mantine-color-scheme="dark"]) .stickyActionBar {
+  background: var(--mantine-color-blue-6);
+}
+
+.stickyActionBarVisible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stickyActionBar {
+    transform: none;
+    transition: none;
+  }
+
+  .stickyActionBarVisible {
+    transform: none;
+    transition: none;
+  }
+}
+
+.stickyActionContent {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.stickyAppIconWrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.stickyAppIcon {
+  display: block;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.92),
+    0 2px 6px rgba(8, 22, 42, 0.35);
+}
+
+/* Small atpassport mark overlapping the app icon so the launcher reads as
+   "open through atpassport" without adding another large icon to the pill. */
+.stickyPassportBadge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #58a7f6;
+  box-shadow: 0 1px 4px rgba(8, 22, 42, 0.4);
+  pointer-events: none;
+}
+
+.stickyExternalIcon {
+  opacity: 0.72;
+}
+
+.stickyAction {
+  flex: none;
+  min-width: 0;
+}
+
+/* Keep the action a quiet translucent button inside the capsule so the icon
+   and label read as a single launcher, not a boxed button inside a box. */
+.stickyAction .actionButton {
+  --button-bg: transparent !important;
+  --button-hover: rgba(255, 255, 255, 0.16) !important;
+  --button-color: #ffffff !important;
+  --button-color-hover: #ffffff !important;
+  --button-bd: transparent !important;
+  height: 40px !important;
+  padding: 0 16px 0 12px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--button-color) !important;
+  font-size: var(--mantine-font-size-sm) !important;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  box-shadow: none !important;
+  transition: background-color 150ms ease;
+}
+
+.stickyAction .actionButton:has(.stickyAppIcon) {
+  padding-left: 4px !important;
+}
+
+.stickyAction .actionButton:hover {
+  background: var(--button-hover) !important;
+  color: var(--button-color-hover) !important;
+}
+
+.stickyAction .actionButton:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+@media (max-width: 40em) {
+  .stickyActionBar {
+    right: 12px;
+    left: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .stickyActionContent {
+    flex: 1 1 auto;
+  }
+
+  .stickyAction {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* Stretch the action to a comfortable tap target across the capsule. */
+  .stickyAction > * {
+    width: 100%;
+  }
+
+  .stickyAction .actionButton {
+    justify-content: center;
+    min-height: 44px !important;
+    padding: 0 12px !important;
+  }
+
+  .stickyAction .actionButton:has(.stickyAppIcon) {
+    padding-left: 6px !important;
+  }
 }
 
 .cardTitle {
@@ -343,6 +559,10 @@
   color: var(--passport-ink);
 }
 
+.detailPage .ownerIdentity a {
+  overflow-wrap: anywhere;
+}
+
 .sourceSection {
   margin-top: 28px;
 }
@@ -362,27 +582,17 @@
   min-width: 0;
   min-height: 92px;
   padding: 16px 20px;
-  border: 1px solid;
-  border-radius: 12px;
+  border: 1px solid light-dark(#d6dce5, rgba(255, 255, 255, 0.09));
+  border-radius: 14px;
+  background: light-dark(#fffdf7, #282d36);
+  color: inherit;
   text-decoration: none;
   transition: border-color 150ms, box-shadow 150ms;
 }
 
-.tokimekiBanner {
-  color: light-dark(#293e96, #d1ddff);
-  border-color: light-dark(#c9d4ef, #404f83);
-  background: light-dark(#eef3ff, #252e4a);
-}
-
-.atstoreBanner {
-  color: light-dark(#225f4e, #b5ead7);
-  border-color: light-dark(#bcdfd2, #3b6257);
-  background: light-dark(#eaf8f2, #263e37);
-}
-
 .tokimekiBanner:hover,
 .atstoreBanner:hover {
-  border-color: currentColor;
+  border-color: light-dark(#97722c, color-mix(in srgb, var(--passport-gold) 55%, transparent));
   box-shadow: var(--mantine-shadow-xs);
 }
 
@@ -403,6 +613,7 @@
 .bannerDomain {
   display: block;
   margin-top: 6px;
+  color: light-dark(#526580, #9db2ce);
   font-size: var(--mantine-font-size-xs);
   overflow-wrap: anywhere;
 }

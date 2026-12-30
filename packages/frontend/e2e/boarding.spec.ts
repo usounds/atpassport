@@ -328,12 +328,18 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(openLinks.last()).toHaveAttribute('href', 'https://rich-catalog.example');
     await expect(openLinks.last()).toHaveAttribute('data-variant', 'default');
     await expect(openLinks.last()).toHaveAttribute('data-size', 'md');
-    const ownerBox = await card.locator('a[href="https://bsky.app/profile/did:plc:e2eowner"]').boundingBox();
     const openBox = await openLinks.last().boundingBox();
-    const galleryBox = await gallery.boundingBox();
-    expect(openBox!.y).toBeGreaterThan(galleryBox!.y + galleryBox!.height);
-    expect(openBox!.x).toBeGreaterThan(ownerBox!.x);
-    expect(Math.abs(openBox!.y + openBox!.height / 2 - ownerBox!.y - ownerBox!.height / 2)).toBeLessThan(1);
+    const headingBox = await heading.boundingBox();
+    const cardBox = await card.boundingBox();
+    if (isMobile) {
+      const domainBox = await card.getByText('rich-catalog.example', { exact: true }).boundingBox();
+      expect(openBox!.y).toBeGreaterThanOrEqual(domainBox!.y + domainBox!.height);
+      expect(Math.abs(openBox!.x - cardBox!.x)).toBeLessThan(1);
+      expect(Math.abs(openBox!.width - cardBox!.width)).toBeLessThan(1);
+    } else {
+      expect(Math.abs(openBox!.y + openBox!.height / 2 - headingBox!.y - headingBox!.height / 2)).toBeLessThan(1);
+      expect(cardBox!.x + cardBox!.width - openBox!.x - openBox!.width).toBeLessThan(32);
+    }
     await expect(gallery.getByRole('button', { name: /スクリーンショット \d+ を開く/ })).toHaveCount(4);
     const tabsBefore = page.context().pages().length;
     await gallery.getByRole('button', { name: 'スクリーンショット 1 を開く' }).click();
@@ -358,6 +364,105 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(cardImage).toHaveCount(0);
     await expect(gallery).toHaveCount(0);
     await expect(openLinks).toHaveCount(0);
+  });
+
+  test('fades in the sticky detail action once the header action leaves the viewport and keeps it at the footer', async ({ page, isMobile }) => {
+    await page.goto('/ja/directory/rich-catalog.example');
+    const headerAction = page.getByTestId('directory-header-action').getByRole('link', { name: 'アプリを開く' });
+    const sticky = page.getByTestId('directory-sticky-action');
+    const stickyAction = sticky.getByRole('link', { name: 'アプリを開く' });
+
+    await expect(headerAction).toBeVisible();
+    await expect(headerAction).toBeInViewport();
+    await expect(stickyAction).toHaveCount(0);
+    await expect(sticky).toHaveCSS('visibility', 'hidden');
+    await expect(sticky).toHaveCSS('opacity', '0');
+    await expect(sticky).toHaveCSS('transition-property', /opacity/);
+    if (isMobile) {
+      await expect(page.locator('meta[name="viewport"]')).toHaveAttribute('content', /viewport-fit=cover/);
+    }
+
+    // Scroll to just above the footer: the header action is offscreen while the
+    // footer has not entered the viewport yet, so the bar shows.
+    await page.evaluate(() => {
+      const footer = document.querySelector('footer');
+      const target = footer
+        ? footer.getBoundingClientRect().top + window.scrollY - window.innerHeight - 1
+        : document.documentElement.scrollHeight;
+      window.scrollTo({ top: Math.max(0, target), behavior: 'instant' });
+    });
+    await expect(headerAction).not.toBeInViewport();
+    await expect(stickyAction).toBeVisible();
+    await expect(sticky).toHaveCSS('visibility', 'visible');
+    await expect(sticky).toHaveCSS('opacity', '1');
+    // The bar is a floating capsule pinned to the viewport, not a full-width band.
+    await expect(sticky).toHaveCSS('position', 'fixed');
+    const viewport = page.viewportSize()!;
+    const stickyBox = await sticky.boundingBox();
+    expect(stickyBox).not.toBeNull();
+    // It never spills outside the screen.
+    expect(stickyBox!.x).toBeGreaterThanOrEqual(0);
+    expect(stickyBox!.y).toBeGreaterThanOrEqual(0);
+    expect(stickyBox!.x + stickyBox!.width).toBeLessThanOrEqual(viewport.width + 1);
+    expect(stickyBox!.y + stickyBox!.height).toBeLessThanOrEqual(viewport.height + 1);
+    // Bottom margin keeps it above the device edge (safe area resolves to 0 here).
+    const bottomGap = viewport.height - (stickyBox!.y + stickyBox!.height);
+    expect(bottomGap).toBeGreaterThanOrEqual(12);
+    if (isMobile) {
+      // Mobile: side margins keep the capsule clear of the screen edges.
+      expect(stickyBox!.x).toBeGreaterThanOrEqual(8);
+      expect(viewport.width - (stickyBox!.x + stickyBox!.width)).toBeGreaterThanOrEqual(8);
+      expect(stickyBox!.width).toBeLessThanOrEqual(viewport.width);
+    } else {
+      // Desktop: compact capsule docked to the bottom-right, far narrower than the screen.
+      expect(viewport.width - (stickyBox!.x + stickyBox!.width)).toBeGreaterThanOrEqual(16);
+      expect(stickyBox!.width).toBeLessThan(viewport.width * 0.6);
+    }
+    // Capsule styling: fully rounded corners.
+    const cornerRadius = await sticky.evaluate((el) => parseFloat(getComputedStyle(el).borderRadius));
+    expect(cornerRadius).toBeGreaterThanOrEqual(stickyBox!.height / 2);
+
+    // Reaching the page end brings the footer into the viewport and keeps the bar visible.
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+    await expect(page.getByText('Developed by usounds.work')).toBeInViewport();
+    await expect(stickyAction).toBeVisible();
+    await expect(sticky).toHaveCSS('visibility', 'visible');
+    await expect(sticky).toHaveCSS('opacity', '1');
+
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await expect(headerAction).toBeInViewport();
+    await expect(stickyAction).toHaveCount(0);
+    await expect(sticky).toHaveCSS('visibility', 'hidden');
+    await expect(sticky).toHaveCSS('opacity', '0');
+
+    await page.goto('/ja/directory');
+    await expect(page.getByTestId('directory-sticky-action')).toHaveCount(0);
+  });
+
+  test('keeps the sticky detail action visible when the footer enters the viewport', async ({ page }) => {
+    await page.goto('/ja/directory/rich-catalog.example');
+    const sticky = page.getByTestId('directory-sticky-action');
+    const stickyAction = sticky.getByRole('link', { name: 'アプリを開く' });
+    const headerAction = page.getByTestId('directory-header-action').getByRole('link', { name: 'アプリを開く' });
+
+    // Just above the footer the bar is shown.
+    await page.evaluate(() => {
+      const footer = document.querySelector('footer');
+      const target = footer
+        ? footer.getBoundingClientRect().top + window.scrollY - window.innerHeight - 1
+        : document.documentElement.scrollHeight;
+      window.scrollTo({ top: Math.max(0, target), behavior: 'instant' });
+    });
+    await expect(headerAction).not.toBeInViewport();
+    await expect(stickyAction).toBeVisible();
+
+    // At the page end the footer is visible and the bar remains visible.
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+    const footerText = page.getByText('Developed by usounds.work');
+    await expect(footerText).toBeInViewport();
+    await expect(stickyAction).toBeVisible();
+    await expect(sticky).toHaveCSS('visibility', 'visible');
+    await expect(sticky).toHaveCSS('opacity', '1');
   });
 
   test('loads a shared app URL directly with metadata and rejects missing apps', async ({ page }) => {

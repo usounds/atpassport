@@ -21,7 +21,7 @@ import {
 } from '@tabler/icons-react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { AtPassportIcon } from '@atpassport/client/ui';
 import { CustomBadge } from '@/components/CustomBadge';
@@ -155,6 +155,42 @@ export default function DirectoryClient({
 
   const [query, setQuery] = useState(() => readLocationParam('q', initialQuery, detail));
   const [category, setCategory] = useState(() => readLocationParam('category', initialCategory, detail));
+  const detailHeaderActionRef = useRef<HTMLDivElement>(null);
+  const [showDetailStickyAction, setShowDetailStickyAction] = useState(false);
+
+  // Show the floating detail action once the in-card header action scrolls
+  // out of view. Also keep it visible at the very bottom of the page, where a
+  // tall viewport can otherwise leave the header action on screen.
+  useEffect(() => {
+    if (!detail) return;
+    const headerAction = detailHeaderActionRef.current;
+    if (!headerAction || typeof IntersectionObserver === 'undefined') return;
+    let headerActionOffscreen = false;
+    const syncVisibility = () => {
+      const root = document.documentElement;
+      const scrollable = root.scrollHeight > window.innerHeight + 2;
+      const atPageEnd = scrollable
+        && window.scrollY + window.innerHeight >= root.scrollHeight - 2;
+      setShowDetailStickyAction(headerActionOffscreen || atPageEnd);
+    };
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target === headerAction) {
+          headerActionOffscreen = !entry.isIntersecting;
+          syncVisibility();
+        }
+      }
+    }, { root: null, rootMargin: '0px', threshold: 0 });
+    observer.observe(headerAction);
+    window.addEventListener('scroll', syncVisibility, { passive: true });
+    window.addEventListener('resize', syncVisibility);
+    syncVisibility();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', syncVisibility);
+      window.removeEventListener('resize', syncVisibility);
+    };
+  }, [detail]);
 
   useLayoutEffect(() => {
     if (detail) return;
@@ -363,17 +399,27 @@ export default function DirectoryClient({
               }
             }
 
-            const renderAppAction = () => (
-              domain.boardingUrl ? (
+            const renderAppAction = (floating = false) => {
+              const showFloatingIcon = floating && Boolean(iconUrl);
+              const floatingAppIcon = showFloatingIcon ? (
+                <span className={styles.stickyAppIconWrap}>
+                  <Avatar src={iconUrl!} alt="" radius="xl" size={32} className={styles.stickyAppIcon} />
+                  <span className={styles.stickyPassportBadge} aria-hidden="true">
+                    <AtPassportIcon size={12} />
+                  </span>
+                </span>
+              ) : null;
+              return domain.boardingUrl ? (
                 <Tooltip withArrow label={t('login_with_passport')}>
                   <Button
                     component={Link}
                     href={`/${locale}/authentication?boarding=${encodeURIComponent(domain.domain)}`}
                     prefetch={false}
+                    variant={floating || descriptionExpanded ? 'filled' : undefined}
                     size={descriptionExpanded ? "md" : "sm"}
                     radius="md"
                     px={descriptionExpanded ? 18 : 12}
-                    leftSection={<AtPassportIcon size={descriptionExpanded ? 20 : 16} />}
+                    leftSection={showFloatingIcon ? floatingAppIcon : <AtPassportIcon size={descriptionExpanded ? 20 : 16} />}
                     aria-label={t('login_with_passport')}
                     className={styles.actionButton}
                   >
@@ -390,19 +436,21 @@ export default function DirectoryClient({
                     size={descriptionExpanded ? "md" : "sm"}
                     radius="md"
                     px={descriptionExpanded ? 18 : 12}
-                    variant="default"
-                    leftSection={<IconExternalLink size={descriptionExpanded ? 18 : 16} />}
+                    variant={floating ? 'filled' : 'default'}
+                    leftSection={showFloatingIcon ? floatingAppIcon : <IconExternalLink size={descriptionExpanded ? 18 : 16} />}
+                    rightSection={showFloatingIcon ? <IconExternalLink size={16} className={styles.stickyExternalIcon} aria-hidden /> : undefined}
                     aria-label={t('open_app')}
                     className={styles.actionButton}
                   >
                     {t('open_short')}
                   </Button>
                 </Tooltip>
-              )
-            );
+              );
+            };
 
             return (
-              <article key={domain.domain} id={`directory-card-${domain.domain}`} className={detail ? styles.detailPage : styles.card}>
+              <Fragment key={domain.domain}>
+                <article id={`directory-card-${domain.domain}`} className={detail ? styles.detailPage : styles.card}>
                 <div className={styles.cardHeader}>
                   {iconUrl && (
                     <Avatar src={iconUrl} alt="" radius="md" size={detail ? 56 : 40} className={styles.appIcon} />
@@ -443,6 +491,11 @@ export default function DirectoryClient({
                       </Text>
                     )}
                   </div>
+                  {descriptionExpanded && (
+                    <div ref={detailHeaderActionRef} className={styles.headerAction} data-testid="directory-header-action">
+                      {renderAppAction()}
+                    </div>
+                  )}
                   {!descriptionExpanded && domain.boardingUrl && <div className={styles.headerAction}>{renderAppAction()}</div>}
                 </div>
 
@@ -540,13 +593,12 @@ export default function DirectoryClient({
                         target="_blank"
                         rel="noopener noreferrer"
                         size="sm"
-                        truncate="end"
+                        truncate={descriptionExpanded ? undefined : 'end'}
                         title={`${t('verified_by')}: ${ownerLabel}`}
                       >
                         {ownerLabel}
                       </Anchor>
                     </Group>
-                    {descriptionExpanded && <div className={styles.headerAction}>{renderAppAction()}</div>}
                   </Group>
 
                   {descriptionExpanded && attributionRows.length > 0 && (
@@ -565,7 +617,19 @@ export default function DirectoryClient({
                     </section>
                   )}
                 </div>
-              </article>
+                </article>
+                {descriptionExpanded && (
+                  <div
+                    className={`${styles.stickyActionBar}${showDetailStickyAction ? ` ${styles.stickyActionBarVisible}` : ''}`}
+                    data-testid="directory-sticky-action"
+                    aria-hidden={!showDetailStickyAction}
+                  >
+                    <div className={styles.stickyActionContent}>
+                      <div className={styles.stickyAction}>{renderAppAction(true)}</div>
+                    </div>
+                  </div>
+                )}
+              </Fragment>
             );
           })}
         </div>

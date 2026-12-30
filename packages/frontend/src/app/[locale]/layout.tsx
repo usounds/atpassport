@@ -85,6 +85,7 @@ export async function generateMetadata(props: {
 
 export const viewport: Viewport = {
   themeColor: '#000000',
+  viewportFit: 'cover',
 };
 
 import { cookies, headers } from 'next/headers';

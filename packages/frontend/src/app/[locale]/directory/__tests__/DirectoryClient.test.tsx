@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { NextIntlClientProvider } from 'next-intl';
 import DirectoryClient from '../DirectoryClient';
@@ -64,10 +64,52 @@ function renderDirectory(locale = 'en', domains = sampleDomains, detail = false)
   );
 }
 
+interface FakeObserver {
+  callback: IntersectionObserverCallback;
+  disconnected: boolean;
+}
+
+function stubIntersectionObserver() {
+  const observers: FakeObserver[] = [];
+  const observed: Element[] = [];
+  vi.stubGlobal('IntersectionObserver', class {
+    private record: FakeObserver;
+    constructor(callback: IntersectionObserverCallback) {
+      this.record = { callback, disconnected: false };
+      observers.push(this.record);
+    }
+    observe(target: Element) { observed.push(target); }
+    unobserve() { /* not used by the component */ }
+    disconnect() { this.record.disconnected = true; }
+  });
+  const notify = (target: Element, isIntersecting: boolean) => {
+    for (const observer of observers) {
+      if (observer.disconnected) continue;
+      act(() => {
+        observer.callback(
+          [{ isIntersecting, target } as IntersectionObserverEntry],
+          {} as IntersectionObserver,
+        );
+      });
+    }
+  };
+  const disconnectCount = () => observers.filter((observer) => observer.disconnected).length;
+  return { observed, notify, disconnectCount };
+}
+
+function appendSiteFooter(): HTMLElement {
+  const footer = document.createElement('footer');
+  document.body.appendChild(footer);
+  return footer;
+}
+
 describe('DirectoryClient', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/');
     sessionStorage.clear();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
   it('links supported apps to /authentication?boarding= and hides the Open button in list view for legacy domains', () => {
     const view = renderDirectory();
@@ -94,11 +136,140 @@ describe('DirectoryClient', () => {
     );
     view.unmount();
 
-    renderDirectory('en', [sampleDomains[2]], true);
+    const legacyView = renderDirectory('en', [sampleDomains[2]], true);
     const openLinks = screen.getAllByRole('link', { name: enMessages.Directory.open_app });
     expect(openLinks).toHaveLength(1);
     expect(openLinks[0]).toHaveAttribute('href', 'https://legacy.example');
     expect(openLinks[0]).toHaveTextContent(enMessages.Directory.open_short);
+    expect(openLinks[0]).toHaveAttribute('data-variant', 'default');
+    expect(openLinks[0]).toHaveAttribute('data-size', 'md');
+    expect(screen.getByTestId('directory-header-action')).toContainElement(openLinks[0]);
+    expect(legacyView.container.querySelector('article')).toContainElement(openLinks[0]);
+    expect(screen.getByTestId('directory-sticky-action')).toHaveAttribute('aria-hidden', 'true');
+    legacyView.unmount();
+
+    renderDirectory('en', [sampleDomains[0]], true);
+    const detailLogin = screen.getByRole('link', { name: enMessages.Directory.login_with_passport });
+    expect(detailLogin).toHaveTextContent(enMessages.Directory.login_with_passport);
+    expect(detailLogin).toHaveAttribute('data-variant', 'filled');
+    expect(detailLogin).toHaveAttribute('data-size', 'md');
+    expect(screen.getByTestId('directory-header-action')).toContainElement(detailLogin);
+  });
+
+  it('shows the floating detail action once the header action scrolls away and keeps it visible at the footer', () => {
+    const io = stubIntersectionObserver();
+    const footer = appendSiteFooter();
+
+    const detailView = renderDirectory('en', [sampleDomains[0]], true);
+    const headerAction = screen.getByTestId('directory-header-action');
+    const sticky = screen.getByTestId('directory-sticky-action');
+    expect(io.observed).toEqual([headerAction]);
+    expect(sticky).toHaveAttribute('aria-hidden', 'true');
+
+    // Header action visible → hidden
+    io.notify(headerAction, true);
+    expect(sticky).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getAllByRole('link', { name: enMessages.Directory.login_with_passport })).toHaveLength(1);
+
+    // Header scrolled away → shown
+    io.notify(headerAction, false);
+    expect(sticky).toHaveAttribute('aria-hidden', 'false');
+    expect(sticky).toHaveClass(/stickyActionBarVisible/);
+    expect(screen.getAllByRole('link', { name: enMessages.Directory.login_with_passport })).toHaveLength(2);
+
+    // No footer observer is registered; the floating action never hides at the footer
+    expect(io.observed).not.toContain(footer);
+    expect(sticky).toHaveAttribute('aria-hidden', 'false');
+
+    // Header action comes back → hidden
+    io.notify(headerAction, true);
+    expect(sticky).toHaveAttribute('aria-hidden', 'true');
+    expect(sticky).not.toHaveClass(/stickyActionBarVisible/);
+
+    detailView.unmount();
+    footer.remove();
+    expect(io.disconnectCount()).toBe(1);
+  });
+
+  it('shows the floating detail action at the page end even when the header action remains visible', () => {
+    const io = stubIntersectionObserver();
+    const scrollHeight = vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(2400);
+    const innerHeight = vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(1000);
+    const scrollY = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(0);
+
+    const detailView = renderDirectory('en', [sampleDomains[0]], true);
+    const headerAction = screen.getByTestId('directory-header-action');
+    const sticky = screen.getByTestId('directory-sticky-action');
+
+    // Header action is still on screen near the top.
+    io.notify(headerAction, true);
+    expect(sticky).toHaveAttribute('aria-hidden', 'true');
+
+    // Reaching the bottom keeps the bar visible even though the header action
+    // has not scrolled out of a tall viewport.
+    scrollY.mockReturnValue(1400);
+    fireEvent.scroll(window);
+    expect(sticky).toHaveAttribute('aria-hidden', 'false');
+    expect(sticky).toHaveClass(/stickyActionBarVisible/);
+
+    // Leaving the bottom hides it again while the header action is visible.
+    scrollY.mockReturnValue(1300);
+    fireEvent.scroll(window);
+    expect(sticky).toHaveAttribute('aria-hidden', 'true');
+
+    detailView.unmount();
+    scrollHeight.mockRestore();
+    innerHeight.mockRestore();
+    scrollY.mockRestore();
+  });
+
+  it('never renders the floating bar in list view', () => {
+    const io = stubIntersectionObserver();
+
+    const detailView = renderDirectory('en', [sampleDomains[0]], true);
+    const headerAction = screen.getByTestId('directory-header-action');
+    const sticky = screen.getByTestId('directory-sticky-action');
+    expect(io.observed).toEqual([headerAction]);
+    expect(sticky).toHaveAttribute('aria-hidden', 'true');
+
+    const intersect = (isIntersecting: boolean) => io.notify(headerAction, isIntersecting);
+    intersect(true);
+    expect(sticky).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getAllByRole('link', { name: enMessages.Directory.login_with_passport })).toHaveLength(1);
+
+    intersect(false);
+    expect(sticky).toHaveAttribute('aria-hidden', 'false');
+    expect(screen.getAllByRole('link', { name: enMessages.Directory.login_with_passport })).toHaveLength(2);
+
+    detailView.unmount();
+    expect(io.disconnectCount()).toBe(1);
+
+    renderDirectory();
+    expect(screen.queryByTestId('directory-sticky-action')).toBeNull();
+    expect(io.observed).toEqual([headerAction]);
+  });
+
+  it('keeps only the decorative icon avatar and the action inside the floating detail action bar', () => {
+    const io = stubIntersectionObserver();
+
+    const iconUrl = 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alpha/icon@jpeg';
+    const detailView = renderDirectory(
+      'en',
+      [{ ...sampleDomains[0], appInfoSources: ['atstore'], externalAppInfoIconUrl: iconUrl }],
+      true,
+    );
+    const headerAction = screen.getByTestId('directory-header-action');
+    io.notify(headerAction, false);
+    const sticky = screen.getByTestId('directory-sticky-action');
+    expect(sticky).toHaveAttribute('aria-hidden', 'false');
+    const avatars = sticky.querySelectorAll('img');
+    expect(avatars).toHaveLength(1);
+    expect(avatars[0]).toHaveAttribute('src', iconUrl);
+    expect(avatars[0]).toHaveAttribute('alt', '');
+    // No app name in the floating bar; the header keeps it.
+    expect(within(sticky).queryByText('Alpha App')).toBeNull();
+    expect(within(sticky).getByRole('link', { name: enMessages.Directory.login_with_passport })).toBeInTheDocument();
+    detailView.unmount();
   });
 
   it('shows valid HTTPS terms of service and privacy policy links and drops unsafe URLs', () => {
