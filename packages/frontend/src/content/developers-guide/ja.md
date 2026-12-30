@@ -1,6 +1,6 @@
 ---
 title: "atpassportをatprotoアプリに実装する"
-last_updated: "2026-12-29"
+last_updated: "2026-12-30"
 ---
 
 atpassportは、atprotoアプリ向けに「atpassport連携」と「ブラウザ拡張機能による入力アシスト」の2つのハンドル入力方法を提供します。
@@ -104,7 +104,7 @@ if (result) {
 
 返されたハンドルは入力候補であり、本人確認の証明として扱ってはいけません。返される`username`、`did`、`token`はハンドル選択を補助する情報であり、認証情報ではありません。これらを使ってセッションを確立したり、APIリクエストを認可したりしないでください。`token`はBearerトークンやアクセストークンではありません。ログインやPDSアクセスを行う場合は、このハンドルからatproto OAuthの完全なフローを開始し、その検証済み結果を使用してください。
 
-RPのOriginがclient IDになります。事前にatpassportのドメイン確認を完了してください。確認済みドメインの設定では、任意のプライバシーポリシーと利用規約リンクを登録できます。それぞれ、そのドメインまたはサブドメイン上のHTTPS URLを指定します。非対応ブラウザでは、`fallback` により後述するリダイレクト方式を引き続き利用できます。
+RPのOriginがclient IDになります。事前にatpassportのドメイン確認を完了してください。確認済みドメインの設定では、任意のプライバシーポリシーと利用規約リンクを登録できます。いずれもHTTPS URLで指定します。ハンドル検証のドメインでは登録ドメインまたはそのサブドメイン、ファイル検証・DNS TXT検証のドメインでは登録したホストと完全一致するホストに限られます。このホスト条件は、`oauthClientId` を起点に取得する OAuth メタデータの URL と atpassport callback URL にも適用されます。非対応ブラウザでは、`fallback` により後述するリダイレクト方式を引き続き利用できます。
 
 ## 1-2. ライブラリを使わない場合
 
@@ -151,16 +151,16 @@ RPのOriginがclient IDになります。事前にatpassportのドメイン確�
 
 実際の挙動を確認できる[サンプルアプリケーション](/example)を用意しています。カスタムパラメータの受け渡し、キャンセル、コールバックの挙動をテストできます。
 
-### v1.1.0: 高レベル SDK と直接ログイン
+### 高レベル SDK と直接ログイン
 
-`@atpassport/client` v1.1.0 では、既存の `parseCallback()` / `resolveCallback()` / `handleCallbackRequest()` の戻り値型を変えずに、FedCM・通常リダイレクト・`/directory` からの 1 クリック直接ログインを扱える高レベル API を提供します。
+`@atpassport/client` は、既存の `parseCallback()` の戻り値型を変えずに、FedCM・通常リダイレクト・`/directory` からの 1 クリック直接ログインを扱える高レベル API を提供します。
 
-- **`passport.start(options?)`**: FedCM 有効時はネイティブ選択を優先し（キャンセル時は `null`）、非対応・エラー時は `fallbackUrl`（同一オリジンのみ許可）または `generateAuthUrl()` + `setAtpstateCookie()` で自動リダイレクトします。
-- **`passport.startIfRequested(options?)`**: ブラウザの `/callback` 先頭で呼び出します。URL に設定済みの発行元を示す `iss` と、任意の `login_hint` があるときに `atpstate` を保存して `atpassport` へリダイレクトし、`true` を返します（`atpstate` との混在や不正な値は `invalid_callback` エラーになります）。
-- **`passport.resolveCallback(options?)`**: ブラウザ向けの同期ヘルパーです。`atpstate` cookie の読み取り・削除と `parseCallback()` をまとめて行います。
+- **`passport.start(options?)`**: FedCM 有効時はネイティブ選択を優先し（利用者が閉じた場合は `null`）、非対応ブラウザや回復可能なエラー時は `fallbackUrl`（同一オリジンのみ許可）または `generateAuthUrl()` + `setAtpstateCookie()` で自動リダイレクトします。iframe 内では `embedded_context` を投げます。
+- **`passport.startIfRequested(options?)`**: ブラウザの `/callback` 先頭で呼び出します。URL に設定済みの発行元と完全一致する `iss` があるときに `atpstate` を保存して `atpassport` へリダイレクトし、`true` を返します（`login_hint` は任意。不正・重複した `iss` / `login_hint` や、`username` / `handle` / `did` / `pdsurl` / `atpstate` / `error` との混在は `invalid_callback`、オリジン・パスの不一致は `callback_mismatch` になります）。`fallbackUrl` を指定した場合は `atpstate` を保存せず、`iss` / `login_hint` を付けた同一オリジンの URL へ置き換えます。
+- **`passport.resolveCallback(options?)`**: ブラウザ向けの同期ヘルパーです。`atpstate` cookie の読み取り・削除と `parseCallback()` をまとめて行います（`currentUrl` で URL を上書き可能。`document` が必要で、iframe 内では `embedded_context` を投げます）。
 - **`passport.createLoginRedirect(customParams?)`**: `Location` と `HttpOnly` の `Set-Cookie` を含む `302` `Response` を生成します。
-- **`passport.createStartRedirectIfRequested(req, customParams?)`**: サーバーの `/callback` 先頭で呼び出します。有効な `iss` を含む GET リクエストで `302` `Response` を返し、それ以外は `null` を返します。
-- **`passport.handleCallbackRequest(req)`**: サーバー向けの同期 `GET` コールバックハンドラーです（`{ result, setCookie }` を返します）。
+- **`passport.createStartRedirectIfRequested(req, customParams?)`**: サーバーの `/callback` 先頭で呼び出します。有効な `iss` を含む GET リクエストで `302` `Response` を返し、開始パラメータがない場合は `null` を返します。非 GET は `method_not_allowed`、埋め込みリクエストは `embedded_context`、不正な `iss` や他パラメータとの混在は `invalid_callback`、オリジン・パスの不一致は `callback_mismatch` になります。
+- **`passport.handleCallbackRequest(req)`**: サーバー向けの同期 `GET` コールバックハンドラーです（`{ result, setCookie }` を返します）。非 GET は `method_not_allowed`、埋め込みリクエストは `embedded_context` を投げます。
 - **`<AtPassportButton />`**（`@atpassport/client/ui`）: 外部 CSS 不要のドロップイン React ボタンです（`.` と `./core` は React 非依存のままです）。
 
 ### 対応アプリ・OAuth `client_id` 同期・外部情報連携
@@ -168,8 +168,8 @@ RPのOriginがclient IDになります。事前にatpassportのドメイン確�
 開発者ポータルのドメイン設定から、以下の任意項目を設定できます。
 
 - **外部アプリ情報の取得**: `at-store` / `TOKIMEKIアプリ` の公式 API（スクレイピング不使用）から説明文・アイコン・多言語情報・カテゴリを自動取得・キャッシュします。
-- **OAuth `client_id` URL**: IP ピニング付きで OAuth client metadata JSON を取得し、`client_name` / `client_uri` / `policy_uri` / `tos_uri` を同期します（`logo_uri` は無視します）。
-- **atpassport callback URL**: 既存のコールバック URL（`startIfRequested()` / `createStartRedirectIfRequested()` を先頭で呼び出す URL）または既存のログイン開始 URL を登録します。遷移時に `iss` / `login_hint` が自動付与され、該当するアカウントがセッションに存在しない場合は通常の認証フローに戻り、エクスプレスパスが有効なら自動選択されます。
+- **OAuth `client_id` URL**: IP ピニング付きで OAuth client metadata JSON を取得し、`client_name` / `client_uri` / `policy_uri` / `tos_uri` を同期します（`logo_uri` は無視します）。`metadata.client_id` が入力 URL と一致することも検証します。既存または指定の `oauthClientId` がある間は、プライバシーポリシー・利用規約 URL を含む同期項目を手動で上書きできません（同期または解除操作で更新します）。
+- **atpassport callback URL**: 既存のコールバック URL（`startIfRequested()` / `createStartRedirectIfRequested()` を先頭で呼び出す URL）または既存のログイン開始 URL を登録します。登録できる URL のホストは、ハンドル検証では登録ドメインまたはそのサブドメイン、ファイル検証・DNS TXT検証では登録したホストと完全一致するホストに限られます。遷移時に `iss` / `login_hint` が自動付与され、該当するアカウントがセッションに存在しない場合は通常の認証フローに戻り、エクスプレスパスが有効なら自動選択されます。
 - **利用規約・プライバシーポリシーの同意管理**: atpassport の認証画面および対応アプリ一覧では登録された利用規約・プライバシーポリシーへのリンクを表示しますが、法的な同意の取得・証跡の記録・規約改定時の再同意管理は各アプリ側で行ってください。
 
 ## 2. 拡張機能による入力アシスト
@@ -193,7 +193,7 @@ atpassportは、ユーザーが登録済みハンドルを選択し、そのハ�
 
 ### アプリのホスト確認
 
-開発者ポータルの新規アプリ登録で、ハンドル、ファイル、DNS TXTのいずれかを選択できます。DNS TXTの場合は、確認するホストが `app.example.com` なら `_atpassport.app.example.com` にTXTレコード `"did=did:plc:..."` を設定します。値にはポータルが表示するDIDを使用してください。DNS・ファイル検証は登録したホストにのみ適用されます。
+開発者ポータルの新規アプリ登録で、ハンドル、ファイル、DNS TXTのいずれかを選択できます。DNS TXTの場合は、確認するホストが `app.example.com` なら `_atpassport.app.example.com` にTXTレコード `"did=did:plc:..."` を設定します。ファイル検証の場合は、確認するホストが `app.example.com` なら `https://app.example.com/.well-known/atpassport` にテキストファイルを配置し、内容を `atpassport-verification: <DID>`（例: `atpassport-verification: did:plc:...`）にします。値にはポータルが表示するDIDを使用してください。DNS・ファイル検証は登録したホストにのみ適用されます。
 
 ### なぜドメイン確認が必要ですか？
 

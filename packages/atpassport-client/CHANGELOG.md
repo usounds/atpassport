@@ -4,14 +4,14 @@ This package follows [Semantic Versioning](https://semver.org/). The public API 
 
 ## 1.1.0
 
-Backward-compatible feature release adding high-level helpers for FedCM, standard redirects, and direct sign-in via `iss / login_hint` without changing the return types of `parseCallback()`, `resolveCallback()`, or `handleCallbackRequest()`.
+Backward-compatible feature release adding high-level helpers for FedCM, standard redirects, and direct sign-in via `iss / login_hint` without changing the return type of `parseCallback()`.
 
 ### Added
 
 - `cookie` constructor option on `AtPassport` to share `atpstate` cookie defaults across high-level helpers.
 - `AtPassport#start(options?)`: tries FedCM first (when enabled), returns `null` on user dismissal, and redirects via same-origin `fallbackUrl` or `generateAuthUrl` + `setAtpstateCookie` on unsupported browsers or recoverable errors.
 - `AtPassport#startIfRequested(options?)`: browser helper to call before `resolveCallback()` or `parseCallback()`. Redirects via `window.location.replace` with a fresh `atpstate` cookie when the callback URL strictly carries `iss / login_hint` (rejecting mixed/invalid values with `invalid_callback`).
-- `AtPassport#createStartRedirectIfRequested(req, customParams?)`: server-side counterpart returning a `302` redirect `Response` for `GET` requests carrying `iss / login_hint`, or `null` otherwise.
+- `AtPassport#createStartRedirectIfRequested(req, customParams?)`: server-side counterpart returning a `302` redirect `Response` for `GET` requests carrying a valid `iss` / optional `login_hint`, or `null` when initiation parameters are absent. Non-GET requests throw `method_not_allowed` and embedded requests throw `embedded_context`.
 - `AtPassport#resolveCallback(options?)`: synchronous browser helper that reads and clears the `atpstate` cookie, then validates the callback with `parseCallback()`.
 - `AtPassport#createLoginRedirect(customParams?)`: builds a `302` `Response` with `Location` and `HttpOnly` `Set-Cookie`.
 - `AtPassport#handleCallbackRequest(req)`: synchronous `GET` callback handler returning `{ result, setCookie }`.
