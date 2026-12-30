@@ -208,6 +208,21 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(page.getByText('SSR Boarding App')).toHaveCount(0);
   });
 
+  test('aligns the directory heading with the developer portal heading', async ({ page }) => {
+    await page.goto('/ja/developers/verify');
+    const portalHeading = page.getByRole('heading', { name: '開発者ポータル', exact: true });
+    await expect(portalHeading).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const portalBox = await portalHeading.boundingBox();
+    await page.goto('/ja/directory');
+    const directoryHeading = page.getByRole('heading', { name: '対応アプリ', exact: true });
+    await expect(directoryHeading).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const directoryBox = await directoryHeading.boundingBox();
+    expect(Math.abs(directoryBox!.x - portalBox!.x)).toBeLessThan(1);
+    expect(Math.abs(directoryBox!.y - portalBox!.y)).toBeLessThan(1);
+  });
+
   test('expands and collapses long app descriptions within their card', async ({ page }) => {
     await page.goto('/ja/directory');
     const card = page.locator('article', { hasText: 'SSR Boarding App' });

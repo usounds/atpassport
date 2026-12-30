@@ -1,4 +1,4 @@
-import { Text, Title } from '@mantine/core';
+import { Container, Group, Text, Title } from '@mantine/core';
 import { IconApps, IconExternalLink } from '@tabler/icons-react';
 import { getTranslations } from 'next-intl/server';
 import { getPublicVerifiedDomains } from '@/lib/security';
@@ -37,12 +37,12 @@ export default async function DirectoryPage({
 
   return (
     <div className="lp-hero">
-      <div className={styles.catalog}>
+      <Container size={1000} py={{ base: 32, sm: 56 }} className={styles.catalog}>
         <header className={styles.heading}>
-          <div className={styles.headingTitle}>
+          <Group gap="sm">
             <span className={styles.headingIcon} aria-hidden><IconApps size={26} /></span>
             <Title order={1} size="h2">{t('title')}</Title>
-          </div>
+          </Group>
           <Text size="sm" c="dimmed" mt="sm">{t('description')}</Text>
         </header>
         <DirectoryClient locale={locale} initialDomains={domains} />
@@ -65,7 +65,7 @@ export default async function DirectoryPage({
             </a>
           </div>
         </section>
-      </div>
+      </Container>
     </div>
   );
 }

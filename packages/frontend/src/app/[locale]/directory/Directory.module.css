@@ -1,18 +1,9 @@
 .catalog {
-  width: min(1080px, 100% - 32px);
-  margin-inline: auto;
-  padding-block: clamp(32px, 5vw, 64px);
   color: light-dark(#19365e, #e1eaff);
 }
 
 .heading {
   margin-bottom: 24px;
-}
-
-.headingTitle {
-  display: flex;
-  align-items: center;
-  gap: 12px;
 }
 
 .headingIcon {
