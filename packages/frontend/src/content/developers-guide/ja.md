@@ -260,7 +260,7 @@ SDKを使わず、Fetch APIの `Request` / `Response` だけで実装するこ�
 - Cookie名は `__Host-atpstate`、`Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600` を推奨します。
 - ローカル開発のplain HTTPでは、Cookie名を `atpstate` にして `Secure` を外します。
 - `return_errors=1` を付けると、atpassport側で「キャンセルして戻る」が表示され、`error=access_denied` と `atpstate` がcallbackに返ります。
-- リダイレクト応答には `Cache-Control: no-store` を付けます。
+- リダイレクト応答には `Cache-Control: no-store`、`X-Frame-Options: DENY`、`Content-Security-Policy: frame-ancestors 'none'` を付けます。
 
 `crypto.randomUUID()` が使えない環境では、`crypto.getRandomValues()` で十分な長さのランダム値を生成してください。
 
@@ -418,6 +418,8 @@ export function login(): Response {
       Location: url.toString(),
       'Set-Cookie': atpstateCookie(atpstate),
       'Cache-Control': 'no-store',
+      'X-Frame-Options': 'DENY',
+      'Content-Security-Policy': "frame-ancestors 'none'",
     },
   });
 }
@@ -467,11 +469,12 @@ export async function callback(req: Request): Promise<Response> {
     });
   }
 
-  const username = (incoming.searchParams.get('username') ?? incoming.searchParams.get('handle') ?? '').toLowerCase();
+  const rawUsername = incoming.searchParams.get('username') ?? incoming.searchParams.get('handle') ?? '';
   const did = incoming.searchParams.get('did') ?? '';
   const pdsUrl = incoming.searchParams.get('pdsurl') ?? '';
   if (
-    !isValidHandle(username) ||
+    !rawUsername ||
+    !isValidHandle(rawUsername) ||
     !isValidDid(did, CALLBACK_LOOPBACK) ||
     !isValidPdsUrl(pdsUrl, CALLBACK_LOOPBACK)
   ) {
@@ -480,6 +483,7 @@ export async function callback(req: Request): Promise<Response> {
       headers: { 'Set-Cookie': clearCookie },
     });
   }
+  const username = rawUsername.toLowerCase();
 
   try {
     const authUrl = await startAtprotoOAuth(username); // username はヒント。OAuth の結果だけを信頼する
@@ -586,7 +590,7 @@ if (window.location.pathname === '/callback') {
 - 開始パラメータがなければ `false` を返すので、そのまま通常のコールバック処理へ進みます。
 - `startIfRequested()` は `window.location.replace` でatpassportへリダイレクトするため、`true` が返った場合は後続の処理を行いません。
 - `requiredParams` を設定している場合は、`startIfRequested({ customParams: { ... } })` のように `customParams` を指定します。
-- ブラウザからサーバー側のログイン開始へフォールバックする場合は、`startIfRequested({ fallbackUrl: '/api/atpassport/login' })` のように指定します。
+- `fallbackUrl` を指定すると、`startIfRequested()` は `atpstate` を保存せず、`iss`・`login_hint`・`boarding_token` を付けた同一オリジンのURLへ `window.location.replace` で遷移します。フォールバック先でサーバー側のログイン開始を行う場合は、SPA の `/callback` と混在させず、直接ログインからコールバックまでをサーバー側で一貫して処理してください（開発者ポータルに登録する atpassport callback URL とサーバーの `callbackUrl` を一致させ、`createStartRedirectIfRequested()` と `handleCallbackRequest()` を同じルートで使います）。
 - `startIfRequested()` はiframe内などの埋め込みコンテキストで `embedded_context` を投げます。
 
 #### サーバー（Fetch API ハンドラー）
@@ -672,7 +676,7 @@ export async function callback(req: Request): Promise<Response> {
 
 #### 直接ログイン用APIの詳細
 
-- **`passport.startIfRequested(options?)`**: ブラウザの `/callback` 先頭で呼び出します。URLに設定済みの発行元と完全一致する `iss` があるときに新しい `atpstate` を保存してatpassportへリダイレクトし、`true` を返します。`login_hint` と `boarding_token` は任意で最大1個ずつ、`boarding_token` は `[A-Za-z0-9_-]{43}` に一致する必要があります。どちらもatpassportの認証ページへ引き継ぎ、callback URLからは除去します。不正・重複した `iss` / `login_hint` / `boarding_token` や、`username` / `handle` / `did` / `pdsurl` / `atpstate` / `error` との混在は `invalid_callback`、オリジン・パスの不一致は `callback_mismatch` になります。`fallbackUrl` を指定した場合は `atpstate` を保存せず、`iss` / `login_hint` / `boarding_token` を付けた同一オリジンのURLへ置き換えます。
+- **`passport.startIfRequested(options?)`**: ブラウザの `/callback` 先頭で呼び出します。URLに設定済みの発行元と完全一致する `iss` があるときに新しい `atpstate` を保存してatpassportへリダイレクトし、`true` を返します。`login_hint` と `boarding_token` は任意で最大1個ずつ、`boarding_token` は `[A-Za-z0-9_-]{43}` に一致する必要があります。どちらもatpassportの認証ページへ引き継ぎ、callback URLからは除去します。不正・重複した `iss` / `login_hint` / `boarding_token` や、`username` / `handle` / `did` / `pdsurl` / `atpstate` / `error` との混在は `invalid_callback`、オリジン・パスの不一致は `callback_mismatch` になります。`fallbackUrl` を指定した場合は `atpstate` を保存せず、`iss` / `login_hint` / `boarding_token` を付けた同一オリジンのURLへ置き換えます。フォールバック先でサーバー側のログイン開始を行う場合は、SPA のコールバックと混在させず、サーバー側の同じ callback ルートで直接ログインからコールバックまで処理します。
 - **`passport.createStartRedirectIfRequested(req, customParams?)`**: サーバーの `/callback` 先頭で呼び出します。有効な `iss`（任意の `login_hint` / `boarding_token` を含む）を含むGETリクエストで `302` `Response` を返し、どちらもatpassportの認証ページへ引き継ぎます。開始パラメータがない場合は `null` を返します。非GETは `method_not_allowed`、埋め込みリクエストは `embedded_context`、不正な `iss` / `login_hint` / `boarding_token` や他パラメータとの混在は `invalid_callback`、オリジン・パスの不一致は `callback_mismatch` になります。
 
 ### 2-3. SDKを使わない場合
@@ -730,6 +734,8 @@ export async function callback(req: Request): Promise<Response> {
         Location: authUrl.toString(),
         'Set-Cookie': atpstateCookie(atpstate),
         'Cache-Control': 'no-store',
+        'X-Frame-Options': 'DENY',
+        'Content-Security-Policy': "frame-ancestors 'none'",
       },
     });
   }
@@ -762,11 +768,12 @@ export async function callback(req: Request): Promise<Response> {
     });
   }
 
-  const username = (incoming.searchParams.get('username') ?? incoming.searchParams.get('handle') ?? '').toLowerCase();
+  const rawUsername = incoming.searchParams.get('username') ?? incoming.searchParams.get('handle') ?? '';
   const did = incoming.searchParams.get('did') ?? '';
   const pdsUrl = incoming.searchParams.get('pdsurl') ?? '';
   if (
-    !isValidHandle(username) ||
+    !rawUsername ||
+    !isValidHandle(rawUsername) ||
     !isValidDid(did, CALLBACK_LOOPBACK) ||
     !isValidPdsUrl(pdsUrl, CALLBACK_LOOPBACK)
   ) {
@@ -775,6 +782,7 @@ export async function callback(req: Request): Promise<Response> {
       headers: { 'Set-Cookie': clearCookie },
     });
   }
+  const username = rawUsername.toLowerCase();
 
   try {
     const authUrl = await startAtprotoOAuth(username); // username はヒント。OAuth の結果だけを信頼する

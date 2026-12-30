@@ -260,7 +260,7 @@ Generate `atpstate` with a cryptographically secure random value, store it in a 
 - Recommended cookie: name `__Host-atpstate` with `Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600`.
 - For plain-HTTP local development, use the cookie name `atpstate` without `Secure`.
 - Adding `return_errors=1` makes atpassport show "Cancel and return" and return `error=access_denied` with `atpstate` to the callback.
-- Add `Cache-Control: no-store` to the redirect response.
+- Add `Cache-Control: no-store`, `X-Frame-Options: DENY`, and `Content-Security-Policy: frame-ancestors 'none'` to the redirect response.
 
 If `crypto.randomUUID()` is unavailable, generate a sufficiently long random value with `crypto.getRandomValues()`.
 
@@ -418,6 +418,8 @@ export function login(): Response {
       Location: url.toString(),
       'Set-Cookie': atpstateCookie(atpstate),
       'Cache-Control': 'no-store',
+      'X-Frame-Options': 'DENY',
+      'Content-Security-Policy': "frame-ancestors 'none'",
     },
   });
 }
@@ -467,11 +469,12 @@ export async function callback(req: Request): Promise<Response> {
     });
   }
 
-  const username = (incoming.searchParams.get('username') ?? incoming.searchParams.get('handle') ?? '').toLowerCase();
+  const rawUsername = incoming.searchParams.get('username') ?? incoming.searchParams.get('handle') ?? '';
   const did = incoming.searchParams.get('did') ?? '';
   const pdsUrl = incoming.searchParams.get('pdsurl') ?? '';
   if (
-    !isValidHandle(username) ||
+    !rawUsername ||
+    !isValidHandle(rawUsername) ||
     !isValidDid(did, CALLBACK_LOOPBACK) ||
     !isValidPdsUrl(pdsUrl, CALLBACK_LOOPBACK)
   ) {
@@ -480,6 +483,7 @@ export async function callback(req: Request): Promise<Response> {
       headers: { 'Set-Cookie': clearCookie },
     });
   }
+  const username = rawUsername.toLowerCase();
 
   try {
     const authUrl = await startAtprotoOAuth(username); // username is a hint: trust only what OAuth returns
@@ -586,7 +590,7 @@ if (window.location.pathname === '/callback') {
 - When initiation parameters are absent, it returns `false`, so normal callback processing continues.
 - `startIfRequested()` redirects to atpassport with `window.location.replace`; when it returns `true`, do not run the rest of the handler.
 - When `requiredParams` is configured, pass `customParams` such as `startIfRequested({ customParams: { ... } })`.
-- To fall back from the browser to a server-side login initiation route, specify `startIfRequested({ fallbackUrl: '/api/atpassport/login' })`.
+- When `fallbackUrl` is specified, `startIfRequested()` does not store `atpstate`; it redirects with `window.location.replace` to a same-origin URL carrying `iss`, `login_hint`, and `boarding_token`. If the fallback destination starts login on the server, do not mix it with the SPA `/callback`: handle the flow consistently on the server from direct login through callback (make the atpassport callback URL registered in the developer portal match the server's `callbackUrl`, and use `createStartRedirectIfRequested()` and `handleCallbackRequest()` on the same route).
 - `startIfRequested()` throws `embedded_context` in embedded contexts such as iframes.
 
 #### Server (Fetch API handlers)
@@ -672,7 +676,7 @@ export async function callback(req: Request): Promise<Response> {
 
 #### Direct sign-in API details
 
-- **`passport.startIfRequested(options?)`**: call at the top of your browser `/callback`. When the URL carries `iss` exactly matching the configured issuer, it saves a fresh `atpstate`, redirects to atpassport, and returns `true`. `login_hint` and `boarding_token` are optional and at most one each; `boarding_token` must match `[A-Za-z0-9_-]{43}`. Both are forwarded to the atpassport authentication page and stripped from the callback URL. Invalid or duplicate `iss` / `login_hint` / `boarding_token` values, or mixing in `username` / `handle` / `did` / `pdsurl` / `atpstate` / `error`, throw `invalid_callback`; an origin or path mismatch throws `callback_mismatch`. When `fallbackUrl` is specified, it does not save `atpstate` and replaces the location with a same-origin URL carrying `iss` / `login_hint` / `boarding_token`.
+- **`passport.startIfRequested(options?)`**: call at the top of your browser `/callback`. When the URL carries `iss` exactly matching the configured issuer, it saves a fresh `atpstate`, redirects to atpassport, and returns `true`. `login_hint` and `boarding_token` are optional and at most one each; `boarding_token` must match `[A-Za-z0-9_-]{43}`. Both are forwarded to the atpassport authentication page and stripped from the callback URL. Invalid or duplicate `iss` / `login_hint` / `boarding_token` values, or mixing in `username` / `handle` / `did` / `pdsurl` / `atpstate` / `error`, throw `invalid_callback`; an origin or path mismatch throws `callback_mismatch`. When `fallbackUrl` is specified, it does not save `atpstate` and replaces the location with a same-origin URL carrying `iss` / `login_hint` / `boarding_token`. If the fallback destination starts login on the server, do not mix it with the SPA callback; handle direct login through callback on the server's same callback route.
 - **`passport.createStartRedirectIfRequested(req, customParams?)`**: call at the top of your server `/callback`. Returns a `302` `Response` for a GET request carrying a valid `iss` (and optional `login_hint` / `boarding_token`), forwarding both to the atpassport authentication page, or `null` when initiation parameters are absent. Non-GET requests throw `method_not_allowed`, embedded requests throw `embedded_context`, invalid `iss` / `login_hint` / `boarding_token` or mixed parameters throw `invalid_callback`, and an origin or path mismatch throws `callback_mismatch`.
 
 ### 2-3. Without the SDK
@@ -730,6 +734,8 @@ export async function callback(req: Request): Promise<Response> {
         Location: authUrl.toString(),
         'Set-Cookie': atpstateCookie(atpstate),
         'Cache-Control': 'no-store',
+        'X-Frame-Options': 'DENY',
+        'Content-Security-Policy': "frame-ancestors 'none'",
       },
     });
   }
@@ -762,11 +768,12 @@ export async function callback(req: Request): Promise<Response> {
     });
   }
 
-  const username = (incoming.searchParams.get('username') ?? incoming.searchParams.get('handle') ?? '').toLowerCase();
+  const rawUsername = incoming.searchParams.get('username') ?? incoming.searchParams.get('handle') ?? '';
   const did = incoming.searchParams.get('did') ?? '';
   const pdsUrl = incoming.searchParams.get('pdsurl') ?? '';
   if (
-    !isValidHandle(username) ||
+    !rawUsername ||
+    !isValidHandle(rawUsername) ||
     !isValidDid(did, CALLBACK_LOOPBACK) ||
     !isValidPdsUrl(pdsUrl, CALLBACK_LOOPBACK)
   ) {
@@ -775,6 +782,7 @@ export async function callback(req: Request): Promise<Response> {
       headers: { 'Set-Cookie': clearCookie },
     });
   }
+  const username = rawUsername.toLowerCase();
 
   try {
     const authUrl = await startAtprotoOAuth(username); // username is a hint: trust only what OAuth returns
