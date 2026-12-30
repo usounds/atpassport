@@ -191,6 +191,8 @@ describe('DeveloperPortal', () => {
     } } });
     fireEvent.click(await screen.findByRole('switch', { name: 'boarding_enable_toggle' }));
     fireEvent.change(await screen.findByLabelText('boarding_url_label'), { target: { value: 'https://valid.example/auth/atpassport' } });
+    fireEvent.change(screen.getByLabelText('privacy_policy_url'), { target: { value: 'https://valid.example/privacy' } });
+    fireEvent.change(screen.getByLabelText('terms_of_service_url'), { target: { value: 'https://valid.example/terms' } });
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     const sidebarNav = within(screen.getByRole('navigation', { name: 'dashboard_tab' }));
     await waitFor(() => expect(sidebarNav.getByText('boarding_enabled_badge')).toBeInTheDocument());
@@ -359,6 +361,13 @@ describe('DeveloperPortal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => {
       expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'failed_to_update_settings', color: 'red' }));
+    });
+
+    // Update settings -> missing policies for direct sign-in maps to policy_required
+    clientPostMock.mockRejectedValueOnce({ kind: 'net.atpassport.verify.update#policy_required' });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => {
+      expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'policy_required', color: 'red' }));
     });
 
     // Withdraw -> non-401 error
@@ -571,5 +580,161 @@ describe('DeveloperPortal', () => {
       resolveList({ data: { domains: [] } });
     });
     await waitFor(() => expect(screen.queryByText('fetching')).not.toBeInTheDocument());
+  });
+
+  it('fetches OAuth metadata through verify.update dryRun and normalizes XRPC errors', async () => {
+    vi.mocked(listStoredSessions).mockReturnValue(['did:plc:alice' as any]);
+    vi.mocked(getStoredSession).mockReturnValue({
+      info: { sub: 'did:plc:alice', aud: 'https://pds.example' },
+    } as any);
+    vi.mocked(resolveHandle).mockResolvedValue({
+      did: 'did:plc:alice',
+      handle: 'alice.example',
+      pdsUrl: 'https://pds.example',
+    });
+    vi.mocked(getProfile).mockResolvedValue({
+      did: 'did:plc:alice',
+      handle: 'alice.example',
+      displayName: 'Alice',
+    } as any);
+    clientGetMock.mockResolvedValueOnce({
+      data: {
+        domains: [{
+          domain: 'alice.example',
+          isPublic: true,
+          method: 'oauth',
+          status: 'approved',
+          verifiedAt: '2026-12-01T00:00:00Z',
+        }],
+      },
+    });
+    clientPostMock.mockResolvedValueOnce({
+      data: {
+        success: true,
+        oauthMetadata: {
+          oauthClientId: 'https://alice.example/client-metadata.json',
+          appName: 'Alice App',
+          appUrl: 'https://alice.example',
+          privacyPolicyUrl: 'https://alice.example/privacy',
+          termsOfServiceUrl: 'https://alice.example/terms',
+        },
+      },
+    });
+
+    render(<DeveloperPortal locale="en" />);
+    expect(await screen.findByRole('heading', { name: 'alice.example' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('oauth_client_id_label'), {
+      target: { value: 'alice.example/client-metadata.json' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
+    await waitFor(() => expect(clientPostMock).toHaveBeenCalledWith(
+      'net.atpassport.verify.update',
+      {
+        input: {
+          domain: 'alice.example',
+          oauthClientId: 'https://alice.example/client-metadata.json',
+          dryRun: true,
+        },
+      },
+    ));
+    expect(await screen.findByText('Alice App')).toBeInTheDocument();
+
+    clientPostMock.mockRejectedValueOnce({ kind: 'net.atpassport.verify.update#forbidden' });
+    fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
+    expect(await screen.findByText('forbidden')).toBeInTheDocument();
+
+    clientPostMock.mockResolvedValueOnce({ data: { success: false, error: 'oauth_metadata_invalid' } });
+    fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
+    expect(await screen.findByText('invalid_oauth_metadata')).toBeInTheDocument();
+
+    clientPostMock.mockResolvedValueOnce({
+      status: 403,
+      data: { success: false, error: 'Unauthorized or domain not found' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
+    expect(await screen.findByText('forbidden')).toBeInTheDocument();
+
+    clientPostMock.mockRejectedValueOnce({ status: 429, error: 'Too many requests' });
+    fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
+    expect(await screen.findByText('rate_limited')).toBeInTheDocument();
+
+    clientPostMock.mockRejectedValueOnce({ status: 403, error: 'Forbidden' });
+    fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
+    expect(await screen.findByText('forbidden')).toBeInTheDocument();
+
+    clientPostMock.mockResolvedValueOnce({
+      status: 429,
+      data: { success: false, error: 'Too many requests' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
+    expect(await screen.findByText('rate_limited')).toBeInTheDocument();
+
+    // @atcute/client can return HTTP 401 as a response instead of throwing.
+    clientPostMock.mockResolvedValueOnce({ status: 401, data: { success: false, error: 'unauthorized' } });
+    fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
+    await waitFor(() => expect(deleteStoredSession).toHaveBeenCalledWith('did:plc:alice'));
+    expect(notifications.show).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'session_expired', color: 'red' }),
+    );
+  });
+
+  it('forwards expectedOAuthClientId when saving after a metadata preview', async () => {
+    vi.mocked(listStoredSessions).mockReturnValue(['did:plc:alice' as any]);
+    vi.mocked(getStoredSession).mockReturnValue({
+      info: { sub: 'did:plc:alice', aud: 'https://pds.example' },
+    } as any);
+    vi.mocked(resolveHandle).mockResolvedValue({
+      did: 'did:plc:alice',
+      handle: 'alice.example',
+      pdsUrl: 'https://pds.example',
+    });
+    vi.mocked(getProfile).mockResolvedValue({
+      did: 'did:plc:alice',
+      handle: 'alice.example',
+      displayName: 'Alice',
+    } as any);
+    const domain = {
+      domain: 'alice.example',
+      isPublic: true,
+      method: 'oauth',
+      status: 'approved',
+      verifiedAt: '2026-12-01T00:00:00Z',
+      oauthClientId: 'https://alice.example/client-metadata.json',
+    };
+    clientGetMock.mockResolvedValueOnce({ data: { domains: [domain] } });
+    clientPostMock
+      .mockResolvedValueOnce({
+        data: {
+          success: true,
+          oauthMetadata: {
+            oauthClientId: 'https://alice.example/client-metadata.json',
+            appName: 'Alice App',
+            privacyPolicyUrl: 'https://alice.example/privacy',
+            termsOfServiceUrl: 'https://alice.example/terms',
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          success: true,
+          updatedDomain: { ...domain, verifiedAt: '2026-12-02T00:00:00Z' },
+        },
+      });
+
+    render(<DeveloperPortal locale="en" />);
+    expect(await screen.findByRole('heading', { name: 'alice.example' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
+    expect(await screen.findByText('Alice App')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(clientPostMock).toHaveBeenLastCalledWith(
+      'net.atpassport.verify.update',
+      {
+        input: {
+          domain: 'alice.example',
+          syncMetadata: true,
+          expectedOAuthClientId: 'https://alice.example/client-metadata.json',
+        },
+      },
+    ));
   });
 });

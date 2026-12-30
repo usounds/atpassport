@@ -25,6 +25,7 @@ const messages = {
     handle_not_found: 'Handle not found or missing PDS',
     already_registered: 'This handle is already registered',
     invalid_handle: 'Invalid handle format',
+    handle_required: 'Please enter a handle',
     handle_limit_reached: 'Maximum 15 handles allowed.',
     title: 'atpassport',
   }

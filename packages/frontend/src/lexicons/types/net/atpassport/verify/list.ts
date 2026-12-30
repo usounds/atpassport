@@ -15,7 +15,19 @@ const _domainSchema = /*#__PURE__*/ v.object({
   ),
   appName: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.string()),
   appUrl: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.genericUriString()),
+  atstoreOAuthClientId: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.genericUriString(),
+  ),
   atstoreOAuthManaged: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.boolean()),
+  atstoreOAuthSyncedAt: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.datetimeString(),
+  ),
+  atstorePrivacyPolicyUrl: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.genericUriString(),
+  ),
+  atstoreTermsOfServiceUrl: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.genericUriString(),
+  ),
   boardingUrl: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.genericUriString()),
   category: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.string<

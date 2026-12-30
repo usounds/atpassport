@@ -3,7 +3,7 @@ import path from "node:path";
 import * as v from "@atcute/lexicons/validations";
 import { describe, expect, it } from "vitest";
 import { domainSchema } from "../list";
-import { inputSchema } from "../update";
+import { inputSchema, oauthMetadataSchema, outputSchema } from "../update";
 
 const repoRoot = path.resolve(__dirname, "../../../../../../../../..");
 
@@ -13,6 +13,8 @@ function readLexiconJson(relativePath: string) {
     defs: {
       domain?: { properties: Record<string, unknown> };
       input?: { properties: Record<string, unknown>; nullable?: string[] };
+      output?: { properties: Record<string, unknown> };
+      oauthMetadata?: { required?: string[]; properties: Record<string, unknown> };
     };
   };
 }
@@ -36,6 +38,8 @@ describe("verify lexicon schema sync", () => {
       .sort();
     expect(tsKeys).toEqual(jsonKeys);
     expect(inputDef.properties.syncMetadata).toEqual({ type: "boolean" });
+    expect(inputDef.properties.dryRun).toEqual({ type: "boolean" });
+    expect(inputDef.properties.expectedOAuthClientId).toEqual({ type: "string" });
 
     const nullableFields = inputDef.nullable ?? [];
     expect(nullableFields.length).toBeGreaterThan(0);
@@ -55,5 +59,33 @@ describe("verify lexicon schema sync", () => {
       syncMetadata: true,
     });
     expect(syncResult.ok).toBe(true);
+
+    const dryRunResult = v.safeParse(inputSchema, {
+      domain: "example.com",
+      oauthClientId: "https://example.com/client.json",
+      dryRun: true,
+    });
+    expect(dryRunResult.ok).toBe(true);
+
+    const expectedClientResult = v.safeParse(inputSchema, {
+      domain: "example.com",
+      syncMetadata: true,
+      expectedOAuthClientId: "https://example.com/client.json",
+    });
+    expect(expectedClientResult.ok).toBe(true);
+
+    const outputKeys = Object.keys(updateJson.defs.output!.properties).sort();
+    const tsOutputKeys = Object.keys(outputSchema.shape)
+      .filter((k) => k !== "$type")
+      .sort();
+    expect(tsOutputKeys).toEqual(outputKeys);
+
+    const metadataDef = updateJson.defs.oauthMetadata!;
+    const metadataKeys = Object.keys(metadataDef.properties).sort();
+    const tsMetadataKeys = Object.keys(oauthMetadataSchema.shape)
+      .filter((k) => k !== "$type")
+      .sort();
+    expect(tsMetadataKeys).toEqual(metadataKeys);
+    expect([...(metadataDef.required ?? [])]).toEqual(["oauthClientId"]);
   });
 });

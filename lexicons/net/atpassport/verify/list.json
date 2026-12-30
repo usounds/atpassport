@@ -50,6 +50,10 @@
         "categorySlugs": { "type": "array", "items": { "type": "string" } },
         "externalAppInfoStale": { "type": "boolean" },
         "atstoreOAuthManaged": { "type": "boolean" },
+        "atstoreOAuthClientId": { "type": "string", "format": "uri" },
+        "atstoreOAuthSyncedAt": { "type": "string", "format": "datetime" },
+        "atstorePrivacyPolicyUrl": { "type": "string", "format": "uri" },
+        "atstoreTermsOfServiceUrl": { "type": "string", "format": "uri" },
         "externalAppInfoCategorySlugs": { "type": "array", "items": { "type": "string" } },
         "boardingUrl": { "type": "string", "format": "uri" },
         "metadataSyncedAt": { "type": "string", "format": "datetime" }

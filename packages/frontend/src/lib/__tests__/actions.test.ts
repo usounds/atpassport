@@ -330,7 +330,7 @@ describe('Actions Library', () => {
   describe('initializeSession', () => {
     it('should skip if rate limited', async () => {
       vi.mocked(isRateLimited).mockResolvedValue(true);
-      await initializeSession();
+      await expect(initializeSession()).resolves.toBe(false);
       expect(getSessionUuid).not.toHaveBeenCalled();
     });
 
@@ -339,7 +339,7 @@ describe('Actions Library', () => {
       vi.mocked(getSessionUuid).mockResolvedValue('existing');
       const cookieStore = mockCookieStore();
       vi.mocked(cookies).mockResolvedValue(cookieStore as any);
-      await initializeSession();
+      await expect(initializeSession()).resolves.toBe(true);
       expect(cookieStore.set).not.toHaveBeenCalled();
       expect(setFedCmSessionCookie).toHaveBeenCalledWith('existing');
     });
@@ -372,7 +372,7 @@ describe('Actions Library', () => {
       const cookieStore = mockCookieStore();
       vi.mocked(cookies).mockResolvedValue(cookieStore as any);
 
-      await initializeSession();
+      await expect(initializeSession()).resolves.toBe(true);
 
       expect(cookieStore.delete).toHaveBeenCalledWith(SESSION_COOKIE_NAME);
       expect(cookieStore.set).toHaveBeenCalledWith(SESSION_COOKIE_NAME, 'new-token', expect.any(Object));

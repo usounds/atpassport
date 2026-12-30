@@ -10,7 +10,7 @@ import {
 } from '@/lib/app-info-source';
 import styles from './Portal.module.css';
 import { isValidBoardingInput, stripHttpsPrefix, toHttpsUrl } from '@/lib/boarding-url';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Title,
   Switch,
@@ -26,17 +26,92 @@ import {
   Textarea,
   MultiSelect,
   Button,
+  Skeleton,
 } from '@mantine/core';
 import {
   IconPlus,
+  IconRefresh,
+  IconShieldCheck,
   IconTrash,
   IconWorld,
 } from '@tabler/icons-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { CustomBadge } from '@/components/CustomBadge';
 import { NetAtpassportVerifyList } from '@/lexicons/index';
 import { categoryPathLabel, getCategorySlugs, normalizeCategorySlugs } from '@/lib/atstore-category-types';
 import { MAX_APP_NAME_LENGTH, MAX_DESCRIPTION_LENGTH } from '@/lib/domain-metadata-limits';
+
+type AtStoreManagedDomain = NetAtpassportVerifyList.Domain & {
+  atstoreOAuthClientId?: string;
+  atstorePrivacyPolicyUrl?: string;
+  atstoreTermsOfServiceUrl?: string;
+  atstoreOAuthSyncedAt?: string;
+};
+
+interface FetchedOAuthMetadata {
+  oauthClientId: string;
+  appName: string;
+  privacyPolicyUrl: string;
+  termsOfServiceUrl: string;
+}
+
+export interface OAuthMetadataData {
+  oauthClientId?: string | null;
+  appName?: string | null;
+  appUrl?: string | null;
+  privacyPolicyUrl?: string | null;
+  termsOfServiceUrl?: string | null;
+}
+
+export interface OAuthMetadataFetchResult {
+  ok: boolean;
+  metadata?: OAuthMetadataData | null;
+  error?: string;
+}
+
+export type FetchOAuthMetadata = (
+  domain: string,
+  clientId: string,
+) => Promise<OAuthMetadataFetchResult>;
+
+function formatSyncedAt(value: string, locale: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  try {
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  } catch {
+    return value;
+  }
+}
+
+type EditableField =
+  | 'oauthClientId'
+  | 'privacyPolicyUrl'
+  | 'termsOfServiceUrl'
+  | 'appName'
+  | 'description'
+  | 'categorySlugs'
+  | 'boardingUrl'
+  | 'externalEnabled'
+  | 'selectedSources'
+  | 'isPublic'
+  | 'boardingEnabled';
+
+function createEmptyDirtyFields(): Record<EditableField, boolean> {
+  return {
+    oauthClientId: false,
+    privacyPolicyUrl: false,
+    termsOfServiceUrl: false,
+    appName: false,
+    description: false,
+    categorySlugs: false,
+    boardingUrl: false,
+    externalEnabled: false,
+    selectedSources: false,
+    isPublic: false,
+    boardingEnabled: false,
+  };
+}
 
 export interface DomainSettingsPatch {
   appInfoSources?: AppInfoSource[];
@@ -50,6 +125,7 @@ export interface DomainSettingsPatch {
   categorySlugs?: string[] | null;
   boardingUrl?: string | null;
   syncMetadata?: boolean;
+  expectedOAuthClientId?: string;
 }
 
 interface DomainListProps {
@@ -57,6 +133,7 @@ interface DomainListProps {
   categories?: string[];
   onWithdraw: (domain: string) => void;
   onUpdateSettings: (domain: string, patch: DomainSettingsPatch) => Promise<boolean>;
+  onFetchOAuthMetadata?: FetchOAuthMetadata;
   loading?: boolean;
   listLoading?: boolean;
   addNewView?: React.ReactNode;
@@ -88,6 +165,7 @@ interface DomainSettingsPanelProps {
   categories: string[];
   loading?: boolean;
   onUpdateSettings: (domain: string, patch: DomainSettingsPatch) => Promise<boolean>;
+  onFetchOAuthMetadata?: FetchOAuthMetadata;
   onRequestWithdraw: (domain: string) => void;
 }
 
@@ -97,9 +175,11 @@ function DomainSettingsPanel({
   categories,
   loading,
   onUpdateSettings,
+  onFetchOAuthMetadata,
   onRequestWithdraw,
 }: DomainSettingsPanelProps) {
   const t = useTranslations('Developers');
+  const locale = useLocale();
   const savedExternal = getExternalAppInfoSources(domain);
   const savedSources = getAppInfoSources(domain);
   const savedManualCategorySlugs = Array.isArray(domain.categorySlugs)
@@ -107,6 +187,7 @@ function DomainSettingsPanel({
     : normalizeCategorySlugs([domain.category]);
   const savedManualAppName = domain.manualAppName ?? (savedExternal.length === 0 ? (domain.appName ?? '') : '');
   const savedOauthClientId = stripHttpsPrefix(domain.oauthClientId ?? '');
+  const savedOauthClientUrl = toHttpsUrl(savedOauthClientId);
   const savedBoardingUrl = stripHttpsPrefix(domain.boardingUrl ?? '');
 
   const [checkingSource, setCheckingSource] = useState(false);
@@ -123,9 +204,55 @@ function DomainSettingsPanel({
   const [categorySlugs, setCategorySlugs] = useState<string[]>(savedManualCategorySlugs);
   const [boardingUrl, setBoardingUrl] = useState(savedBoardingUrl);
   const [boardingUrlError, setBoardingUrlError] = useState<string | null>(null);
+  const [oauthFetching, setOauthFetching] = useState(false);
+  const [oauthFetchTargetClientId, setOauthFetchTargetClientId] = useState<string | null>(null);
+  const [oauthMetadata, setOauthMetadata] = useState<FetchedOAuthMetadata | null>(null);
+  const [oauthMetadataClientId, setOauthMetadataClientId] = useState<string | null>(null);
+  const [oauthFetchError, setOauthFetchError] = useState<string | null>(null);
+  const [oauthFetchErrorClientId, setOauthFetchErrorClientId] = useState<string | null>(null);
+  const [policyError, setPolicyError] = useState<string | null>(null);
+  const [dirtyFields, setDirtyFields] = useState<Record<EditableField, boolean>>(createEmptyDirtyFields);
   const boardingUrlRef = useRef<HTMLInputElement>(null);
+  const privacyPolicyRef = useRef<HTMLInputElement>(null);
+  const termsOfServiceRef = useRef<HTMLInputElement>(null);
+  const oauthFetchInFlightRef = useRef<string | null>(null);
+  const oauthFetchRequestRef = useRef(0);
+  const currentOauthClientUrlRef = useRef('');
+
+  const effectiveExternalEnabled = dirtyFields.externalEnabled
+    ? externalEnabled
+    : savedExternal.length > 0;
+  const effectiveSelectedSources = dirtyFields.selectedSources ? selectedSources : savedExternal;
+  const effectiveIsPublic = dirtyFields.isPublic ? isPublic : !!domain.isPublic;
+  const effectiveBoardingEnabled = dirtyFields.boardingEnabled ? boardingEnabled : Boolean(domain.boardingUrl);
+  const effectiveAppName = dirtyFields.appName ? appName : savedManualAppName;
+  const effectiveDescription = dirtyFields.description ? description : (domain.description ?? '');
+  const effectiveCategorySlugs = dirtyFields.categorySlugs ? categorySlugs : savedManualCategorySlugs;
+  const effectiveBoardingUrl = dirtyFields.boardingUrl ? boardingUrl : savedBoardingUrl;
+  const oauthClientInputValue = dirtyFields.oauthClientId ? oauthClientId : savedOauthClientId;
+  const clientInputDiverged = toHttpsUrl(oauthClientInputValue) !== savedOauthClientUrl;
+  const privacyPolicyInputValue = dirtyFields.privacyPolicyUrl
+    ? privacyPolicyUrl
+    : (clientInputDiverged ? '' : (domain.privacyPolicyUrl ?? ''));
+  const termsOfServiceInputValue = dirtyFields.termsOfServiceUrl
+    ? termsOfServiceUrl
+    : (clientInputDiverged ? '' : (domain.termsOfServiceUrl ?? ''));
+
+  const markDirty = (field: EditableField) => {
+    setDirtyFields((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
+  };
 
   const resetForm = () => {
+    oauthFetchRequestRef.current += 1;
+    oauthFetchInFlightRef.current = null;
+    setOauthFetching(false);
+    setOauthFetchTargetClientId(null);
+    setOauthMetadata(null);
+    setOauthMetadataClientId(null);
+    setOauthFetchError(null);
+    setOauthFetchErrorClientId(null);
+    setPolicyError(null);
+    setDirtyFields(createEmptyDirtyFields());
     setExternalEnabled(savedExternal.length > 0);
     setSelectedSources(savedExternal);
     setSourceValidationError(null);
@@ -141,48 +268,104 @@ function DomainSettingsPanel({
     setBoardingUrlError(null);
   };
 
-  const isOauthManaged = oauthClientId.trim() !== '';
-  const hasManualOAuth = isOauthManaged || Boolean(domain.oauthClientId);
+  const isOauthManaged = oauthClientInputValue.trim() !== '';
+  const currentOauthClientUrl = toHttpsUrl(oauthClientInputValue);
+  useEffect(() => {
+    currentOauthClientUrlRef.current = currentOauthClientUrl;
+  }, [currentOauthClientUrl]);
+  const activeOauthMetadata = oauthMetadata
+    && currentOauthClientUrl !== ''
+    && oauthMetadataClientId === currentOauthClientUrl
+    ? oauthMetadata
+    : null;
+  const activeOauthFetchError = oauthFetchError
+    && oauthFetchErrorClientId === currentOauthClientUrl
+    ? oauthFetchError
+    : null;
+  const oauthFetchingActive = oauthFetching
+    && oauthFetchTargetClientId === currentOauthClientUrl;
+  const oauthClientIdChanged = currentOauthClientUrl !== savedOauthClientUrl;
+  const nextOauthClientIdPatch = toChangedNullableUpdate(currentOauthClientUrl, domain.oauthClientId);
   const currentSources: AppInfoSource[] =
-    externalEnabled ? normalizeAppInfoSources(selectedSources) : ['manual'];
-  const isAtStoreSelected = isPublic && externalEnabled && selectedSources.includes('atstore');
-  const showManualDirectoryFields = isPublic && !externalEnabled;
-  const showOAuthSection = !(isAtStoreSelected && domain.atstoreOAuthManaged && !hasManualOAuth);
+    effectiveExternalEnabled ? normalizeAppInfoSources(effectiveSelectedSources) : ['manual'];
+  const effectiveAppInfoSources =
+    effectiveIsPublic && !sameAppInfoSources(currentSources, savedSources)
+      ? currentSources
+      : savedSources;
+  const effectiveManualOauthClientId = nextOauthClientIdPatch !== undefined
+    ? nextOauthClientIdPatch
+    : (domain.oauthClientId ?? null);
+  const showManualDirectoryFields = effectiveIsPublic && !effectiveExternalEnabled;
+  const atStoreDomain = domain as AtStoreManagedDomain;
+  const atStoreSyncedPrivacyPolicyUrl = (atStoreDomain.atstorePrivacyPolicyUrl ?? '').trim();
+  const atStoreSyncedTermsOfServiceUrl = (atStoreDomain.atstoreTermsOfServiceUrl ?? '').trim();
+  const atStoreOAuthSyncedAt = atStoreDomain.atstoreOAuthSyncedAt;
+  const hasAtStoreOAuthMetadata = Boolean(
+    atStoreDomain.atstoreOAuthClientId && atStoreOAuthSyncedAt,
+  );
+  const useAtStoreOAuthView =
+    effectiveAppInfoSources.includes('atstore') &&
+    !effectiveManualOauthClientId &&
+    hasAtStoreOAuthMetadata;
+  const atStoreOAuthLoading =
+    effectiveAppInfoSources.includes('atstore') &&
+    !effectiveManualOauthClientId &&
+    !hasAtStoreOAuthMetadata &&
+    Boolean(domain.externalAppInfoStale);
+  const atStoreClientId = stripHttpsPrefix(atStoreDomain.atstoreOAuthClientId ?? '');
+  const metadataPrivacyPolicyUrl = (activeOauthMetadata?.privacyPolicyUrl ?? '').trim();
+  const metadataTermsOfServiceUrl = (activeOauthMetadata?.termsOfServiceUrl ?? '').trim();
+  const metadataPoliciesReady = Boolean(metadataPrivacyPolicyUrl && metadataTermsOfServiceUrl);
+  const atStorePrivacySynced = useAtStoreOAuthView && Boolean(atStoreSyncedPrivacyPolicyUrl);
+  const atStoreTermsSynced = useAtStoreOAuthView && Boolean(atStoreSyncedTermsOfServiceUrl);
+  const metadataPrivacyReadOnly = !useAtStoreOAuthView && Boolean(metadataPrivacyPolicyUrl);
+  const metadataTermsReadOnly = !useAtStoreOAuthView && Boolean(metadataTermsOfServiceUrl);
+  const privacyPolicyReadOnly = useAtStoreOAuthView ? atStorePrivacySynced : metadataPrivacyReadOnly;
+  const termsPolicyReadOnly = useAtStoreOAuthView ? atStoreTermsSynced : metadataTermsReadOnly;
+  const effectivePrivacyPolicyUrl = useAtStoreOAuthView
+    ? (atStorePrivacySynced ? atStoreSyncedPrivacyPolicyUrl : privacyPolicyInputValue.trim())
+    : (metadataPrivacyReadOnly ? metadataPrivacyPolicyUrl : privacyPolicyInputValue.trim());
+  const effectiveTermsOfServiceUrl = useAtStoreOAuthView
+    ? (atStoreTermsSynced ? atStoreSyncedTermsOfServiceUrl : termsOfServiceInputValue.trim())
+    : (metadataTermsReadOnly ? metadataTermsOfServiceUrl : termsOfServiceInputValue.trim());
 
   const buildPatch = (): DomainSettingsPatch => {
     const patch: DomainSettingsPatch = {};
 
-    if (isPublic && !sameAppInfoSources(currentSources, savedSources)) patch.appInfoSources = currentSources;
-    if (isPublic !== !!domain.isPublic) patch.isPublic = isPublic;
+    if (effectiveIsPublic && !sameAppInfoSources(currentSources, savedSources)) patch.appInfoSources = currentSources;
+    if (effectiveIsPublic !== !!domain.isPublic) patch.isPublic = effectiveIsPublic;
 
-    const nextOauthClientId = toChangedNullableUpdate(toHttpsUrl(oauthClientId), domain.oauthClientId);
-    if (nextOauthClientId !== undefined) patch.oauthClientId = nextOauthClientId;
+    if (nextOauthClientIdPatch !== undefined) patch.oauthClientId = nextOauthClientIdPatch;
 
-    const nextAppName = toChangedNullableUpdate(appName, savedManualAppName);
+    const nextAppName = toChangedNullableUpdate(effectiveAppName, savedManualAppName);
     if (nextAppName !== undefined) patch.appName = nextAppName;
 
-    const nextDescription = toChangedNullableUpdate(description, domain.description);
+    const nextDescription = toChangedNullableUpdate(effectiveDescription, domain.description);
     if (nextDescription !== undefined) patch.description = nextDescription;
 
-    if (JSON.stringify(categorySlugs) !== JSON.stringify(savedManualCategorySlugs)) {
-      patch.categorySlugs = categorySlugs;
+    if (JSON.stringify(effectiveCategorySlugs) !== JSON.stringify(savedManualCategorySlugs)) {
+      patch.categorySlugs = effectiveCategorySlugs;
     }
 
-    if (!boardingEnabled) {
+    if (!effectiveBoardingEnabled) {
       if (domain.boardingUrl) {
         patch.boardingUrl = null;
       }
     } else {
-      const nextBoardingUrl = toChangedNullableUpdate(toHttpsUrl(boardingUrl), domain.boardingUrl);
+      const nextBoardingUrl = toChangedNullableUpdate(toHttpsUrl(effectiveBoardingUrl), domain.boardingUrl);
       if (nextBoardingUrl !== undefined) patch.boardingUrl = nextBoardingUrl;
     }
 
-    if (!isOauthManaged) {
-      const nextPrivacyPolicyUrl = toChangedNullableUpdate(privacyPolicyUrl, domain.privacyPolicyUrl);
-      if (nextPrivacyPolicyUrl !== undefined) patch.privacyPolicyUrl = nextPrivacyPolicyUrl;
+    if (dirtyFields.privacyPolicyUrl && !privacyPolicyReadOnly) {
+      patch.privacyPolicyUrl = privacyPolicyInputValue.trim() || null;
+    }
+    if (dirtyFields.termsOfServiceUrl && !termsPolicyReadOnly) {
+      patch.termsOfServiceUrl = termsOfServiceInputValue.trim() || null;
+    }
 
-      const nextTermsOfServiceUrl = toChangedNullableUpdate(termsOfServiceUrl, domain.termsOfServiceUrl);
-      if (nextTermsOfServiceUrl !== undefined) patch.termsOfServiceUrl = nextTermsOfServiceUrl;
+    if (activeOauthMetadata && !oauthClientIdChanged) {
+      patch.syncMetadata = true;
+      patch.expectedOAuthClientId = activeOauthMetadata.oauthClientId;
     }
 
     return patch;
@@ -191,26 +374,37 @@ function DomainSettingsPanel({
   const pendingPatch = buildPatch();
   const hasChanges =
     Object.keys(pendingPatch).length > 0 ||
-    (isPublic && externalEnabled && selectedSources.length === 0) ||
-    (boardingEnabled && !domain.boardingUrl);
+    (effectiveIsPublic && effectiveExternalEnabled && effectiveSelectedSources.length === 0) ||
+    (effectiveBoardingEnabled && !domain.boardingUrl);
 
   const saveSettings = async () => {
-    if (isPublic && externalEnabled && selectedSources.length === 0) {
+    if (atStoreOAuthLoading) return;
+    if (effectiveIsPublic && effectiveExternalEnabled && effectiveSelectedSources.length === 0) {
       setSourceValidationError(t('app_info_source_required'));
       return;
     }
 
-    const trimmedBoardingInput = boardingUrl.trim();
+    const trimmedBoardingInput = effectiveBoardingUrl.trim();
     const patch = buildPatch();
 
-    if (boardingEnabled) {
-      if (!isValidBoardingInput(boardingUrl, domain.domain, domain.method)) {
+    if (effectiveBoardingEnabled) {
+      if (!isValidBoardingInput(effectiveBoardingUrl, domain.domain, domain.method)) {
         setBoardingUrlError(t(trimmedBoardingInput ? 'invalid_boarding_url' : 'boarding_url_required'));
         boardingUrlRef.current?.focus();
         return;
       }
+      if (!effectivePrivacyPolicyUrl || !effectiveTermsOfServiceUrl) {
+        setPolicyError(t('policy_required'));
+        if (!effectivePrivacyPolicyUrl && !privacyPolicyReadOnly) {
+          privacyPolicyRef.current?.focus();
+        } else if (!effectiveTermsOfServiceUrl && !termsPolicyReadOnly) {
+          termsOfServiceRef.current?.focus();
+        }
+        return;
+      }
     }
 
+    setPolicyError(null);
     if (Object.keys(patch).length === 0) return;
     await onUpdateSettings(domain.domain, patch);
   };
@@ -225,6 +419,107 @@ function DomainSettingsPanel({
     autoCapitalize: 'none',
     autoCorrect: 'off',
     spellCheck: false,
+  };
+  const readOnlyHttpsPrefixProps = {
+    ...httpsPrefixProps,
+    classNames: {
+      section: styles.httpsPrefix,
+      input: `${styles.httpsInput} ${styles.readonlyInput}`,
+    },
+  };
+
+  const oauthFetchErrorMessage = (code?: string) => {
+    switch (code) {
+      case 'invalid_oauth_client_id':
+        return t('invalid_oauth_client_id');
+      case 'oauth_metadata_fetch_failed':
+        return t('oauth_metadata_fetch_failed');
+      case 'invalid_oauth_metadata':
+      case 'oauth_metadata_invalid':
+        return t('invalid_oauth_metadata');
+      case 'not_found':
+        return t('domain_not_found');
+      case 'rate_limited':
+        return t('rate_limited');
+      case 'unauthorized':
+        return t('unauthorized');
+      case 'forbidden':
+        return t('forbidden');
+      case 'invalid_request':
+        return t('invalid_request');
+      default:
+        return t('oauth_metadata_fetch_failed');
+    }
+  };
+
+  const updateOAuthClientId = (value: string) => {
+    const nextClientId = stripHttpsPrefix(value);
+    oauthFetchRequestRef.current += 1;
+    oauthFetchInFlightRef.current = null;
+    setOauthFetching(false);
+    setOauthFetchTargetClientId(null);
+    setOauthClientId(nextClientId);
+    markDirty('oauthClientId');
+    setOauthMetadata(null);
+    setOauthMetadataClientId(null);
+    setOauthFetchError(null);
+    setOauthFetchErrorClientId(null);
+    setPolicyError(null);
+  };
+
+  const handleOAuthClientChange = (value: string) => updateOAuthClientId(value);
+
+  const clearOAuthClientId = () => updateOAuthClientId('');
+
+  const fetchOAuthMetadata = async () => {
+    if (loading || !onFetchOAuthMetadata) return;
+    const clientId = toHttpsUrl(oauthClientInputValue);
+    if (!clientId) return;
+    if (oauthFetchInFlightRef.current === clientId) return;
+
+    oauthFetchInFlightRef.current = clientId;
+    const requestId = ++oauthFetchRequestRef.current;
+    setOauthFetching(true);
+    setOauthFetchTargetClientId(clientId);
+    setOauthFetchError(null);
+    setOauthFetchErrorClientId(null);
+    setPolicyError(null);
+
+    try {
+      const result = await onFetchOAuthMetadata(domain.domain, clientId);
+      if (requestId !== oauthFetchRequestRef.current) return;
+      if (currentOauthClientUrlRef.current !== clientId) return;
+
+      if (result.ok && result.metadata) {
+        setOauthMetadata({
+          oauthClientId: (result.metadata.oauthClientId ?? '').trim() || clientId,
+          appName: result.metadata.appName ?? '',
+          privacyPolicyUrl: result.metadata.privacyPolicyUrl ?? '',
+          termsOfServiceUrl: result.metadata.termsOfServiceUrl ?? '',
+        });
+        setOauthMetadataClientId(clientId);
+        setOauthFetchError(null);
+        setOauthFetchErrorClientId(null);
+      } else {
+        setOauthMetadata(null);
+        setOauthMetadataClientId(null);
+        setOauthFetchError(oauthFetchErrorMessage(result.error));
+        setOauthFetchErrorClientId(clientId);
+      }
+    } catch {
+      if (requestId !== oauthFetchRequestRef.current) return;
+      if (currentOauthClientUrlRef.current !== clientId) return;
+      setOauthMetadata(null);
+      setOauthMetadataClientId(null);
+      setOauthFetchError(t('oauth_metadata_fetch_failed'));
+      setOauthFetchErrorClientId(clientId);
+    } finally {
+      if (requestId === oauthFetchRequestRef.current) {
+        oauthFetchInFlightRef.current = null;
+        setOauthFetching(false);
+        setOauthFetchTargetClientId(null);
+      }
+    }
   };
 
   return (
@@ -252,28 +547,31 @@ function DomainSettingsPanel({
           <Switch
             role="switch"
             label={t('list_in_directory')}
-            checked={isPublic}
+            checked={effectiveIsPublic}
             disabled={loading}
             onChange={(event) => {
               const checked = event.currentTarget.checked;
+              markDirty('isPublic');
               setIsPublic(checked);
               if (!checked) setSourceValidationError(null);
             }}
           />
-          {isPublic && (
+          {effectiveIsPublic && (
             <AppInfoSourceSelector
               key={domain.domain}
               domain={domain.domain}
               method={domain.method === 'dns' ? 'dns' : domain.method === 'file' ? 'file' : 'oauth'}
-              externalEnabled={externalEnabled}
-              selectedSources={selectedSources}
+              externalEnabled={effectiveExternalEnabled}
+              selectedSources={effectiveSelectedSources}
               disabled={loading}
               validationError={sourceValidationError}
               onExternalEnabledChange={(enabled) => {
+                markDirty('externalEnabled');
                 setExternalEnabled(enabled);
                 setSourceValidationError(null);
               }}
               onSelectedSourcesChange={(sources) => {
+                markDirty('selectedSources');
                 setSelectedSources(sources);
                 if (sources.length > 0) setSourceValidationError(null);
               }}
@@ -283,22 +581,28 @@ function DomainSettingsPanel({
           {showManualDirectoryFields && (
             <TextInput
               label={t('app_name_label')}
-              description={`${appName.length} / ${MAX_APP_NAME_LENGTH}`}
+              description={`${effectiveAppName.length} / ${MAX_APP_NAME_LENGTH}`}
               placeholder={t('app_name_placeholder')}
-              value={appName}
+              value={effectiveAppName}
               disabled={loading}
-              onChange={(event) => setAppName(event.currentTarget.value.slice(0, MAX_APP_NAME_LENGTH))}
+              onChange={(event) => {
+                markDirty('appName');
+                setAppName(event.currentTarget.value.slice(0, MAX_APP_NAME_LENGTH));
+              }}
               maxLength={MAX_APP_NAME_LENGTH}
             />
           )}
           {showManualDirectoryFields && (
             <Textarea
               label={t('description_label')}
-              description={`${description.length} / ${MAX_DESCRIPTION_LENGTH}`}
+              description={`${effectiveDescription.length} / ${MAX_DESCRIPTION_LENGTH}`}
               placeholder={t('description_placeholder')}
-              value={description}
+              value={effectiveDescription}
               disabled={loading}
-              onChange={(event) => setDescription(event.currentTarget.value.slice(0, MAX_DESCRIPTION_LENGTH))}
+              onChange={(event) => {
+                markDirty('description');
+                setDescription(event.currentTarget.value.slice(0, MAX_DESCRIPTION_LENGTH));
+              }}
               maxLength={MAX_DESCRIPTION_LENGTH}
               autosize
               minRows={3}
@@ -313,9 +617,12 @@ function DomainSettingsPanel({
               searchable
               disabled={loading}
               maxValues={20}
-              value={normalizeCategorySlugs(categorySlugs)}
-              onChange={(value) => setCategorySlugs(normalizeCategorySlugs(value))}
-              data={normalizeCategorySlugs([...normalizeCategorySlugs(categories), ...allDomains.flatMap(getCategorySlugs), ...normalizeCategorySlugs(categorySlugs)]).sort((a, b) => a.localeCompare(b)).map((value) => ({
+              value={normalizeCategorySlugs(effectiveCategorySlugs)}
+              onChange={(value) => {
+                markDirty('categorySlugs');
+                setCategorySlugs(normalizeCategorySlugs(value));
+              }}
+              data={normalizeCategorySlugs([...normalizeCategorySlugs(categories), ...allDomains.flatMap(getCategorySlugs), ...normalizeCategorySlugs(effectiveCategorySlugs)]).sort((a, b) => a.localeCompare(b)).map((value) => ({
                 value,
                 label: categoryPathLabel(value),
               }))}
@@ -323,63 +630,259 @@ function DomainSettingsPanel({
           )}
         </SettingsSection>
 
-        {showOAuthSection && (
-          <SettingsSection title={t('oauth_metadata_section')}>
-            <Group align="flex-end" gap="xs" wrap="nowrap">
-              <TextInput
-                {...httpsPrefixProps}
-                style={{ flex: 1 }}
-                label={t('oauth_client_id_label')}
-                description={t('oauth_client_id_description')}
-                placeholder="example.com/client-metadata.json"
-                value={oauthClientId}
-                disabled={loading}
-                onChange={(event) => setOauthClientId(stripHttpsPrefix(event.currentTarget.value))}
-              />
-              {oauthClientId && (
-                <Button variant="subtle" color="gray" size="sm" disabled={loading} onClick={() => setOauthClientId('')}>
+        <SettingsSection title={t('oauth_metadata_section')}>
+          {atStoreOAuthLoading ? (
+            <div className={styles.oauthLoading} role="status" aria-live="polite" aria-busy="true">
+              <div className={styles.oauthManagedBanner}>
+                <Skeleton height={18} width={18} circle />
+                <Stack gap={4} style={{ flex: 1 }}>
+                  <Text size="sm" fw={600}>{t('oauth_metadata_loading')}</Text>
+                  <Skeleton height={11} width="48%" radius="sm" />
+                </Stack>
+              </div>
+              <div className={styles.oauthSkeletonFields} aria-hidden="true">
+                {[0, 1, 2].map((index) => (
+                  <div key={index} className={styles.oauthSkeletonField}>
+                    <Skeleton height={10} width={index === 0 ? 132 : 112} radius="sm" />
+                    <Skeleton height={36} radius="sm" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : useAtStoreOAuthView ? (
+            <>
+              <div className={styles.oauthManagedBanner}>
+                <IconShieldCheck size={18} aria-hidden />
+                <Stack gap={2}>
+                  <Text size="sm" fw={600}>{t('oauth_managed_by_atstore')}</Text>
+                  <Text size="xs" c="dimmed">{t('oauth_synced_preview')}</Text>
+                </Stack>
+              </div>
+              <Stack gap="sm">
+                <TextInput
+                  {...readOnlyHttpsPrefixProps}
+                  label={t('oauth_client_id_label')}
+                  value={atStoreClientId}
+                  placeholder="—"
+                  readOnly
+                  disabled={loading}
+                />
+                {atStorePrivacySynced ? (
+                  <TextInput
+                    label={t('privacy_policy_url')}
+                    description={t('oauth_synced_from_atstore')}
+                    value={atStoreSyncedPrivacyPolicyUrl}
+                    placeholder="—"
+                    readOnly
+                    disabled={loading}
+                    classNames={{ input: styles.readonlyInput }}
+                  />
+                ) : (
+                  <TextInput
+                    ref={privacyPolicyRef}
+                    label={t('privacy_policy_url')}
+                    description={t('oauth_atstore_policy_missing')}
+                    placeholder="https://example.com/legal/privacy"
+                    value={privacyPolicyInputValue}
+                    disabled={loading}
+                    onChange={(event) => {
+                      markDirty('privacyPolicyUrl');
+                      setPrivacyPolicyUrl(event.currentTarget.value);
+                      setPolicyError(null);
+                    }}
+                    type="url"
+                    aria-invalid={Boolean(policyError) && !effectivePrivacyPolicyUrl}
+                    aria-describedby={policyError ? 'policy-required-error' : undefined}
+                  />
+                )}
+                {atStoreTermsSynced ? (
+                  <TextInput
+                    label={t('terms_of_service_url')}
+                    description={t('oauth_synced_from_atstore')}
+                    value={atStoreSyncedTermsOfServiceUrl}
+                    placeholder="—"
+                    readOnly
+                    disabled={loading}
+                    classNames={{ input: styles.readonlyInput }}
+                  />
+                ) : (
+                  <TextInput
+                    ref={termsOfServiceRef}
+                    label={t('terms_of_service_url')}
+                    description={t('oauth_atstore_policy_missing')}
+                    placeholder="https://example.com/legal/terms"
+                    value={termsOfServiceInputValue}
+                    disabled={loading}
+                    onChange={(event) => {
+                      markDirty('termsOfServiceUrl');
+                      setTermsOfServiceUrl(event.currentTarget.value);
+                      setPolicyError(null);
+                    }}
+                    type="url"
+                    aria-invalid={Boolean(policyError) && !effectiveTermsOfServiceUrl}
+                    aria-describedby={policyError ? 'policy-required-error' : undefined}
+                  />
+                )}
+              </Stack>
+              {atStoreOAuthSyncedAt && (
+                <Text size="xs" c="dimmed">
+                  {t('oauth_synced_at')}: {formatSyncedAt(atStoreOAuthSyncedAt, locale)}
+                </Text>
+              )}
+            </>
+          ) : (
+            <>
+              <Group align="flex-end" gap="xs" wrap="wrap" aria-busy={oauthFetchingActive || undefined}>
+                <TextInput
+                  {...httpsPrefixProps}
+                  style={{ flex: '1 1 220px', minWidth: 0 }}
+                  label={t('oauth_client_id_label')}
+                  description={t('oauth_client_id_description')}
+                  placeholder="example.com/client-metadata.json"
+                  value={oauthClientInputValue}
+                  disabled={loading}
+                  error={activeOauthFetchError ?? undefined}
+                  onChange={(event) => handleOAuthClientChange(event.currentTarget.value)}
+                />
+                <Button
+                  variant="default"
+                  leftSection={<IconRefresh size={15} aria-hidden />}
+                  loading={oauthFetchingActive}
+                  disabled={loading || oauthFetchingActive || !oauthClientInputValue.trim() || !onFetchOAuthMetadata}
+                  onClick={() => void fetchOAuthMetadata()}
+                  className={styles.oauthFetchButton}
+                >
+                  {t('oauth_fetch')}
+                </Button>
+              </Group>
+              {oauthClientInputValue && (
+                <Button
+                  variant="subtle"
+                  color="gray"
+                  size="compact-xs"
+                  disabled={loading || oauthFetchingActive}
+                  onClick={clearOAuthClientId}
+                  className={styles.oauthClearButton}
+                >
                   {t('clear')}
                 </Button>
               )}
-            </Group>
-            {!isOauthManaged && (
+              {activeOauthMetadata && (
+                <div className={styles.oauthPreview} aria-live="polite">
+                  <Group justify="space-between" gap="xs" wrap="wrap">
+                    <Text size="xs" fw={700}>{t('oauth_fetch_result')}</Text>
+                    <CustomBadge variant="light" color={metadataPoliciesReady ? 'teal' : 'orange'}>
+                      {t(metadataPoliciesReady ? 'oauth_policies_ready' : 'oauth_policies_missing')}
+                    </CustomBadge>
+                  </Group>
+                  <dl className={styles.oauthPreviewList}>
+                    <div>
+                      <dt>{t('app_name_label')}</dt>
+                      <dd>{activeOauthMetadata.appName || '—'}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('terms_of_service_url')}</dt>
+                      <dd className={styles.oauthPreviewUrl}>
+                        <bdi dir="ltr">{activeOauthMetadata.termsOfServiceUrl || '—'}</bdi>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{t('privacy_policy_url')}</dt>
+                      <dd className={styles.oauthPreviewUrl}>
+                        <bdi dir="ltr">{activeOauthMetadata.privacyPolicyUrl || '—'}</bdi>
+                      </dd>
+                    </div>
+                  </dl>
+                  <Text size="xs" c="dimmed">
+                    {metadataPoliciesReady ? t('policy_managed_by_oauth') : t('oauth_policy_fallback_hint')}
+                  </Text>
+                </div>
+              )}
+              {!activeOauthMetadata && isOauthManaged && (
+                <Text size="xs" c="dimmed">{t('oauth_policy_fallback_hint')}</Text>
+              )}
               <Stack gap="sm">
-                <TextInput
-                  label={t('privacy_policy_url')}
-                  description={t('policy_url_description')}
-                  placeholder="https://example.com/legal/privacy"
-                  value={privacyPolicyUrl}
-                  disabled={loading}
-                  onChange={(event) => setPrivacyPolicyUrl(event.currentTarget.value)}
-                  type="url"
-                />
-                <TextInput
-                  label={t('terms_of_service_url')}
-                  description={t('policy_url_description')}
-                  placeholder="https://example.com/legal/terms"
-                  value={termsOfServiceUrl}
-                  disabled={loading}
-                  onChange={(event) => setTermsOfServiceUrl(event.currentTarget.value)}
-                  type="url"
-                />
+                {metadataPrivacyReadOnly ? (
+                  <TextInput
+                    label={t('privacy_policy_url')}
+                    description={t('oauth_synced_from_metadata')}
+                    value={metadataPrivacyPolicyUrl}
+                    placeholder="—"
+                    readOnly
+                    disabled={loading}
+                    classNames={{ input: styles.readonlyInput }}
+                  />
+                ) : (
+                  <TextInput
+                    ref={privacyPolicyRef}
+                    label={t('privacy_policy_url')}
+                    description={t('policy_url_description')}
+                    placeholder="https://example.com/legal/privacy"
+                    value={privacyPolicyInputValue}
+                    disabled={loading}
+                    onChange={(event) => {
+                      markDirty('privacyPolicyUrl');
+                      setPrivacyPolicyUrl(event.currentTarget.value);
+                      setPolicyError(null);
+                    }}
+                    type="url"
+                    aria-invalid={Boolean(policyError) && !effectivePrivacyPolicyUrl}
+                    aria-describedby={policyError ? 'policy-required-error' : undefined}
+                  />
+                )}
+                {metadataTermsReadOnly ? (
+                  <TextInput
+                    label={t('terms_of_service_url')}
+                    description={t('oauth_synced_from_metadata')}
+                    value={metadataTermsOfServiceUrl}
+                    placeholder="—"
+                    readOnly
+                    disabled={loading}
+                    classNames={{ input: styles.readonlyInput }}
+                  />
+                ) : (
+                  <TextInput
+                    ref={termsOfServiceRef}
+                    label={t('terms_of_service_url')}
+                    description={t('policy_url_description')}
+                    placeholder="https://example.com/legal/terms"
+                    value={termsOfServiceInputValue}
+                    disabled={loading}
+                    onChange={(event) => {
+                      markDirty('termsOfServiceUrl');
+                      setTermsOfServiceUrl(event.currentTarget.value);
+                      setPolicyError(null);
+                    }}
+                    type="url"
+                    aria-invalid={Boolean(policyError) && !effectiveTermsOfServiceUrl}
+                    aria-describedby={policyError ? 'policy-required-error' : undefined}
+                  />
+                )}
               </Stack>
-            )}
-          </SettingsSection>
-        )}
+            </>
+          )}
+          {policyError && (
+            <Text id="policy-required-error" role="alert" size="xs" c="red" className={styles.policyError}>
+              {policyError}
+            </Text>
+          )}
+        </SettingsSection>
 
         <SettingsSection title={t('boarding_section')}>
           <Switch
             role="switch"
             label={t('boarding_enable_toggle')}
-            checked={boardingEnabled}
+            checked={effectiveBoardingEnabled}
             disabled={loading}
             onChange={(event) => {
+              markDirty('boardingEnabled');
               setBoardingEnabled(event.currentTarget.checked);
               setBoardingUrlError(null);
+              setPolicyError(null);
             }}
           />
 
-          {boardingEnabled && (
+          {effectiveBoardingEnabled && (
             <TextInput
               {...httpsPrefixProps}
               label={t('boarding_url_label')}
@@ -390,8 +893,12 @@ function DomainSettingsPanel({
               disabled={loading}
               required
               error={boardingUrlError}
-              value={boardingUrl}
-              onChange={(event) => { setBoardingUrl(stripHttpsPrefix(event.currentTarget.value)); setBoardingUrlError(null); }}
+              value={effectiveBoardingUrl}
+              onChange={(event) => {
+                markDirty('boardingUrl');
+                setBoardingUrl(stripHttpsPrefix(event.currentTarget.value));
+                setBoardingUrlError(null);
+              }}
             />
           )}
         </SettingsSection>
@@ -401,7 +908,11 @@ function DomainSettingsPanel({
         <Button variant="default" onClick={resetForm} disabled={!hasChanges || loading}>
           {t('cancel')}
         </Button>
-        <Button onClick={() => void saveSettings()} loading={loading} disabled={!hasChanges || checkingSource}>
+        <Button
+          onClick={() => void saveSettings()}
+          loading={loading}
+          disabled={!hasChanges || checkingSource || oauthFetchingActive || atStoreOAuthLoading}
+        >
           {t('save')}
         </Button>
       </div>
@@ -414,6 +925,7 @@ export function DomainList({
   categories = [],
   onWithdraw,
   onUpdateSettings,
+  onFetchOAuthMetadata,
   loading,
   listLoading,
   addNewView,
@@ -426,6 +938,7 @@ export function DomainList({
   const [internalSelectedDomain, setInternalSelectedDomain] = useState<string | null>(null);
   const [internalAdding, setInternalAdding] = useState(false);
   const [withdrawDomain, setWithdrawDomain] = useState<string | null>(null);
+  const [panelRevision, setPanelRevision] = useState(0);
   const [animateReveal] = useState(() => domains.length === 0);
 
   const adding = isAdding ?? internalAdding;
@@ -439,6 +952,12 @@ export function DomainList({
   const handleSelectDomain = (name: string) => {
     if (onSelectDomain) onSelectDomain(name);
     else setInternalSelectedDomain(name);
+  };
+
+  const handleUpdateSettings = async (domain: string, patch: DomainSettingsPatch) => {
+    const success = await onUpdateSettings(domain, patch);
+    if (success) setPanelRevision((revision) => revision + 1);
+    return success;
   };
 
   if (domains.length === 0 && listLoading) {
@@ -540,12 +1059,13 @@ export function DomainList({
           </Center>
         ) : (
           <DomainSettingsPanel
-            key={`${selectedDomain.domain}:${selectedDomain.verifiedAt}`}
+            key={`${selectedDomain.domain}:${panelRevision}`}
             domain={selectedDomain}
             allDomains={domains}
             categories={categories}
             loading={loading}
-            onUpdateSettings={onUpdateSettings}
+            onUpdateSettings={handleUpdateSettings}
+            onFetchOAuthMetadata={onFetchOAuthMetadata}
             onRequestWithdraw={setWithdrawDomain}
           />
         )}

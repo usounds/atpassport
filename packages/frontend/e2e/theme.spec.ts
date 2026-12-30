@@ -5,8 +5,11 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.addInitScript(value => localStorage.setItem('mantine-color-scheme-value', value), scheme);
     await page.goto('/ja/handles');
     const navy = 'rgb(25, 57, 99)';
-    await page.getByRole('checkbox').check();
     const register = page.getByRole('button', { name: 'ハンドルを登録して始める' });
+    await expect(register).toBeDisabled();
+    await page.getByRole('checkbox').check();
+    await expect(register).toBeDisabled();
+    await page.getByPlaceholder('example.bsky.social').fill('example.bsky.social');
     await expect(register).toBeEnabled();
     await expect(register).toHaveCSS('background-color', navy);
     await expect(register).toHaveCSS('color', 'rgb(255, 255, 255)');

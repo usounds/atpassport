@@ -1,6 +1,6 @@
 'use client';
 
-import { Alert, Button, Checkbox, Group, Modal, Stack, Box, Text } from '@mantine/core';
+import { Alert, Button, Checkbox, Stack, Box, Text } from '@mantine/core';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { initializeSession, registerHandle } from '@/lib/actions';
@@ -8,6 +8,7 @@ import { Link, useRouter } from '@/i18n/routing';
 import { notifications } from '@mantine/notifications';
 import { isAllowedCallbackUrl } from '@/lib/callback-url';
 import { CancelReturnLink } from '@/components/CancelReturnLink';
+import { FirstUseNotice } from '@/components/FirstUseNotice';
 
 export function AddHandleClient({
   handle,
@@ -49,7 +50,6 @@ export function AddHandleClient({
   const [registered, setRegistered] = useState(isAlreadyRegistered);
   const [confirmationRequired, setConfirmationRequired] = useState(requiresConfirmation);
   const [confirmationOrigin, setConfirmationOrigin] = useState(appOrigin);
-  const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [verificationLost, setVerificationLost] = useState(false);
 
   const effectiveVerified = isVerified && !verificationLost;
@@ -62,6 +62,7 @@ export function AddHandleClient({
       return '';
     }
   })();
+  const firstUseOrigin = effectiveAppOrigin || callbackHost;
 
   const performRegistration = async (confirm = false) => {
     setLoading(true);
@@ -136,14 +137,12 @@ export function AddHandleClient({
         if (typeof errorOrigin === 'string' && errorOrigin) {
           setConfirmationOrigin(errorOrigin);
         }
-        setConfirmDialogOpen(false);
         setLoading(false);
         return;
       }
       if (code === 'verification_required') {
         setVerificationLost(true);
         setConfirmationRequired(false);
-        setConfirmDialogOpen(false);
         setLoading(false);
         return;
       }
@@ -158,16 +157,7 @@ export function AddHandleClient({
 
   const handleRegister = () => {
     if (needsConsent && !agreed) return;
-    if (callback && confirmationRequired) {
-      setConfirmDialogOpen(true);
-      return;
-    }
-    void performRegistration(false);
-  };
-
-  const confirmAndContinue = () => {
-    setConfirmDialogOpen(false);
-    void performRegistration(true);
+    void performRegistration(Boolean(callback && confirmationRequired));
   };
 
   if (isAlreadyRegistered && !callback) {
@@ -187,10 +177,12 @@ export function AddHandleClient({
     <>
       <Stack gap="md">
         {callback && confirmationRequired && (
-          <Alert color="blue" title={tAuth('first_use_title')} data-testid="first-use-notice">
-            <Text size="xs" lh={1.65}>{tAuth('first_use_notice')}</Text>
-            <Text size="xs" fw={700} lh={1.65} dir="ltr">{effectiveAppOrigin || callbackHost}</Text>
-          </Alert>
+          <FirstUseNotice
+            title={tAuth('first_use_title')}
+            notice={tAuth('first_use_notice')}
+            origin={firstUseOrigin}
+            embedded
+          />
         )}
 
         {callback && (isLoopback || !effectiveVerified) && (
@@ -243,33 +235,6 @@ export function AddHandleClient({
           <CancelReturnLink href={cancelUrl} label={tAuth('cancel_and_return')} disabled={loading} />
         )}
       </Stack>
-
-      <Modal
-        opened={confirmDialogOpen}
-        onClose={() => setConfirmDialogOpen(false)}
-        title={tAuth('first_use_title')}
-        centered
-        closeOnClickOutside={false}
-      >
-        <Stack gap="md">
-          <Text size="sm" lh={1.65}>{tAuth('first_use_message')}</Text>
-          <Box>
-            <Text size="xs" c="dimmed">{tAuth('first_use_origin')}</Text>
-            <Text fw={700} dir="ltr" style={{ overflowWrap: 'anywhere' }}>{effectiveAppOrigin || callbackHost}</Text>
-          </Box>
-          <Text size="sm" lh={1.65}>
-            {tAuth('first_use_account', { handle: `@${handle}` })}
-          </Text>
-          <Group justify="flex-end" gap="xs">
-            <Button variant="default" onClick={() => setConfirmDialogOpen(false)}>
-              {tAuth('cancel')}
-            </Button>
-            <Button onClick={confirmAndContinue} loading={loading}>
-              {tAuth('confirm_and_continue')}
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
     </>
   );
 }

@@ -29,6 +29,8 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
   const [expanded, setExpanded] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const initPromiseRef = useRef<Promise<void> | null>(null);
+  const sessionInitializedRef = useRef(false);
+  const submittingRef = useRef(false);
   const latestQuery = useRef('');
   const isFocusedRef = useRef(true);
   const t = useTranslations('Home');
@@ -107,10 +109,35 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
     setError(null);
   };
 
+  const ensureSessionInitialized = async () => {
+    if (sessionInitializedRef.current) return;
+    if (!initPromiseRef.current) {
+      initPromiseRef.current = Promise.resolve()
+        .then(() => initializeSession())
+        .then((initialized) => {
+          if (initialized) {
+            sessionInitializedRef.current = true;
+          }
+        })
+        .catch((error) => {
+          console.error('Failed to initialize session:', error);
+        })
+        .finally(() => {
+          initPromiseRef.current = null;
+        });
+    }
+    await initPromiseRef.current;
+  };
+
   const handleRegister = async () => {
-    if (isLimitReached) return;
+    if (isLimitReached || loading || submittingRef.current) return;
     const currentHandle = normalize(handle);
-    if (!currentHandle) return;
+    if (!currentHandle) {
+      if (needsConsent) {
+        setError(t('handle_required'));
+      }
+      return;
+    }
 
     setHandle(currentHandle);
     latestQuery.current = currentHandle;
@@ -118,15 +145,19 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
     setActiveIndex(-1);
 
     if (needsConsent && !agreed) return;
+    submittingRef.current = true;
     setLoading(true);
     setError(null);
 
     try {
-      if (initPromiseRef.current) {
-        await initPromiseRef.current;
+      if (needsConsent) {
+        await ensureSessionInitialized();
       }
       const res = await registerHandle(currentHandle);
       if (res && !res.success) {
+        if (res.error === "No session found") {
+          sessionInitializedRef.current = false;
+        }
         if (res.error === "Handle not found or missing PDS") {
           setError(t('handle_not_found'));
         } else if (res.error === "already_registered") {
@@ -161,6 +192,7 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
       console.error('Registration failed:', e);
       setError(e instanceof Error ? e.message : 'Failed to register');
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -333,19 +365,7 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
         <Checkbox
           checked={agreed}
           onChange={(e) => {
-            const isChecked = e.currentTarget.checked;
-            setAgreed(isChecked);
-            if (isChecked) {
-              // Run session initialization quietly without flashing a spinner on the submit button,
-              // while letting handleRegister await it if the user submits immediately.
-              initPromiseRef.current = Promise.resolve(initializeSession())
-                .catch((error) => {
-                  console.error('Failed to initialize session:', error);
-                })
-                .finally(() => {
-                  initPromiseRef.current = null;
-                });
-            }
+            setAgreed(e.currentTarget.checked);
           }}
           required
           aria-required="true"
@@ -371,7 +391,7 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
           fullWidth
           size="md"
           radius="xl"
-          disabled={!agreed}
+          disabled={!agreed || !normalize(handle)}
         >
           {t('get_started')}
         </Button>

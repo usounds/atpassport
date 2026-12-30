@@ -89,13 +89,19 @@ import { AtPassportButton } from '@atpassport/client/ui';
 
 In addition to the login flow above, users can initiate login from the atpassport Apps directory.
 
-Enable direct sign-in in the developer portal and register your callback or login initiation URL. atpassport appends `iss` and `login_hint` when initiating login.
+Enable direct sign-in in the developer portal and register your callback or login initiation URL. When initiating login, atpassport appends `iss`, `login_hint`, and `boarding_token` to the callback URL.
 
 ```text
-https://myapp.com/callback?iss=https%3A%2F%2Fatpassport.net&login_hint=alice.bsky.social
+https://myapp.com/callback?iss=https%3A%2F%2Fatpassport.net&login_hint=alice.bsky.social&boarding_token=<token>
 ```
 
-The SDK checks the issuer and starts the usual login flow. Account selection can be skipped when the hinted handle belongs to the current session and the callback origin matches the registered login URL.
+`boarding_token` is a 43-character base64url token (`[A-Za-z0-9_-]{43}`). It is short-lived (5 minutes), single-use, and bound to the atpassport session UUID, the registered callback URL and domain, the target DID, handle, PDS URL, and app origin. Using it requires the atpassport session cookie, and the token is consumed atomically so it cannot be reused. Because it appears in the URL query, do not log it or let it leak through Referer headers, and treat it as untrusted input.
+
+The SDK checks the issuer and validates `login_hint` and `boarding_token` (each optional and at most one; `boarding_token` must match the format above). `startIfRequested()` and `createStartRedirectIfRequested()` automatically forward both `login_hint` and `boarding_token` to the atpassport authentication page (and strip them from the callback URL sent to atpassport). Custom implementations must forward both as well; if `boarding_token` is dropped, automatic completion is unavailable and the user continues via normal handle selection.
+
+When the hinted handle belongs to the current session, the callback URL matches the registered login URL, the app origin is already confirmed for the session, and the `boarding_token` is valid, atpassport completes direct login automatically without account selection. On first use of an app origin, the atpassport authentication page shows an inline first-use notice panel with the app's terms of service and privacy policy links (when registered). The user continues directly by selecting an account or registering a handle; there is no separate confirmation modal. The confirmation is recorded server-side per app origin for the session, and later launches from the same origin skip the notice.
+
+`iss`, `login_hint`, and `boarding_token` are reserved callback parameters: using them in `requiredParams` / `customParams` throws `reserved_param`, and `parseCallback()` rejects callbacks containing any of them with `invalid_callback`.
 
 ### SPA
 
@@ -138,6 +144,7 @@ If you use `requiredParams`, pass the required values when initiating login.
 ## Security and error handling
 
 - The returned handle assists login. Complete AT Protocol OAuth before issuing an application session. Do not use the returned DID or PDS URL for authentication or server-side requests.
+- Treat `iss`, `login_hint`, and `boarding_token` as untrusted input. Never log `boarding_token` or pass it to third-party resources where it could leak via `Referer`; it is short-lived and single-use and is not an authentication result by itself.
 - `createLoginRedirect()` and `createStartRedirectIfRequested()` automatically set `Cache-Control: no-store`, `X-Frame-Options: DENY`, and `Content-Security-Policy: frame-ancestors 'none'`. Server helpers also reject embedded `Sec-Fetch-Dest` requests (`iframe`, `frame`, `fencedframe`, `embed`, `object`) with `AtPassportError` code `embedded_context`.
 - You should still set `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` on your rendered HTML login initiation and callback pages (integrating with your existing CSP).
 - When `callbackUrl` uses plain HTTP on a loopback host (`http://localhost`, `http://127.0.0.1`, `http://[::1]`), the SDK automatically defaults cookie options to `{ name: 'atpstate', secure: false }` so local development works without extra configuration. HTTPS URLs (including `https://localhost`) keep `__Host-atpstate` with `Secure`.
@@ -172,8 +179,8 @@ Integrate @atpassport/client for login initiated from both this existing atproto
 - Before validating the callback, call startIfRequested() in the browser or createStartRedirectIfRequested(req) on the server. Return immediately when initiation starts a redirect.
 - Supply validated requiredParams during initiation if needed.
 - Reject initiation inside an iframe. Apply frame-ancestors 'none' and X-Frame-Options: DENY to initiation and callback pages.
-- Treat iss, login_hint and callback handles as untrusted information. Complete the existing AT Protocol OAuth flow before issuing an application session.
-- Test ordinary login, direct sign-in, cancellation, invalid iss, missing or mismatched state, and iframe initiation.
+- Treat iss, login_hint, boarding_token and callback handles as untrusted information. Complete the existing AT Protocol OAuth flow before issuing an application session.
+- Test ordinary login, direct sign-in, cancellation, invalid iss or boarding_token, missing or mismatched state, and iframe initiation.
 - Report the actual HTTPS login URL to register in the developer portal and the test results.
 ```
 

@@ -3,10 +3,21 @@ import { UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { db, VERIFIED_DOMAINS_TABLE_NAME } from './db';
 import { lookupAppInfoBySources, type AtStoreLookupData } from './atstore';
 import { fetchAndValidateOAuthClientMetadata } from './oauth-client-metadata-fetch';
-import type { VerifiedDomain } from './security';
+import { resolveDomainDisplay } from './domain-display';
+import { computeNextVerifiedAt, getVerifiedDomainFromDb, type VerifiedDomain } from './security';
 
 const TTL = 24 * 60 * 60 * 1000;
+const METADATA_RETRY_DELAY = 5 * 60 * 1000;
+const REMOVE_ON_NULL_FIELDS: ReadonlySet<string> = new Set([
+  'boardingUrl',
+  'oauthMetadataRetryAt',
+  'atstoreOAuthRetryAt',
+]);
 const pending = new Map<string, Promise<VerifiedDomain>>();
+
+function isRetryPending(retryAt: number | null | undefined, now: number): boolean {
+  return retryAt != null && now < retryAt;
+}
 
 function isExternalStale(domain: VerifiedDomain): boolean {
   const sources = getExternalAppInfoSources(domain);
@@ -26,15 +37,19 @@ function isExternalStale(domain: VerifiedDomain): boolean {
 
 function isManualOAuthStale(domain: VerifiedDomain): boolean {
   if (!domain.oauthClientId) return false;
+  const now = Date.now();
+  if (isRetryPending(domain.oauthMetadataRetryAt, now)) return false;
   const syncedAt = domain.metadataSyncedAt ? Date.parse(domain.metadataSyncedAt) : Number.NaN;
-  return !Number.isFinite(syncedAt) || Date.now() - syncedAt >= TTL;
+  return !Number.isFinite(syncedAt) || now - syncedAt >= TTL;
 }
 
 function isAtStoreOAuthStale(domain: VerifiedDomain): boolean {
   const sources = getExternalAppInfoSources(domain);
   if (!sources.includes('atstore') || !domain.atstoreOAuthClientId) return false;
+  const now = Date.now();
+  if (isRetryPending(domain.atstoreOAuthRetryAt, now)) return false;
   const syncedAt = domain.atstoreOAuthSyncedAt ? Date.parse(domain.atstoreOAuthSyncedAt) : Number.NaN;
-  return !Number.isFinite(syncedAt) || Date.now() - syncedAt >= TTL;
+  return !Number.isFinite(syncedAt) || now - syncedAt >= TTL;
 }
 
 export function isProfileStale(domain: VerifiedDomain) {
@@ -106,6 +121,7 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
       ? (data?.oauthClientId ?? null)
       : (domain.atstoreOAuthClientId ?? null);
     if (targetAtStoreClientId && (targetAtStoreClientId !== domain.atstoreOAuthClientId || atstoreOAuthStale)) {
+      const atstoreClientChanged = targetAtStoreClientId !== (domain.atstoreOAuthClientId ?? null);
       const result = await fetchAndValidateOAuthClientMetadata(targetAtStoreClientId, domain.domain, method);
       if (result.ok) {
         patch.atstoreOAuthClientId = result.metadata.oauthClientId;
@@ -117,49 +133,117 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
           };
         }
         patch.externalAppInfoUrl = result.metadata.appUrl ?? data?.externalUrl ?? domain.externalAppInfoUrl ?? null;
-        patch.atstorePrivacyPolicyUrl = result.metadata.privacyPolicyUrl;
-        patch.atstoreTermsOfServiceUrl = result.metadata.termsOfServiceUrl;
-        patch.atstoreOAuthSyncedAt = result.metadata.metadataSyncedAt;
-      } else {
-        // A changed client ID must not inherit the previous client's sync status.
-        if (targetAtStoreClientId !== domain.atstoreOAuthClientId) {
-          patch.atstoreOAuthSyncedAt = null;
+        // Preserve stored policies on same-client re-sync when metadata omits them;
+        // a changed client must not inherit the previous client's values.
+        if (result.metadata.privacyPolicyUrl !== null) {
+          patch.atstorePrivacyPolicyUrl = result.metadata.privacyPolicyUrl;
+        } else if (atstoreClientChanged) {
+          patch.atstorePrivacyPolicyUrl = null;
         }
+        if (result.metadata.termsOfServiceUrl !== null) {
+          patch.atstoreTermsOfServiceUrl = result.metadata.termsOfServiceUrl;
+        } else if (atstoreClientChanged) {
+          patch.atstoreTermsOfServiceUrl = null;
+        }
+        patch.atstoreOAuthSyncedAt = result.metadata.metadataSyncedAt;
+        patch.atstoreOAuthRetryAt = null;
+      } else {
+        // A changed client ID must not inherit the previous client's sync status or policies.
+        if (atstoreClientChanged) {
+          patch.atstoreOAuthSyncedAt = null;
+          patch.atstorePrivacyPolicyUrl = null;
+          patch.atstoreTermsOfServiceUrl = null;
+        }
+        patch.atstoreOAuthRetryAt = now + METADATA_RETRY_DELAY;
         // Retry failed metadata sooner without removing the last valid links.
-        patch.externalAppInfoCheckedAt = now - TTL + 5 * 60 * 1000;
+        patch.externalAppInfoCheckedAt = now - TTL + METADATA_RETRY_DELAY;
       }
     } else if (externalStale && !targetAtStoreClientId) {
       patch.atstoreOAuthClientId = null;
       patch.atstorePrivacyPolicyUrl = null;
       patch.atstoreTermsOfServiceUrl = null;
       patch.atstoreOAuthSyncedAt = null;
+      patch.atstoreOAuthRetryAt = null;
     }
   }
 
   if (manualOAuthStale) {
     const result = await fetchAndValidateOAuthClientMetadata(domain.oauthClientId!, domain.domain, method);
     if (result.ok) {
-      Object.assign(patch, result.metadata);
+      patch.oauthClientId = result.metadata.oauthClientId;
+      patch.appName = result.metadata.appName;
+      patch.appUrl = result.metadata.appUrl;
+      patch.metadataSyncedAt = result.metadata.metadataSyncedAt;
+      patch.oauthMetadataRetryAt = null;
+      // Same-client re-sync: metadata wins when present, stored manual fallback otherwise.
+      if (result.metadata.privacyPolicyUrl !== null) {
+        patch.privacyPolicyUrl = result.metadata.privacyPolicyUrl;
+      }
+      if (result.metadata.termsOfServiceUrl !== null) {
+        patch.termsOfServiceUrl = result.metadata.termsOfServiceUrl;
+      }
     } else {
-      patch.externalAppInfoCheckedAt = now - TTL + 5 * 60 * 1000;
+      patch.oauthMetadataRetryAt = now + METADATA_RETRY_DELAY;
+      patch.externalAppInfoCheckedAt = now - TTL + METADATA_RETRY_DELAY;
+    }
+  }
+
+  // Direct login requires both effective policies after sync. If a sync leaves the
+  // final state without them, disable boarding in the same update (REMOVE attribute).
+  const merged: VerifiedDomain = { ...domain, ...patch };
+  if (merged.boardingUrl) {
+    const display = resolveDomainDisplay(merged);
+    if (!display.privacyPolicyUrl || !display.termsOfServiceUrl) {
+      patch.boardingUrl = null;
     }
   }
 
   const names: Record<string, string> = { '#owner': 'verifiedByDid', '#version': 'verifiedAt' };
-  const values: Record<string, unknown> = { ':expectedDid': domain.verifiedByDid, ':expectedVerifiedAt': domain.verifiedAt };
-  const assignments = Object.entries(patch).map(([field, value]) => {
-    names['#' + field] = field;
-    values[':' + field] = value;
-    return '#' + field + ' = :' + field;
-  });
-  const response = await db.send(new UpdateCommand({
-    TableName: VERIFIED_DOMAINS_TABLE_NAME,
-    Key: { domain: domain.domain },
-    UpdateExpression: 'SET ' + assignments.join(', '),
-    ConditionExpression: '#owner = :expectedDid AND #version = :expectedVerifiedAt AND (attribute_not_exists(#externalAppInfoCheckedAt) OR #externalAppInfoCheckedAt < :externalAppInfoCheckedAt)',
-    ExpressionAttributeNames: names,
-    ExpressionAttributeValues: values,
-    ReturnValues: 'ALL_NEW',
-  })) as { Attributes?: VerifiedDomain };
-  return response.Attributes ?? domain;
+  const values: Record<string, unknown> = {
+    ':expectedDid': domain.verifiedByDid,
+    ':expectedVerifiedAt': domain.verifiedAt,
+    ':nextVerifiedAt': computeNextVerifiedAt(domain.verifiedAt),
+  };
+  const setClauses: string[] = ['#version = :nextVerifiedAt'];
+  const removeClauses: string[] = [];
+  for (const [field, value] of Object.entries(patch)) {
+    if (value === undefined) continue;
+    const nameKey = `#${field}`;
+    names[nameKey] = field;
+    if (value === null && REMOVE_ON_NULL_FIELDS.has(field)) {
+      removeClauses.push(nameKey);
+      continue;
+    }
+    const valueKey = `:${field}`;
+    values[valueKey] = value;
+    setClauses.push(`${nameKey} = ${valueKey}`);
+  }
+  const updateExpression = `SET ${setClauses.join(', ')}${removeClauses.length > 0 ? ` REMOVE ${removeClauses.join(', ')}` : ''}`;
+
+  try {
+    const response = await db.send(new UpdateCommand({
+      TableName: VERIFIED_DOMAINS_TABLE_NAME,
+      Key: { domain: domain.domain },
+      UpdateExpression: updateExpression,
+      ConditionExpression: '#owner = :expectedDid AND #version = :expectedVerifiedAt',
+      ExpressionAttributeNames: names,
+      ExpressionAttributeValues: values,
+      ReturnValues: 'ALL_NEW',
+    })) as { Attributes?: VerifiedDomain };
+    return response.Attributes ?? domain;
+  } catch (error: unknown) {
+    const name =
+      typeof error === 'object' && error !== null && 'name' in error
+        ? String((error as { name?: unknown }).name)
+        : '';
+    if (name === 'ConditionalCheckFailedException') {
+      const latest = await getVerifiedDomainFromDb(domain.domain, true);
+      // Never expose a record that now belongs to another DID to the original caller.
+      if (!latest || latest.verifiedByDid !== domain.verifiedByDid) {
+        return domain;
+      }
+      return latest;
+    }
+    throw error;
+  }
 }

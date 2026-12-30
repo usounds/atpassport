@@ -11,12 +11,14 @@ import {
   DomainUpdateConflictError,
   getVerifiedDomainFromDb,
   updateVerifiedDomainInDb,
+  type VerifiedDomain,
   type VerifiedDomainMetadata,
 } from '@/lib/security';
 import { NetAtpassportVerifyUpdate } from '@/lexicons/index';
 import { isRateLimited } from '@/lib/rate-limit';
 import { domainSchema } from '@/lib/schemas';
 import { isAtStoreCategorySlug } from '@/lib/atstore-category-types';
+import { resolveDomainDisplay } from '@/lib/domain-display';
 import { toVerifiedDomainView } from '@/lib/verified-domain-view';
 import {
   DOMAIN_CATEGORIES,
@@ -27,9 +29,24 @@ import {
   sanitizeMultilineText,
   sanitizePlainText,
   type DomainCategory,
+  type SyncedOAuthClientMetadata,
 } from '@/lib/oauth-client-metadata-fetch';
 
 export const dynamic = 'force-dynamic';
+
+function applyMetadataPatch(base: VerifiedDomain, patch: VerifiedDomainMetadata): VerifiedDomain {
+  const merged: VerifiedDomain = { ...base };
+  const record = merged as unknown as Record<string, unknown>;
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) continue;
+    if (value === null) {
+      delete record[key];
+    } else {
+      record[key] = value;
+    }
+  }
+  return merged;
+}
 
 export async function POST(request: Request) {
   try {
@@ -49,6 +66,15 @@ export async function POST(request: Request) {
 
     // 3. Parse input
     const body: NetAtpassportVerifyUpdate.Input = await request.json();
+    if (body.dryRun !== undefined && typeof body.dryRun !== 'boolean') {
+      return NextResponse.json({ success: false, error: 'invalid_request' }, { status: 400 });
+    }
+    if (
+      body.expectedOAuthClientId !== undefined &&
+      (typeof body.expectedOAuthClientId !== 'string' || body.expectedOAuthClientId.trim() === '')
+    ) {
+      return NextResponse.json({ success: false, error: 'invalid_request' }, { status: 400 });
+    }
     const domain = body.domain;
     const isPublic = body.isPublic;
     if (body.appInfoSources !== undefined && !isValidAppInfoSourcesInput(body.appInfoSources)) {
@@ -78,6 +104,44 @@ export async function POST(request: Request) {
     }
 
     const method = existing.method || 'oauth';
+    const requestedOAuthClientId =
+      typeof body.oauthClientId === 'string' && body.oauthClientId.trim() !== ''
+        ? body.oauthClientId.trim()
+        : null;
+
+    // Dry-run preview: fetch and validate OAuth metadata without writing to the DB
+    // or running any update/policy validation.
+    if (body.dryRun === true) {
+      if (!requestedOAuthClientId) {
+        const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'invalid_request' };
+        return NextResponse.json(output, { status: 400 });
+      }
+      const preview = await fetchAndValidateOAuthClientMetadata(requestedOAuthClientId, lowerDomain, method);
+      if (!preview.ok) {
+        const output: NetAtpassportVerifyUpdate.Output = { success: false, error: preview.error };
+        return NextResponse.json(output, { status: 400 });
+      }
+      const output: NetAtpassportVerifyUpdate.Output = {
+        success: true,
+        oauthMetadata: {
+          oauthClientId: preview.metadata.oauthClientId as NetAtpassportVerifyUpdate.OauthMetadata['oauthClientId'],
+          appName: preview.metadata.appName,
+          appUrl: preview.metadata.appUrl as NetAtpassportVerifyUpdate.OauthMetadata['appUrl'],
+          privacyPolicyUrl: preview.metadata.privacyPolicyUrl as NetAtpassportVerifyUpdate.OauthMetadata['privacyPolicyUrl'],
+          termsOfServiceUrl: preview.metadata.termsOfServiceUrl as NetAtpassportVerifyUpdate.OauthMetadata['termsOfServiceUrl'],
+        },
+      };
+      return NextResponse.json(output);
+    }
+
+    // Guard against syncing a different OAuth client than the one previewed.
+    if (body.expectedOAuthClientId !== undefined) {
+      const expectedOAuthClientId = body.expectedOAuthClientId.trim();
+      if (expectedOAuthClientId !== (existing.oauthClientId ?? '')) {
+        const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'conflict' };
+        return NextResponse.json(output, { status: 409 });
+      }
+    }
 
     // 5. Build partial metadata patch: omitted fields stay undefined and are untouched by UpdateItem.
     const metadata: VerifiedDomainMetadata = {};
@@ -96,20 +160,20 @@ export async function POST(request: Request) {
 
     const clearingOAuthClientId =
       body.oauthClientId === null || (typeof body.oauthClientId === 'string' && body.oauthClientId.trim() === '');
-    const requestedOAuthClientId =
-      typeof body.oauthClientId === 'string' && body.oauthClientId.trim() !== ''
-        ? body.oauthClientId.trim()
-        : null;
+    const existingOAuthClientId = existing.oauthClientId ?? null;
     const shouldSyncOAuth =
-      requestedOAuthClientId !== null || (body.syncMetadata === true && Boolean(existing.oauthClientId) && !clearingOAuthClientId);
+      requestedOAuthClientId !== null || (body.syncMetadata === true && Boolean(existingOAuthClientId) && !clearingOAuthClientId);
+    let oauthClientChanged = false;
+    let syncedPolicies: Pick<SyncedOAuthClientMetadata, 'privacyPolicyUrl' | 'termsOfServiceUrl'> | null = null;
 
     if (clearingOAuthClientId) {
       metadata.oauthClientId = null;
       metadata.appName = null;
       metadata.appUrl = null;
       metadata.metadataSyncedAt = null;
+      oauthClientChanged = Boolean(existingOAuthClientId);
     } else if (shouldSyncOAuth) {
-      const targetClientId = requestedOAuthClientId ?? existing.oauthClientId!;
+      const targetClientId = requestedOAuthClientId ?? existingOAuthClientId!;
       const syncResult = await fetchAndValidateOAuthClientMetadata(targetClientId, lowerDomain, method);
       if (!syncResult.ok) {
         const output: NetAtpassportVerifyUpdate.Output = { success: false, error: syncResult.error };
@@ -118,9 +182,12 @@ export async function POST(request: Request) {
       metadata.oauthClientId = syncResult.metadata.oauthClientId;
       metadata.appName = syncResult.metadata.appName;
       metadata.appUrl = syncResult.metadata.appUrl;
-      metadata.privacyPolicyUrl = syncResult.metadata.privacyPolicyUrl;
-      metadata.termsOfServiceUrl = syncResult.metadata.termsOfServiceUrl;
       metadata.metadataSyncedAt = syncResult.metadata.metadataSyncedAt;
+      syncedPolicies = {
+        privacyPolicyUrl: syncResult.metadata.privacyPolicyUrl,
+        termsOfServiceUrl: syncResult.metadata.termsOfServiceUrl,
+      };
+      oauthClientChanged = syncResult.metadata.oauthClientId !== existingOAuthClientId;
     }
 
     if (body.appName !== undefined && !shouldSyncOAuth) {
@@ -134,22 +201,42 @@ export async function POST(request: Request) {
       }
     }
 
-    // Policy URLs are read-only while synced with oauthClientId (unless cleared)
-    const oauthManaged = (Boolean(existing.oauthClientId) || Boolean(requestedOAuthClientId)) && !clearingOAuthClientId;
-    if (!oauthManaged) {
-      try {
-        const normalizedPrivacyPolicyUrl = normalizeVerifiedDomainUrl(body.privacyPolicyUrl, lowerDomain, method);
-        const normalizedTermsOfServiceUrl = normalizeVerifiedDomainUrl(body.termsOfServiceUrl, lowerDomain, method);
-        if (normalizedPrivacyPolicyUrl !== undefined) {
-          metadata.privacyPolicyUrl = normalizedPrivacyPolicyUrl;
+    // Policy URLs:
+    // - Explicit request values are treated as manual overrides (validated and saved),
+    //   even while a manual oauthClientId is configured.
+    // - Without an explicit request value: synced OAuth metadata value wins, otherwise
+    //   the stored value is preserved (same client) or cleared when replacing/clearing
+    //   an existing OAuth client.
+    // - No manual oauthClientId: manual values (existing + patch); AT Store-managed OAuth
+    //   policies are prioritized at final validation via resolveDomainDisplay.
+    const finalOAuthClientId = metadata.oauthClientId !== undefined ? metadata.oauthClientId : existingOAuthClientId;
+    const policyFields = ['privacyPolicyUrl', 'termsOfServiceUrl'] as const;
+    try {
+      for (const field of policyFields) {
+        if (body[field] !== undefined) {
+          metadata[field] = normalizeVerifiedDomainUrl(body[field], lowerDomain, method);
+          continue;
         }
-        if (normalizedTermsOfServiceUrl !== undefined) {
-          metadata.termsOfServiceUrl = normalizedTermsOfServiceUrl;
+        if (finalOAuthClientId) {
+          if (syncedPolicies) {
+            const syncedValue = syncedPolicies[field];
+            if (syncedValue) {
+              metadata[field] = syncedValue;
+            } else if (oauthClientChanged && existingOAuthClientId) {
+              // Replacing an OAuth client must not inherit the previous client's policy URLs.
+              metadata[field] = null;
+            }
+            // Same client re-sync or first OAuth setup keeps existing stored values as fallback.
+          }
+          // Without a fresh sync, preserve the stored value for this field.
+        } else if (oauthClientChanged) {
+          // Clearing an OAuth client must not leave the old client's synced policy URLs behind.
+          metadata[field] = null;
         }
-      } catch {
-        const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'invalid_policy_url' };
-        return NextResponse.json(output, { status: 400 });
       }
+    } catch {
+      const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'invalid_policy_url' };
+      return NextResponse.json(output, { status: 400 });
     }
 
     // 6. Optional Directory / Boarding fields
@@ -194,6 +281,17 @@ export async function POST(request: Request) {
         }
       } catch {
         const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'invalid_boarding_url' };
+        return NextResponse.json(output, { status: 400 });
+      }
+    }
+
+    // Direct login (boardingUrl) requires both a privacy policy and terms of service
+    // in the final state of the domain, including AT Store-managed OAuth policies.
+    const mergedDomain = applyMetadataPatch(existing, metadata);
+    if (mergedDomain.boardingUrl) {
+      const display = resolveDomainDisplay(mergedDomain);
+      if (!display.privacyPolicyUrl || !display.termsOfServiceUrl) {
+        const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'policy_required' };
         return NextResponse.json(output, { status: 400 });
       }
     }

@@ -50,6 +50,7 @@ vi.mock('@mantine/hooks', async (importOriginal) => {
 describe('RegisterForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(actions.initializeSession).mockResolvedValue(true);
     vi.mocked(publicAgent.get).mockResolvedValue({
       ok: true,
       status: 200,
@@ -225,7 +226,7 @@ describe('RegisterForm', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
-  it('calls registerHandle when add button is clicked and agreed', async () => {
+  it('calls initializeSession once before registerHandle when add button is clicked and agreed', async () => {
     vi.mocked(actions.registerHandle).mockResolvedValue({ success: true });
 
     render(<RegisterForm handleCount={0} />);
@@ -235,24 +236,23 @@ describe('RegisterForm', () => {
 
     const checkbox = await screen.findByRole('checkbox');
     fireEvent.click(checkbox);
-
-    // Wait for async session initialization call
-    await waitFor(() => {
-      expect(actions.initializeSession).toHaveBeenCalled();
-    });
+    expect(actions.initializeSession).not.toHaveBeenCalled();
 
     const registerBtn = screen.getByRole('button', { name: /get started/i });
     fireEvent.click(registerBtn);
 
     await waitFor(() => {
+      expect(actions.initializeSession).toHaveBeenCalledTimes(1);
       expect(actions.registerHandle).toHaveBeenCalledWith('test.bsky.social');
     });
+    expect(vi.mocked(actions.initializeSession).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(actions.registerHandle).mock.invocationCallOrder[0]);
   });
 
-  it('does not show loading spinner when checking terms and still awaits session init on submit', async () => {
-    let resolveInit!: () => void;
+  it('does not show loading spinner when checking terms and awaits session init on submit', async () => {
+    let resolveInit!: (value: boolean) => void;
     vi.mocked(actions.initializeSession).mockImplementation(
-      () => new Promise<void>((resolve) => {
+      () => new Promise<boolean>((resolve) => {
         resolveInit = resolve;
       })
     );
@@ -269,17 +269,187 @@ describe('RegisterForm', () => {
     const registerBtn = screen.getByRole('button', { name: /get started/i });
     expect(registerBtn).not.toHaveAttribute('data-loading');
     expect(registerBtn).toBeEnabled();
+    expect(actions.initializeSession).not.toHaveBeenCalled();
 
     fireEvent.click(registerBtn);
+    await waitFor(() => {
+      expect(actions.initializeSession).toHaveBeenCalledTimes(1);
+    });
     expect(actions.registerHandle).not.toHaveBeenCalled();
 
     await act(async () => {
-      resolveInit();
+      resolveInit(true);
     });
 
     await waitFor(() => {
       expect(actions.registerHandle).toHaveBeenCalledWith('test.bsky.social');
     });
+  });
+
+  it('retries session initialization when initializeSession resolves without creating a session', async () => {
+    vi.mocked(actions.initializeSession).mockResolvedValue(false);
+    vi.mocked(actions.registerHandle)
+      .mockResolvedValueOnce({ success: false, error: 'No session found' })
+      .mockResolvedValueOnce({ success: true });
+
+    render(<RegisterForm handleCount={0} />);
+
+    const input = await screen.findByRole('textbox', { name: /handle/i });
+    fireEvent.change(input, { target: { value: 'test.bsky.social' } });
+    fireEvent.click(await screen.findByRole('checkbox'));
+
+    const registerBtn = screen.getByRole('button', { name: /get started/i });
+    fireEvent.click(registerBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText('No session found')).toBeInTheDocument();
+    });
+    expect(registerBtn).toBeEnabled();
+    expect(actions.initializeSession).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(registerBtn);
+
+    await waitFor(() => {
+      expect(actions.registerHandle).toHaveBeenCalledTimes(2);
+    });
+    expect(actions.initializeSession).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores repeated submissions while session initialization is in flight', async () => {
+    let resolveInit!: (value: boolean) => void;
+    vi.mocked(actions.initializeSession).mockImplementation(
+      () => new Promise<boolean>((resolve) => {
+        resolveInit = resolve;
+      })
+    );
+    vi.mocked(actions.registerHandle).mockResolvedValue({ success: true });
+
+    render(<RegisterForm handleCount={0} />);
+
+    const input = await screen.findByRole('textbox', { name: /handle/i });
+    fireEvent.change(input, { target: { value: 'test.bsky.social' } });
+    fireEvent.click(await screen.findByRole('checkbox'));
+
+    const registerBtn = screen.getByRole('button', { name: /get started/i });
+    fireEvent.click(registerBtn);
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+
+    await waitFor(() => {
+      expect(actions.initializeSession).toHaveBeenCalledTimes(1);
+    });
+
+    await act(async () => {
+      resolveInit(true);
+    });
+
+    await waitFor(() => {
+      expect(actions.registerHandle).toHaveBeenCalledTimes(1);
+    });
+    expect(actions.initializeSession).toHaveBeenCalledTimes(1);
+    expect(actions.registerHandle).toHaveBeenCalledWith('test.bsky.social');
+  });
+
+  it('does not call initializeSession when only toggling the terms checkbox', async () => {
+    render(<RegisterForm handleCount={0} />);
+
+    const checkbox = await screen.findByRole('checkbox');
+    fireEvent.click(checkbox);
+    expect(checkbox).toBeChecked();
+    fireEvent.click(checkbox);
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(checkbox);
+
+    expect(actions.initializeSession).not.toHaveBeenCalled();
+  });
+
+  it('disables get started and does not register when handle is empty', async () => {
+    vi.mocked(actions.registerHandle).mockResolvedValue({ success: true });
+    render(<RegisterForm handleCount={0} />);
+
+    const checkbox = await screen.findByRole('checkbox');
+    fireEvent.click(checkbox);
+
+    const registerBtn = screen.getByRole('button', { name: /get started/i });
+    expect(registerBtn).toBeDisabled();
+    fireEvent.click(registerBtn);
+
+    expect(actions.registerHandle).not.toHaveBeenCalled();
+    expect(actions.initializeSession).not.toHaveBeenCalled();
+  });
+
+  it('disables get started when handle contains only whitespace', async () => {
+    render(<RegisterForm handleCount={0} />);
+
+    const input = await screen.findByRole('textbox', { name: /handle/i });
+    fireEvent.change(input, { target: { value: '   ' } });
+    fireEvent.click(await screen.findByRole('checkbox'));
+
+    expect(screen.getByRole('button', { name: /get started/i })).toBeDisabled();
+  });
+
+  it('shows an error when submitting with Enter while handle is empty', async () => {
+    vi.mocked(actions.registerHandle).mockResolvedValue({ success: true });
+    render(<RegisterForm handleCount={0} />);
+
+    const input = await screen.findByRole('textbox', { name: /handle/i });
+    fireEvent.click(await screen.findByRole('checkbox'));
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+
+    await waitFor(() => {
+      expect(screen.getByText(/please enter a handle/i)).toBeInTheDocument();
+    });
+    expect(actions.registerHandle).not.toHaveBeenCalled();
+    expect(actions.initializeSession).not.toHaveBeenCalled();
+  });
+
+  it('initializes the session only once across repeated submissions', async () => {
+    vi.mocked(actions.registerHandle)
+      .mockResolvedValueOnce({ success: false, error: 'fail' })
+      .mockResolvedValueOnce({ success: true });
+
+    render(<RegisterForm handleCount={0} />);
+
+    const input = await screen.findByRole('textbox', { name: /handle/i });
+    fireEvent.change(input, { target: { value: 'test.bsky.social' } });
+    fireEvent.click(await screen.findByRole('checkbox'));
+
+    const registerBtn = screen.getByRole('button', { name: /get started/i });
+    fireEvent.click(registerBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText('fail')).toBeInTheDocument();
+    });
+    expect(registerBtn).toBeEnabled();
+
+    fireEvent.click(registerBtn);
+
+    await waitFor(() => {
+      expect(actions.registerHandle).toHaveBeenCalledTimes(2);
+    });
+    expect(actions.initializeSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs session initialization failures and still attempts registration', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(actions.initializeSession).mockRejectedValueOnce(new Error('init failed'));
+    vi.mocked(actions.registerHandle).mockResolvedValue({ success: true });
+
+    try {
+      render(<RegisterForm handleCount={0} />);
+
+      const input = await screen.findByRole('textbox', { name: /handle/i });
+      fireEvent.change(input, { target: { value: 'test.bsky.social' } });
+      fireEvent.click(await screen.findByRole('checkbox'));
+
+      fireEvent.click(screen.getByRole('button', { name: /get started/i }));
+
+      await waitFor(() => {
+        expect(actions.registerHandle).toHaveBeenCalledWith('test.bsky.social');
+      });
+      expect(consoleError).toHaveBeenCalledWith('Failed to initialize session:', expect.any(Error));
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 
   it('does not call registerHandle if consent is required but not given', async () => {
@@ -380,6 +550,7 @@ describe('RegisterForm', () => {
     fireEvent.click(registerBtn);
     
     expect(actions.registerHandle).not.toHaveBeenCalled();
+    expect(screen.queryByText(/please enter a handle/i)).not.toBeInTheDocument();
   });
 
   it('updates agreed state when checkbox is clicked', async () => {

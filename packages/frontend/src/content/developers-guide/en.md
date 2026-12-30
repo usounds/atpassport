@@ -150,7 +150,7 @@ You can also implement the integration without the SDK using only Fetch API `Req
 
 - The callback URL must use `https:`. `http:` is allowed only for local development on `localhost`, `127.0.0.1`, `[::1]`, and `*.localhost`.
 - The following query parameter names are reserved by atpassport. Do not use them for custom parameters, and validate any custom query parameters already present on the callback URL, because they are returned as-is.
-  - `username` / `handle` / `did` / `pdsurl` / `atpstate` / `error` / `iss` / `login_hint`
+  - `username` / `handle` / `did` / `pdsurl` / `atpstate` / `error` / `iss` / `login_hint` / `boarding_token`
 
 #### Starting login
 
@@ -315,26 +315,29 @@ For bidirectional login support, see "2. Pattern 2: Bidirectional login".
 
 ## 2. Pattern 2: Bidirectional login
 
-In addition to Pattern 1, users can start login to your app from atpassport's Apps directory (`/directory`). Login initiation from atpassport to your app uses OIDC (OpenID Connect) compliant `iss` / `login_hint` parameters.
+In addition to Pattern 1, users can start login to your app from atpassport's Apps directory (`/directory`). Login initiation from atpassport to your app uses OIDC (OpenID Connect) compliant `iss` / `login_hint` parameters together with a short-lived one-time `boarding_token`.
 
-1. When a user chooses an app in `/directory`, atpassport redirects to the registered atpassport callback URL with `iss` and `login_hint`.
-2. The app treats the request as login initiation, stores a fresh `atpstate`, and redirects to the atpassport authentication page with `login_hint`.
-3. If the session has a matching account and the callback URL origin matches the registered URL origin, atpassport skips handle selection and redirects to the callback.
-4. Otherwise it falls back to the normal handle-selection screen, with automatic selection when Express Login is enabled.
+1. When a user chooses an app in `/directory`, atpassport redirects to the registered atpassport callback URL with `iss`, `login_hint`, and `boarding_token`.
+2. The app treats the request as login initiation, stores a fresh `atpstate`, and redirects to the atpassport authentication page with `login_hint` and `boarding_token`. Do not forward `iss` to atpassport.
+3. If the app origin is new for the session, the atpassport authentication page shows an inline first-use notice panel with the app's terms of service and privacy policy links (when registered). Selecting an account or registering a handle continues directly; there is no separate confirmation modal. The confirmation is recorded server-side per app origin for the session.
+4. When the session has a matching account, the callback URL matches the registered login URL, the app origin is confirmed for the session, and the `boarding_token` is valid, atpassport consumes the token and redirects to the callback automatically without handle selection.
+5. Otherwise (missing/invalid/expired/reused token, unconfirmed origin, or no matching session account) atpassport falls back to the normal handle-selection screen. Express Login auto-selection is disabled for direct-login returns.
 
 This is an addition to the Pattern 1 implementation: handle the initiation parameters at the top of your callback. Also enable direct login and register the callback URL in the developer portal (see [2-4](#2-4-developer-portal-settings)).
 
 ### 2-1. Common notes
 
-- The parameters passed when launching from `/directory` are the OIDC-compliant `?iss=<atpassport origin>&login_hint=<handle>`. `login_hint` is a hint to identify the user, not an authentication result.
-- When the callback URL carries `iss` or `login_hint`, do not treat it as a normal callback result; handle it as direct login first.
-- `iss` must appear exactly once and exactly match the configured atpassport origin (usually `https://atpassport.net`). `login_hint` is optional; reject empty values, whitespace-only values, and values longer than 253 characters.
+- The parameters passed when launching from `/directory` are the OIDC-compliant `iss` and `login_hint` plus `boarding_token`: `?iss=<atpassport origin>&login_hint=<handle>&boarding_token=<token>`. `login_hint` is a hint to identify the user, and `boarding_token` is a login-initiation token, not an authentication result.
+- When the callback URL carries `iss`, `login_hint`, or `boarding_token`, do not treat it as a normal callback result; handle it as direct login first.
+- `iss` must appear exactly once and exactly match the configured atpassport origin (usually `https://atpassport.net`). `login_hint` is optional (at most one, non-empty after trimming, and at most 253 characters). `boarding_token` is optional (at most one) and must match `^[A-Za-z0-9_-]{43}$`.
 - Mixing in `username`, `handle`, `did`, `pdsurl`, `atpstate`, or `error` is rejected. If invalid, reject the request as an error instead of falling back to a normal callback.
 - Reject if the callback URL's `origin` or `pathname` does not match the registered URL.
+- `boarding_token` is a short-lived (5 minutes), single-use token bound to the atpassport session UUID, the registered callback URL and domain, the target DID, handle, PDS URL, and app origin. Using it requires the atpassport session cookie, and it is consumed atomically so it cannot be reused. Because it appears in the URL query, do not log it or let it leak via `Referer`, and treat it as untrusted input.
+- On first use of an app origin in a session, the authentication page shows the inline first-use notice panel and records confirmation per app origin on the server; later launches from the same origin skip it.
 
 ### 2-2. With the SDK
 
-In the browser, call `startIfRequested()`; on the server, call `createStartRedirectIfRequested()` before normal callback handling. Adding one line to your Pattern 1 code enables bidirectional login.
+In the browser, call `startIfRequested()`; on the server, call `createStartRedirectIfRequested()` before normal callback handling. Adding one line to your Pattern 1 code enables bidirectional login. These helpers validate `iss`, `login_hint`, and `boarding_token`, and automatically forward both `login_hint` and `boarding_token` to the atpassport authentication page (and strip them from the callback URL passed to atpassport). Custom implementations must forward both as well; if `boarding_token` is dropped, automatic completion is unavailable and the user continues via normal handle selection.
 
 #### Browser (SPA)
 
@@ -380,23 +383,26 @@ export async function callback(req: Request): Promise<Response> {
 
 #### Direct sign-in API details
 
-- **`passport.startIfRequested(options?)`**: call at the top of your browser `/callback`. When the URL carries `iss` exactly matching the configured issuer, it saves a fresh `atpstate`, redirects to atpassport, and returns `true`. `login_hint` is optional. Invalid or duplicate `iss` / `login_hint` values, or mixing in `username` / `handle` / `did` / `pdsurl` / `atpstate` / `error`, throw `invalid_callback`; an origin or path mismatch throws `callback_mismatch`. When `fallbackUrl` is specified, it does not save `atpstate` and replaces the location with a same-origin URL carrying `iss` / `login_hint`.
-- **`passport.createStartRedirectIfRequested(req, customParams?)`**: call at the top of your server `/callback`. Returns a `302` `Response` for a GET request carrying a valid `iss`, or `null` when initiation parameters are absent. Non-GET requests throw `method_not_allowed`, embedded requests throw `embedded_context`, invalid `iss` or mixed parameters throw `invalid_callback`, and an origin or path mismatch throws `callback_mismatch`.
+- **`passport.startIfRequested(options?)`**: call at the top of your browser `/callback`. When the URL carries `iss` exactly matching the configured issuer, it saves a fresh `atpstate`, redirects to atpassport, and returns `true`. `login_hint` and `boarding_token` are optional and at most one each; `boarding_token` must match `[A-Za-z0-9_-]{43}`. Both are forwarded to the atpassport authentication page and stripped from the callback URL. Invalid or duplicate `iss` / `login_hint` / `boarding_token` values, or mixing in `username` / `handle` / `did` / `pdsurl` / `atpstate` / `error`, throw `invalid_callback`; an origin or path mismatch throws `callback_mismatch`. When `fallbackUrl` is specified, it does not save `atpstate` and replaces the location with a same-origin URL carrying `iss` / `login_hint` / `boarding_token`.
+- **`passport.createStartRedirectIfRequested(req, customParams?)`**: call at the top of your server `/callback`. Returns a `302` `Response` for a GET request carrying a valid `iss` (and optional `login_hint` / `boarding_token`), forwarding both to the atpassport authentication page, or `null` when initiation parameters are absent. Non-GET requests throw `method_not_allowed`, embedded requests throw `embedded_context`, invalid `iss` / `login_hint` / `boarding_token` or mixed parameters throw `invalid_callback`, and an origin or path mismatch throws `callback_mismatch`.
 
 ### 2-3. Without the SDK
 
-Add the following direct sign-in handling to the Pattern 1 callback handler ([1-2](#1-2-without-the-sdk)) after URL validation and before normal callback handling. When the conditions are met, issue a fresh `atpstate`, store it in a cookie, and redirect to the atpassport authentication page with `callback`, `atpstate`, `return_errors=1`, and the received `login_hint`. Do not forward `iss` to atpassport.
+Add the following direct sign-in handling to the Pattern 1 callback handler ([1-2](#1-2-without-the-sdk)) after URL validation and before normal callback handling. When the conditions are met, issue a fresh `atpstate`, store it in a cookie, and redirect to the atpassport authentication page with `callback`, `atpstate`, `return_errors=1`, and the received `login_hint` and `boarding_token`. Do not forward `iss` to atpassport. The `boarding_token` format and count validation below matches the SDK's `_classifyStartRequest`.
 
 ```typescript
 // Add inside callback() from 1-2, after URL validation and before normal callback handling
 if (incoming.searchParams.has('iss') || incoming.searchParams.has('login_hint')) {
   const issuers = incoming.searchParams.getAll('iss');
   const hints = incoming.searchParams.getAll('login_hint');
+  const boardingTokens = incoming.searchParams.getAll('boarding_token');
   const mixed = ['username', 'handle', 'did', 'pdsurl', 'atpstate', 'error']
     .some((key) => incoming.searchParams.has(key));
   if (
     issuers.length !== 1 || issuers[0] !== ATPASSPORT_ORIGIN ||
     hints.length > 1 || (hints.length === 1 && (!hints[0].trim() || hints[0].length > 253)) ||
+    boardingTokens.length > 1 ||
+    (boardingTokens.length === 1 && !/^[A-Za-z0-9_-]{43}$/.test(boardingTokens[0])) ||
     mixed
   ) {
     return new Response('Bad Request', { status: 400 });
@@ -408,6 +414,7 @@ if (incoming.searchParams.has('iss') || incoming.searchParams.has('login_hint'))
   authUrl.searchParams.set('atpstate', atpstate);
   authUrl.searchParams.set('return_errors', '1');
   if (hints.length === 1) authUrl.searchParams.set('login_hint', hints[0]);
+  if (boardingTokens.length === 1) authUrl.searchParams.set('boarding_token', boardingTokens[0]);
   return new Response(null, {
     status: 302,
     headers: {
@@ -421,6 +428,8 @@ if (incoming.searchParams.has('iss') || incoming.searchParams.has('login_hint'))
 
 - `iss` must appear exactly once and exactly match `ATPASSPORT_ORIGIN` (usually `https://atpassport.net`).
 - `login_hint` is optional and may appear zero or one time. Reject empty values, whitespace-only values, and values longer than 253 characters.
+- `boarding_token` is optional and may appear zero or one time; reject values that do not match `^[A-Za-z0-9_-]{43}$`. Forward it together with `login_hint` to the atpassport authentication page; if it is dropped, automatic completion is unavailable and the user continues via normal handle selection.
+- As in the SDK, login initiation is recognized only when `iss` or `login_hint` is present. `boarding_token` alone does not start direct login, and reserved parameters (including `boarding_token`) must be rejected during normal callback validation.
 - Mixing in `username`, `handle`, `did`, `pdsurl`, `atpstate`, or `error` is rejected.
 - The callback URL must match the origin and path of the URL registered in the developer portal (see [2-4](#2-4-developer-portal-settings)).
 
@@ -428,7 +437,7 @@ if (incoming.searchParams.has('iss') || incoming.searchParams.has('login_hint'))
 
 In the Developer Portal settings for each verified domain, you can configure bidirectional login and Apps directory display.
 
-- **Direct login**: turn on "Enable direct login" and register the atpassport callback URL. Use your existing callback URL (calling `startIfRequested()` / `createStartRedirectIfRequested()` first) or an existing login initiation URL. The host must be the verified domain or a subdomain for handle verification, or exactly match the registered host for file and DNS TXT verification. `atpassport` automatically appends `iss` / `login_hint` when launching, and falls back to normal authentication if the hint does not identify a session account, including automatic selection when Express Login is enabled.
+- **Direct login**: turn on "Enable direct login" and register the atpassport callback URL. Use your existing callback URL (calling `startIfRequested()` / `createStartRedirectIfRequested()` first) or an existing login initiation URL. The host must be the verified domain or a subdomain for handle verification, or exactly match the registered host for file and DNS TXT verification. `atpassport` automatically appends `iss`, `login_hint`, and a one-time `boarding_token` when launching. The callback implementation must forward both `login_hint` and `boarding_token` to the atpassport authentication page; with a valid token, matching session account, and confirmed app origin, atpassport completes the direct login automatically. Otherwise it falls back to the normal handle-selection screen (Express Login auto-selection is disabled for direct-login returns). On first use of an app origin, the inline first-use notice panel is shown and confirmation is recorded server-side per app origin for the session.
 - **OAuth `client_id` URL**: fetches your OAuth client metadata JSON with IP pinning and syncs `client_name`, `client_uri`, `policy_uri`, and `tos_uri` (`logo_uri` is ignored). It also verifies that `metadata.client_id` matches the supplied URL. While an existing or newly supplied `oauthClientId` is set, synced fields including the privacy policy and terms of service URLs cannot be overridden manually (update them through sync or by clearing the setting).
 - **External app info sources**: sync description, icon, localized text, and categories from `at-store` and/or `TOKIMEKI Apps`.
 - **Terms of Service & Privacy Policy consent**: atpassport displays links to your registered Terms of Service and Privacy Policy on the authentication screen and Apps directory, but obtaining legal consent, recording consent evidence, and prompting for re-consent after policy updates remain the responsibility of your app.

@@ -10,6 +10,18 @@ export class DomainUpdateConflictError extends Error {
   }
 }
 
+/**
+ * Computes the next optimistic-lock version for a verified domain record.
+ * Shared by manual updates and background profile syncs so both advance
+ * `verifiedAt` consistently.
+ */
+export function computeNextVerifiedAt(expectedVerifiedAt: string, nowMs: number = Date.now()): string {
+  const expectedMs = Date.parse(expectedVerifiedAt);
+  return Number.isFinite(expectedMs) && nowMs <= expectedMs
+    ? new Date(expectedMs + 1).toISOString()
+    : new Date(nowMs).toISOString();
+}
+
 export interface LocalizedAppMetadata {
   name?: string;
   description?: string;
@@ -46,6 +58,8 @@ export interface VerifiedDomain {
   externalAppInfoSourcesKey?: string | null;
   atstoreOAuthClientId?: string | null;
   atstoreOAuthSyncedAt?: string | null;
+  oauthMetadataRetryAt?: number | null;
+  atstoreOAuthRetryAt?: number | null;
   externalAppInfoName?: string | null;
   externalAppInfoUrl?: string | null;
   atstorePrivacyPolicyUrl?: string | null;
@@ -88,6 +102,8 @@ export interface VerifiedDomainMetadata {
   externalVerificationsCheckedAt?: number | null;
   atstoreOAuthClientId?: string | null;
   atstoreOAuthSyncedAt?: string | null;
+  oauthMetadataRetryAt?: number | null;
+  atstoreOAuthRetryAt?: number | null;
   privacyPolicyUrl?: string | null;
   termsOfServiceUrl?: string | null;
   oauthClientId?: string | null;
@@ -246,6 +262,8 @@ const METADATA_FIELDS = [
   "externalVerificationsCheckedAt",
   "atstoreOAuthClientId",
   "atstoreOAuthSyncedAt",
+  "oauthMetadataRetryAt",
+  "atstoreOAuthRetryAt",
   "privacyPolicyUrl",
   "termsOfServiceUrl",
   "oauthClientId",
@@ -269,12 +287,7 @@ export async function updateVerifiedDomainInDb(
   metadata: VerifiedDomainMetadata,
   expectedVerifiedAt: string,
 ): Promise<VerifiedDomain> {
-  const nowMs = Date.now();
-  const expectedMs = Date.parse(expectedVerifiedAt);
-  const nextVerifiedAt =
-    Number.isFinite(expectedMs) && nowMs <= expectedMs
-      ? new Date(expectedMs + 1).toISOString()
-      : new Date(nowMs).toISOString();
+  const nextVerifiedAt = computeNextVerifiedAt(expectedVerifiedAt);
 
   const expressionAttributeNames: Record<string, string> = {
     "#domain": "domain",

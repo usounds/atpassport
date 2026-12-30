@@ -29,6 +29,13 @@ vi.mock('@/lib/oauth-client-metadata-fetch', async (importOriginal) => {
 describe('XRPC: net.atpassport.verify.update', () => {
   const mockDid = 'did:plc:user123';
   const domain = 'example.com';
+  const baseExisting = {
+    domain,
+    verifiedByDid: mockDid,
+    status: 'approved' as const,
+    verifiedAt: '2026-01-01T00:00:00.000Z',
+    method: 'oauth' as const,
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -154,7 +161,7 @@ describe('XRPC: net.atpassport.verify.update', () => {
     );
   });
 
-  it('should sync oauthClientId metadata and treat policy URLs as read-only', async () => {
+  it('should sync oauthClientId metadata and prefer an explicit manual policy override', async () => {
     vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
     vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
       domain,
@@ -198,7 +205,7 @@ describe('XRPC: net.atpassport.verify.update', () => {
         oauthClientId: 'https://example.com/oauth-client-metadata.json',
         appName: 'Example App',
         appUrl: 'https://example.com/',
-        privacyPolicyUrl: 'https://example.com/privacy-from-oauth',
+        privacyPolicyUrl: 'https://example.com/manual-override',
         termsOfServiceUrl: 'https://example.com/terms-from-oauth',
         metadataSyncedAt: '2026-12-29T00:00:00.000Z',
         description: 'Hello World',
@@ -271,6 +278,7 @@ describe('XRPC: net.atpassport.verify.update', () => {
         appUrl: null,
         metadataSyncedAt: null,
         privacyPolicyUrl: 'https://example.com/manual-privacy',
+        termsOfServiceUrl: null,
       },
       '2026-01-01T00:00:00.000Z',
     );
@@ -419,5 +427,864 @@ describe('XRPC: net.atpassport.verify.update', () => {
       { appName: null },
       '2026-01-01T00:00:00.000Z',
     );
+  });
+
+  it('requires both privacy policy and terms URLs when enabling boardingUrl', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(baseExisting);
+
+    for (const policies of [{}, { privacyPolicyUrl: 'https://example.com/privacy' }]) {
+      const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+        method: 'POST',
+        body: JSON.stringify({ domain, boardingUrl: 'https://example.com/callback', ...policies }),
+      }));
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toEqual({ success: false, error: 'policy_required' });
+    }
+    expect(updateVerifiedDomainInDb).not.toHaveBeenCalled();
+  });
+
+  it('allows enabling boardingUrl when both manual policies are provided', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(baseExisting);
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain,
+        boardingUrl: 'https://example.com/callback',
+        privacyPolicyUrl: 'https://example.com/privacy',
+        termsOfServiceUrl: 'https://example.com/terms',
+      }),
+    }));
+    expect(response.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      {
+        privacyPolicyUrl: 'https://example.com/privacy',
+        termsOfServiceUrl: 'https://example.com/terms',
+        boardingUrl: 'https://example.com/callback',
+      },
+      '2026-01-01T00:00:00.000Z',
+    );
+  });
+
+  it('rejects updates to an existing boardingUrl domain without policies in the final state', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      ...baseExisting,
+      boardingUrl: 'https://example.com/callback',
+    });
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({ domain, description: 'Still boarding' }),
+    }));
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({ success: false, error: 'policy_required' });
+    expect(updateVerifiedDomainInDb).not.toHaveBeenCalled();
+  });
+
+  it('accepts manual policy URL fallback for fields missing from OAuth metadata', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(baseExisting);
+    vi.mocked(fetchAndValidateOAuthClientMetadata).mockResolvedValue({
+      ok: true,
+      metadata: {
+        oauthClientId: 'https://example.com/oauth.json',
+        appName: 'OAuth App',
+        appUrl: 'https://example.com/',
+        privacyPolicyUrl: null,
+        termsOfServiceUrl: 'https://example.com/terms-from-oauth',
+        metadataSyncedAt: '2026-12-29T00:00:00.000Z',
+      },
+    });
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain,
+        oauthClientId: 'https://example.com/oauth.json',
+        privacyPolicyUrl: 'https://example.com/privacy-manual-fallback',
+        boardingUrl: 'https://example.com/callback',
+      }),
+    }));
+    expect(response.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      {
+        oauthClientId: 'https://example.com/oauth.json',
+        appName: 'OAuth App',
+        appUrl: 'https://example.com/',
+        metadataSyncedAt: '2026-12-29T00:00:00.000Z',
+        privacyPolicyUrl: 'https://example.com/privacy-manual-fallback',
+        termsOfServiceUrl: 'https://example.com/terms-from-oauth',
+        boardingUrl: 'https://example.com/callback',
+      },
+      '2026-01-01T00:00:00.000Z',
+    );
+  });
+
+  it('lets explicit manual policy URLs override both synced metadata values', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(baseExisting);
+    vi.mocked(fetchAndValidateOAuthClientMetadata).mockResolvedValue({
+      ok: true,
+      metadata: {
+        oauthClientId: 'https://example.com/oauth.json',
+        appName: 'OAuth App',
+        appUrl: 'https://example.com/',
+        privacyPolicyUrl: 'https://example.com/privacy-from-oauth',
+        termsOfServiceUrl: 'https://example.com/terms-from-oauth',
+        metadataSyncedAt: '2026-12-29T00:00:00.000Z',
+      },
+    });
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain,
+        oauthClientId: 'https://example.com/oauth.json',
+        privacyPolicyUrl: 'https://example.com/policy-manual',
+        termsOfServiceUrl: 'https://example.com/terms-manual',
+      }),
+    }));
+    expect(response.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      expect.objectContaining({
+        privacyPolicyUrl: 'https://example.com/policy-manual',
+        termsOfServiceUrl: 'https://example.com/terms-manual',
+      }),
+      '2026-01-01T00:00:00.000Z',
+    );
+  });
+
+  it('accepts manual policies for both fields when OAuth metadata has neither', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(baseExisting);
+    vi.mocked(fetchAndValidateOAuthClientMetadata).mockResolvedValue({
+      ok: true,
+      metadata: {
+        oauthClientId: 'https://example.com/oauth.json',
+        appName: null,
+        appUrl: null,
+        privacyPolicyUrl: null,
+        termsOfServiceUrl: null,
+        metadataSyncedAt: '2026-12-29T00:00:00.000Z',
+      },
+    });
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain,
+        oauthClientId: 'https://example.com/oauth.json',
+        privacyPolicyUrl: 'https://example.com/privacy-manual',
+        termsOfServiceUrl: 'https://example.com/terms-manual',
+      }),
+    }));
+    expect(response.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      expect.objectContaining({
+        privacyPolicyUrl: 'https://example.com/privacy-manual',
+        termsOfServiceUrl: 'https://example.com/terms-manual',
+      }),
+      '2026-01-01T00:00:00.000Z',
+    );
+  });
+
+  it('returns invalid_policy_url before policy_required when a manual fallback URL is invalid', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(baseExisting);
+    vi.mocked(fetchAndValidateOAuthClientMetadata).mockResolvedValue({
+      ok: true,
+      metadata: {
+        oauthClientId: 'https://example.com/oauth.json',
+        appName: null,
+        appUrl: null,
+        privacyPolicyUrl: null,
+        termsOfServiceUrl: null,
+        metadataSyncedAt: '2026-12-29T00:00:00.000Z',
+      },
+    });
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain,
+        oauthClientId: 'https://example.com/oauth.json',
+        boardingUrl: 'https://example.com/callback',
+        privacyPolicyUrl: 'https://evil.com/privacy',
+      }),
+    }));
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({ success: false, error: 'invalid_policy_url' });
+    expect(updateVerifiedDomainInDb).not.toHaveBeenCalled();
+  });
+
+  it('does not inherit the previous OAuth client policy URLs when the client changes', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      ...baseExisting,
+      oauthClientId: 'https://example.com/old-oauth.json',
+      privacyPolicyUrl: 'https://example.com/old-privacy',
+      termsOfServiceUrl: 'https://example.com/old-terms',
+    });
+    vi.mocked(fetchAndValidateOAuthClientMetadata).mockResolvedValue({
+      ok: true,
+      metadata: {
+        oauthClientId: 'https://example.com/new-oauth.json',
+        appName: 'New App',
+        appUrl: 'https://example.com/',
+        privacyPolicyUrl: 'https://example.com/new-privacy',
+        termsOfServiceUrl: null,
+        metadataSyncedAt: '2026-12-30T00:00:00.000Z',
+      },
+    });
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({ domain, oauthClientId: 'https://example.com/new-oauth.json' }),
+    }));
+    expect(response.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      {
+        oauthClientId: 'https://example.com/new-oauth.json',
+        appName: 'New App',
+        appUrl: 'https://example.com/',
+        metadataSyncedAt: '2026-12-30T00:00:00.000Z',
+        privacyPolicyUrl: 'https://example.com/new-privacy',
+        termsOfServiceUrl: null,
+      },
+      '2026-01-01T00:00:00.000Z',
+    );
+  });
+
+  it('uses metadata values as the base when changing clients and lets explicit manual policies win', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      ...baseExisting,
+      oauthClientId: 'https://example.com/old-oauth.json',
+      privacyPolicyUrl: 'https://example.com/old-privacy',
+      termsOfServiceUrl: 'https://example.com/old-terms',
+    });
+    vi.mocked(fetchAndValidateOAuthClientMetadata).mockResolvedValue({
+      ok: true,
+      metadata: {
+        oauthClientId: 'https://example.com/new-oauth.json',
+        appName: 'New App',
+        appUrl: 'https://example.com/',
+        privacyPolicyUrl: 'https://example.com/new-privacy',
+        termsOfServiceUrl: 'https://example.com/new-terms',
+        metadataSyncedAt: '2026-12-30T00:00:00.000Z',
+      },
+    });
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain,
+        oauthClientId: 'https://example.com/new-oauth.json',
+        termsOfServiceUrl: 'https://example.com/manual-terms',
+      }),
+    }));
+    expect(response.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      expect.objectContaining({
+        privacyPolicyUrl: 'https://example.com/new-privacy',
+        termsOfServiceUrl: 'https://example.com/manual-terms',
+      }),
+      '2026-01-01T00:00:00.000Z',
+    );
+  });
+
+  it('preserves existing manual policy URLs as fallback when adding a first OAuth client without metadata policies', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      ...baseExisting,
+      privacyPolicyUrl: 'https://example.com/manual-privacy',
+      termsOfServiceUrl: 'https://example.com/manual-terms',
+    });
+    vi.mocked(fetchAndValidateOAuthClientMetadata).mockResolvedValue({
+      ok: true,
+      metadata: {
+        oauthClientId: 'https://example.com/oauth.json',
+        appName: null,
+        appUrl: null,
+        privacyPolicyUrl: null,
+        termsOfServiceUrl: null,
+        metadataSyncedAt: '2026-12-30T00:00:00.000Z',
+      },
+    });
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain,
+        oauthClientId: 'https://example.com/oauth.json',
+        boardingUrl: 'https://example.com/callback',
+      }),
+    }));
+    expect(response.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      {
+        oauthClientId: 'https://example.com/oauth.json',
+        appName: null,
+        appUrl: null,
+        metadataSyncedAt: '2026-12-30T00:00:00.000Z',
+        boardingUrl: 'https://example.com/callback',
+      },
+      '2026-01-01T00:00:00.000Z',
+    );
+  });
+
+  it('preserves stored policy URLs when re-syncing the same OAuth client lacks them', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      ...baseExisting,
+      oauthClientId: 'https://example.com/oauth.json',
+      privacyPolicyUrl: 'https://example.com/privacy',
+      termsOfServiceUrl: 'https://example.com/terms',
+      boardingUrl: 'https://example.com/callback',
+    });
+    vi.mocked(fetchAndValidateOAuthClientMetadata).mockResolvedValue({
+      ok: true,
+      metadata: {
+        oauthClientId: 'https://example.com/oauth.json',
+        appName: 'OAuth App',
+        appUrl: 'https://example.com/',
+        privacyPolicyUrl: null,
+        termsOfServiceUrl: null,
+        metadataSyncedAt: '2026-12-30T00:00:00.000Z',
+      },
+    });
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({ domain, syncMetadata: true }),
+    }));
+    expect(response.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      {
+        oauthClientId: 'https://example.com/oauth.json',
+        appName: 'OAuth App',
+        appUrl: 'https://example.com/',
+        metadataSyncedAt: '2026-12-30T00:00:00.000Z',
+      },
+      '2026-01-01T00:00:00.000Z',
+    );
+  });
+
+  it('clears the old OAuth client policy URLs when oauthClientId is cleared', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      ...baseExisting,
+      oauthClientId: 'https://example.com/oauth.json',
+      privacyPolicyUrl: 'https://example.com/old-privacy',
+      termsOfServiceUrl: 'https://example.com/old-terms',
+    });
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({ domain, oauthClientId: '' }),
+    }));
+    expect(response.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      {
+        oauthClientId: null,
+        appName: null,
+        appUrl: null,
+        metadataSyncedAt: null,
+        privacyPolicyUrl: null,
+        termsOfServiceUrl: null,
+      },
+      '2026-01-01T00:00:00.000Z',
+    );
+  });
+
+  it('allows editing saved OAuth-managed policy URLs without a fresh sync', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      ...baseExisting,
+      oauthClientId: 'https://example.com/oauth.json',
+      privacyPolicyUrl: 'https://example.com/privacy-from-oauth',
+      termsOfServiceUrl: 'https://example.com/terms-from-oauth',
+    });
+
+    const overrideRes = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({ domain, privacyPolicyUrl: 'https://example.com/manual-override' }),
+    }));
+    expect(overrideRes.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenLastCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      { privacyPolicyUrl: 'https://example.com/manual-override' },
+      '2026-01-01T00:00:00.000Z',
+    );
+
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      ...baseExisting,
+      oauthClientId: 'https://example.com/oauth.json',
+    });
+    const fallbackRes = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({ domain, privacyPolicyUrl: 'https://example.com/manual-fallback' }),
+    }));
+    expect(fallbackRes.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenLastCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      { privacyPolicyUrl: 'https://example.com/manual-fallback' },
+      '2026-01-01T00:00:00.000Z',
+    );
+  });
+
+  it('uses AT Store-managed OAuth policies and manual fallbacks for boarding validation', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      ...baseExisting,
+      appInfoSources: ['atstore'],
+      atstoreOAuthClientId: 'https://example.com/atstore-oauth.json',
+      atstoreOAuthSyncedAt: '2026-12-29T00:00:00.000Z',
+      atstorePrivacyPolicyUrl: 'https://example.com/atstore-privacy',
+      atstoreTermsOfServiceUrl: 'https://example.com/atstore-terms',
+    });
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({ domain, boardingUrl: 'https://example.com/callback' }),
+    }));
+    expect(response.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      { boardingUrl: 'https://example.com/callback' },
+      '2026-01-01T00:00:00.000Z',
+    );
+  });
+
+  it('requires both effective policies for AT Store-managed OAuth and supports manual fallback', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      ...baseExisting,
+      appInfoSources: ['atstore'],
+      atstoreOAuthClientId: 'https://example.com/atstore-oauth.json',
+      atstoreOAuthSyncedAt: '2026-12-29T00:00:00.000Z',
+      atstorePrivacyPolicyUrl: 'https://example.com/atstore-privacy',
+      atstoreTermsOfServiceUrl: null,
+    });
+
+    const missingRes = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({ domain, boardingUrl: 'https://example.com/callback' }),
+    }));
+    expect(missingRes.status).toBe(400);
+    await expect(missingRes.json()).resolves.toEqual({ success: false, error: 'policy_required' });
+    expect(updateVerifiedDomainInDb).not.toHaveBeenCalled();
+
+    const fallbackRes = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain,
+        boardingUrl: 'https://example.com/callback',
+        termsOfServiceUrl: 'https://example.com/manual-terms',
+      }),
+    }));
+    expect(fallbackRes.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      {
+        termsOfServiceUrl: 'https://example.com/manual-terms',
+        boardingUrl: 'https://example.com/callback',
+      },
+      '2026-01-01T00:00:00.000Z',
+    );
+  });
+
+  it('validates boarding policies after removing the AT Store source unless boarding is disabled', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    const atStoreDomain = {
+      ...baseExisting,
+      appInfoSources: ['atstore'] as ('atstore' | 'manual' | 'tokimeki')[],
+      atstoreOAuthClientId: 'https://example.com/atstore-oauth.json',
+      atstoreOAuthSyncedAt: '2026-12-29T00:00:00.000Z',
+      atstorePrivacyPolicyUrl: 'https://example.com/atstore-privacy',
+      atstoreTermsOfServiceUrl: 'https://example.com/atstore-terms',
+      boardingUrl: 'https://example.com/callback',
+    };
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(atStoreDomain);
+
+    const rejected = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({ domain, appInfoSources: ['manual'] }),
+    }));
+    expect(rejected.status).toBe(400);
+    await expect(rejected.json()).resolves.toEqual({ success: false, error: 'policy_required' });
+    expect(updateVerifiedDomainInDb).not.toHaveBeenCalled();
+
+    const disabled = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({ domain, appInfoSources: ['manual'], boardingUrl: null }),
+    }));
+    expect(disabled.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      { appInfoSources: ['manual'], boardingUrl: null },
+      '2026-01-01T00:00:00.000Z',
+    );
+  });
+
+  it('accepts syncMetadata with explicit policy overrides and fills omitted fields from metadata', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      ...baseExisting,
+      oauthClientId: 'https://example.com/oauth.json',
+    });
+    vi.mocked(fetchAndValidateOAuthClientMetadata).mockResolvedValue({
+      ok: true,
+      metadata: {
+        oauthClientId: 'https://example.com/oauth.json',
+        appName: 'OAuth App',
+        appUrl: 'https://example.com/',
+        privacyPolicyUrl: 'https://example.com/privacy-from-oauth',
+        termsOfServiceUrl: 'https://example.com/terms-from-oauth',
+        metadataSyncedAt: '2026-12-30T00:00:00.000Z',
+      },
+    });
+
+    const privacyOverrideRes = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain,
+        syncMetadata: true,
+        privacyPolicyUrl: 'https://example.com/manual-privacy',
+      }),
+    }));
+    expect(privacyOverrideRes.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenLastCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      {
+        oauthClientId: 'https://example.com/oauth.json',
+        appName: 'OAuth App',
+        appUrl: 'https://example.com/',
+        metadataSyncedAt: '2026-12-30T00:00:00.000Z',
+        privacyPolicyUrl: 'https://example.com/manual-privacy',
+        termsOfServiceUrl: 'https://example.com/terms-from-oauth',
+      },
+      '2026-01-01T00:00:00.000Z',
+    );
+
+    const bothOverrideRes = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain,
+        syncMetadata: true,
+        privacyPolicyUrl: 'https://example.com/manual-privacy',
+        termsOfServiceUrl: 'https://example.com/manual-terms',
+      }),
+    }));
+    expect(bothOverrideRes.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenLastCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      {
+        oauthClientId: 'https://example.com/oauth.json',
+        appName: 'OAuth App',
+        appUrl: 'https://example.com/',
+        metadataSyncedAt: '2026-12-30T00:00:00.000Z',
+        privacyPolicyUrl: 'https://example.com/manual-privacy',
+        termsOfServiceUrl: 'https://example.com/manual-terms',
+      },
+      '2026-01-01T00:00:00.000Z',
+    );
+  });
+
+  it('returns OAuth metadata preview for dryRun using the DB verification method without writing', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      ...baseExisting,
+      method: 'file',
+    });
+    vi.mocked(fetchAndValidateOAuthClientMetadata).mockResolvedValueOnce({
+      ok: true,
+      metadata: {
+        oauthClientId: 'https://example.com/client.json',
+        appName: 'Example App',
+        appUrl: 'https://example.com/',
+        privacyPolicyUrl: null,
+        termsOfServiceUrl: 'https://example.com/terms',
+        metadataSyncedAt: '2026-12-30T00:00:00.000Z',
+      },
+    });
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain,
+        oauthClientId: 'https://example.com/client.json',
+        dryRun: true,
+        expectedOAuthClientId: 'https://example.com/different.json',
+        boardingUrl: 'https://example.com/callback',
+        method: 'oauth',
+      }),
+    }));
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      success: true,
+      oauthMetadata: {
+        oauthClientId: 'https://example.com/client.json',
+        appName: 'Example App',
+        appUrl: 'https://example.com/',
+        privacyPolicyUrl: null,
+        termsOfServiceUrl: 'https://example.com/terms',
+      },
+    });
+    expect(fetchAndValidateOAuthClientMetadata).toHaveBeenCalledWith(
+      'https://example.com/client.json',
+      'example.com',
+      'file',
+    );
+    expect(updateVerifiedDomainInDb).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 for dryRun OAuth metadata failures without writing', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(baseExisting);
+
+    for (const error of ['invalid_oauth_client_id', 'oauth_metadata_fetch_failed', 'oauth_metadata_invalid'] as const) {
+      vi.mocked(fetchAndValidateOAuthClientMetadata).mockResolvedValueOnce({
+        ok: false,
+        error,
+        message: error,
+      });
+      const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+        method: 'POST',
+        body: JSON.stringify({
+          domain,
+          oauthClientId: 'https://example.com/client.json',
+          dryRun: true,
+        }),
+      }));
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toEqual({ success: false, error });
+    }
+    expect(updateVerifiedDomainInDb).not.toHaveBeenCalled();
+  });
+
+  it('rejects dryRun without oauthClientId and keeps auth/ownership checks before dryRun', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(baseExisting);
+
+    const missingClient = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({ domain, dryRun: true }),
+    }));
+    expect(missingClient.status).toBe(400);
+    await expect(missingClient.json()).resolves.toEqual({ success: false, error: 'invalid_request' });
+    expect(fetchAndValidateOAuthClientMetadata).not.toHaveBeenCalled();
+    expect(updateVerifiedDomainInDb).not.toHaveBeenCalled();
+
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValueOnce({
+      ...baseExisting,
+      verifiedByDid: 'did:plc:OTHER',
+    });
+    const notOwner = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({ domain, oauthClientId: 'https://example.com/client.json', dryRun: true }),
+    }));
+    expect(notOwner.status).toBe(403);
+    expect(fetchAndValidateOAuthClientMetadata).not.toHaveBeenCalled();
+    expect(updateVerifiedDomainInDb).not.toHaveBeenCalled();
+
+    vi.mocked(verifyServiceAuth).mockResolvedValueOnce(null);
+    const unauthorized = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({ domain, oauthClientId: 'https://example.com/client.json', dryRun: true }),
+    }));
+    expect(unauthorized.status).toBe(401);
+    expect(fetchAndValidateOAuthClientMetadata).not.toHaveBeenCalled();
+    expect(updateVerifiedDomainInDb).not.toHaveBeenCalled();
+  });
+
+  it('runs the normal update path when dryRun is false or omitted', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(baseExisting);
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({ domain, dryRun: false, description: 'Normal update' }),
+    }));
+    expect(response.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      { description: 'Normal update' },
+      '2026-01-01T00:00:00.000Z',
+    );
+    expect(fetchAndValidateOAuthClientMetadata).not.toHaveBeenCalled();
+  });
+
+  it('rejects non-boolean dryRun values without fetching or writing', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+
+    for (const dryRun of ['true', 1, null, {}]) {
+      const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+        method: 'POST',
+        body: JSON.stringify({
+          domain,
+          oauthClientId: 'https://example.com/client.json',
+          dryRun,
+        }),
+      }));
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toEqual({ success: false, error: 'invalid_request' });
+    }
+    expect(getVerifiedDomainFromDb).not.toHaveBeenCalled();
+    expect(fetchAndValidateOAuthClientMetadata).not.toHaveBeenCalled();
+    expect(updateVerifiedDomainInDb).not.toHaveBeenCalled();
+  });
+
+  it('requires expectedOAuthClientId to match the stored OAuth client before syncing', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      ...baseExisting,
+      oauthClientId: 'https://example.com/oauth.json',
+    });
+    vi.mocked(fetchAndValidateOAuthClientMetadata).mockResolvedValueOnce({
+      ok: true,
+      metadata: {
+        oauthClientId: 'https://example.com/oauth.json',
+        appName: 'OAuth App',
+        appUrl: 'https://example.com/',
+        privacyPolicyUrl: null,
+        termsOfServiceUrl: null,
+        metadataSyncedAt: '2026-12-30T00:00:00.000Z',
+      },
+    });
+
+    const matchingRes = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain,
+        syncMetadata: true,
+        expectedOAuthClientId: 'https://example.com/oauth.json',
+      }),
+    }));
+    expect(matchingRes.status).toBe(200);
+    expect(fetchAndValidateOAuthClientMetadata).toHaveBeenCalledWith(
+      'https://example.com/oauth.json',
+      'example.com',
+      'oauth',
+    );
+    expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      {
+        oauthClientId: 'https://example.com/oauth.json',
+        appName: 'OAuth App',
+        appUrl: 'https://example.com/',
+        metadataSyncedAt: '2026-12-30T00:00:00.000Z',
+      },
+      '2026-01-01T00:00:00.000Z',
+    );
+
+    vi.mocked(fetchAndValidateOAuthClientMetadata).mockClear();
+    vi.mocked(updateVerifiedDomainInDb).mockClear();
+    const conflictRes = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain,
+        syncMetadata: true,
+        expectedOAuthClientId: 'https://example.com/other.json',
+      }),
+    }));
+    expect(conflictRes.status).toBe(409);
+    await expect(conflictRes.json()).resolves.toEqual({ success: false, error: 'conflict' });
+    expect(fetchAndValidateOAuthClientMetadata).not.toHaveBeenCalled();
+    expect(updateVerifiedDomainInDb).not.toHaveBeenCalled();
+
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(baseExisting);
+    const missingExistingRes = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain,
+        oauthClientId: 'https://example.com/oauth.json',
+        expectedOAuthClientId: 'https://example.com/oauth.json',
+      }),
+    }));
+    expect(missingExistingRes.status).toBe(409);
+    await expect(missingExistingRes.json()).resolves.toEqual({ success: false, error: 'conflict' });
+    expect(fetchAndValidateOAuthClientMetadata).not.toHaveBeenCalled();
+    expect(updateVerifiedDomainInDb).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid or empty expectedOAuthClientId without fetching or writing', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+
+    for (const expectedOAuthClientId of [123, '', '   ', null, {}]) {
+      const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+        method: 'POST',
+        body: JSON.stringify({
+          domain,
+          syncMetadata: true,
+          expectedOAuthClientId,
+        }),
+      }));
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toEqual({ success: false, error: 'invalid_request' });
+    }
+
+    const dryRunInvalidExpected = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain,
+        oauthClientId: 'https://example.com/client.json',
+        dryRun: true,
+        expectedOAuthClientId: '',
+      }),
+    }));
+    expect(dryRunInvalidExpected.status).toBe(400);
+    await expect(dryRunInvalidExpected.json()).resolves.toEqual({ success: false, error: 'invalid_request' });
+    expect(getVerifiedDomainFromDb).not.toHaveBeenCalled();
+    expect(fetchAndValidateOAuthClientMetadata).not.toHaveBeenCalled();
+    expect(updateVerifiedDomainInDb).not.toHaveBeenCalled();
   });
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import { Globe, Plane } from 'lucide-react';
-import { Text, Stack, Box, Alert, Avatar, Button, VisuallyHidden, Anchor, Group, Modal } from '@mantine/core';
+import { Text, Stack, Box, Alert, Avatar, Button, VisuallyHidden, Anchor } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { AuthAccountItem } from "./AuthAccountItem";
 import { RegisterForm } from "./RegisterForm";
@@ -21,9 +21,10 @@ import {
 import { PassportCard } from './PassportCard';
 import visual from './PassportVisual.module.css';
 import { PassportBook } from './PassportBook';
+import { FirstUseNotice } from './FirstUseNotice';
 import { BrandIcon } from './BrandIcon';
 import styles from './AssociationList.module.css';
-import { IconAlertTriangle, IconArrowLeft, IconExternalLink, IconFileText, IconShieldLock } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowLeft, IconExternalLink } from '@tabler/icons-react';
 import { useProfileStore } from '@/lib/profile-store';
 
 export interface AuthBoardingConfig {
@@ -123,7 +124,6 @@ export function AuthAccountList({
   const [verificationLost, setVerificationLost] = useState(false);
   const [confirmationRequired, setConfirmationRequired] = useState(requiresConfirmation);
   const [confirmationOrigin, setConfirmationOrigin] = useState(appOrigin);
-  const [pendingConfirmation, setPendingConfirmation] = useState<AssociationWithProfile | null>(null);
   const [buttonPaused, setButtonPaused] = useState(false);
   const [pageHidden, setPageHidden] = useState(
     () => typeof document !== 'undefined' && document.visibilityState === 'hidden',
@@ -251,7 +251,6 @@ export function AuthAccountList({
         if (errorCode === 'verification_required') {
           setVerificationLost(true);
           setConfirmationRequired(false);
-          setPendingConfirmation(null);
           setAutoCancelled(true);
           setExpressStamped(false);
           setIsAutoSelected(false);
@@ -466,45 +465,16 @@ export function AuthAccountList({
   const { pending, handleMove, handleRefresh, handleDelete } = useHandleActions();
 
   const handleSelect = (item: AssociationWithProfile) => {
-    if (confirmationRequired) {
-      topLoaderRef.current.done?.();
-      setPendingConfirmation(item);
-      return;
-    }
-
     setIsAutoSelected(false);
     setSelectedItem(item);
     setDepartureDate(formatDepartureDate());
 
     if (boarding) {
       topLoaderRef.current.start();
-      startBoarding(boarding.domain, item.did);
-    } else if (secureCompletion) {
-      topLoaderRef.current.start();
-      startServerCompletion(item);
-    }
-  };
-
-  const cancelConfirmation = () => {
-    topLoaderRef.current.done?.();
-    setPendingConfirmation(null);
-  };
-
-  const confirmSelection = () => {
-    const item = pendingConfirmation;
-    if (!item) return;
-    setPendingConfirmation(null);
-    setIsAutoSelected(false);
-    setSelectedItem(item);
-    setDepartureDate(formatDepartureDate());
-    topLoaderRef.current.start();
-
-    if (boarding) {
       startBoarding(boarding.domain, item.did, true);
     } else if (secureCompletion) {
+      topLoaderRef.current.start();
       startServerCompletion(item, true);
-    } else {
-      scheduleCallbackRedirect(callback, item, atpstate);
     }
   };
 
@@ -515,6 +485,7 @@ export function AuthAccountList({
       }
     : null;
 
+  const firstUseOrigin = effectiveAppOrigin || domain;
   const safeTerms = safeHttpsUrl(termsOfServiceUrl);
   const safePrivacy = safeHttpsUrl(privacyPolicyUrl);
   const hasLegalLinks = Boolean(safeTerms || safePrivacy);
@@ -525,12 +496,10 @@ export function AuthAccountList({
           href={safeTerms}
           target="_blank"
           rel="noopener noreferrer"
-          lh={1}
           className={styles.legalLink}
         >
-          <IconFileText size={14} className={styles.legalLinkIcon} aria-hidden />
           <span>{t('terms_of_service')}</span>
-          <IconExternalLink size={12} className={styles.legalLinkExternal} aria-hidden />
+          <IconExternalLink size={11} stroke={2} className={styles.legalLinkExternal} aria-hidden />
         </Anchor>
       )}
       {safePrivacy && (
@@ -538,16 +507,19 @@ export function AuthAccountList({
           href={safePrivacy}
           target="_blank"
           rel="noopener noreferrer"
-          lh={1}
           className={styles.legalLink}
         >
-          <IconShieldLock size={14} className={styles.legalLinkIcon} aria-hidden />
           <span>{t('privacy_policy')}</span>
-          <IconExternalLink size={12} className={styles.legalLinkExternal} aria-hidden />
+          <IconExternalLink size={11} stroke={2} className={styles.legalLinkExternal} aria-hidden />
         </Anchor>
       )}
     </>
   );
+  const legalLinks = hasLegalLinks ? (
+    <div className={styles.legalLinks}>
+      {legalLinkItems}
+    </div>
+  ) : null;
 
   if (departureDate && activeSelectedItem) {
     const pds = normalizePds(activeSelectedItem.pdsUrl);
@@ -646,17 +618,12 @@ export function AuthAccountList({
       <Stack gap="lg">
         <PassportBook title={t('title')} destination={{ label: t('destination'), domain }}>
         {confirmationRequired && (
-          <Alert
-            color="blue"
-            radius={0}
-            className={styles.firstUse}
-            icon={<IconShieldLock size={18} />}
+          <FirstUseNotice
             title={t('first_use_title')}
-            data-testid="first-use-notice"
-          >
-            <Text size="xs" lh={1.65}>{t('first_use_notice')}</Text>
-            <Text size="xs" fw={700} lh={1.65} dir="ltr">{effectiveAppOrigin || domain}</Text>
-          </Alert>
+            notice={t('first_use_notice')}
+            origin={firstUseOrigin}
+            footer={legalLinks}
+          />
         )}
 
         {(isLoopback || !effectiveVerified) && (
@@ -673,14 +640,9 @@ export function AuthAccountList({
           </Alert>
         )}
 
-        {hasLegalLinks && (
+        {!confirmationRequired && legalLinks && (
           <div className={styles.legalBar}>
-            <Text size="xs" className={styles.legalNotice}>
-              {t('legal_notice', { domain })}
-            </Text>
-            <div className={styles.legalLinks}>
-              {legalLinkItems}
-            </div>
+            {legalLinks}
           </div>
         )}
 
@@ -724,31 +686,6 @@ export function AuthAccountList({
           <CancelReturnLink href={cancelUrl} label={t('cancel_and_return')} />
         )}
       </Stack>
-
-      <Modal
-        opened={pendingConfirmation !== null}
-        onClose={cancelConfirmation}
-        title={t('first_use_title')}
-        centered
-        closeOnClickOutside={false}
-      >
-        {pendingConfirmation && (
-          <Stack gap="md">
-            <Text size="sm" lh={1.65}>{t('first_use_message')}</Text>
-            <Box className={styles.firstUseOrigin}>
-              <Text size="xs" c="dimmed">{t('first_use_origin')}</Text>
-              <Text fw={700} dir="ltr" style={{ overflowWrap: 'anywhere' }}>{effectiveAppOrigin || domain}</Text>
-            </Box>
-            <Text size="sm" lh={1.65}>
-              {t('first_use_account', { handle: `@${pendingConfirmation.handle}` })}
-            </Text>
-            <Group justify="flex-end" gap="xs">
-              <Button variant="default" onClick={cancelConfirmation}>{t('cancel')}</Button>
-              <Button onClick={confirmSelection}>{t('confirm_and_continue')}</Button>
-            </Group>
-          </Stack>
-        )}
-      </Modal>
     </>
   );
 }

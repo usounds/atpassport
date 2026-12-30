@@ -53,7 +53,7 @@ describe('AuthSuggestedAccountItem', () => {
 
   it('requires consent when needsConsent=true, registers, and redirects on click', async () => {
     const onSelect = vi.fn();
-    vi.mocked(initializeSession).mockResolvedValueOnce(undefined);
+    vi.mocked(initializeSession).mockResolvedValueOnce(true);
     vi.mocked(registerHandle).mockResolvedValueOnce({ success: true });
 
     render(
@@ -83,7 +83,7 @@ describe('AuthSuggestedAccountItem', () => {
   });
 
   it('shows error notification when registerHandle fails', async () => {
-    vi.mocked(initializeSession).mockResolvedValueOnce(undefined);
+    vi.mocked(initializeSession).mockResolvedValueOnce(true);
     vi.mocked(registerHandle).mockResolvedValueOnce({ success: false, error: 'rate_limited' });
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 

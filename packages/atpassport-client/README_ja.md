@@ -89,13 +89,19 @@ import { AtPassportButton } from '@atpassport/client/ui';
 
 上記のログインに加えて、atpassport の対応アプリ一覧からアプリのログインを開始できます。
 
-開発者ポータルで直接ログインを有効にし、アプリのコールバック URL またはログイン開始 URL を登録してください。atpassport が開始時に `iss` と `login_hint` を追加します。
+開発者ポータルで直接ログインを有効にし、アプリのコールバック URL またはログイン開始 URL を登録してください。開始時に atpassport が `iss`・`login_hint`・`boarding_token` を追加します。
 
 ```text
-https://myapp.com/callback?iss=https%3A%2F%2Fatpassport.net&login_hint=alice.bsky.social
+https://myapp.com/callback?iss=https%3A%2F%2Fatpassport.net&login_hint=alice.bsky.social&boarding_token=<token>
 ```
 
-SDK が発行元を照合して通常のログインを開始します。セッション内に該当するハンドルがあり、登録済みオリジンと一致する場合は、atpassport での再選択を省略できます。
+`boarding_token` は 43 文字の base64url トークン（`[A-Za-z0-9_-]{43}`）です。有効期限は5分で1回限り、atpassport のセッション UUID、登録済みコールバック URL・ドメイン、対象の DID・ハンドル・PDS URL、アプリの origin に紐づきます。利用には atpassport 側のセッション Cookie が必要で、使用時にアトミックに消費されるため再利用できません。URL クエリに含まれるため、ログへ記録せず、Referer などから漏れないように扱い、未検証の入力として扱ってください。
+
+SDK は発行元を照合し、`login_hint` と `boarding_token` を検証します（どちらも任意で最大1個。`boarding_token` は上記形式に一致する必要があります）。`startIfRequested()` と `createStartRedirectIfRequested()` は、`login_hint` と `boarding_token` の両方を atpassport の認証ページへ自動で引き継ぎ（atpassport に渡すコールバック URL からは除去し）ます。独自実装でも両方を引き継ぐ必要があり、`boarding_token` を引き継がないと自動完了は行われず通常のハンドル選択になります。
+
+セッション内に該当するハンドルがあり、コールバック URL が登録済みログイン URL と一致し、そのセッションでアプリの origin が確認済みで、`boarding_token` が有効な場合、atpassport はアカウント選択を省略して直接ログインを自動完了します。アプリの origin を初めて利用するときは、atpassport の認証ページに利用規約・プライバシーポリシーへのリンク（登録されている場合）を含む初回利用通知パネルがインライン表示されます。ユーザーはハンドルを選択または登録するとそのまま続行でき、別のモーダルで再確認する画面はありません。確認はサーバー側でセッション内のアプリ origin ごとに記録され、同じ origin からの以降の開始では通知をスキップします。
+
+`iss`・`login_hint`・`boarding_token` は予約済みのコールバックパラメータです。`requiredParams` / `customParams` に含めると `reserved_param` になり、`parseCallback()` はこれらのいずれかを含むコールバックを `invalid_callback` で拒否します。
 
 ### SPA
 
@@ -138,6 +144,7 @@ export async function callback(req: Request) {
 ## 共通の注意事項
 
 - 受け取ったハンドルはログイン補助情報です。AT Protocol OAuth の完了後にアプリのセッションを発行してください。返された DID や PDS URL を認証やサーバーからのアクセスに使用しないでください。
+- `iss`・`login_hint`・`boarding_token` は未検証の入力として扱ってください。`boarding_token` はログへ記録せず、第三者のリソースへ渡して `Referer` から漏れないようにしてください。短命・1回限りのトークンであり、それ自体は認証結果ではありません。
 - `createLoginRedirect()` と `createStartRedirectIfRequested()` は `Cache-Control: no-store`、`X-Frame-Options: DENY`、`Content-Security-Policy: frame-ancestors 'none'` を自動付与します。サーバーヘルパーは `Sec-Fetch-Dest` が `iframe` / `frame` / `fencedframe` / `embed` / `object` のリクエストも `AtPassportError`（コード: `embedded_context`）で拒否します。
 - HTML を返すログイン開始・コールバックページにも `Content-Security-Policy: frame-ancestors 'none'` と `X-Frame-Options: DENY` を設定してください（既存 CSP に統合します）。
 - `callbackUrl` が plain HTTP の loopback（`http://localhost` / `http://127.0.0.1` / `http://[::1]`）の場合、Cookie オプションは自動的に `{ name: 'atpstate', secure: false }` がデフォルトになります。`https://localhost` を含む HTTPS URL では `__Host-atpstate` と `Secure` が維持されます。
@@ -173,8 +180,8 @@ API の変更履歴は [CHANGELOG.md](./CHANGELOG.md) を参照してくださ�
 - コールバック検証前に SPA では startIfRequested()、サーバーでは createStartRedirectIfRequested(req) を呼び、開始時はリダイレクトして処理を終了する。
 - requiredParams がある場合は検証済みの値を開始時に指定する。
 - iframe 内の開始を拒否し、開始・コールバックページに frame-ancestors 'none' と X-Frame-Options: DENY を設定する。
-- iss、login_hint、コールバックのハンドルを未検証の情報として扱い、既存の AT Protocol OAuth 完了後にセッションを発行する。
-- 通常ログイン、直接ログイン、キャンセル、不正な iss、state 欠落・不一致、iframe 内での開始をテストする。
+- iss、login_hint、boarding_token、コールバックのハンドルを未検証の情報として扱い、既存の AT Protocol OAuth 完了後にセッションを発行する。
+- 通常ログイン、直接ログイン、キャンセル、不正な iss や boarding_token、state 欠落・不一致、iframe 内での開始をテストする。
 - 開発者ポータルに登録する実際の HTTPS ログイン URL とテスト結果を報告する。
 ```
 

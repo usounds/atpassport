@@ -8,7 +8,8 @@ import {
 import { NextResponse } from 'next/server';
 import { verifyServiceAuth } from '@/lib/verify-service-auth';
 import { NetAtpassportVerifySubmit } from '@/lexicons/index';
-import { verifyDomainInDb } from '@/lib/security';
+import { getVerifiedDomainFromDb, verifyDomainInDb } from '@/lib/security';
+import { refreshProfile } from '@/lib/atstore-profile';
 import { resolveIdentity } from '@/lib/atproto-server';
 import { isRateLimited } from '@/lib/rate-limit';
 import { domainSchema } from '@/lib/schemas';
@@ -17,6 +18,17 @@ import { fetchVerificationFile } from '@/lib/verification-fetch';
 
 export const dynamic = 'force-dynamic';
 import net from 'node:net';
+
+async function refreshRegisteredExternalAppInfo(domain: string, appInfoSources: readonly string[]): Promise<void> {
+  if (!appInfoSources.some(isExternalAppInfoSource)) return;
+  try {
+    const record = await getVerifiedDomainFromDb(domain, true);
+    if (!record) return;
+    await refreshProfile(record);
+  } catch (error: unknown) {
+    console.warn('[xrpc/net.atpassport.verify.submit] Failed to refresh app info after registration:', error);
+  }
+}
 
 export async function POST(request: Request) {
   try {
@@ -101,6 +113,7 @@ export async function POST(request: Request) {
         if (error) return NextResponse.json({ success: false, error }, { status: 400 });
       }
       await verifyDomainInDb(lowerDomain, did, isPublic, 'dns', registrationMetadata);
+      await refreshRegisteredExternalAppInfo(lowerDomain, appInfoSources);
       return NextResponse.json({ success: true });
     }
     if (method === 'oauth') {
@@ -109,6 +122,7 @@ export async function POST(request: Request) {
         if (error) return NextResponse.json({ success: false, error }, { status: 400 });
       }
       await verifyDomainInDb(lowerDomain, did, isPublic, 'oauth', registrationMetadata);
+      await refreshRegisteredExternalAppInfo(lowerDomain, appInfoSources);
       const output: NetAtpassportVerifySubmit.Output = { success: true };
       const response = NextResponse.json(output);
       return response;
@@ -172,6 +186,7 @@ export async function POST(request: Request) {
         if (error) return NextResponse.json({ success: false, error }, { status: 400 });
       }
       await verifyDomainInDb(lowerDomain, did, isPublic, 'file', registrationMetadata);
+      await refreshRegisteredExternalAppInfo(lowerDomain, appInfoSources);
 
       const output: NetAtpassportVerifySubmit.Output = { success: true };
       const res = NextResponse.json(output);

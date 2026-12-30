@@ -11,17 +11,6 @@ const SDK_DIST_DIR = path.resolve(__dirname, '../../atpassport-client/dist');
 
 let rpServer: http.Server;
 
-async function confirmFirstUse(
-  page: import('@playwright/test').Page,
-  origin: string,
-) {
-  const dialog = page.getByRole('dialog', { name: 'はじめて利用するアプリです' });
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText(origin);
-  await dialog.getByRole('button', { name: '確認して進む' }).click();
-  await expect(dialog).not.toBeVisible();
-}
-
 async function registerHandleViaUi(
   page: import('@playwright/test').Page,
   handle: string,
@@ -498,7 +487,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(page.getByTestId('first-use-notice')).toContainText(RP_ORIGIN);
 
     await page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ }).first().click();
-    await confirmFirstUse(page, RP_ORIGIN);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('#ssr-result')).toBeVisible({ timeout: 15000 });
     expect(new URL(page.url()).searchParams.has('login_hint')).toBe(false);
 
@@ -511,7 +500,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(page).toHaveURL(/\/ja\/directory$/);
   });
 
-  test('requires first-use confirmation and cancels without starting boarding', async ({ page }) => {
+  test('shows first-use notice and cancels via the return link without starting boarding', async ({ page }) => {
     await registerHandleViaUi(page, 'bsky.app', true);
     await page.goto('/ja/directory');
     const boardingRequests: string[] = [];
@@ -525,17 +514,10 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     const notice = page.getByTestId('first-use-notice');
     await expect(notice).toBeVisible();
     await expect(notice).toContainText(RP_ORIGIN);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    await page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ }).first().click();
-    const dialog = page.getByRole('dialog', { name: 'はじめて利用するアプリです' });
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText(RP_ORIGIN);
-    await expect(dialog).toContainText('@bsky.app');
-    await dialog.getByRole('button', { name: 'キャンセル' }).click();
-    await expect(dialog).not.toBeVisible();
-
-    await expect(page).toHaveURL(/\/ja\/authentication\?boarding=ssr-rp\.example$/);
-    await expect(page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ })).toBeVisible();
+    await page.getByRole('link', { name: 'キャンセルして戻る' }).click();
+    await expect(page).toHaveURL(/\/ja\/directory$/);
     expect(boardingRequests).toEqual([]);
   });
 
@@ -547,7 +529,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
 
     await login.click();
     await page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ }).first().click();
-    await confirmFirstUse(page, RP_ORIGIN);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('#ssr-result')).toBeVisible({ timeout: 15000 });
 
     await page.goBack();
@@ -570,7 +552,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(page).toHaveURL(/\/ja\/authentication\?boarding=spa-rp\.example$/);
 
     await page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ }).first().click();
-    await confirmFirstUse(page, RP_ORIGIN);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('#spa-result')).toContainText('bsky.app', { timeout: 15000 });
     expect(new URL(page.url()).searchParams.has('login_hint')).toBe(false);
 
@@ -604,7 +586,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ })).toBeVisible();
   });
 
-  test('Express Pass waits for first-use confirmation and then starts automatically', async ({ page }) => {
+  test('Express Pass waits for first-use handle selection and then starts automatically', async ({ page }) => {
     await registerHandleViaUi(page, 'bsky.app', true);
     await page.getByRole('button', { name: 'ハンドルを追加', exact: true }).click();
     await page.getByPlaceholder('example.bsky.social').fill('jay.bsky.social');
@@ -632,7 +614,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await page.waitForTimeout(2500);
     await expect(page).toHaveURL(/\/ja\/authentication\?boarding=express-rp\.example$/);
     await page.getByTestId('auth-account-select').filter({ hasText: /@jay\.bsky\.social/ }).click();
-    await confirmFirstUse(page, 'https://express-rp.example');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.waitForURL('https://express-rp.example/callback?**', { timeout: 15000 });
     expect(new URL(page.url()).searchParams.get('login_hint')).toBe('jay.bsky.social');
 
@@ -743,10 +725,12 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await page.waitForURL('https://express-rp.example/callback?**', { timeout: 15000 });
   });
 
-  test('supports Developer Portal settings with sign-in initiation URL only', async ({ page }) => {
+  test('supports Developer Portal settings with sign-in initiation URL and required policies', async ({ page }) => {
     let lastUpdatePayload: Record<string, unknown> | null = null;
+    let updateRequests = 0;
 
     await page.route('**/xrpc/net.atpassport.verify.update', async (route) => {
+      updateRequests += 1;
       lastUpdatePayload = route.request().postDataJSON() as Record<string, unknown>;
       await route.fulfill({
         status: 200,
@@ -763,11 +747,24 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await page.getByRole('switch', { name: '直接ログインを有効にする' }).click();
     await page.getByLabel('atpassport callback URL').fill('https://test.bsky.social/callback');
 
+    // Direct sign-in without both policy URLs is rejected before calling verify.update.
+    await page.getByRole('button', { name: '保存' }).click();
+    await expect(page.getByRole('alert').filter({
+      hasText: '直接ログインを有効にするには、利用規約 URL とプライバシーポリシー URL の両方が必要です。',
+    })).toBeVisible();
+    expect(updateRequests).toBe(0);
+    expect(lastUpdatePayload).toBeNull();
+
+    // Providing both policy URLs allows saving with all values in the payload.
+    await page.getByLabel('プライバシーポリシー URL').fill('https://test.bsky.social/privacy');
+    await page.getByLabel('利用規約 URL').fill('https://test.bsky.social/terms');
     await page.getByRole('button', { name: '保存' }).click();
     await expect.poll(() => lastUpdatePayload).not.toBeNull();
     const saved = lastUpdatePayload as unknown as Record<string, unknown>;
     expect(saved.domain).toBe('test.bsky.social');
     expect(saved.boardingUrl).toBe('https://test.bsky.social/callback');
+    expect(saved.privacyPolicyUrl).toBe('https://test.bsky.social/privacy');
+    expect(saved.termsOfServiceUrl).toBe('https://test.bsky.social/terms');
     expect(saved.boardingMode).toBeUndefined();
   });
 });

@@ -216,6 +216,109 @@
   --input-padding-inline-start: calc(var(--input-left-section-size) + 12px);
 }
 
+.readonlyInput {
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-7));
+  color: light-dark(#3d4c60, #c6d2e2);
+  cursor: default;
+}
+
+.oauthFetchButton {
+  flex: none;
+}
+
+.oauthClearButton {
+  align-self: flex-end;
+  margin-top: -4px;
+}
+
+.oauthManagedBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid light-dark(rgba(25, 57, 99, 0.16), rgba(243, 210, 122, 0.2));
+  border-radius: 10px;
+  background: light-dark(#f6f1e6, rgba(243, 210, 122, 0.06));
+  color: light-dark(#17345f, #e7eefb);
+}
+
+.oauthManagedBanner > svg {
+  flex: none;
+  margin-top: 2px;
+  color: light-dark(#8d6a24, var(--passport-gold));
+}
+
+.oauthLoading {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.oauthSkeletonFields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.oauthSkeletonField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.oauthPreview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid light-dark(rgba(25, 57, 99, 0.16), rgba(255, 255, 255, 0.12));
+  border-radius: 10px;
+  background: light-dark(var(--mantine-color-gray-0), rgba(255, 255, 255, 0.03));
+}
+
+.oauthPreviewList {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.oauthPreviewList > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.oauthPreviewList dt {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: light-dark(#5b6b7f, #aebccd);
+}
+
+.oauthPreviewList dd {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: light-dark(#1b2a3d, #e6edf7);
+  overflow-wrap: anywhere;
+}
+
+.oauthPreviewUrl {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 11.5px;
+  letter-spacing: -0.01em;
+}
+
+.policyError {
+  color: var(--mantine-color-error);
+}
+
+@media (max-width: 30em) {
+  .oauthFetchButton {
+    width: 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .listReveal {
     animation: none;

@@ -8,7 +8,7 @@ import { useState, useEffect, useLayoutEffect, useCallback, ChangeEvent, useRef 
 import { useTranslations } from 'next-intl';
 import { initOAuth } from '@/lib/oauth';
 import { createAuthorizationUrl, listStoredSessions, deleteStoredSession, OAuthUserAgent, Session } from '@atcute/oauth-browser-client';
-import { DomainList, type DomainSettingsPatch } from './DomainList';
+import { DomainList, type DomainSettingsPatch, type OAuthMetadataFetchResult } from './DomainList';
 import { isExternalAppInfoSource, type AppInfoSource } from '@/lib/app-info-source';
 import {
   restoreDeveloperSession,
@@ -614,7 +614,7 @@ export function DeveloperPortal({
       const proxyClient = getProxyClient();
       if (!proxyClient) throw new Error('Client setup failed');
 
-      const input: NetAtpassportVerifyUpdate.Input = {
+      const input: NetAtpassportVerifyUpdate.Input & { expectedOAuthClientId?: string } = {
         domain,
         ...(patch.appInfoSources !== undefined ? { appInfoSources: patch.appInfoSources } : {}),
         ...(patch.appName !== undefined ? { appName: patch.appName } : {}),
@@ -627,6 +627,9 @@ export function DeveloperPortal({
         ...(patch.categorySlugs !== undefined ? { categorySlugs: patch.categorySlugs } : {}),
         ...(patch.boardingUrl !== undefined ? { boardingUrl: patch.boardingUrl } : {}),
         ...(patch.syncMetadata !== undefined ? { syncMetadata: patch.syncMetadata } : {}),
+        ...(patch.expectedOAuthClientId !== undefined
+          ? { expectedOAuthClientId: patch.expectedOAuthClientId }
+          : {}),
       };
       const res = await proxyClient.post('net.atpassport.verify.update', { input }) as { data?: NetAtpassportVerifyUpdate.Output };
       if (!res?.data?.success) {
@@ -682,6 +685,7 @@ export function DeveloperPortal({
         invalid_category: 'invalid_category',
         invalid_boarding_url: 'invalid_boarding_url',
         invalid_boarding_mode: 'invalid_boarding_mode',
+        policy_required: 'policy_required',
         conflict: 'update_conflict',
       };
       const sourceName = patch.appInfoSources?.includes('tokimeki') ? t('source_tokimeki') : 'at-store';
@@ -700,6 +704,89 @@ export function DeveloperPortal({
       setActionLoading(false);
     }
   };
+
+  const handleFetchOAuthMetadata = useCallback(async (
+    domain: string,
+    clientId: string,
+  ): Promise<OAuthMetadataFetchResult> => {
+    const proxyClient = getProxyClient();
+    if (!proxyClient) return { ok: false, error: 'unauthorized' };
+
+    const normalizeError = (raw?: string) => {
+      if (!raw) return undefined;
+      const code = raw.includes('#') ? raw.split('#')[1] : raw;
+      return code === 'oauth_metadata_invalid' ? 'invalid_oauth_metadata' : code;
+    };
+
+    const handleStatusFailure = async (
+      status?: number,
+    ): Promise<OAuthMetadataFetchResult | null> => {
+      if (status === 401) {
+        await handleLogout();
+        notifications.show({
+          title: t('error_title'),
+          message: t('session_expired'),
+          color: 'red',
+        });
+        return { ok: false, error: 'unauthorized' };
+      }
+      if (status === 403) return { ok: false, error: 'forbidden' };
+      if (status === 429) return { ok: false, error: 'rate_limited' };
+      return null;
+    };
+
+    try {
+      const res = await proxyClient.post('net.atpassport.verify.update', {
+        input: { domain, oauthClientId: clientId, dryRun: true },
+      }) as {
+        status?: number;
+        ok?: boolean;
+        data?: {
+          success?: boolean;
+          error?: string;
+          oauthMetadata?: {
+            oauthClientId?: string | null;
+            appName?: string | null;
+            appUrl?: string | null;
+            privacyPolicyUrl?: string | null;
+            termsOfServiceUrl?: string | null;
+          } | null;
+        };
+      };
+      const statusFailure = await handleStatusFailure(res?.status);
+      if (statusFailure) return statusFailure;
+      const data = res?.data;
+      if (data?.success && data.oauthMetadata) {
+        return { ok: true, metadata: data.oauthMetadata };
+      }
+      if (data?.success) {
+        return { ok: false, error: 'invalid_oauth_metadata' };
+      }
+      return {
+        ok: false,
+        error: normalizeError(data?.error) ?? 'oauth_metadata_fetch_failed',
+      };
+    } catch (error: unknown) {
+      const err = error as { status?: number; kind?: string; error?: string; message?: string };
+      const statusFailure = await handleStatusFailure(
+        typeof err?.status === 'number' ? err.status : undefined,
+      );
+      if (statusFailure) return statusFailure;
+      if (isSessionExpiredError(error)) {
+        await handleLogout();
+        notifications.show({
+          title: t('error_title'),
+          message: t('session_expired'),
+          color: 'red',
+        });
+        return { ok: false, error: 'unauthorized' };
+      }
+      return {
+        ok: false,
+        error: normalizeError(err?.kind || err?.error) || 'oauth_metadata_fetch_failed',
+      };
+    }
+  }, [getProxyClient, handleLogout, t]);
 
   // Only show the full-screen authenticating overlay during active OAuth/direct sign-in redirects
   if (authenticating) {
@@ -861,6 +948,7 @@ export function DeveloperPortal({
         categories={categories}
         onWithdraw={handleWithdraw}
         onUpdateSettings={handleUpdateSettings}
+        onFetchOAuthMetadata={handleFetchOAuthMetadata}
         loading={actionLoading}
         listLoading={listLoading}
         selectedDomainName={selectedDomainName}

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@/test/utils';
-import { DomainList } from '../DomainList';
+import { render, screen, fireEvent, waitFor, act, within } from '@/test/utils';
+import { DomainList, type DomainSettingsPatch, type OAuthMetadataFetchResult } from '../DomainList';
 import type { NetAtpassportVerifyList } from '@/lexicons/index';
 
 vi.mock('next-intl', async (importOriginal) => {
@@ -36,6 +37,7 @@ const sampleDomains: NetAtpassportVerifyList.Domain[] = [
 describe('DomainList', () => {
   const onWithdraw = vi.fn();
   const onUpdateSettings = vi.fn();
+  const onFetchOAuthMetadata = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -113,7 +115,7 @@ describe('DomainList', () => {
 
     render(
       <DomainList
-        domains={[sampleDomains[0]]}
+        domains={[{ ...sampleDomains[0], boardingUrl: undefined }]}
         onWithdraw={onWithdraw}
         onUpdateSettings={onUpdateSettings}
       />,
@@ -178,7 +180,7 @@ describe('DomainList', () => {
       atstoreOAuthManaged: true,
     };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
-    expect(screen.queryByRole('region', { name: 'oauth_metadata_section' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'oauth_metadata_section' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('switch', { name: 'list_in_directory' }));
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', {
@@ -222,20 +224,32 @@ describe('DomainList', () => {
     },
   );
 
-  it('hides the OAuth section completely when at-store provides OAuth and no manual oauthClientId is set', () => {
-    const domain: NetAtpassportVerifyList.Domain = {
+  it('keeps the OAuth section visible with read-only AT Store metadata when at-store manages OAuth', () => {
+    const domain = {
       ...sampleDomains[0],
       appInfoSources: ['atstore'],
       atstoreOAuthManaged: true,
       externalAppInfoCategorySlugs: ['apps/bluesky/moderation'],
       oauthClientId: undefined,
-    };
+      atstoreOAuthClientId: 'https://alice.bsky.social/oauth.json',
+      atstorePrivacyPolicyUrl: 'https://alice.bsky.social/atstore-privacy',
+      atstoreTermsOfServiceUrl: 'https://alice.bsky.social/atstore-terms',
+      atstoreOAuthSyncedAt: '2026-12-29T00:00:00Z',
+    } as NetAtpassportVerifyList.Domain;
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
     expect(screen.getByRole('checkbox', { name: 'at-store' })).toBeChecked();
-    expect(screen.queryByRole('region', { name: 'oauth_metadata_section' })).not.toBeInTheDocument();
+    const oauthRegion = screen.getByRole('region', { name: 'oauth_metadata_section' });
+    expect(within(oauthRegion).getByText('oauth_managed_by_atstore')).toBeInTheDocument();
+    expect(within(oauthRegion).getByText('oauth_synced_preview')).toBeInTheDocument();
+    expect(within(oauthRegion).getByText(/oauth_synced_at/)).toBeInTheDocument();
+    expect(within(oauthRegion).getByLabelText('oauth_client_id_label')).toHaveValue('alice.bsky.social/oauth.json');
+    expect(within(oauthRegion).getByLabelText('oauth_client_id_label')).toHaveAttribute('readonly');
+    expect(within(oauthRegion).getByLabelText('privacy_policy_url')).toHaveValue('https://alice.bsky.social/atstore-privacy');
+    expect(within(oauthRegion).getByLabelText('terms_of_service_url')).toHaveValue('https://alice.bsky.social/atstore-terms');
+    expect(within(oauthRegion).queryByRole('button', { name: 'oauth_fetch' })).not.toBeInTheDocument();
     expect(screen.queryByText('atstore_load')).not.toBeInTheDocument();
     expect(screen.queryByText('manual_entry')).not.toBeInTheDocument();
-    for (const field of ['description_label', 'category_label', 'oauth_client_id_label', 'privacy_policy_url', 'terms_of_service_url']) {
+    for (const field of ['description_label', 'category_label']) {
       expect(screen.queryByLabelText(field)).not.toBeInTheDocument();
     }
   });
@@ -248,9 +262,20 @@ describe('DomainList', () => {
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
     expect(screen.getByRole('checkbox', { name: 'at-store' })).toBeChecked();
     fireEvent.change(screen.getByLabelText('oauth_client_id_label'), { target: { value: 'alice.bsky.social/client.json' } });
+    // Changing the client_id clears the previous policy URLs; re-entering them sends them explicitly.
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveValue('');
+    expect(screen.getByLabelText('terms_of_service_url')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('privacy_policy_url'), {
+      target: { value: 'https://alice.example/privacy' },
+    });
+    fireEvent.change(screen.getByLabelText('terms_of_service_url'), {
+      target: { value: 'https://alice.example/terms' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', {
       oauthClientId: 'https://alice.bsky.social/client.json',
+      privacyPolicyUrl: 'https://alice.example/privacy',
+      termsOfServiceUrl: 'https://alice.example/terms',
     }));
   });
 
@@ -280,23 +305,29 @@ describe('DomainList', () => {
   });
 
   it('shows saved OAuth client_id directly without manual_entry toggle and strips https:// prefix', async () => {
-    onUpdateSettings.mockResolvedValueOnce(true);
-    const domain: NetAtpassportVerifyList.Domain = { ...sampleDomains[0], oauthClientId: 'https://alice.bsky.social/client.json' };
+    onUpdateSettings.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
+    const domain: NetAtpassportVerifyList.Domain = {
+      ...sampleDomains[0],
+      boardingUrl: undefined,
+      oauthClientId: 'https://alice.bsky.social/client.json',
+    };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
     expect(screen.queryByText('manual_entry')).not.toBeInTheDocument();
     const input = screen.getByLabelText('oauth_client_id_label');
     expect(input).toHaveValue('alice.bsky.social/client.json');
 
-    // Editing without https:// submits full https:// URL
+    // Editing without https:// submits full https:// URL and does not resend old policy URLs
     fireEvent.change(input, { target: { value: 'alice.bsky.social/oauth.json' } });
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveValue('');
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledWith('alice.bsky.social', {
       oauthClientId: 'https://alice.bsky.social/oauth.json',
     }));
 
     // Pasting with https:// strips prefix in input and still submits normalized https:// URL
-    fireEvent.change(input, { target: { value: 'https://alice.bsky.social/pasted.json' } });
-    expect(input).toHaveValue('alice.bsky.social/pasted.json');
+    const updatedInput = screen.getByLabelText('oauth_client_id_label');
+    fireEvent.change(updatedInput, { target: { value: 'https://alice.bsky.social/pasted.json' } });
+    expect(updatedInput).toHaveValue('alice.bsky.social/pasted.json');
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => expect(onUpdateSettings).toHaveBeenLastCalledWith('alice.bsky.social', {
       oauthClientId: 'https://alice.bsky.social/pasted.json',
@@ -318,7 +349,9 @@ describe('DomainList', () => {
 
   it('keeps boarding inputs hidden when disabled and validates boarding URL when enabled', async () => {
     onUpdateSettings.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
-    render(<DomainList domains={[sampleDomains[1]]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
+    const { rerender } = render(
+      <DomainList domains={[sampleDomains[1]]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />,
+    );
     const toggle = screen.getByRole('switch', { name: 'boarding_enable_toggle' });
     expect(toggle).not.toBeChecked();
     expect(screen.queryByLabelText('boarding_url_label')).not.toBeInTheDocument();
@@ -327,7 +360,16 @@ describe('DomainList', () => {
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('app.example.com', { isPublic: true }));
 
-    fireEvent.click(toggle);
+    rerender(
+      <DomainList
+        domains={[{ ...sampleDomains[1], isPublic: true }]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+      />,
+    );
+    const updatedToggle = screen.getByRole('switch', { name: 'boarding_enable_toggle' });
+    expect(updatedToggle).not.toBeChecked();
+    fireEvent.click(updatedToggle);
     const input = screen.getByLabelText('boarding_url_label');
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     expect(screen.getByText('boarding_url_required')).toBeInTheDocument();
@@ -345,10 +387,21 @@ describe('DomainList', () => {
 
     fireEvent.change(input, { target: { value: 'app.example.com/callback' } });
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    expect(await screen.findByText('policy_required')).toBeInTheDocument();
+    expect(onUpdateSettings).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(screen.getByLabelText('privacy_policy_url'), {
+      target: { value: 'https://app.example.com/privacy' },
+    });
+    fireEvent.change(screen.getByLabelText('terms_of_service_url'), {
+      target: { value: 'https://app.example.com/terms' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledTimes(2));
     expect(onUpdateSettings).toHaveBeenLastCalledWith('app.example.com', {
-      isPublic: true,
       boardingUrl: 'https://app.example.com/callback',
+      privacyPolicyUrl: 'https://app.example.com/privacy',
+      termsOfServiceUrl: 'https://app.example.com/terms',
     });
   });
 
@@ -458,5 +511,856 @@ describe('DomainList', () => {
 
     fireEvent.click(screen.getByRole('switch', { name: 'app_info_external_toggle' }));
     expect(screen.queryByLabelText('app_name_label')).not.toBeInTheDocument();
+  });
+
+  it('fetches OAuth client metadata via callback, shows preview, and clears the client id', async () => {
+    onFetchOAuthMetadata.mockResolvedValueOnce({
+      ok: true,
+      metadata: {
+        oauthClientId: 'https://alice.bsky.social/client.json',
+        appName: 'Alice App',
+        appUrl: 'https://alice.example',
+        privacyPolicyUrl: 'https://alice.example/privacy',
+        termsOfServiceUrl: 'https://alice.example/terms',
+      },
+    });
+    render(
+      <DomainList
+        domains={[sampleDomains[0]]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+        onFetchOAuthMetadata={onFetchOAuthMetadata}
+      />,
+    );
+
+    const fetchButton = screen.getByRole('button', { name: 'oauth_fetch' });
+    expect(fetchButton).toBeDisabled();
+    const clientInput = screen.getByLabelText('oauth_client_id_label');
+    fireEvent.change(clientInput, { target: { value: 'alice.bsky.social/client.json' } });
+    expect(fetchButton).toBeEnabled();
+
+    fireEvent.click(fetchButton);
+    await waitFor(() => expect(onFetchOAuthMetadata).toHaveBeenCalledWith(
+      'alice.bsky.social',
+      'https://alice.bsky.social/client.json',
+    ));
+
+    expect(await screen.findByText('Alice App')).toBeInTheDocument();
+    expect(screen.getByText('oauth_fetch_result')).toBeInTheDocument();
+    expect(screen.getByText('oauth_policies_ready')).toBeInTheDocument();
+    expect(screen.getByText('https://alice.example/terms')).toBeInTheDocument();
+    expect(screen.getByText('https://alice.example/privacy')).toBeInTheDocument();
+    expect(screen.getByText('policy_managed_by_oauth')).toBeInTheDocument();
+    const privacyInput = screen.getByLabelText('privacy_policy_url');
+    const termsInput = screen.getByLabelText('terms_of_service_url');
+    expect(privacyInput).toHaveValue('https://alice.example/privacy');
+    expect(privacyInput).toHaveAttribute('readonly');
+    expect(termsInput).toHaveValue('https://alice.example/terms');
+    expect(termsInput).toHaveAttribute('readonly');
+    expect(screen.getAllByText('oauth_synced_from_metadata')).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole('button', { name: 'clear' }));
+    expect(clientInput).toHaveValue('');
+    expect(screen.queryByText('Alice App')).not.toBeInTheDocument();
+    const clearedPrivacyInput = screen.getByLabelText('privacy_policy_url');
+    const clearedTermsInput = screen.getByLabelText('terms_of_service_url');
+    expect(clearedPrivacyInput).not.toHaveAttribute('readonly');
+    expect(clearedPrivacyInput).toHaveValue('https://alice.example/privacy');
+    expect(clearedTermsInput).not.toHaveAttribute('readonly');
+    expect(clearedTermsInput).toHaveValue('https://alice.example/terms');
+    expect(screen.queryByText('oauth_synced_from_metadata')).not.toBeInTheDocument();
+  });
+
+  it('prevents duplicate metadata fetches and shows loading while fetching', async () => {
+    const pending = Promise.withResolvers<{
+      ok: boolean;
+      metadata: { appName: string; privacyPolicyUrl: string; termsOfServiceUrl: string };
+    }>();
+    onFetchOAuthMetadata.mockReturnValueOnce(pending.promise);
+    render(
+      <DomainList
+        domains={[sampleDomains[0]]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+        onFetchOAuthMetadata={onFetchOAuthMetadata}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('oauth_client_id_label'), {
+      target: { value: 'alice.bsky.social/client.json' },
+    });
+    const fetchButton = screen.getByRole('button', { name: 'oauth_fetch' });
+    fireEvent.click(fetchButton);
+    fireEvent.click(fetchButton);
+    expect(onFetchOAuthMetadata).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'oauth_fetch' })).toBeDisabled());
+
+    pending.resolve({
+      ok: true,
+      metadata: {
+        appName: 'Alice App',
+        privacyPolicyUrl: 'https://alice.example/privacy',
+        termsOfServiceUrl: 'https://alice.example/terms',
+      },
+    });
+    expect(await screen.findByText('Alice App')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'oauth_fetch' })).toBeEnabled();
+  });
+
+  it('maps OAuth metadata callback errors to translated messages', async () => {
+    onFetchOAuthMetadata
+      .mockResolvedValueOnce({ ok: false, error: 'invalid_oauth_metadata' })
+      .mockResolvedValueOnce({ ok: false, error: 'forbidden' });
+    render(
+      <DomainList
+        domains={[sampleDomains[0]]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+        onFetchOAuthMetadata={onFetchOAuthMetadata}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('oauth_client_id_label'), {
+      target: { value: 'alice.bsky.social/client.json' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
+    expect(await screen.findByText('invalid_oauth_metadata')).toBeInTheDocument();
+    expect(screen.queryByText('oauth_fetch_result')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
+    expect(await screen.findByText('forbidden')).toBeInTheDocument();
+  });
+
+  it('shows readonly metadata policies and saves manual fallback together with syncMetadata', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+    onFetchOAuthMetadata.mockResolvedValueOnce({
+      ok: true,
+      metadata: {
+        oauthClientId: 'https://alice.bsky.social/client.json',
+        appName: 'Alice App',
+        appUrl: null,
+        privacyPolicyUrl: 'https://alice.example/privacy',
+        termsOfServiceUrl: null,
+      },
+    });
+    render(
+      <DomainList
+        domains={[{
+          ...sampleDomains[0],
+          boardingUrl: undefined,
+          oauthClientId: 'https://alice.bsky.social/client.json',
+          privacyPolicyUrl: undefined,
+          termsOfServiceUrl: undefined,
+        }]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+        onFetchOAuthMetadata={onFetchOAuthMetadata}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
+    expect(await screen.findByText('Alice App')).toBeInTheDocument();
+    expect(screen.getByText('oauth_policies_missing')).toBeInTheDocument();
+    expect(screen.getByText('oauth_policy_fallback_hint')).toBeInTheDocument();
+    const privacyInput = screen.getByLabelText('privacy_policy_url');
+    expect(privacyInput).toHaveValue('https://alice.example/privacy');
+    expect(privacyInput).toHaveAttribute('readonly');
+    const termsInput = screen.getByLabelText('terms_of_service_url');
+    expect(termsInput).not.toHaveAttribute('readonly');
+    expect(screen.getAllByText('oauth_synced_from_metadata')).toHaveLength(1);
+
+    fireEvent.change(termsInput, { target: { value: 'https://alice.example/manual-terms' } });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', {
+      termsOfServiceUrl: 'https://alice.example/manual-terms',
+      syncMetadata: true,
+      expectedOAuthClientId: 'https://alice.bsky.social/client.json',
+    }));
+  });
+
+  it('keeps the AT Store-managed OAuth view while private and allows filling missing policies manually', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+    const domain = {
+      ...sampleDomains[0],
+      isPublic: false,
+      appInfoSources: ['atstore'],
+      atstoreOAuthManaged: true,
+      externalAppInfoCategorySlugs: ['social'],
+      oauthClientId: undefined,
+      atstoreOAuthClientId: 'https://alice.bsky.social/atstore-oauth.json',
+      atstorePrivacyPolicyUrl: 'https://alice.bsky.social/atstore-privacy',
+      atstoreTermsOfServiceUrl: undefined,
+      privacyPolicyUrl: undefined,
+      termsOfServiceUrl: undefined,
+      atstoreOAuthSyncedAt: '2026-12-29T00:00:00Z',
+    } as NetAtpassportVerifyList.Domain;
+    render(
+      <DomainList
+        domains={[domain]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+      />,
+    );
+    expect(screen.getByText('oauth_managed_by_atstore')).toBeInTheDocument();
+    const privacyInput = screen.getByLabelText('privacy_policy_url');
+    expect(privacyInput).toHaveValue('https://alice.bsky.social/atstore-privacy');
+    expect(privacyInput).toHaveAttribute('readonly');
+    expect(screen.getByText('oauth_synced_from_atstore')).toBeInTheDocument();
+    const termsInput = screen.getByLabelText('terms_of_service_url');
+    expect(termsInput).not.toHaveAttribute('readonly');
+    expect(termsInput).toHaveValue('');
+    expect(screen.getByText('oauth_atstore_policy_missing')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'oauth_fetch' })).not.toBeInTheDocument();
+
+    fireEvent.change(termsInput, { target: { value: 'https://alice.bsky.social/manual-terms' } });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', {
+      termsOfServiceUrl: 'https://alice.bsky.social/manual-terms',
+    }));
+  });
+
+  it('does not resend old policy URLs when clearing a manual OAuth client id', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+    const domain: NetAtpassportVerifyList.Domain = {
+      ...sampleDomains[0],
+      boardingUrl: undefined,
+      oauthClientId: 'https://alice.bsky.social/client.json',
+    };
+    render(
+      <DomainList
+        domains={[domain]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'clear' }));
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveValue('');
+    expect(screen.getByLabelText('terms_of_service_url')).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', {
+      oauthClientId: null,
+    }));
+  });
+
+  it('uses newly fetched metadata instead of old policy URLs after changing the OAuth client id', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+    onFetchOAuthMetadata.mockResolvedValueOnce({
+      ok: true,
+      metadata: {
+        oauthClientId: 'https://alice.bsky.social/new-client.json',
+        appName: 'Alice App',
+        privacyPolicyUrl: 'https://alice.example/new-privacy',
+        termsOfServiceUrl: 'https://alice.example/new-terms',
+      },
+    });
+    const domain: NetAtpassportVerifyList.Domain = {
+      ...sampleDomains[0],
+      oauthClientId: 'https://alice.bsky.social/client.json',
+    };
+    render(
+      <DomainList
+        domains={[domain]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+        onFetchOAuthMetadata={onFetchOAuthMetadata}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('oauth_client_id_label'), {
+      target: { value: 'alice.bsky.social/new-client.json' },
+    });
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveValue('');
+    expect(screen.getByLabelText('terms_of_service_url')).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
+    expect(await screen.findByText('Alice App')).toBeInTheDocument();
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveValue('https://alice.example/new-privacy');
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveAttribute('readonly');
+    expect(screen.getByLabelText('terms_of_service_url')).toHaveValue('https://alice.example/new-terms');
+
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', {
+      oauthClientId: 'https://alice.bsky.social/new-client.json',
+    }));
+  });
+
+  it('switches to AT Store OAuth policies when clearing a manual client id', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+    const domain = {
+      ...sampleDomains[0],
+      appInfoSources: ['atstore'],
+      atstoreOAuthManaged: true,
+      atstoreOAuthClientId: 'https://alice.bsky.social/atstore-oauth.json',
+      atstorePrivacyPolicyUrl: 'https://alice.bsky.social/atstore-privacy',
+      atstoreTermsOfServiceUrl: 'https://alice.bsky.social/atstore-terms',
+      atstoreOAuthSyncedAt: '2026-12-29T00:00:00Z',
+      oauthClientId: 'https://alice.bsky.social/client.json',
+      privacyPolicyUrl: 'https://alice.example/old-privacy',
+      termsOfServiceUrl: 'https://alice.example/old-terms',
+    } as NetAtpassportVerifyList.Domain;
+    render(
+      <DomainList
+        domains={[domain]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+      />,
+    );
+    expect(screen.queryByText('oauth_managed_by_atstore')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'clear' }));
+    expect(screen.getByText('oauth_managed_by_atstore')).toBeInTheDocument();
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveValue('https://alice.bsky.social/atstore-privacy');
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveAttribute('readonly');
+    expect(screen.getByLabelText('terms_of_service_url')).toHaveValue('https://alice.bsky.social/atstore-terms');
+    expect(screen.getByLabelText('terms_of_service_url')).toHaveAttribute('readonly');
+    expect(screen.getByLabelText('oauth_client_id_label')).toHaveValue('alice.bsky.social/atstore-oauth.json');
+    expect(screen.getByLabelText('oauth_client_id_label')).toHaveAttribute('readonly');
+
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', {
+      oauthClientId: null,
+    }));
+  });
+
+  it('uses saved AT Store sources for OAuth view decisions when source changes are not saved while private', () => {
+    const domain = {
+      ...sampleDomains[0],
+      appInfoSources: ['atstore'],
+      atstoreOAuthManaged: true,
+      atstoreOAuthClientId: 'https://alice.bsky.social/atstore-oauth.json',
+      atstorePrivacyPolicyUrl: 'https://alice.bsky.social/atstore-privacy',
+      atstoreTermsOfServiceUrl: 'https://alice.bsky.social/atstore-terms',
+      atstoreOAuthSyncedAt: '2026-12-29T00:00:00Z',
+    } as NetAtpassportVerifyList.Domain;
+    render(
+      <DomainList
+        domains={[domain]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+      />,
+    );
+    expect(screen.getByText('oauth_managed_by_atstore')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'app_info_external_toggle' }));
+    expect(screen.queryByText('oauth_managed_by_atstore')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'list_in_directory' }));
+    expect(screen.getByText('oauth_managed_by_atstore')).toBeInTheDocument();
+  });
+
+  it('preserves unsaved edits and fetched metadata preview when verifiedAt changes for the same domain', async () => {
+    onFetchOAuthMetadata.mockResolvedValueOnce({
+      ok: true,
+      metadata: {
+        oauthClientId: 'https://alice.bsky.social/client.json',
+        appName: 'Alice App',
+        privacyPolicyUrl: 'https://alice.example/privacy',
+        termsOfServiceUrl: 'https://alice.example/terms',
+      },
+    });
+    const base: NetAtpassportVerifyList.Domain = {
+      ...sampleDomains[0],
+      appInfoSources: ['manual'],
+      boardingUrl: undefined,
+      description: 'Old description',
+    };
+    const { rerender } = render(
+      <DomainList
+        domains={[base]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+        onFetchOAuthMetadata={onFetchOAuthMetadata}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('app_name_label'), { target: { value: 'Draft App' } });
+    fireEvent.change(screen.getByLabelText('oauth_client_id_label'), {
+      target: { value: 'alice.bsky.social/client.json' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
+    expect(await screen.findByText('Alice App')).toBeInTheDocument();
+
+    rerender(
+      <DomainList
+        domains={[{
+          ...base,
+          verifiedAt: '2026-12-15T00:00:00Z',
+          appName: 'Remote App',
+          description: 'Remote description',
+          privacyPolicyUrl: 'https://remote.example/updated-privacy',
+        }]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+        onFetchOAuthMetadata={onFetchOAuthMetadata}
+      />,
+    );
+    expect(screen.getByLabelText('app_name_label')).toHaveValue('Draft App');
+    expect(screen.getByLabelText('description_label')).toHaveValue('Remote description');
+    expect(screen.getByLabelText('oauth_client_id_label')).toHaveValue('alice.bsky.social/client.json');
+    expect(screen.getByText('Alice App')).toBeInTheDocument();
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveValue('https://alice.example/privacy');
+  });
+
+  it('sends an explicitly re-entered AT Store fallback policy even when it matches the saved URL', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+    const domain = {
+      ...sampleDomains[0],
+      appInfoSources: ['atstore'],
+      atstoreOAuthManaged: true,
+      atstoreOAuthClientId: 'https://alice.bsky.social/atstore-oauth.json',
+      atstorePrivacyPolicyUrl: 'https://alice.bsky.social/atstore-privacy',
+      atstoreTermsOfServiceUrl: undefined,
+      atstoreOAuthSyncedAt: '2026-12-29T00:00:00Z',
+      oauthClientId: 'https://alice.bsky.social/client.json',
+      privacyPolicyUrl: 'https://alice.example/old-privacy',
+      termsOfServiceUrl: 'https://alice.bsky.social/terms',
+    } as NetAtpassportVerifyList.Domain;
+    render(
+      <DomainList
+        domains={[domain]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'clear' }));
+    expect(screen.getByText('oauth_managed_by_atstore')).toBeInTheDocument();
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveValue('https://alice.bsky.social/atstore-privacy');
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveAttribute('readonly');
+    const termsInput = screen.getByLabelText('terms_of_service_url');
+    expect(termsInput).toHaveValue('');
+    fireEvent.change(termsInput, { target: { value: 'https://alice.bsky.social/terms' } });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', {
+      oauthClientId: null,
+      termsOfServiceUrl: 'https://alice.bsky.social/terms',
+    }));
+  });
+
+  it('restores saved policies when the client id is changed back and avoids sending removals', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+    const domain: NetAtpassportVerifyList.Domain = {
+      ...sampleDomains[0],
+      boardingUrl: undefined,
+      oauthClientId: 'https://alice.bsky.social/client.json',
+    };
+    render(
+      <DomainList
+        domains={[domain]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+      />,
+    );
+    const clientInput = screen.getByLabelText('oauth_client_id_label');
+    fireEvent.change(clientInput, { target: { value: 'alice.bsky.social/new-client.json' } });
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveValue('');
+    expect(screen.getByLabelText('terms_of_service_url')).toHaveValue('');
+    fireEvent.change(clientInput, { target: { value: 'alice.bsky.social/client.json' } });
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveValue('https://alice.example/privacy');
+    expect(screen.getByLabelText('terms_of_service_url')).toHaveValue('https://alice.example/terms');
+
+    fireEvent.change(screen.getByLabelText('description_label'), {
+      target: { value: 'Updated description' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', {
+      description: 'Updated description',
+    }));
+  });
+
+  it('re-syncs from saved props after save success, clears the preview, and does not resend stale policies', async () => {
+    const savedPolicy = {
+      privacy: 'https://alice.example/server-privacy',
+      terms: 'https://alice.example/server-terms',
+    };
+    onFetchOAuthMetadata.mockResolvedValueOnce({
+      ok: true,
+      metadata: {
+        oauthClientId: 'https://alice.bsky.social/client.json',
+        appName: 'Alice App',
+        privacyPolicyUrl: savedPolicy.privacy,
+        termsOfServiceUrl: savedPolicy.terms,
+      },
+    });
+    const updates: DomainSettingsPatch[] = [];
+    const initialDomain: NetAtpassportVerifyList.Domain = {
+      ...sampleDomains[0],
+      boardingUrl: undefined,
+      description: 'Initial',
+    };
+
+    function Harness() {
+      const [domain, setDomain] = useState(initialDomain);
+      return (
+        <DomainList
+          domains={[domain]}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={async (_domain, patch) => {
+            updates.push(patch);
+            setDomain((previous) => ({
+              ...previous,
+              ...(patch.oauthClientId !== undefined
+                ? { oauthClientId: patch.oauthClientId ?? undefined }
+                : {}),
+              ...(patch.oauthClientId
+                ? {
+                    privacyPolicyUrl: savedPolicy.privacy,
+                    termsOfServiceUrl: savedPolicy.terms,
+                  }
+                : {}),
+              verifiedAt: '2026-12-20T00:00:00Z',
+            }) as NetAtpassportVerifyList.Domain);
+            return true;
+          }}
+          onFetchOAuthMetadata={onFetchOAuthMetadata}
+        />
+      );
+    }
+
+    render(<Harness />);
+    fireEvent.change(screen.getByLabelText('oauth_client_id_label'), {
+      target: { value: 'alice.bsky.social/client.json' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
+    expect(await screen.findByText('Alice App')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(updates).toHaveLength(1));
+    expect(updates[0]).toEqual({ oauthClientId: 'https://alice.bsky.social/client.json' });
+    await waitFor(() => expect(screen.queryByText('Alice App')).not.toBeInTheDocument());
+    expect(screen.getByLabelText('oauth_client_id_label')).toHaveValue('alice.bsky.social/client.json');
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveValue(savedPolicy.privacy);
+    expect(screen.getByLabelText('privacy_policy_url')).not.toHaveAttribute('readonly');
+    expect(screen.getByLabelText('terms_of_service_url')).toHaveValue(savedPolicy.terms);
+
+    fireEvent.change(screen.getByLabelText('description_label'), { target: { value: 'Updated' } });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(updates).toHaveLength(2));
+    expect(updates[1]).toEqual({ description: 'Updated' });
+  });
+
+  it('blocks clearing a manual OAuth client id when boarding lacks policies, then saves explicit URLs', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+    const domain: NetAtpassportVerifyList.Domain = {
+      ...sampleDomains[0],
+      oauthClientId: 'https://alice.bsky.social/client.json',
+      privacyPolicyUrl: undefined,
+      termsOfServiceUrl: undefined,
+    };
+    render(
+      <DomainList
+        domains={[domain]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'clear' }));
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    expect(await screen.findByText('policy_required')).toBeInTheDocument();
+    expect(onUpdateSettings).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('privacy_policy_url'), {
+      target: { value: 'https://alice.bsky.social/privacy' },
+    });
+    fireEvent.change(screen.getByLabelText('terms_of_service_url'), {
+      target: { value: 'https://alice.bsky.social/terms' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', {
+      oauthClientId: null,
+      privacyPolicyUrl: 'https://alice.bsky.social/privacy',
+      termsOfServiceUrl: 'https://alice.bsky.social/terms',
+    }));
+  });
+
+  it('sends edited manual fallback policy URLs for an unchanged OAuth client without syncMetadata', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+    const domain: NetAtpassportVerifyList.Domain = {
+      ...sampleDomains[0],
+      boardingUrl: undefined,
+      oauthClientId: 'https://alice.bsky.social/client.json',
+      privacyPolicyUrl: 'https://alice.example/manual-privacy',
+      termsOfServiceUrl: 'https://alice.example/terms',
+    };
+    render(
+      <DomainList
+        domains={[domain]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('privacy_policy_url'), {
+      target: { value: 'https://alice.example/manual-privacy-v2' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', {
+      privacyPolicyUrl: 'https://alice.example/manual-privacy-v2',
+    }));
+  });
+
+  it('blocks saving direct sign-in when both policies are missing, then accepts manual URLs', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+    render(
+      <DomainList
+        domains={[{
+          ...sampleDomains[0],
+          privacyPolicyUrl: undefined,
+          termsOfServiceUrl: undefined,
+        }]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('privacy_policy_url'), {
+      target: { value: 'https://alice.bsky.social/privacy' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    expect(await screen.findByText('policy_required')).toBeInTheDocument();
+    expect(onUpdateSettings).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('terms_of_service_url'), {
+      target: { value: 'https://alice.bsky.social/terms' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('alice.bsky.social', {
+      privacyPolicyUrl: 'https://alice.bsky.social/privacy',
+      termsOfServiceUrl: 'https://alice.bsky.social/terms',
+    }));
+  });
+
+  it('keeps effective external enabled when adding a source after a background update introduces external sources', async () => {
+    onUpdateSettings.mockResolvedValueOnce(true);
+    const initialDomain: NetAtpassportVerifyList.Domain = {
+      ...sampleDomains[1],
+      isPublic: true,
+      appInfoSources: ['manual'],
+    };
+    const { rerender } = render(
+      <DomainList
+        domains={[initialDomain]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+      />,
+    );
+    expect(screen.queryByRole('checkbox', { name: 'at-store' })).not.toBeInTheDocument();
+
+    rerender(
+      <DomainList
+        domains={[{
+          ...initialDomain,
+          appInfoSources: ['atstore'],
+          verifiedAt: '2026-12-15T00:00:00Z',
+        }]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+      />,
+    );
+    expect(screen.getByRole('checkbox', { name: 'at-store' })).toBeChecked();
+    expect(screen.queryByLabelText('description_label')).not.toBeInTheDocument();
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(
+      () => Promise.resolve(Response.json({ found: true, hasOAuth: true })),
+    );
+    try {
+      fireEvent.click(screen.getByRole('checkbox', { name: 'source_tokimeki' }));
+      await waitFor(() => expect(screen.getByRole('checkbox', { name: 'source_tokimeki' })).toBeChecked());
+    } finally {
+      fetchSpy.mockRestore();
+    }
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => expect(onUpdateSettings).toHaveBeenCalledExactlyOnceWith('app.example.com', {
+      appInfoSources: ['atstore', 'tokimeki'],
+    }));
+  });
+
+  it('invalidates fetched metadata preview when saved client id changes in background', async () => {
+    const domainA = {
+      ...sampleDomains[0],
+      appInfoSources: ['manual'],
+      oauthClientId: 'https://alice.bsky.social/a.json',
+      privacyPolicyUrl: undefined,
+      termsOfServiceUrl: undefined,
+    } as NetAtpassportVerifyList.Domain;
+    const domainB = {
+      ...domainA,
+      oauthClientId: 'https://alice.bsky.social/b.json',
+      verifiedAt: '2026-12-15T00:00:00Z',
+    } as NetAtpassportVerifyList.Domain;
+    onFetchOAuthMetadata.mockResolvedValueOnce({
+      ok: true,
+      metadata: {
+        oauthClientId: 'https://alice.bsky.social/a.json',
+        appName: 'Alice A',
+        privacyPolicyUrl: 'https://a.example/privacy',
+        termsOfServiceUrl: 'https://a.example/terms',
+      },
+    });
+    const { rerender } = render(
+      <DomainList
+        domains={[domainA]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+        onFetchOAuthMetadata={onFetchOAuthMetadata}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
+    expect(await screen.findByText('Alice A')).toBeInTheDocument();
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveValue('https://a.example/privacy');
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveAttribute('readonly');
+
+    rerender(
+      <DomainList
+        domains={[domainB]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+        onFetchOAuthMetadata={onFetchOAuthMetadata}
+      />,
+    );
+    expect(screen.getByLabelText('oauth_client_id_label')).toHaveValue('alice.bsky.social/b.json');
+    expect(screen.queryByText('Alice A')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveValue('');
+    expect(screen.getByLabelText('privacy_policy_url')).not.toHaveAttribute('readonly');
+
+    fireEvent.change(screen.getByLabelText('privacy_policy_url'), {
+      target: { value: 'https://manual.example/privacy' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    expect(await screen.findByText('policy_required')).toBeInTheDocument();
+    expect(onUpdateSettings).not.toHaveBeenCalled();
+  });
+
+  it('ignores an in-flight metadata response when the effective client id changes first', async () => {
+    const domainA = {
+      ...sampleDomains[0],
+      appInfoSources: ['manual'],
+      oauthClientId: 'https://alice.bsky.social/a.json',
+      privacyPolicyUrl: undefined,
+      termsOfServiceUrl: undefined,
+    } as NetAtpassportVerifyList.Domain;
+    const domainB = {
+      ...domainA,
+      oauthClientId: 'https://alice.bsky.social/b.json',
+      verifiedAt: '2026-12-15T00:00:00Z',
+    } as NetAtpassportVerifyList.Domain;
+    const pending = Promise.withResolvers<OAuthMetadataFetchResult>();
+    onFetchOAuthMetadata.mockReturnValueOnce(pending.promise);
+
+    const { rerender } = render(
+      <DomainList
+        domains={[domainA]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+        onFetchOAuthMetadata={onFetchOAuthMetadata}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
+    await waitFor(() => expect(onFetchOAuthMetadata).toHaveBeenCalledWith(
+      'alice.bsky.social',
+      'https://alice.bsky.social/a.json',
+    ));
+
+    rerender(
+      <DomainList
+        domains={[domainB]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+        onFetchOAuthMetadata={onFetchOAuthMetadata}
+      />,
+    );
+    await act(async () => {
+      pending.resolve({
+        ok: true,
+        metadata: {
+          oauthClientId: 'https://alice.bsky.social/a.json',
+          appName: 'Alice A',
+          privacyPolicyUrl: 'https://a.example/privacy',
+          termsOfServiceUrl: 'https://a.example/terms',
+        },
+      });
+      await pending.promise;
+    });
+    expect(screen.queryByText('Alice A')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveValue('');
+    expect(screen.getByLabelText('privacy_policy_url')).not.toHaveAttribute('readonly');
+  });
+
+  it('shows an OAuth metadata loading placeholder for stale AT Store-managed domains', () => {
+    const staleDomain = {
+      ...sampleDomains[0],
+      appInfoSources: ['atstore'],
+      isPublic: true,
+      externalAppInfoStale: true,
+      atstoreOAuthManaged: false,
+      atstoreOAuthClientId: undefined,
+      atstoreOAuthSyncedAt: undefined,
+      atstorePrivacyPolicyUrl: undefined,
+      atstoreTermsOfServiceUrl: undefined,
+      oauthClientId: undefined,
+      privacyPolicyUrl: undefined,
+      termsOfServiceUrl: undefined,
+    } as NetAtpassportVerifyList.Domain;
+    const { rerender } = render(
+      <DomainList
+        domains={[staleDomain]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+      />,
+    );
+
+    expect(screen.getByText('oauth_metadata_loading')).toBeInTheDocument();
+    expect(screen.queryByText('oauth_managed_by_atstore')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('oauth_client_id_label')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('privacy_policy_url')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('terms_of_service_url')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('switch', { name: 'list_in_directory' }));
+    const saveButton = screen.getByRole('button', { name: 'save' });
+    expect(saveButton).toBeDisabled();
+    fireEvent.click(saveButton);
+    expect(screen.queryByText('policy_required')).not.toBeInTheDocument();
+    expect(onUpdateSettings).not.toHaveBeenCalled();
+
+    rerender(
+      <DomainList
+        domains={[{
+          ...staleDomain,
+          externalAppInfoStale: false,
+          atstoreOAuthManaged: true,
+          atstoreOAuthClientId: 'https://alice.bsky.social/atstore-oauth.json',
+          atstorePrivacyPolicyUrl: 'https://alice.bsky.social/atstore-privacy',
+          atstoreTermsOfServiceUrl: 'https://alice.bsky.social/atstore-terms',
+          atstoreOAuthSyncedAt: '2026-12-29T00:00:00Z',
+          verifiedAt: '2026-12-15T00:00:00Z',
+        }]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+      />,
+    );
+
+    expect(screen.queryByText('oauth_metadata_loading')).not.toBeInTheDocument();
+    expect(screen.getByText('oauth_managed_by_atstore')).toBeInTheDocument();
+    expect(screen.getByLabelText('oauth_client_id_label')).toHaveValue('alice.bsky.social/atstore-oauth.json');
+    expect(screen.getByLabelText('oauth_client_id_label')).toHaveAttribute('readonly');
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveValue('https://alice.bsky.social/atstore-privacy');
+    expect(screen.getByLabelText('privacy_policy_url')).toHaveAttribute('readonly');
+  });
+
+  it('shows manual OAuth inputs when AT Store has no OAuth metadata and is not stale', () => {
+    const domain = {
+      ...sampleDomains[0],
+      appInfoSources: ['atstore'],
+      isPublic: true,
+      externalAppInfoStale: false,
+      atstoreOAuthManaged: false,
+      atstoreOAuthClientId: undefined,
+      atstoreOAuthSyncedAt: undefined,
+      oauthClientId: undefined,
+    } as NetAtpassportVerifyList.Domain;
+    render(
+      <DomainList
+        domains={[domain]}
+        onWithdraw={onWithdraw}
+        onUpdateSettings={onUpdateSettings}
+      />,
+    );
+
+    expect(screen.queryByText('oauth_metadata_loading')).not.toBeInTheDocument();
+    expect(screen.queryByText('oauth_managed_by_atstore')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('oauth_client_id_label')).toBeInTheDocument();
+    expect(screen.getByLabelText('privacy_policy_url')).toBeInTheDocument();
+    expect(screen.getByLabelText('terms_of_service_url')).toBeInTheDocument();
   });
 });

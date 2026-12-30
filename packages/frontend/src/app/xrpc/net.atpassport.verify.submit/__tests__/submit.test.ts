@@ -2,7 +2,8 @@ vi.mock('@/lib/atstore-availability', () => ({ checkAppInfoSource: vi.fn().mockR
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { POST } from '../route';
 import { verifyServiceAuth } from '@/lib/verify-service-auth';
-import { verifyDomainInDb } from '@/lib/security';
+import { getVerifiedDomainFromDb, verifyDomainInDb, type VerifiedDomain } from '@/lib/security';
+import { refreshProfile } from '@/lib/atstore-profile';
 import { resolveIdentity } from '@/lib/atproto-server';
 import { resetRateLimit } from '@/lib/rate-limit';
 import { verifyDnsTxt } from '@/lib/verification-dns';
@@ -10,16 +11,27 @@ import { fetchVerificationFile } from '@/lib/verification-fetch';
 
 vi.mock('@/lib/verify-service-auth');
 vi.mock('@/lib/security');
+vi.mock('@/lib/atstore-profile', () => ({ refreshProfile: vi.fn() }));
 vi.mock('@/lib/atproto-server');
 vi.mock('@/lib/verification-fetch');
 vi.mock('@/lib/verification-dns');
 
 describe('XRPC: net.atpassport.verify.submit', () => {
   const mockDid = 'did:plc:user123';
+  const defaultRecord: VerifiedDomain = {
+    domain: 'user.test',
+    verifiedByDid: mockDid,
+    status: 'approved',
+    verifiedAt: '2026-01-01T00:00:00.000Z',
+    method: 'oauth',
+    appInfoSources: ['atstore'],
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
     resetRateLimit();
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(null);
+    vi.mocked(refreshProfile).mockResolvedValue(defaultRecord);
     vi.mocked(fetchVerificationFile).mockResolvedValue({
       ok: false,
       error: 'connection_failed',
@@ -304,4 +316,99 @@ describe('XRPC: net.atpassport.verify.submit', () => {
     const response = await POST(request);
     expect(response.status).toBe(500);
   });
+
+  it('refreshes external app info after OAuth registration with atstore', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(resolveIdentity).mockResolvedValue({ did: mockDid, handle: 'user.test', pdsUrl: 'https://pds.com' });
+    const record: VerifiedDomain = { ...defaultRecord, appInfoSources: ['atstore'] };
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(record);
+    vi.mocked(refreshProfile).mockResolvedValue(record);
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.submit', {
+      method: 'POST',
+      body: JSON.stringify({ domain: 'user.test', isPublic: true, appInfoSources: ['atstore'] }),
+    }));
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ success: true });
+    expect(verifyDomainInDb).toHaveBeenCalledWith('user.test', mockDid, true, 'oauth', { appInfoSources: ['atstore'] });
+    expect(getVerifiedDomainFromDb).toHaveBeenCalledExactlyOnceWith('user.test', true);
+    expect(refreshProfile).toHaveBeenCalledExactlyOnceWith(record);
+    expect(vi.mocked(verifyDomainInDb).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(getVerifiedDomainFromDb).mock.invocationCallOrder[0],
+    );
+    expect(vi.mocked(getVerifiedDomainFromDb).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(refreshProfile).mock.invocationCallOrder[0],
+    );
+  });
+
+  it('does not fetch or refresh external app info for manual-only registrations', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(resolveIdentity).mockResolvedValue({ did: mockDid, handle: 'user.test', pdsUrl: 'https://pds.com' });
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.submit', {
+      method: 'POST',
+      body: JSON.stringify({ domain: 'user.test', isPublic: true }),
+    }));
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ success: true });
+    expect(verifyDomainInDb).toHaveBeenCalledWith('user.test', mockDid, true, 'oauth', { appInfoSources: ['manual'] });
+    expect(getVerifiedDomainFromDb).not.toHaveBeenCalled();
+    expect(refreshProfile).not.toHaveBeenCalled();
+  });
+
+  it('still succeeds when refreshing external app info rejects', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(resolveIdentity).mockResolvedValue({ did: mockDid, handle: 'user.test', pdsUrl: 'https://pds.com' });
+    const record: VerifiedDomain = { ...defaultRecord, appInfoSources: ['atstore'] };
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(record);
+    vi.mocked(refreshProfile).mockRejectedValueOnce(new Error('refresh failed'));
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.submit', {
+      method: 'POST',
+      body: JSON.stringify({ domain: 'user.test', isPublic: true, appInfoSources: ['atstore'] }),
+    }));
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ success: true });
+    expect(refreshProfile).toHaveBeenCalledWith(record);
+    expect(warnSpy).toHaveBeenCalled();
+    warnSpy.mockRestore();
+  });
+
+  it.each(['dns', 'oauth', 'file'] as const)(
+    'refreshes external app info after %s registration with external sources',
+    async (method) => {
+      vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+      const domain = method === 'dns' ? 'dns.example' : method === 'oauth' ? 'user.test' : 'file-domain.com';
+      const record: VerifiedDomain = {
+        ...defaultRecord,
+        domain,
+        method,
+        appInfoSources: ['atstore'],
+      };
+      vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(record);
+      vi.mocked(refreshProfile).mockResolvedValue(record);
+
+      if (method === 'dns') {
+        vi.mocked(verifyDnsTxt).mockResolvedValueOnce('verified');
+      } else if (method === 'oauth') {
+        vi.mocked(resolveIdentity).mockResolvedValue({ did: mockDid, handle: 'user.test', pdsUrl: 'https://pds.com' });
+      } else {
+        vi.mocked(fetchVerificationFile).mockResolvedValue({
+          ok: true,
+          content: `atpassport-verification: ${mockDid}`,
+        });
+      }
+
+      const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.submit', {
+        method: 'POST',
+        body: JSON.stringify({ domain, method, isPublic: true, appInfoSources: ['atstore'] }),
+      }));
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual({ success: true });
+      expect(verifyDomainInDb).toHaveBeenCalledWith(domain, mockDid, true, method, { appInfoSources: ['atstore'] });
+      expect(getVerifiedDomainFromDb).toHaveBeenCalledExactlyOnceWith(domain, true);
+      expect(refreshProfile).toHaveBeenCalledExactlyOnceWith(record);
+    },
+  );
 });
