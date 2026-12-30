@@ -8,11 +8,14 @@ const eslintConfig = defineConfig([
   // Ignore build artifacts and internal directories.
   globalIgnores([
     ".next/**",
+    ".next-e2e/**",
     ".sst/**",
     ".open-next/**",
     "node_modules/**",
     "out/**",
     "build/**",
+    "playwright-report/**",
+    "test-results/**",
     "next-env.d.ts",
     "sst-env.d.ts",
     "src/lexicons/**",

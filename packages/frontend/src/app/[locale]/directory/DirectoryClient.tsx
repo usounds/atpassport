@@ -49,6 +49,11 @@ function readDirectoryReturn(): DirectoryReturn | null {
   return null;
 }
 
+function readLocationParam(name: string, fallback: string, detail: boolean): string {
+  if (detail || typeof window === 'undefined') return fallback;
+  return new URL(window.location.href).searchParams.get(name) ?? fallback;
+}
+
 interface DirectoryClientProps {
   locale: string;
   initialDomains: VerifiedDomain[];
@@ -148,14 +153,12 @@ export default function DirectoryClient({
   const profiles = useProfileStore((state) => state.profiles);
   const fetchProfiles = useProfileStore((state) => state.fetchProfiles);
 
-  const [query, setQuery] = useState(initialQuery);
-  const [category, setCategory] = useState(initialCategory);
+  const [query, setQuery] = useState(() => readLocationParam('q', initialQuery, detail));
+  const [category, setCategory] = useState(() => readLocationParam('category', initialCategory, detail));
 
   useLayoutEffect(() => {
     if (detail) return;
     const url = new URL(window.location.href);
-    setQuery(url.searchParams.get('q') ?? initialQuery);
-    setCategory(url.searchParams.get('category') ?? initialCategory);
     const saved = readDirectoryReturn();
     if (saved?.listUrl !== url.pathname + url.search) return;
     const frame = requestAnimationFrame(() => {
@@ -163,6 +166,17 @@ export default function DirectoryClient({
       try { sessionStorage.removeItem(RETURN_KEY); } catch { /* Optional storage. */ }
     });
     return () => cancelAnimationFrame(frame);
+  }, [detail]);
+
+  useEffect(() => {
+    if (detail) return;
+    const onPopState = () => {
+      const url = new URL(window.location.href);
+      setQuery(url.searchParams.get('q') ?? initialQuery);
+      setCategory(url.searchParams.get('category') ?? initialCategory);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, [detail, initialQuery, initialCategory]);
 
   const updateFilters = (nextQuery: string, nextCategory: string) => {
