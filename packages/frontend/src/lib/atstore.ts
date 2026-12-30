@@ -252,6 +252,7 @@ async function lookupAtStoreOnly(
             disallowHash: true,
             disallowPort: true,
             requireNonRootPath: true,
+            allowSubdomain: true,
           });
           oauthClientId = normalized ?? null;
         } catch {

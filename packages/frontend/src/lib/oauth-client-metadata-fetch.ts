@@ -97,10 +97,11 @@ export function isHostnameAllowedForVerifiedDomain(
   hostname: string,
   verifiedDomain: string,
   method: "oauth" | "file" | "dns" = "oauth",
+  options: { allowSubdomain?: boolean } = {},
 ): boolean {
   const lowerHost = hostname.toLowerCase();
   const lowerDomain = verifiedDomain.toLowerCase();
-  if (method !== "oauth") {
+  if (method !== "oauth" && !options.allowSubdomain) {
     return lowerHost === lowerDomain;
   }
   return lowerHost === lowerDomain || lowerHost.endsWith(`.${lowerDomain}`);
@@ -110,7 +111,13 @@ export function normalizeVerifiedDomainUrl(
   value: string | null | undefined,
   verifiedDomain: string,
   method: "oauth" | "file" | "dns" = "oauth",
-  options: { boarding?: boolean; disallowPort?: boolean; disallowHash?: boolean; requireNonRootPath?: boolean } = {},
+  options: {
+    boarding?: boolean;
+    disallowPort?: boolean;
+    disallowHash?: boolean;
+    requireNonRootPath?: boolean;
+    allowSubdomain?: boolean;
+  } = {},
 ): string | null | undefined {
   if (value === undefined) return undefined;
   if (value === null) return null;
@@ -138,7 +145,9 @@ export function normalizeVerifiedDomainUrl(
     (options.boarding && hasReservedBoardingParam(url)) ||
     (options.disallowHash && url.hash !== "") ||
     (options.requireNonRootPath && (url.pathname === "/" || url.pathname.length <= 1)) ||
-    !isHostnameAllowedForVerifiedDomain(url.hostname, verifiedDomain, method)
+    !isHostnameAllowedForVerifiedDomain(url.hostname, verifiedDomain, method, {
+      allowSubdomain: options.allowSubdomain,
+    })
   ) {
     throw new Error("invalid_url");
   }
@@ -172,6 +181,7 @@ export async function fetchAndValidateOAuthClientMetadata(
       disallowPort: true,
       disallowHash: true,
       requireNonRootPath: true,
+      allowSubdomain: true,
     });
   } catch {
     return {

@@ -31,7 +31,7 @@ function parseBoardingTarget(
     if (parsed.protocol !== "https:" && !(isDev && parsed.protocol === "http:" && isLoopback)) {
       return null;
     }
-    if (!isLoopback && !isHostnameAllowedForVerifiedDomain(parsed.hostname, verifiedDomain, method)) {
+    if (!isLoopback && !isHostnameAllowedForVerifiedDomain(parsed.hostname, verifiedDomain, method, { allowSubdomain: true })) {
       return null;
     }
     return parsed;

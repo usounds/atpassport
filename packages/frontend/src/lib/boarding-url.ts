@@ -13,7 +13,7 @@ export function toHttpsUrl(value: string): `https://${string}` | '' {
   return trimmed ? `https://${trimmed}` : '';
 }
 
-export function isValidBoardingInput(value: string, domain: string, method: string): boolean {
+export function isValidBoardingInput(value: string, domain: string, _method: string): boolean {
   const input = value.trim();
   if (!input || /^[a-z][a-z0-9+.-]*:\/\//i.test(input)) return false;
   const fullUrl = toHttpsUrl(input);
@@ -23,7 +23,7 @@ export function isValidBoardingInput(value: string, domain: string, method: stri
     const lowerDomain = domain.toLowerCase();
     return fullUrl.length <= 2048 && url.protocol === 'https:' &&
       !hasReservedBoardingParam(url) && !url.username && !url.password && !fullUrl.includes('#') &&
-      (hostname === lowerDomain || (method === 'oauth' && hostname.endsWith(`.${lowerDomain}`)));
+      (hostname === lowerDomain || hostname.endsWith(`.${lowerDomain}`));
   } catch {
     return false;
   }

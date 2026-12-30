@@ -320,6 +320,37 @@
   }
 }
 
+/* Open action: match the header's default-variant button (light/dark) */
+.stickyActionBar.stickyActionBarDefault {
+  border-color: light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-4));
+  background: var(--mantine-color-default);
+  color: var(--mantine-color-default-color);
+  box-shadow:
+    0 12px 30px light-dark(rgba(13, 40, 74, 0.2), rgba(0, 0, 0, 0.45)),
+    0 3px 10px light-dark(rgba(13, 40, 74, 0.12), rgba(0, 0, 0, 0.3)),
+    inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.06));
+}
+
+:global([data-mantine-color-scheme="dark"]) .stickyActionBar.stickyActionBarDefault {
+  background: var(--mantine-color-default);
+}
+
+.stickyActionBarDefault .stickyAction .actionButton {
+  --button-hover: var(--mantine-color-default-hover) !important;
+  --button-color: var(--mantine-color-default-color) !important;
+  --button-color-hover: var(--mantine-color-default-color) !important;
+}
+
+.stickyActionBarDefault .stickyAction .actionButton:focus-visible {
+  outline-color: var(--mantine-color-anchor);
+}
+
+.stickyActionBarDefault .stickyAppIcon {
+  box-shadow:
+    0 0 0 1px light-dark(rgba(25, 54, 94, 0.14), rgba(225, 234, 255, 0.18)),
+    0 1px 4px light-dark(rgba(8, 22, 42, 0.16), rgba(0, 0, 0, 0.3));
+}
+
 .cardTitle {
   display: flex;
   align-items: center;

@@ -272,6 +272,37 @@ describe('DirectoryClient', () => {
     detailView.unmount();
   });
 
+  it('omits the passport badge and marks the floating bar as default-variant when the app has no boarding URL', () => {
+    const io = stubIntersectionObserver();
+    const iconUrl = 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:legacy/icon@jpeg';
+
+    const legacyDetail = renderDirectory(
+      'en',
+      [{ ...sampleDomains[2], appInfoSources: ['atstore'], externalAppInfoIconUrl: iconUrl }],
+      true,
+    );
+    io.notify(screen.getByTestId('directory-header-action'), false);
+    const sticky = screen.getByTestId('directory-sticky-action');
+    expect(sticky).toHaveAttribute('aria-hidden', 'false');
+    expect(sticky).toHaveClass(/stickyActionBarDefault/);
+    expect(sticky.querySelector('[class*="stickyPassportBadge"]')).toBeNull();
+    expect(sticky.querySelectorAll('img')).toHaveLength(1);
+    expect(within(sticky).getByRole('link', { name: enMessages.Directory.open_app })).toBeInTheDocument();
+    legacyDetail.unmount();
+
+    const loginDetail = renderDirectory(
+      'en',
+      [{ ...sampleDomains[0], appInfoSources: ['atstore'], externalAppInfoIconUrl: iconUrl }],
+      true,
+    );
+    io.notify(screen.getByTestId('directory-header-action'), false);
+    const loginSticky = screen.getByTestId('directory-sticky-action');
+    expect(loginSticky).not.toHaveClass(/stickyActionBarDefault/);
+    expect(loginSticky.querySelector('[class*="stickyPassportBadge"]')).not.toBeNull();
+    expect(within(loginSticky).getByRole('link', { name: enMessages.Directory.login_with_passport })).toBeInTheDocument();
+    loginDetail.unmount();
+  });
+
   it('hides legal links on list cards and shows only valid HTTPS links above the detail attribution section', () => {
     const listView = renderDirectory();
     expect(screen.queryByRole('link', { name: enMessages.Directory.terms_of_service })).not.toBeInTheDocument();

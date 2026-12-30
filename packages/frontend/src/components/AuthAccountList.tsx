@@ -604,11 +604,6 @@ export function AuthAccountList({
             }
           />
         </div>
-        {hasLegalLinks && (
-          <div className={styles.expressLegalLinks}>
-            {legalLinkItems}
-          </div>
-        )}
       </div>
     );
   }

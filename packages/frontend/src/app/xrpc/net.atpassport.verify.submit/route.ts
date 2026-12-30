@@ -85,7 +85,7 @@ export async function POST(request: Request) {
       try {
         if (typeof body.boardingUrl !== 'string') throw new Error('invalid_boarding_url');
         const normalized = normalizeVerifiedDomainUrl(body.boardingUrl, lowerDomain, method, {
-          boarding: true, disallowHash: true,
+          boarding: true, disallowHash: true, allowSubdomain: true,
         });
         if (!normalized) throw new Error('invalid_boarding_url');
         boardingUrl = normalized;

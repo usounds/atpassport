@@ -11,11 +11,13 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .cta .arrow {
+  .cta .arrow,
+  .secondaryCta .arrow {
     transition: transform 240ms cubic-bezier(0.2, 0.75, 0.3, 1);
   }
 
-  .cta:is(:hover, :focus-visible) .arrow {
+  .cta:is(:hover, :focus-visible) .arrow,
+  .secondaryCta:is(:hover, :focus-visible) .arrow {
     transform: translateX(4px);
   }
 }
@@ -89,6 +91,26 @@
   margin-top: 12px;
 }
 
+.secondaryCta {
+  padding-inline: 24px;
+  letter-spacing: 0.025em;
+  background-color: light-dark(#fffdf7, #2a2d33);
+  color: light-dark(var(--mantine-color-blue-7), var(--mantine-color-blue-2));
+  border-color: light-dark(#b9c6d5, #636c79);
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.secondaryCta:hover {
+  background-color: light-dark(var(--mantine-color-blue-0), rgba(128, 171, 221, 0.14));
+  color: light-dark(var(--mantine-color-blue-8), var(--mantine-color-blue-1));
+  border-color: light-dark(var(--mantine-color-blue-5), var(--mantine-color-blue-4));
+}
+
+.secondaryCta:focus-visible {
+  outline: 2px solid light-dark(var(--mantine-color-blue-7), var(--mantine-color-blue-3));
+  outline-offset: 2px;
+}
+
 .closing {
   background: linear-gradient(transparent, light-dark(#e7f5ff, #162637));
 }
@@ -101,5 +123,65 @@
   .steps li + li {
     border-inline-start: 0;
     border-top: 1px dashed light-dark(#b9c6d5, #636c79);
+  }
+}
+
+@keyframes revealUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes stampPress {
+  from {
+    opacity: 0;
+    scale: 1.16;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: revealUp linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 80%;
+    }
+
+    .stamp {
+      animation: stampPress linear both;
+      animation-timeline: view();
+      animation-range: entry 10% entry 55%;
+    }
+
+    .steps li:nth-child(2) .stamp {
+      animation-range: entry 20% entry 65%;
+    }
+
+    .steps li:nth-child(3) .stamp {
+      animation-range: entry 30% entry 75%;
+    }
+  }
+}
+
+@media print {
+  .reveal {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .stamp {
+    animation: none;
+    opacity: 1;
+    scale: 1;
   }
 }

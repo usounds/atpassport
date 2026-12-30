@@ -28,6 +28,14 @@ describe("oauth-client-metadata-fetch", () => {
     expect(isHostnameAllowedForVerifiedDomain("evilexample.com", "example.com", "oauth")).toBe(false);
   });
 
+  it("allows subdomains for file/dns verification only when allowSubdomain is enabled", () => {
+    expect(isHostnameAllowedForVerifiedDomain("sub.example.com", "example.com", "file", { allowSubdomain: true })).toBe(true);
+    expect(isHostnameAllowedForVerifiedDomain("sub.example.com", "example.com", "dns", { allowSubdomain: true })).toBe(true);
+    expect(isHostnameAllowedForVerifiedDomain("sub.example.com", "example.com", "dns")).toBe(false);
+    expect(isHostnameAllowedForVerifiedDomain("evilexample.com", "example.com", "file", { allowSubdomain: true })).toBe(false);
+    expect(isHostnameAllowedForVerifiedDomain("example.com.evil", "example.com", "file", { allowSubdomain: true })).toBe(false);
+  });
+
   it("validates URL options properly", () => {
     expect(normalizeVerifiedDomainUrl("https://example.com/client.json", "example.com", "file", {
       disallowPort: true,
@@ -48,6 +56,29 @@ describe("oauth-client-metadata-fetch", () => {
     expect(() =>
       normalizeVerifiedDomainUrl("https://example.com/client.json#frag", "example.com", "oauth", {
         disallowHash: true,
+      }),
+    ).toThrow("invalid_url");
+  });
+
+  it("allows subdomains for file/dns URL normalization only when allowSubdomain is set", () => {
+    expect(normalizeVerifiedDomainUrl("https://sub.example.com/client.json", "example.com", "file", {
+      allowSubdomain: true,
+    })).toBe("https://sub.example.com/client.json");
+    expect(normalizeVerifiedDomainUrl("https://api.example.com/client.json", "example.com", "dns", {
+      allowSubdomain: true,
+    })).toBe("https://api.example.com/client.json");
+
+    expect(() =>
+      normalizeVerifiedDomainUrl("https://evilexample.com/client.json", "example.com", "file", {
+        allowSubdomain: true,
+      }),
+    ).toThrow("invalid_url");
+    expect(() =>
+      normalizeVerifiedDomainUrl("https://sub.example.com/client.json", "example.com", "dns"),
+    ).toThrow("invalid_url");
+    expect(() =>
+      normalizeVerifiedDomainUrl("https://user@sub.example.com/client.json", "example.com", "file", {
+        allowSubdomain: true,
       }),
     ).toThrow("invalid_url");
   });
@@ -82,7 +113,7 @@ describe("oauth-client-metadata-fetch", () => {
     }
   });
 
-  it("rejects mismatched client_id, cross-domain policy_uri, and file-verified subdomains", async () => {
+  it("rejects mismatched client_id and cross-domain policy_uri", async () => {
     vi.mocked(fetchPinnedJson).mockResolvedValueOnce({
       ok: true,
       data: {
@@ -104,9 +135,47 @@ describe("oauth-client-metadata-fetch", () => {
     await expect(
       fetchAndValidateOAuthClientMetadata("https://example.com/oauth.json", "example.com", "oauth"),
     ).resolves.toEqual(expect.objectContaining({ ok: false, error: "oauth_metadata_invalid" }));
+  });
 
-    await expect(
-      fetchAndValidateOAuthClientMetadata("https://sub.example.com/oauth.json", "example.com", "file"),
-    ).resolves.toEqual(expect.objectContaining({ ok: false, error: "invalid_oauth_client_id" }));
+  it.each(["file", "dns"] as const)("allows subdomain OAuth client_id for %s-verified domains", async (method) => {
+    vi.mocked(fetchPinnedJson).mockResolvedValueOnce({
+      ok: true,
+      data: {
+        client_id: "https://api.example.com/oauth.json",
+        client_uri: "https://example.com/",
+        policy_uri: "https://example.com/privacy",
+        tos_uri: "https://example.com/terms",
+      },
+    });
+
+    const result = await fetchAndValidateOAuthClientMetadata(
+      "https://api.example.com/oauth.json",
+      "example.com",
+      method,
+    );
+
+    expect(fetchPinnedJson).toHaveBeenCalledWith("https://api.example.com/oauth.json");
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.metadata.oauthClientId).toBe("https://api.example.com/oauth.json");
+      expect(result.metadata.appUrl).toBe("https://example.com/");
+      expect(result.metadata.privacyPolicyUrl).toBe("https://example.com/privacy");
+      expect(result.metadata.termsOfServiceUrl).toBe("https://example.com/terms");
+    }
+  });
+
+  it.each(["file", "dns"] as const)("rejects subdomain metadata URIs for %s-verified domains", async (method) => {
+    for (const field of ["client_uri", "policy_uri", "tos_uri"] as const) {
+      vi.mocked(fetchPinnedJson).mockResolvedValueOnce({
+        ok: true,
+        data: {
+          client_id: "https://example.com/oauth.json",
+          [field]: "https://sub.example.com/resource",
+        },
+      });
+      await expect(
+        fetchAndValidateOAuthClientMetadata("https://example.com/oauth.json", "example.com", method),
+      ).resolves.toEqual(expect.objectContaining({ ok: false, error: "oauth_metadata_invalid" }));
+    }
   });
 });

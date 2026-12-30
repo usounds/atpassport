@@ -37,6 +37,7 @@
     "extension_title": "Browser extension",
     "extension_text": "In desktop Chrome or Firefox, fill in your registered handle in apps that do not support atpassport yet.",
     "learn_more": "Read the full guide",
+    "browse_apps": "See supported apps",
     "get_started": "Register a handle to get started",
     "extension_desktop": "Desktop",
     "open_handles": "Open my handles",

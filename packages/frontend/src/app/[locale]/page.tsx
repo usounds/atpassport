@@ -69,6 +69,21 @@ export default async function HomePage({
     </Button>
   );
 
+  // Secondary path to the apps list, shown to both guests and registered visitors
+  const directoryLink = (
+    <Button
+      component="a"
+      href={`/${locale}/directory`}
+      size="md"
+      radius="xl"
+      variant="default"
+      className={styles.secondaryCta}
+      rightSection={<ArrowRight className={styles.arrow} size={18} aria-hidden />}
+    >
+      {t('browse_apps')}
+    </Button>
+  );
+
   return (
     <>
       <Box className="lp-hero">
@@ -83,7 +98,10 @@ export default async function HomePage({
               <Text size="lg" className="text-pretty" style={{ lineHeight: 1.8 }}>
                 {t('intro')}
               </Text>
-              <Group mt="xs">{cta}</Group>
+              <Group mt="xs" gap="sm">
+                {cta}
+                {directoryLink}
+              </Group>
             </Stack>
             <PassportVisual apps={SUPPORTED_APPS} />
           </SimpleGrid>
@@ -91,7 +109,7 @@ export default async function HomePage({
       </Box>
 
       <Container size="lg" className={styles.content}>
-        <section aria-labelledby="home-steps">
+        <section aria-labelledby="home-steps" className={styles.reveal}>
           <Title order={2} className="lp-display" id="home-steps" ta="center" mb="xl">{t('steps_title')}</Title>
           <ol className={styles.steps}>
             {steps.map((step, index) => (
@@ -104,9 +122,11 @@ export default async function HomePage({
           </ol>
         </section>
 
-        <ExtensionSection />
+        <div className={styles.reveal}>
+          <ExtensionSection />
+        </div>
 
-        <section aria-labelledby="home-faq" className={styles.faq}>
+        <section aria-labelledby="home-faq" className={`${styles.faq} ${styles.reveal}`}>
           <div>
             <Title order={2} className="lp-display" id="home-faq">{t('faq_title')}</Title>
             <Anchor href={`/${aboutLocale}/about`} size="sm" className={styles.more}>
@@ -128,9 +148,12 @@ export default async function HomePage({
 
       <Box className={styles.closing}>
         <Container size="sm" py={64} style={{ textAlign: 'center' }}>
-          <section aria-labelledby="home-cta">
+          <section aria-labelledby="home-cta" className={styles.reveal}>
             <Title order={2} className="lp-display" id="home-cta" mb="xl">{t('cta_title')}</Title>
-            {cta}
+            <Stack align="center" gap="sm">
+              {cta}
+              {directoryLink}
+            </Stack>
           </section>
         </Container>
       </Box>

@@ -275,6 +275,7 @@ export async function POST(request: Request) {
         const normalizedBoardingUrl = normalizeVerifiedDomainUrl(body.boardingUrl, lowerDomain, method, {
           boarding: true,
           disallowHash: true,
+          allowSubdomain: true,
         });
         if (normalizedBoardingUrl !== undefined) {
           metadata.boardingUrl = normalizedBoardingUrl;

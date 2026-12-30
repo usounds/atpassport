@@ -216,14 +216,14 @@ describe('XRPC: net.atpassport.verify.update', () => {
     );
   });
 
-  it('should reject subdomain boardingUrl on file-verified domain', async () => {
+  it.each(['file', 'dns'] as const)('allows subdomain boardingUrl on %s-verified domain', async (method) => {
     vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
     vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
       domain,
       verifiedByDid: mockDid,
       status: 'approved',
       verifiedAt: '2026-01-01T00:00:00.000Z',
-      method: 'file',
+      method,
     });
 
     const request = new Request('https://example.com/xrpc/net.atpassport.verify.update', {
@@ -232,12 +232,97 @@ describe('XRPC: net.atpassport.verify.update', () => {
         domain,
         isPublic: true,
         boardingUrl: 'https://sub.example.com/callback',
+        privacyPolicyUrl: 'https://example.com/privacy',
+        termsOfServiceUrl: 'https://example.com/terms',
       }),
     });
 
     const response = await POST(request);
-    expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toEqual({ success: false, error: 'invalid_boarding_url' });
+    expect(response.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(
+      domain,
+      mockDid,
+      true,
+      {
+        privacyPolicyUrl: 'https://example.com/privacy',
+        termsOfServiceUrl: 'https://example.com/terms',
+        boardingUrl: 'https://sub.example.com/callback',
+      },
+      '2026-01-01T00:00:00.000Z',
+    );
+  });
+
+  it.each(['file', 'dns'] as const)('rejects subdomain manual policy URLs on %s-verified domain', async (method) => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      domain,
+      verifiedByDid: mockDid,
+      status: 'approved',
+      verifiedAt: '2026-01-01T00:00:00.000Z',
+      method,
+    });
+
+    for (const field of ['privacyPolicyUrl', 'termsOfServiceUrl'] as const) {
+      const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+        method: 'POST',
+        body: JSON.stringify({
+          domain,
+          isPublic: true,
+          [field]: 'https://sub.example.com/policy',
+        }),
+      }));
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toEqual({ success: false, error: 'invalid_policy_url' });
+    }
+    expect(updateVerifiedDomainInDb).not.toHaveBeenCalled();
+  });
+
+  it.each(['file', 'dns'] as const)('accepts subdomain oauthClientId for %s-verified domains', async (method) => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      domain,
+      verifiedByDid: mockDid,
+      status: 'approved',
+      verifiedAt: '2026-01-01T00:00:00.000Z',
+      method,
+    });
+    vi.mocked(fetchAndValidateOAuthClientMetadata).mockResolvedValueOnce({
+      ok: true,
+      metadata: {
+        oauthClientId: 'https://sub.example.com/oauth.json',
+        appName: 'Subdomain App',
+        appUrl: 'https://example.com/',
+        privacyPolicyUrl: 'https://example.com/privacy',
+        termsOfServiceUrl: 'https://example.com/terms',
+        metadataSyncedAt: '2026-12-29T00:00:00.000Z',
+      },
+    });
+
+    const response = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain,
+        isPublic: true,
+        oauthClientId: 'https://sub.example.com/oauth.json',
+      }),
+    }));
+
+    expect(response.status).toBe(200);
+    expect(fetchAndValidateOAuthClientMetadata).toHaveBeenCalledWith(
+      'https://sub.example.com/oauth.json',
+      'example.com',
+      method,
+    );
+    expect(updateVerifiedDomainInDb).toHaveBeenCalledWith(
+      domain,
+      mockDid,
+      true,
+      expect.objectContaining({
+        oauthClientId: 'https://sub.example.com/oauth.json',
+        appName: 'Subdomain App',
+      }),
+      '2026-01-01T00:00:00.000Z',
+    );
   });
 
   it('should clear oauthClientId-synced fields when empty string is passed', async () => {

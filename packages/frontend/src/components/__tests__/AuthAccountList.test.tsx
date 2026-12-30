@@ -946,8 +946,9 @@ describe('AuthAccountList', () => {
           />,
         );
 
-        expect(screen.getByRole('link', { name: 'terms_of_service' })).toHaveAttribute('href', 'https://app.example/terms');
-        expect(screen.getByRole('link', { name: 'privacy_policy' })).toHaveAttribute('href', 'https://app.example/privacy');
+        expect(screen.getByRole('heading', { name: 'Departing for app.example' })).toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'terms_of_service' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'privacy_policy' })).not.toBeInTheDocument();
 
         act(() => {
           vi.advanceTimersByTime(2000);

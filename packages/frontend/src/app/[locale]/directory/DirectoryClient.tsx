@@ -407,12 +407,15 @@ export default function DirectoryClient({
 
             const renderAppAction = (floating = false) => {
               const showFloatingIcon = floating && Boolean(iconUrl);
+              const showPassportBadge = Boolean(domain.boardingUrl);
               const floatingAppIcon = showFloatingIcon ? (
                 <span className={styles.stickyAppIconWrap}>
                   <Avatar src={iconUrl!} alt="" radius="xl" size={32} className={styles.stickyAppIcon} />
-                  <span className={styles.stickyPassportBadge} aria-hidden="true">
-                    <AtPassportIcon size={12} />
-                  </span>
+                  {showPassportBadge && (
+                    <span className={styles.stickyPassportBadge} aria-hidden="true">
+                      <AtPassportIcon size={12} />
+                    </span>
+                  )}
                 </span>
               ) : null;
               return domain.boardingUrl ? (
@@ -442,7 +445,7 @@ export default function DirectoryClient({
                     size={descriptionExpanded ? "md" : "sm"}
                     radius="md"
                     px={descriptionExpanded ? 18 : 12}
-                    variant={floating ? 'filled' : 'default'}
+                    variant="default"
                     leftSection={showFloatingIcon ? floatingAppIcon : <IconExternalLink size={descriptionExpanded ? 18 : 16} />}
                     rightSection={showFloatingIcon ? <IconExternalLink size={16} className={styles.stickyExternalIcon} aria-hidden /> : undefined}
                     aria-label={t('open_app')}
@@ -635,7 +638,7 @@ export default function DirectoryClient({
                 </article>
                 {descriptionExpanded && (
                   <div
-                    className={`${styles.stickyActionBar}${showDetailStickyAction ? ` ${styles.stickyActionBarVisible}` : ''}`}
+                    className={`${styles.stickyActionBar}${!domain.boardingUrl ? ` ${styles.stickyActionBarDefault}` : ''}${showDetailStickyAction ? ` ${styles.stickyActionBarVisible}` : ''}`}
                     data-testid="directory-sticky-action"
                     aria-hidden={!showDetailStickyAction}
                   >

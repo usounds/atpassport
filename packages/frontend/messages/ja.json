@@ -37,6 +37,7 @@
     "extension_title": "ブラウザ拡張機能",
     "extension_text": "パソコンの Chrome・Firefox で、atpassport に未対応のアプリでもハンドルの入力欄に登録済みのハンドルを入力できます。",
     "learn_more": "詳しい使い方を見る",
+    "browse_apps": "対応アプリを見る",
     "get_started": "ハンドルを登録して始める",
     "extension_desktop": "パソコン向け",
     "open_handles": "ハンドル一覧を開く",
