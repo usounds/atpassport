@@ -4,14 +4,23 @@ vi.mock('@/i18n/routing', () => ({
   routing: { locales: ['en', 'ja', 'pt', 'de', 'fr', 'es'], defaultLocale: 'en' },
 }));
 
+vi.mock('@/lib/security', () => ({
+  getPublicVerifiedDomains: vi.fn(async () => [
+    { domain: 'public.example', status: 'approved', isPublic: 'true' },
+    { domain: 'private.example', status: 'approved', isPublic: 'false' },
+  ]),
+}));
+
 import sitemap from '../sitemap';
 import { getMarkdownLastModified } from '@/lib/markdown';
 import { baseUrl, contentIndexPaths, contentLocales, contentPathToSlug } from '@/lib/seo';
 
 describe('sitemap', () => {
-  it('syncs content page lastModified dates from markdown frontmatter', () => {
-    const entries = sitemap();
+  it('syncs content page lastModified dates from markdown frontmatter and includes public apps', async () => {
+    const entries = await sitemap();
     const byUrl = new Map(entries.map((entry) => [entry.url, entry]));
+    expect(byUrl.has(`${baseUrl}/ja/directory/public.example`)).toBe(true);
+    expect(byUrl.has(`${baseUrl}/ja/directory/private.example`)).toBe(false);
     let latestContentDate = '';
 
     for (const locale of contentLocales) {

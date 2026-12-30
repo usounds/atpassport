@@ -18,6 +18,7 @@ export const contentIndexPaths = [
 export const contentLocales = ['en', 'ja'] as const;
 
 export type SeoPath = (typeof appIndexPaths)[number] | (typeof contentIndexPaths)[number];
+type IndexablePath = SeoPath | `/directory/${string}`;
 
 export const contentPathToSlug = {
   '/about': 'about',
@@ -36,7 +37,7 @@ export const sitemapLastModified: Record<SeoPath, string> = {
 };
 
 export function localizedAlternates(
-  path: SeoPath,
+  path: IndexablePath,
   locales: readonly string[] = routing.locales
 ) {
   return {
@@ -59,7 +60,7 @@ export function createPageMetadata({
   alternateLocales = routing.locales,
 }: {
   locale: string;
-  path: SeoPath;
+  path: IndexablePath;
   title: string;
   description: string;
   index?: boolean;

@@ -10,12 +10,13 @@ const intlMiddleware = createMiddleware(routing);
 
 export default async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const isDirectoryDetail = /^\/(?:[a-z]{2}\/)?directory\/[^/]+\/?$/.test(pathname);
 
   // Static assets and internal paths are skipped
   if (
     pathname.startsWith('/_next') ||
     pathname.includes('webpack-hmr') ||
-    pathname.includes('.')
+    (pathname.includes('.') && !isDirectoryDetail)
   ) {
     return NextResponse.next();
   }
@@ -100,5 +101,5 @@ export default async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\..*).*)']
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\..*).*)', '/directory/:domain', '/:locale/directory/:domain']
 };

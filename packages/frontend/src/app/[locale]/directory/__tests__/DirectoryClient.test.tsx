@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { NextIntlClientProvider } from 'next-intl';
@@ -54,17 +54,21 @@ const sampleDomains: VerifiedDomain[] = [
   },
 ];
 
-function renderDirectory(locale = 'en', domains = sampleDomains) {
+function renderDirectory(locale = 'en', domains = sampleDomains, detail = false) {
   return render(
     <MantineProvider>
       <NextIntlClientProvider locale={locale} messages={enMessages}>
-        <DirectoryClient locale={locale} initialDomains={domains} />
+        <DirectoryClient locale={locale} initialDomains={domains} detail={detail} />
       </NextIntlClientProvider>
     </MantineProvider>,
   );
 }
 
 describe('DirectoryClient', () => {
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+    sessionStorage.clear();
+  });
   it('links supported apps to /authentication?boarding= and preserves fallback link for legacy domains', () => {
     renderDirectory();
 
@@ -145,33 +149,32 @@ describe('DirectoryClient', () => {
     expect(screen.getByText('伏せ字ツール')).toBeInTheDocument();
     expect(screen.queryByText('SkyblurはBlueskyの投稿を伏せ字にできるツールです。')).not.toBeInTheDocument();
     expect(jaView.container.querySelector('img[src*="cover%40jpeg"]')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.description_expand }));
-    expect(screen.getByText('SkyblurはBlueskyの投稿を伏せ字にできるツールです。')).toBeInTheDocument();
-    expect(jaView.container.querySelector('img[src*="cover%40jpeg"]')).toBeInTheDocument();
-    expect(screen.queryByText('Custom manual summary')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.back_to_list }));
-    expect(screen.getByText('伏せ字ツール')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: enMessages.Directory.description_expand })).toHaveAttribute('href', '/ja/directory/alpha.example');
     expect(screen.getByText('Custom manual summary')).toBeInTheDocument();
     expect(screen.queryByText('Should not override manual description.')).toBeNull();
     jaView.unmount();
 
-    const enView = renderDirectory('en', [localizedDomain]);
+    const detailView = renderDirectory('ja', [localizedDomain], true);
+    expect(screen.getByText('SkyblurはBlueskyの投稿を伏せ字にできるツールです。')).toBeInTheDocument();
+    expect(detailView.container.querySelector('img[src*="cover%40jpeg"]')).toBeInTheDocument();
+    expect(screen.queryByText('Custom manual summary')).not.toBeInTheDocument();
+    detailView.unmount();
+
+    const enView = renderDirectory('en', [localizedDomain], true);
     expect(screen.getByRole('link', { name: 'Skyblur EN' })).toBeInTheDocument();
     expect(screen.getByText('Spoiler tool')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.description_expand }));
     expect(screen.getByText('Full English spoiler protection details.')).toBeInTheDocument();
     enView.unmount();
 
-    renderDirectory('fr', [localizedDomain]);
+    renderDirectory('fr', [localizedDomain], true);
     expect(screen.getByText('Spoiler tool')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.description_expand }));
     expect(screen.getByText('Full English spoiler protection details.')).toBeInTheDocument();
   });
 
   it('uses the TOKIMEKI tagline as the default description even when a localized entry only has full details', () => {
     const tagline = 'Blueskyへ伏せ字を使った文章をポストできます。';
     const fullDescription = 'SkyblurはBlueskyへの投稿を伏せ字にして、全文や補足をSkyblur側で表示します。';
-    renderDirectory('ja', [{
+    const domain: VerifiedDomain = {
       ...sampleDomains[0],
       domain: 'skyblur.uk',
       appInfoSources: ['tokimeki'],
@@ -179,12 +182,14 @@ describe('DirectoryClient', () => {
       externalAppInfoDescription: tagline,
       externalAppInfoFullDescription: fullDescription,
       externalAppInfoLocalized: { ja: { fullDescription }, en: { description: 'A content warning and spoilers protection tool for Bluesky.' } },
-    }]);
+    };
+    const list = renderDirectory('ja', [domain]);
     expect(screen.getByText(tagline)).toBeVisible();
     expect(screen.queryByText(fullDescription)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.description_expand }));
+    expect(screen.getByRole('link', { name: enMessages.Directory.description_expand })).toHaveAttribute('href', '/ja/directory/skyblur.uk');
+    list.unmount();
+    renderDirectory('ja', [domain], true);
     expect(screen.getByText(fullDescription)).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.back_to_list }));
     expect(screen.getByText(tagline)).toBeVisible();
   });
 
@@ -194,8 +199,7 @@ describe('DirectoryClient', () => {
     renderDirectory('ja', [{
       ...sampleDomains[0], appInfoSources: ['tokimeki'],
       externalAppInfoDescription: '短い紹介文', externalAppInfoFullDescription: `${first}\n\n${second}`,
-    }]);
-    fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.description_expand }));
+    }], true);
     expect(screen.getByText(first).tagName).toBe('P');
     expect(screen.getByText(second).tagName).toBe('P');
     expect(screen.getByText(first)).not.toBe(screen.getByText(second));

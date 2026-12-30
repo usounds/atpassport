@@ -10,11 +10,9 @@ import {
   Select,
   Button,
   Stack,
-  Spoiler,
   Tooltip,
 } from '@mantine/core';
 import {
-  IconArrowLeft,
   IconInfoCircle,
   IconSearch,
   IconExternalLink,
@@ -23,23 +21,41 @@ import {
 } from '@tabler/icons-react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { AtPassportIcon } from '@atpassport/client/ui';
 import { CustomBadge } from '@/components/CustomBadge';
 import { useProfileStore } from '@/lib/profile-store';
 import styles from './Directory.module.css';
 import { ScreenshotGallery } from './ScreenshotGallery';
-import type { LocalizedAppMetadata, VerifiedDomain } from '@/lib/security';
+import type { VerifiedDomain } from '@/lib/security';
 import { categoryTagLabel, getCategoryTags } from '@/lib/atstore-category-types';
 import { resolveDomainDisplay } from '@/lib/domain-display';
 import { getExternalAppInfoSources } from '@/lib/app-info-source';
 
-const KANA_PATTERN = /[\u3040-\u30FF]/;
+import { resolveLocalizedCardText } from '@/lib/directory-display';
+
+const RETURN_KEY = 'atpassport.directory.return';
+
+interface DirectoryReturn {
+  listUrl: string;
+  scrollY: number;
+}
+
+function readDirectoryReturn(): DirectoryReturn | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(RETURN_KEY) ?? 'null');
+    if (value && typeof value.listUrl === 'string' && Number.isFinite(value.scrollY)) return value;
+  } catch { /* Storage may be unavailable. */ }
+  return null;
+}
 
 interface DirectoryClientProps {
   locale: string;
   initialDomains: VerifiedDomain[];
+  detail?: boolean;
+  initialQuery?: string;
+  initialCategory?: string;
 }
 
 function safeHttpsUrl(raw?: string | null): string | null {
@@ -122,69 +138,53 @@ function DescriptionParagraphs({ description, locale }: { description: string; l
   );
 }
 
-function findLocalizedEntry(
-  localizedMap: Record<string, LocalizedAppMetadata> | null | undefined,
-  targetLocale: string,
-): LocalizedAppMetadata | undefined {
-  if (!localizedMap) return undefined;
-  const lower = targetLocale.toLowerCase();
-  if (localizedMap[lower]) return localizedMap[lower];
-  const base = lower.split('-')[0];
-  if (localizedMap[base]) return localizedMap[base];
-  const prefixKey = Object.keys(localizedMap).find((key) => key.toLowerCase().startsWith(`${base}-`));
-  return prefixKey ? localizedMap[prefixKey] : undefined;
-}
-
-function resolveLocalizedCardText(domain: VerifiedDomain, locale: string): { title: string; description: string | null; fullDescription: string | null } {
-  const display = resolveDomainDisplay(domain);
-  if (!display.usesExternal) {
-    return {
-      title: display.appName || domain.domain,
-      description: domain.description || null,
-      fullDescription: domain.description || null,
-    };
-  }
-  const baseLocale = locale.toLowerCase().split('-')[0];
-  let localized = findLocalizedEntry(domain.externalAppInfoLocalized, locale);
-  if (!localized && baseLocale !== 'ja') {
-    const defaultText = domain.externalAppInfoFullDescription ?? domain.externalAppInfoDescription ?? domain.description ?? '';
-    if (KANA_PATTERN.test(defaultText)) {
-      localized = findLocalizedEntry(domain.externalAppInfoLocalized, 'en');
-    }
-  }
-  const title = localized?.name || display.appName || domain.domain;
-  const description = localized?.description || domain.externalAppInfoDescription ||
-    localized?.fullDescription || domain.externalAppInfoFullDescription || domain.description || null;
-  const fullDescription = localized?.fullDescription || domain.externalAppInfoFullDescription || description;
-  return { title, description, fullDescription };
-}
-
 export default function DirectoryClient({
   locale,
   initialDomains,
+  detail = false,
+  initialQuery = '',
+  initialCategory = 'all',
 }: DirectoryClientProps) {
   const t = useTranslations('Directory');
   const profiles = useProfileStore((state) => state.profiles);
   const fetchProfiles = useProfileStore((state) => state.fetchProfiles);
 
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<string>('all');
-  const [selectedDomain, setSelectedDomain] = useState<string | null>(null);
-  const listScroll = useRef<{ domain: string; top: number } | null>(null);
-  const backButton = useRef<HTMLButtonElement>(null);
+  const [query, setQuery] = useState(initialQuery);
+  const [category, setCategory] = useState(initialCategory);
 
   useLayoutEffect(() => {
-    if (selectedDomain) {
-      backButton.current?.focus({ preventScroll: true });
-      if (window.scrollY !== 0) window.scrollTo({ top: 0, behavior: 'instant' });
-    } else if (listScroll.current) {
-      const { domain, top } = listScroll.current;
-      listScroll.current = null;
-      document.getElementById(`directory-card-${domain}`)
-        ?.querySelector<HTMLElement>('button[aria-expanded]')?.focus({ preventScroll: true });
-      if (window.scrollY !== top) window.scrollTo({ top, behavior: 'instant' });
-    }
-  }, [selectedDomain]);
+    if (detail) return;
+    const url = new URL(window.location.href);
+    setQuery(url.searchParams.get('q') ?? initialQuery);
+    setCategory(url.searchParams.get('category') ?? initialCategory);
+    const saved = readDirectoryReturn();
+    if (saved?.listUrl !== url.pathname + url.search) return;
+    const frame = requestAnimationFrame(() => {
+      window.scrollTo({ top: saved.scrollY, behavior: 'instant' });
+      try { sessionStorage.removeItem(RETURN_KEY); } catch { /* Optional storage. */ }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [detail, initialQuery, initialCategory]);
+
+  const updateFilters = (nextQuery: string, nextCategory: string) => {
+    setQuery(nextQuery);
+    setCategory(nextCategory);
+    const url = new URL(window.location.href);
+    if (nextQuery) url.searchParams.set('q', nextQuery);
+    else url.searchParams.delete('q');
+    if (nextCategory !== 'all') url.searchParams.set('category', nextCategory);
+    else url.searchParams.delete('category');
+    window.history.replaceState(null, '', url);
+  };
+
+  const rememberList = () => {
+    try {
+      sessionStorage.setItem(RETURN_KEY, JSON.stringify({
+        listUrl: window.location.pathname + window.location.search,
+        scrollY: window.scrollY,
+      }));
+    } catch { /* Optional storage. */ }
+  };
 
   useEffect(() => {
     const dids = initialDomains.map((d) => d.verifiedByDid);
@@ -232,8 +232,7 @@ export default function DirectoryClient({
     });
   }, [initialDomains, query, category, displayTag]);
 
-  const selectedApp = filteredDomains.find(domain => domain.domain === selectedDomain);
-  const visibleDomains = selectedApp ? [selectedApp] : filteredDomains;
+  const visibleDomains = detail ? initialDomains : filteredDomains;
   const categoryOptions = [...new Set(initialDomains.flatMap(getCategoryTags))].sort();
 
   if (!initialDomains.length) {
@@ -242,25 +241,20 @@ export default function DirectoryClient({
 
   return (
     <Stack gap="lg">
-      {selectedApp ? (
-        <Group>
-          <Button ref={backButton} variant="default" leftSection={<IconArrowLeft size={16} />}
-            onClick={() => setSelectedDomain(null)}>{t('back_to_list')}</Button>
-        </Group>
-      ) : (
+      {!detail && (
         <div className={styles.toolbar}>
           <TextInput
             placeholder={t('search_placeholder')}
             aria-label={t('search_placeholder')}
             leftSection={<IconSearch size={16} />}
             value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
+            onChange={(event) => updateFilters(event.currentTarget.value, category)}
             className={styles.searchInput}
           />
           <Select
             aria-label={t('category_filter_label')}
             value={category}
-            onChange={(value) => setCategory(value || 'all')}
+            onChange={(value) => updateFilters(query, value || 'all')}
             data={[{ value: 'all', label: t('category_all') }, ...categoryOptions.map((value) => ({ value, label: displayTag(value) }))]}
             allowDeselect={false}
             className={styles.categorySelect}
@@ -271,7 +265,7 @@ export default function DirectoryClient({
       {visibleDomains.length === 0 ? (
         <Text ta="center" py="xl">{t('no_matching_domains')}</Text>
       ) : (
-        <div className={styles.grid}>
+        <div className={detail ? undefined : styles.grid}>
           {visibleDomains.map((domain) => {
             const profile = profiles[domain.verifiedByDid];
             const display = resolveDomainDisplay(domain);
@@ -292,15 +286,8 @@ export default function DirectoryClient({
               ? externalSources.map(source => source === 'atstore' ? 'at-store' : 'TOKIMEKI Atmosphere')
               : [t('app_info_source_manual')];
             const showDomainSubtitle = title.trim().toLowerCase() !== domain.domain.trim().toLowerCase();
-            const descriptionExpanded = selectedDomain === domain.domain;
-            const setDescriptionExpanded = (expanded: boolean) => {
-              if (expanded) {
-                listScroll.current = { domain: domain.domain, top: window.scrollY };
-                setSelectedDomain(domain.domain);
-              } else {
-                setSelectedDomain(null);
-              }
-            };
+            const descriptionExpanded = detail;
+            const detailPath = `/${locale}/directory/${encodeURIComponent(domain.domain)}`;
             const ownerLabel = profile?.handle ? `@${profile.handle}` : domain.verifiedByDid;
 
             const renderAppAction = () => (
@@ -342,13 +329,13 @@ export default function DirectoryClient({
             );
 
             return (
-              <article key={domain.domain} id={`directory-card-${domain.domain}`} className={styles.card} data-expanded={descriptionExpanded || undefined}>
+              <article key={domain.domain} id={`directory-card-${domain.domain}`} className={detail ? styles.detailPage : styles.card}>
                 <div className={styles.cardHeader}>
                   {iconUrl && (
-                    <Avatar src={iconUrl} alt="" radius="md" size={40} className={styles.appIcon} />
+                    <Avatar src={iconUrl} alt="" radius="md" size={detail ? 56 : 40} className={styles.appIcon} />
                   )}
                   <div className={styles.headerMeta}>
-                    <Title order={2} size="h4" className={styles.cardTitle}>
+                    <Title order={detail ? 1 : 2} size={detail ? "h2" : "h4"} className={styles.cardTitle}>
                       <Anchor
                         href={appHref}
                         target="_blank"
@@ -401,7 +388,7 @@ export default function DirectoryClient({
                               type="button"
                               className={styles.categoryTagButton}
                               aria-pressed={active}
-                              onClick={() => setCategory((prev) => (prev === tag ? 'all' : tag))}
+                              onClick={() => updateFilters(query, category === tag ? 'all' : tag)}
                             >
                               <CustomBadge variant={active ? 'filled' : 'light'} color="blue">
                                 {displayTag(tag)}
@@ -414,52 +401,31 @@ export default function DirectoryClient({
                   </div>
                 )}
 
-                {hasDetails ? (
-                  <div className={styles.descriptionSpoiler}>
-                    <div id={`app-description-${domain.domain}`} role="region">
-                      {descriptionExpanded ? (
-                        <>
-                          {(coverUrl || (fullDescription && fullDescription !== displayDescription)) && (
-                            <div className={styles.expandedDetails}>
-                              {coverUrl && <DirectoryCoverImage key={coverUrl} url={coverUrl} />}
-                              {fullDescription && fullDescription !== displayDescription && (
-                                <DescriptionParagraphs description={fullDescription} locale={locale} />
-                              )}
-                            </div>
-                          )}
-                          {screenshots.length > 0 && <ScreenshotGallery urls={screenshots} />}
-                        </>
-                      ) : displayDescription && (
-                        <Text size="sm" lineClamp={3} className={styles.description}>{displayDescription}</Text>
-                      )}
-                    </div>
-                    {!descriptionExpanded && (
-                      <Anchor component="button" type="button" size="xs" mt={4}
-                        aria-expanded={false} aria-controls={`app-description-${domain.domain}`}
-                        onClick={() => setDescriptionExpanded(true)}>
-                        {t('description_expand')}
-                      </Anchor>
+                <div className={styles.descriptionSpoiler}>
+                  <div id={`app-description-${domain.domain}`} role="region">
+                    {descriptionExpanded ? (
+                      <>
+                        {(coverUrl || fullDescription) && (
+                          <div className={styles.expandedDetails}>
+                            {coverUrl && <DirectoryCoverImage key={coverUrl} url={coverUrl} />}
+                            {fullDescription && (!hasDetails || fullDescription !== displayDescription) && (
+                              <DescriptionParagraphs description={fullDescription} locale={locale} />
+                            )}
+                          </div>
+                        )}
+                        {screenshots.length > 0 && <ScreenshotGallery urls={screenshots} />}
+                      </>
+                    ) : displayDescription && (
+                      <Text size="sm" lineClamp={3} className={styles.description}>{displayDescription}</Text>
                     )}
                   </div>
-                ) : displayDescription && (
-                  descriptionExpanded ? (
-                    <div role="region" className={styles.descriptionSpoiler}>
-                      <DescriptionParagraphs description={displayDescription} locale={locale} />
-                    </div>
-                  ) : (
-                    <Spoiler
-                      maxHeight={66}
-                      expanded={false}
-                      onExpandedChange={setDescriptionExpanded}
-                      showLabel={t('description_expand')}
-                      hideLabel={t('description_collapse')}
-                      className={styles.descriptionSpoiler}
-                      classNames={{ control: styles.descriptionControl }}
-                    >
-                      <Text size="sm" className={styles.description}>{displayDescription}</Text>
-                    </Spoiler>
-                  )
-                )}
+                  {!descriptionExpanded && (
+                    <Anchor component={Link} href={detailPath} size="xs" mt={4} prefetch={false}
+                      onNavigate={rememberList}>
+                      {t(hasDetails || (displayDescription?.length ?? 0) > 100 ? 'description_expand' : 'view_details')}
+                    </Anchor>
+                  )}
+                </div>
 
                 <div className={styles.cardFooter}>
                   {hasLegalLinks && (

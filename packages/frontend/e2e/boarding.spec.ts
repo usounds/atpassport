@@ -173,12 +173,18 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     );
   });
 
-  test('renders directory search, legacy fallback, and atpassport login links', async ({ page }) => {
+  test('renders directory search, legacy fallback, and atpassport login links', async ({ page, isMobile }) => {
     await page.goto('/ja/directory');
 
     await expect(page.getByText('SSR Boarding App')).toBeVisible();
     await expect(page.getByText('SPA Boarding App')).toBeVisible();
     await expect(page.getByText('legacy-rp.example').first()).toBeVisible();
+    const boxes = await page.locator('article').evaluateAll(cards => cards.map(card => ({ x: card.getBoundingClientRect().x, y: card.getBoundingClientRect().y })));
+    expect(boxes[2].y).toBeGreaterThan(boxes[0].y);
+    if (!isMobile) {
+      expect(boxes[1].x).toBeGreaterThan(boxes[0].x);
+      expect(Math.abs(boxes[1].y - boxes[0].y)).toBeLessThan(1);
+    }
     const sources = page.getByRole('region', { name: 'アプリの情報提供元' });
     const tokimeki = sources.getByRole('link', { name: /TOKIMEKI Atmosphere/ });
     const atstore = sources.getByRole('link', { name: /at-store/ });
@@ -226,11 +232,11 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
   test('expands and collapses long app descriptions within their card', async ({ page }) => {
     await page.goto('/ja/directory');
     const card = page.locator('article', { hasText: 'SSR Boarding App' });
-    const toggle = card.getByRole('button', { name: '続きを読む' });
+    const toggle = card.getByRole('link', { name: '続きを読む' });
     const loginLinks = card.getByRole('link', { name: 'atpassportでログイン' });
     await expect(loginLinks).toHaveCount(1);
     await expect(loginLinks).toHaveAttribute('data-size', 'sm');
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toHaveAttribute('href', '/ja/directory/ssr-rp.example');
     const content = card.getByRole('region');
     const collapsedHeight = await content.evaluate(element => element.clientHeight);
     const collapsedWidth = await card.evaluate(element => element.getBoundingClientRect().width);
@@ -238,7 +244,8 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await toggle.scrollIntoViewIfNeeded();
     const listScroll = await page.evaluate(() => window.scrollY);
     await toggle.click();
-    await expect(page.getByRole('button', { name: '一覧に戻る' })).toBeVisible();
+    await expect(page).toHaveURL(/\/ja\/directory\/ssr-rp\.example$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'SSR Boarding App' })).toBeVisible();
     await expect(page.locator('article')).toHaveCount(1);
     await expect(loginLinks).toHaveCount(1);
     await expect(loginLinks).toHaveText('atpassportでログイン');
@@ -247,17 +254,14 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     expect(await loginLinks.evaluate(link => link.closest('article')!.getBoundingClientRect().right - link.getBoundingClientRect().right)).toBeLessThan(32);
     await expect.poll(() => card.evaluate(element => element.getBoundingClientRect().width)).toBeCloseTo(gridWidth, 0);
     await expect.poll(() => content.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
-    if (gridWidth > collapsedWidth) {
-      await expect.poll(() => content.evaluate(element => element.clientHeight)).toBeLessThanOrEqual(collapsedHeight);
-    }
-    await page.getByRole('button', { name: '一覧に戻る' }).click();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await page.goBack();
+    await expect(toggle).toHaveAttribute('href', '/ja/directory/ssr-rp.example');
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeCloseTo(listScroll, 0);
     await expect(loginLinks).toHaveCount(1);
     await expect(loginLinks.first()).toHaveText('ログイン');
     await expect.poll(() => card.evaluate(element => element.getBoundingClientRect().width)).toBeCloseTo(collapsedWidth, 0);
     await expect.poll(() => content.evaluate(element => element.clientHeight)).toBe(collapsedHeight);
-    await expect(page.locator('article', { hasText: 'Express Boarding App' }).getByRole('button', { name: '続きを読む' })).toHaveCount(0);
+    await expect(page.locator('article', { hasText: 'Express Boarding App' }).getByRole('link', { name: '続きを読む' })).toHaveCount(0);
   });
 
   test('shows the catalog tagline first and reveals the cover and detailed description in a full-width card', async ({ page, isMobile }) => {
@@ -289,7 +293,8 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(card.getByText(/The detailed description of the catalog app/)).toHaveCount(0);
     await expect(cardImage).toHaveCount(0);
     await expect(card.getByRole('region', { name: 'スクリーンショット' })).toHaveCount(0);
-    await card.getByRole('button', { name: '続きを読む' }).click();
+    await card.getByRole('link', { name: '続きを読む' }).click();
+    await expect(page).toHaveURL(/\/ja\/directory\/rich-catalog\.example$/);
     await expect(cardImage).toBeVisible();
     await expect.poll(() => cardImage.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     await expect(cardImage).toHaveAttribute('src', /^\/_next\/image\?/);
@@ -339,13 +344,24 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect.poll(() => track.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
     await gallery.getByRole('button', { name: '前のスクリーンショット' }).click();
     await expect.poll(() => track.evaluate(element => element.scrollLeft)).toBeLessThanOrEqual(1);
-    await page.getByRole('button', { name: '一覧に戻る' }).click();
+    await page.goBack();
     await expect(card.getByText('A short introduction.')).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'アプリ名・ドメイン・説明で検索...' })).toHaveValue('Rich Catalog App');
     await expect(card.getByRole('button', { name: 'ツール', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(cardImage).toHaveCount(0);
     await expect(gallery).toHaveCount(0);
     await expect(openLinks).toHaveCount(1);
+  });
+
+  test('loads a shared app URL directly with metadata and rejects missing apps', async ({ page }) => {
+    const response = await page.goto('/ja/directory/rich-catalog.example');
+    expect(response?.status()).toBe(200);
+    expect(response?.headers()['x-proxy-status']).toBe('active');
+    await expect(page.getByRole('heading', { level: 1, name: 'Rich Catalog App' })).toBeVisible();
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/ja\/directory\/rich-catalog\.example$/);
+    await expect(page).toHaveTitle(/Rich Catalog App/);
+    const missing = await page.goto('/ja/directory/not-registered.example');
+    expect(missing?.status()).toBe(404);
   });
 
   test('supports same-tab SSR direct sign-in with unchanged GET callback and requiredParams', async ({ page }) => {

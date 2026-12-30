@@ -27,10 +27,13 @@ export async function generateMetadata({
 
 export default async function DirectoryPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string }>;
+  searchParams?: Promise<{ q?: string | string[]; category?: string | string[] }>;
 }) {
   const { locale } = await params;
+  const filters = await searchParams;
   const t = await getTranslations({ locale, namespace: 'Directory' });
   const domains = await getPublicVerifiedDomains();
   scheduleAtStoreCategoryRefresh(domains);
@@ -45,7 +48,9 @@ export default async function DirectoryPage({
           </Group>
           <Text size="sm" c="dimmed" mt="sm">{t('description')}</Text>
         </header>
-        <DirectoryClient locale={locale} initialDomains={domains} />
+        <DirectoryClient locale={locale} initialDomains={domains}
+          initialQuery={typeof filters?.q === 'string' ? filters.q : ''}
+          initialCategory={typeof filters?.category === 'string' ? filters.category : 'all'} />
         <section className={styles.sourceSection} aria-label={t('directory_sources')}>
           <Text size="sm" fw={600} mb="sm">{t('directory_sources')}</Text>
           <div className={styles.sourceBanners}>

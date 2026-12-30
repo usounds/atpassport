@@ -1,5 +1,6 @@
 import { MetadataRoute } from 'next';
 import { routing } from '@/i18n/routing';
+import { getPublicVerifiedDomains } from '@/lib/security';
 import { getMarkdownLastModified } from '@/lib/markdown';
 import {
   appIndexPaths,
@@ -11,7 +12,9 @@ import {
   sitemapLastModified,
 } from '@/lib/seo';
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export const dynamic = 'force-dynamic';
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const sitemapData: MetadataRoute.Sitemap = [];
   const contentEntries: MetadataRoute.Sitemap = [];
   let latestContentDate: string | null = null;
@@ -48,6 +51,20 @@ export default function sitemap(): MetadataRoute.Sitemap {
         alternates: {
           languages: localizedAlternates(path),
         },
+      });
+    }
+  }
+
+  const publicApps = await getPublicVerifiedDomains();
+  for (const app of publicApps) {
+    if (app.status !== 'approved' || app.isPublic !== 'true') continue;
+    const path = `/directory/${encodeURIComponent(app.domain)}` as const;
+    for (const locale of routing.locales) {
+      sitemapData.push({
+        url: `${baseUrl}/${locale}${path}`,
+        changeFrequency: 'weekly',
+        priority: 0.7,
+        alternates: { languages: localizedAlternates(path) },
       });
     }
   }
