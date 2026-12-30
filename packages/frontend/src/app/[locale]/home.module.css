@@ -128,45 +128,111 @@
 
 .reveal[data-reveal-state='hidden'] {
   opacity: 0;
-  transform: translateY(14px) scale(0.992);
+  translate: 0 24px;
+  scale: 0.976;
 }
 
 .reveal[data-reveal-state='visible'] {
   opacity: 1;
-  transform: translateY(0) scale(1);
+  translate: 0 0;
+  scale: 1;
   transition:
-    opacity 480ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 540ms cubic-bezier(0.16, 1, 0.3, 1),
+    translate 680ms cubic-bezier(0.16, 1, 0.3, 1),
+    scale 720ms cubic-bezier(0.34, 1.12, 0.64, 1);
 }
 
-/* STEP stamps press in sequence; keeps existing transform: rotate(...) */
-.steps li:nth-child(1) .stamp { --stamp-delay: 120ms; }
-.steps li:nth-child(2) .stamp { --stamp-delay: 220ms; }
-.steps li:nth-child(3) .stamp { --stamp-delay: 320ms; }
+/* STEP items stagger in; stamps press in sequence; keeps existing transform: rotate(...) */
+.steps li:nth-child(1) { --step-delay: 0ms; }
+.steps li:nth-child(2) { --step-delay: 90ms; }
+.steps li:nth-child(3) { --step-delay: 180ms; }
+
+.reveal[data-reveal-state='hidden'] .steps li > :not(.stamp) {
+  translate: 0 16px;
+}
+
+.reveal[data-reveal-state='visible'] .steps li > :not(.stamp) {
+  translate: 0 0;
+  transition: translate 520ms cubic-bezier(0.16, 1, 0.3, 1)
+    calc(80ms + var(--step-delay, 0ms));
+}
+
+.steps li:nth-child(1) .stamp { --stamp-delay: 160ms; }
+.steps li:nth-child(2) .stamp { --stamp-delay: 290ms; }
+.steps li:nth-child(3) .stamp { --stamp-delay: 420ms; }
 
 .reveal[data-reveal-state='hidden'] .stamp {
   opacity: 0;
-  scale: 1.16;
+  scale: 1.24;
 }
 
 .reveal[data-reveal-state='visible'] .stamp {
   opacity: 1;
   scale: 1;
   transition:
-    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1) var(--stamp-delay, 120ms),
-    scale 360ms cubic-bezier(0.2, 0.9, 0.3, 1) var(--stamp-delay, 120ms);
+    opacity 300ms cubic-bezier(0.16, 1, 0.3, 1) var(--stamp-delay, 160ms),
+    scale 440ms cubic-bezier(0.2, 0.9, 0.3, 1) var(--stamp-delay, 160ms);
+}
+
+#extension > :nth-child(1) { --extension-delay: 120ms; }
+#extension > :nth-child(2) { --extension-delay: 240ms; }
+
+.reveal[data-reveal-state='hidden'] #extension > * {
+  translate: 0 12px;
+}
+
+.reveal[data-reveal-state='visible'] #extension > * {
+  translate: 0 0;
+  transition: translate 480ms cubic-bezier(0.16, 1, 0.3, 1) var(--extension-delay, 120ms);
+}
+
+.reveal[data-reveal-state='hidden'] .faqIntro { translate: 0 16px; }
+.reveal[data-reveal-state='hidden'] .faqList { translate: 0 18px; }
+
+.reveal[data-reveal-state='visible'] .faqIntro {
+  translate: 0 0;
+  transition: translate 520ms cubic-bezier(0.16, 1, 0.3, 1) 100ms;
+}
+
+.reveal[data-reveal-state='visible'] .faqList {
+  translate: 0 0;
+  transition: translate 600ms cubic-bezier(0.16, 1, 0.3, 1) 220ms;
+}
+
+.reveal[data-reveal-state='hidden'] .closingTitle { translate: 0 16px; }
+.reveal[data-reveal-state='hidden'] .closingActions { translate: 0 18px; }
+
+.reveal[data-reveal-state='visible'] .closingTitle {
+  translate: 0 0;
+  transition: translate 520ms cubic-bezier(0.16, 1, 0.3, 1) 80ms;
+}
+
+.reveal[data-reveal-state='visible'] .closingActions {
+  translate: 0 0;
+  transition: translate 560ms cubic-bezier(0.16, 1, 0.3, 1) 200ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .reveal[data-reveal-state] {
     opacity: 1;
-    transform: none;
+    translate: 0 0;
+    scale: 1;
     transition: none;
   }
 
   .reveal[data-reveal-state] .stamp {
     opacity: 1;
     scale: 1;
+    transition: none;
+  }
+
+  .reveal[data-reveal-state] .steps li > :not(.stamp),
+  .reveal[data-reveal-state] #extension > *,
+  .reveal[data-reveal-state] .faqIntro,
+  .reveal[data-reveal-state] .faqList,
+  .reveal[data-reveal-state] .closingTitle,
+  .reveal[data-reveal-state] .closingActions {
+    translate: 0 0;
     transition: none;
   }
 }
@@ -174,13 +240,24 @@
 @media print {
   .reveal[data-reveal-state] {
     opacity: 1;
-    transform: none;
+    translate: 0 0;
+    scale: 1;
     transition: none;
   }
 
   .reveal[data-reveal-state] .stamp {
     opacity: 1;
     scale: 1;
+    transition: none;
+  }
+
+  .reveal[data-reveal-state] .steps li > :not(.stamp),
+  .reveal[data-reveal-state] #extension > *,
+  .reveal[data-reveal-state] .faqIntro,
+  .reveal[data-reveal-state] .faqList,
+  .reveal[data-reveal-state] .closingTitle,
+  .reveal[data-reveal-state] .closingActions {
+    translate: 0 0;
     transition: none;
   }
 }

@@ -129,13 +129,13 @@ export default async function HomePage({
         </div>
 
         <section aria-labelledby="home-faq" className={`${styles.faq} ${styles.reveal}`} data-reveal>
-          <div>
+          <div className={styles.faqIntro}>
             <Title order={2} className="lp-display" id="home-faq">{t('faq_title')}</Title>
             <Anchor href={`/${aboutLocale}/about`} size="sm" className={styles.more}>
               {t('learn_more')} <ArrowRight size={16} aria-hidden />
             </Anchor>
           </div>
-          <Accordion chevronSize={18}>
+          <Accordion chevronSize={18} className={styles.faqList}>
             {faqs.map(({ q, a }, index) => (
               <AccordionItem key={q} value={`faq-${index}`}>
                 <AccordionControl>{q}</AccordionControl>
@@ -151,8 +151,8 @@ export default async function HomePage({
       <Box className={styles.closing}>
         <Container size="sm" py={64} style={{ textAlign: 'center' }}>
           <section aria-labelledby="home-cta" className={styles.reveal} data-reveal>
-            <Title order={2} className="lp-display" id="home-cta" mb="xl">{t('cta_title')}</Title>
-            <Stack align="center" gap="sm">
+            <Title order={2} className={`lp-display ${styles.closingTitle}`} id="home-cta" mb="xl">{t('cta_title')}</Title>
+            <Stack align="center" gap="sm" className={styles.closingActions}>
               {cta}
               {directoryLink}
             </Stack>
