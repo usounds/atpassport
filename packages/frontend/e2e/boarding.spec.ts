@@ -204,7 +204,8 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
 
     const legacyCard = page.locator('article', { hasText: 'legacy-rp.example' });
     await expect(legacyCard.getByRole('link', { name: 'atpassportでログイン' })).toHaveCount(0);
-    await expect(legacyCard.getByRole('link', { name: 'アプリを開く' })).toHaveAttribute(
+    await expect(legacyCard.getByRole('link', { name: 'アプリを開く' })).toHaveCount(0);
+    await expect(legacyCard.getByRole('link', { name: 'legacy-rp.example' })).toHaveAttribute(
       'href',
       'https://legacy-rp.example',
     );
@@ -281,7 +282,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     const card = page.locator('article', { hasText: 'Rich Catalog App' });
     await card.getByRole('button', { name: 'ツール', exact: true }).click();
     const openLinks = card.getByRole('link', { name: 'アプリを開く' });
-    await expect(openLinks).toHaveCount(1);
+    await expect(openLinks).toHaveCount(0);
     const cardImage = card.locator(`img[src*="${encodeURIComponent(cover)}"]`);
     const heading = card.getByRole('heading');
     await expect(heading.getByRole('button', { name: 'アプリの情報の取得元: at-store' })).toBeVisible();

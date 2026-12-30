@@ -69,8 +69,8 @@ describe('DirectoryClient', () => {
     window.history.replaceState(null, '', '/');
     sessionStorage.clear();
   });
-  it('links supported apps to /authentication?boarding= and preserves fallback link for legacy domains', () => {
-    renderDirectory();
+  it('links supported apps to /authentication?boarding= and hides the Open button in list view for legacy domains', () => {
+    const view = renderDirectory();
 
     expect(screen.getByRole('link', { name: 'Alpha App' })).toHaveAttribute('href', 'https://alpha.example/home');
     expect(screen.getByRole('link', { name: 'Beta Tool' })).toHaveAttribute('href', 'https://beta.example');
@@ -85,16 +85,20 @@ describe('DirectoryClient', () => {
     expect(loginLinks[1]).toHaveAttribute('href', '/en/authentication?boarding=beta.example');
     expect(loginLinks[1]).toHaveTextContent(enMessages.Directory.login_short);
 
-    const openLinks = screen.getAllByRole('link', { name: enMessages.Directory.open_app });
-    expect(openLinks).toHaveLength(1);
-    expect(openLinks[0]).toHaveAttribute('href', 'https://legacy.example');
-    expect(openLinks[0]).toHaveTextContent(enMessages.Directory.open_short);
+    expect(screen.queryByRole('link', { name: enMessages.Directory.open_app })).toBeNull();
 
     expect(screen.queryByText(enMessages.Directory.verified_by)).toBeNull();
     expect(screen.getByRole('link', { name: 'did:plc:alpha' })).toHaveAttribute(
       'title',
       `${enMessages.Directory.verified_by}: did:plc:alpha`,
     );
+    view.unmount();
+
+    renderDirectory('en', [sampleDomains[2]], true);
+    const openLinks = screen.getAllByRole('link', { name: enMessages.Directory.open_app });
+    expect(openLinks).toHaveLength(1);
+    expect(openLinks[0]).toHaveAttribute('href', 'https://legacy.example');
+    expect(openLinks[0]).toHaveTextContent(enMessages.Directory.open_short);
   });
 
   it('shows valid HTTPS terms of service and privacy policy links and drops unsafe URLs', () => {

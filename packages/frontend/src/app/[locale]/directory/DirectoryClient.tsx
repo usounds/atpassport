@@ -367,7 +367,7 @@ export default function DirectoryClient({
                       </Text>
                     )}
                   </div>
-                  {!descriptionExpanded && <div className={styles.headerAction}>{renderAppAction()}</div>}
+                  {!descriptionExpanded && domain.boardingUrl && <div className={styles.headerAction}>{renderAppAction()}</div>}
                 </div>
 
                 {((descriptionExpanded && hasDetails && displayDescription) || categoryTags.length > 0) && (
