@@ -150,7 +150,7 @@ SDKを使わず、Fetch APIの `Request` / `Response` だけで実装するこ�
 
 - callback URLは `https:` が必須です。`http:` はローカル開発の `localhost` / `127.0.0.1` / `[::1]` / `*.localhost` のみ許可されます。
 - 次のクエリパラメータ名はatpassportの予約語です。カスタムパラメータには使わず、callback URLに元から付いていた独自クエリはそのまま返されるため、検証してから使ってください。
-  - `username` / `handle` / `did` / `pdsurl` / `atpstate` / `error` / `iss` / `login_hint`
+  - `username` / `handle` / `did` / `pdsurl` / `atpstate` / `error` / `iss` / `login_hint` / `boarding_token`
 
 #### ログイン開始
 
@@ -315,26 +315,29 @@ function isValidHandle(value: string): boolean {
 
 ## 2. パターン2: 双方向ログイン
 
-パターン1の連携に加えて、atpassportの対応アプリ一覧（`/directory`）からユーザーがアプリのログインを開始できるようにするパターンです。atpassportからアプリへのログイン開始は、OIDC（OpenID Connect）に準拠した `iss` / `login_hint` パラメータで行います。
+パターン1の連携に加えて、atpassportの対応アプリ一覧（`/directory`）からユーザーがアプリのログインを開始できるようにするパターンです。atpassportからアプリへのログイン開始は、OIDC（OpenID Connect）に準拠した `iss` / `login_hint` パラメータと、短命・1回限りの `boarding_token` で行います。
 
-1. ユーザーが`/directory`でアプリを選ぶと、atpassportは登録済みのatpassport callback URLに `iss` と `login_hint` を付けて遷移する
-2. アプリはそのリクエストをログイン開始として扱い、新しい `atpstate` を保存してatpassportの認証ページへ `login_hint` 付きでリダイレクトする
-3. atpassportは、セッション内に一致するアカウントがあり、callback URLのオリジンが登録済みURLのオリジンと一致する場合、ハンドル選択を省略してcallbackへリダイレクトする
-4. 一致しない場合は通常のハンドル選択画面に戻り、エクスプレスパスが有効なら自動選択が働く
+1. ユーザーが`/directory`でアプリを選ぶと、atpassportは登録済みのatpassport callback URLに `iss`・`login_hint`・`boarding_token` を付けて遷移する
+2. アプリはそのリクエストをログイン開始として扱い、新しい `atpstate` を保存してatpassportの認証ページへ `login_hint` と `boarding_token` を付けてリダイレクトする。`iss` はatpassportへ転送しない
+3. そのセッションでアプリの origin を初めて利用する場合、atpassportの認証ページに利用規約・プライバシーポリシーへのリンク（登録されている場合）を含む初回利用通知パネルがインライン表示される。ハンドルを選択または登録するとそのまま続行でき、別のモーダルでの確認はない。確認はサーバー側でセッション内のアプリ origin ごとに記録される
+4. セッション内に一致するアカウントがあり、callback URLが登録済みログインURLと一致し、そのセッションでアプリの origin が確認済みで、`boarding_token` が有効な場合、atpassportはトークンを消費してハンドル選択を省略し、callbackへ自動でリダイレクトする
+5. それ以外（トークンがない・不正・期限切れ・再利用、未確認の origin、一致するアカウントがない）場合は通常のハンドル選択画面に戻る。直接ログインの戻りではエクスプレスパスの自動選択は無効になる
 
 パターン1の実装に、callback先頭での開始パラメータ処理を追加する形になります。あわせて、開発者ポータルで直接ログインを有効にし、callback URLを登録してください（[2-4](#2-4-開発者ポータル設定)）。
 
 ### 2-1. 共通の注意事項
 
-- `/directory` から遷移するときのパラメータは、OIDC準拠の `?iss=<atpassportのオリジン>&login_hint=<handle>` です。`login_hint` はユーザーを特定するためのヒントであり、認証結果ではありません。
-- callback URLに `iss` または `login_hint` がある場合は、通常のコールバック結果として扱わず、先に直接ログイン処理を行います。
-- `iss` は1個だけで、設定したatpassportのオリジン（通常は `https://atpassport.net`）と完全一致する必要があります。`login_hint` は任意で、空・空白のみ・253文字を超える値は拒否します。
+- `/directory` から遷移するときのパラメータは、OIDC準拠の `iss` と `login_hint` に加えて `boarding_token` です: `?iss=<atpassportのオリジン>&login_hint=<handle>&boarding_token=<token>`。`login_hint` はユーザーを特定するためのヒント、`boarding_token` はログイン開始用のトークンであり、認証結果ではありません。
+- callback URLに `iss`・`login_hint`・`boarding_token` のいずれかがある場合は、通常のコールバック結果として扱わず、先に直接ログイン処理を行います。
+- `iss` は1個だけで、設定したatpassportのオリジン（通常は `https://atpassport.net`）と完全一致する必要があります。`login_hint` は任意（最大1個、trim後が空でないこと、253文字以内）。`boarding_token` は任意（最大1個）で、`^[A-Za-z0-9_-]{43}$` に一致する必要があります。
 - `username` / `handle` / `did` / `pdsurl` / `atpstate` / `error` との混在は拒否します。不正な場合は通常のcallbackへフォールバックせず、エラーとして扱います。
 - callback URLの `origin` と `pathname` が登録済みURLと一致しない場合は拒否します。
+- `boarding_token` は有効期限5分・1回限りのトークンで、atpassportのセッションUUID、登録済みcallback URL・ドメイン、対象DID・ハンドル・PDS URL、アプリoriginに紐づきます。利用にはatpassport側のセッションCookieが必要で、使用時にアトミックに消費されるため再利用できません。URLクエリに含まれるため、ログへ記録せず、`Referer` などから漏れないように扱い、未検証の入力として扱ってください。
+- 同一セッションでアプリのoriginを初めて利用するときは、認証ページに初回利用通知パネルがインライン表示され、確認はサーバー側でアプリoriginごとに記録されます。同じoriginからの以降の開始ではスキップされます。
 
 ### 2-2. SDKを使う場合
 
-ブラウザでは `startIfRequested()` を、サーバーでは `createStartRedirectIfRequested()` を、通常のコールバック処理より先に呼び出します。パターン1のコードに次の1行を追加するだけで、双方向ログインに対応できます。
+ブラウザでは `startIfRequested()` を、サーバーでは `createStartRedirectIfRequested()` を、通常のコールバック処理より先に呼び出します。パターン1のコードに次の1行を追加するだけで、双方向ログインに対応できます。これらのヘルパーは `iss`・`login_hint`・`boarding_token` を検証し、`login_hint` と `boarding_token` の両方をatpassportの認証ページへ自動で引き継ぎます（atpassportに渡すcallback URLからは除去します）。独自実装でも両方を引き継ぐ必要があり、`boarding_token` を引き継がないと自動完了は行われず通常のハンドル選択になります。
 
 #### ブラウザ（SPA）
 
@@ -380,23 +383,26 @@ export async function callback(req: Request): Promise<Response> {
 
 #### 直接ログイン用APIの詳細
 
-- **`passport.startIfRequested(options?)`**: ブラウザの `/callback` 先頭で呼び出します。URLに設定済みの発行元と完全一致する `iss` があるときに新しい `atpstate` を保存してatpassportへリダイレクトし、`true` を返します。`login_hint` は任意です。不正・重複した `iss` / `login_hint` や、`username` / `handle` / `did` / `pdsurl` / `atpstate` / `error` との混在は `invalid_callback`、オリジン・パスの不一致は `callback_mismatch` になります。`fallbackUrl` を指定した場合は `atpstate` を保存せず、`iss` / `login_hint` を付けた同一オリジンのURLへ置き換えます。
-- **`passport.createStartRedirectIfRequested(req, customParams?)`**: サーバーの `/callback` 先頭で呼び出します。有効な `iss` を含むGETリクエストで `302` `Response` を返し、開始パラメータがない場合は `null` を返します。非GETは `method_not_allowed`、埋め込みリクエストは `embedded_context`、不正な `iss` や他パラメータとの混在は `invalid_callback`、オリジン・パスの不一致は `callback_mismatch` になります。
+- **`passport.startIfRequested(options?)`**: ブラウザの `/callback` 先頭で呼び出します。URLに設定済みの発行元と完全一致する `iss` があるときに新しい `atpstate` を保存してatpassportへリダイレクトし、`true` を返します。`login_hint` と `boarding_token` は任意で最大1個ずつ、`boarding_token` は `[A-Za-z0-9_-]{43}` に一致する必要があります。どちらもatpassportの認証ページへ引き継ぎ、callback URLからは除去します。不正・重複した `iss` / `login_hint` / `boarding_token` や、`username` / `handle` / `did` / `pdsurl` / `atpstate` / `error` との混在は `invalid_callback`、オリジン・パスの不一致は `callback_mismatch` になります。`fallbackUrl` を指定した場合は `atpstate` を保存せず、`iss` / `login_hint` / `boarding_token` を付けた同一オリジンのURLへ置き換えます。
+- **`passport.createStartRedirectIfRequested(req, customParams?)`**: サーバーの `/callback` 先頭で呼び出します。有効な `iss`（任意の `login_hint` / `boarding_token` を含む）を含むGETリクエストで `302` `Response` を返し、どちらもatpassportの認証ページへ引き継ぎます。開始パラメータがない場合は `null` を返します。非GETは `method_not_allowed`、埋め込みリクエストは `embedded_context`、不正な `iss` / `login_hint` / `boarding_token` や他パラメータとの混在は `invalid_callback`、オリジン・パスの不一致は `callback_mismatch` になります。
 
 ### 2-3. SDKを使わない場合
 
-パターン1のコールバック処理（[1-2](#1-2-sdkを使わない場合)）のURL検証の後、通常のコールバック処理の前に、次の直接ログイン処理を追加します。条件を満たす場合は新しい `atpstate` を発行してCookieに保存し、`callback` / `atpstate` / `return_errors=1` と受け取った `login_hint` を付けてatpassportの認証ページへリダイレクトします。`iss` はatpassportへ転送しません。
+パターン1のコールバック処理（[1-2](#1-2-sdkを使わない場合)）のURL検証の後、通常のコールバック処理の前に、次の直接ログイン処理を追加します。条件を満たす場合は新しい `atpstate` を発行してCookieに保存し、`callback` / `atpstate` / `return_errors=1` と受け取った `login_hint`・`boarding_token` を付けてatpassportの認証ページへリダイレクトします。`iss` はatpassportへ転送しません。以下の `boarding_token` の形式・個数検証はSDKの `_classifyStartRequest` に合わせています。
 
 ```typescript
 // 1-2 の callback() 内、URL 検証の後・通常コールバック処理の前に追加
 if (incoming.searchParams.has('iss') || incoming.searchParams.has('login_hint')) {
   const issuers = incoming.searchParams.getAll('iss');
   const hints = incoming.searchParams.getAll('login_hint');
+  const boardingTokens = incoming.searchParams.getAll('boarding_token');
   const mixed = ['username', 'handle', 'did', 'pdsurl', 'atpstate', 'error']
     .some((key) => incoming.searchParams.has(key));
   if (
     issuers.length !== 1 || issuers[0] !== ATPASSPORT_ORIGIN ||
     hints.length > 1 || (hints.length === 1 && (!hints[0].trim() || hints[0].length > 253)) ||
+    boardingTokens.length > 1 ||
+    (boardingTokens.length === 1 && !/^[A-Za-z0-9_-]{43}$/.test(boardingTokens[0])) ||
     mixed
   ) {
     return new Response('Bad Request', { status: 400 });
@@ -408,6 +414,7 @@ if (incoming.searchParams.has('iss') || incoming.searchParams.has('login_hint'))
   authUrl.searchParams.set('atpstate', atpstate);
   authUrl.searchParams.set('return_errors', '1');
   if (hints.length === 1) authUrl.searchParams.set('login_hint', hints[0]);
+  if (boardingTokens.length === 1) authUrl.searchParams.set('boarding_token', boardingTokens[0]);
   return new Response(null, {
     status: 302,
     headers: {
@@ -421,6 +428,8 @@ if (incoming.searchParams.has('iss') || incoming.searchParams.has('login_hint'))
 
 - `iss` は1個だけで、`ATPASSPORT_ORIGIN`（通常は `https://atpassport.net`）と完全一致する必要があります。
 - `login_hint` は任意で0個または1個です。空文字・空白のみ・253文字を超える値は拒否します。
+- `boarding_token` は任意で0個または1個です。`^[A-Za-z0-9_-]{43}$` に一致しない値は拒否します。`login_hint` とあわせてatpassportの認証ページへ引き継いでください。引き継がない場合、自動完了は行われず通常のハンドル選択になります。
+- SDKと同様に、ログイン開始は `iss` または `login_hint` がある場合に判定します。`boarding_token` だけでは直接ログインを開始せず、通常のコールバック検証では予約パラメータ（`boarding_token` を含む）を拒否してください。
 - `username` / `handle` / `did` / `pdsurl` / `atpstate` / `error` との混在は拒否します。
 - callback URLは開発者ポータルで登録したURLとオリジン・パスが一致している必要があります（[2-4](#2-4-開発者ポータル設定)）。
 
@@ -428,7 +437,7 @@ if (incoming.searchParams.has('iss') || incoming.searchParams.has('login_hint'))
 
 開発者ポータルのドメイン設定から、双方向ログインと対応アプリ一覧の表示に関する項目を設定できます。
 
-- **直接ログイン**: 「直接ログインを有効にする」をオンにし、atpassport callback URLを登録します。既存のコールバックURL（`startIfRequested()` / `createStartRedirectIfRequested()` を先頭で呼び出すURL）または既存のログイン開始URLを指定します。登録できるURLのホストは、ハンドル検証では登録ドメインまたはそのサブドメイン、ファイル検証・DNS TXT検証では登録したホストと完全一致するホストに限られます。遷移時に `iss` / `login_hint` が自動付与され、該当するアカウントがセッションに存在しない場合は通常の認証フローに戻り、エクスプレスパスが有効なら自動選択されます。
+- **直接ログイン**: 「直接ログインを有効にする」をオンにし、atpassport callback URLを登録します。既存のコールバックURL（`startIfRequested()` / `createStartRedirectIfRequested()` を先頭で呼び出すURL）または既存のログイン開始URLを指定します。登録できるURLのホストは、ハンドル検証では登録ドメインまたはそのサブドメイン、ファイル検証・DNS TXT検証では登録したホストと完全一致するホストに限られます。遷移時に `iss`・`login_hint`・1回限りの `boarding_token` が自動付与されます。コールバック実装では `login_hint` と `boarding_token` の両方をatpassportの認証ページへ引き継ぐ必要があります。有効なトークン・セッション内の一致アカウント・確認済みのアプリoriginが揃っていれば自動で直接ログインが完了し、それ以外は通常のハンドル選択画面に戻ります（直接ログインの戻りではエクスプレスパスの自動選択は無効です）。アプリoriginの初回利用時は初回利用通知パネルがインライン表示され、確認はサーバー側でセッション内のアプリoriginごとに記録されます。
 - **OAuth `client_id` URL**: IPピニング付きでOAuth client metadata JSONを取得し、`client_name` / `client_uri` / `policy_uri` / `tos_uri` を同期します（`logo_uri` は無視します）。`metadata.client_id` が入力URLと一致することも検証します。既存または指定の `oauthClientId` がある間は、プライバシーポリシー・利用規約URLを含む同期項目を手動で上書きできません（同期または解除操作で更新します）。
 - **外部アプリ情報の取得**: `at-store` / `TOKIMEKIアプリ` の公式 API（スクレイピング不使用）から説明文・アイコン・多言語情報・カテゴリを自動取得・キャッシュします。
 - **利用規約・プライバシーポリシーの同意管理**: atpassportの認証画面および対応アプリ一覧では登録された利用規約・プライバシーポリシーへのリンクを表示しますが、法的な同意の取得・証跡の記録・規約改定時の再同意管理は各アプリ側で行ってください。
