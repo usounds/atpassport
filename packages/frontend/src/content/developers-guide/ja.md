@@ -1,6 +1,6 @@
 ---
 title: "atpassportをatprotoアプリに実装する"
-last_updated: "2026-12-30"
+last_updated: "2026-12-31"
 ---
 
 atpassportは、atprotoアプリ向けに「atpassport連携」と「ブラウザ拡張機能による入力アシスト」の2つのハンドル入力方法を提供します。atpassport連携には、アプリからatpassportへ遷移する通常のパターンと、atpassportの対応アプリ一覧からもアプリへ遷移できる双方向ログインのパターンがあります。
@@ -29,32 +29,70 @@ npm install @atpassport/client
 
 ログイン開始には `start()`、コールバック処理には `resolveCallback()` を使います。`fedcm: true` を指定すると、対応ブラウザではFedCMのアカウント選択を試し、利用者が閉じた場合は `null` を返します。非対応ブラウザや回復可能なエラー時は、`fallbackUrl` がある場合はそのURLへ、なければ `generateAuthUrl()` と `setAtpstateCookie()` で通常のリダイレクトへ自動で切り替わります。
 
+次のファイルは、初期化・ログインボタンのハンドラー・`/callback` 処理・エラーハンドリングまでを含む完全な例です。`startAtprotoOAuth()` はアプリ固有の atproto OAuth 開始処理に置き換えてください。
+
 ```typescript
 import { AtPassport, AtPassportError } from '@atpassport/client';
+
+// アプリ固有の処理: 既存の atproto OAuth 開始処理に置き換えてください。
+async function startAtprotoOAuth(username: string): Promise<void> {
+  throw new Error(`Replace startAtprotoOAuth with your atproto OAuth flow (username: ${username})`);
+}
 
 const passport = new AtPassport({
   callbackUrl: `${window.location.origin}/callback`,
   fedcm: true,
 });
 
-// ログインボタン
-async function login() {
-  const result = await passport.start();
-  if (result) await startAtprotoOAuth(result.username);
-}
-
-// /callback
-async function callback() {
+// ログインボタンのハンドラー
+async function login(): Promise<void> {
   try {
-    const result = passport.resolveCallback();
-    await startAtprotoOAuth(result.username); // username はヒント。OAuth の結果だけを信頼する
+    const result = await passport.start();
+    // result が null の場合は FedCM の選択画面を閉じただけなので何もしない
+    if (result) await startAtprotoOAuth(result.username);
   } catch (err) {
-    if (err instanceof AtPassportError && err.code === 'access_denied') {
-      // atpassport で「キャンセル」が押された。ログイン画面へ戻す
+    if (err instanceof AtPassportError) {
+      // embedded_context など。ログイン画面に汎用エラーを表示する
+      console.error(`atpassport error: ${err.code}`, err.message);
       return;
     }
     throw err;
   }
+}
+
+// /callback ページの処理
+async function callback(): Promise<void> {
+  try {
+    const result = passport.resolveCallback();
+    await startAtprotoOAuth(result.username); // username はヒント。OAuth の結果だけを信頼する
+  } catch (err) {
+    if (err instanceof AtPassportError) {
+      switch (err.code) {
+        case 'access_denied':
+          // atpassport で「キャンセル」が押された。ログイン画面へ戻す
+          window.location.replace('/login');
+          return;
+        case 'missing_state':
+        case 'state_mismatch':
+          // state の欠落・不一致。ログインをやり直してもらう
+          window.location.replace('/login?error=state');
+          return;
+        default:
+          // callback_mismatch / invalid_callback / service_error などは汎用エラー
+          window.location.replace('/login?error=service');
+          return;
+      }
+    }
+    throw err;
+  }
+}
+
+// 配線例: ログインボタン（id="login-button"）と /callback ページ
+document.querySelector('#login-button')?.addEventListener('click', () => {
+  void login();
+});
+if (window.location.pathname === '/callback') {
+  void callback();
 }
 ```
 
@@ -67,13 +105,20 @@ async function callback() {
 
 #### サーバー（Fetch API ハンドラー）
 
-Next.js、Hono、Cloudflare WorkersなどのFetch API形式のハンドラーで利用できます。
+Next.js、Hono、Cloudflare WorkersなどのFetch API形式のハンドラーで利用できます。次のファイルは、ログイン開始・コールバック処理・エラー時のcookie削除までを含む完全な例です。`startAtprotoOAuth()` はアプリ固有の atproto OAuth 開始処理に置き換えてください。
 
 ```typescript
 import { AtPassport, AtPassportError } from '@atpassport/client';
 
+// アプリ固有の処理: 既存の atproto OAuth 認可URL生成に置き換えてください。
+async function startAtprotoOAuth(username: string): Promise<URL> {
+  throw new Error(`Replace startAtprotoOAuth with your atproto OAuth flow (username: ${username})`);
+}
+
 const passport = new AtPassport({
   callbackUrl: 'https://myapp.example/api/atpassport/callback',
+  // 逆プロキシ構成で req.url が内部ホストになる場合は true にする
+  // trustCallbackOrigin: true,
 });
 
 // GET /api/atpassport/login
@@ -85,22 +130,48 @@ export function login(): Response {
 export async function callback(req: Request): Promise<Response> {
   try {
     const { result, setCookie } = passport.handleCallbackRequest(req);
-    const authUrl = await startAtprotoOAuth(result.username);
+    const authUrl = await startAtprotoOAuth(result.username); // username はヒント。OAuth の結果だけを信頼する
     return new Response(null, {
       status: 303,
       headers: { Location: authUrl.toString(), 'Set-Cookie': setCookie },
     });
   } catch (err) {
-    if (err instanceof AtPassportError && err.code === 'access_denied') {
-      return new Response(null, {
-        status: 303,
-        headers: {
-          Location: '/login',
-          'Set-Cookie': passport.clearAtpstateCookie(),
-        },
+    // エラー時も使い捨ての atpstate cookie を削除する
+    const clearCookie = passport.clearAtpstateCookie();
+
+    if (err instanceof AtPassportError) {
+      if (err.code === 'access_denied') {
+        return new Response(null, {
+          status: 303,
+          headers: { Location: '/login', 'Set-Cookie': clearCookie },
+        });
+      }
+      if (err.code === 'missing_state' || err.code === 'state_mismatch') {
+        return new Response(null, {
+          status: 303,
+          headers: { Location: '/login?error=state', 'Set-Cookie': clearCookie },
+        });
+      }
+
+      const status =
+        err.code === 'method_not_allowed' ? 405 :
+        err.code === 'embedded_context' ? 403 :
+        err.code === 'callback_mismatch' ||
+        err.code === 'invalid_callback' ||
+        err.code === 'reserved_param' ||
+        err.code === 'missing_params' ? 400 :
+        500;
+      return new Response('Login error', {
+        status,
+        headers: { 'Set-Cookie': clearCookie },
       });
     }
-    throw err;
+
+    console.error('Failed to start atproto OAuth', err);
+    return new Response('Login error', {
+      status: 500,
+      headers: { 'Set-Cookie': clearCookie },
+    });
   }
 }
 ```
@@ -113,13 +184,43 @@ export async function callback(req: Request): Promise<Response> {
 
 #### Reactログインボタン
 
+次のコンポーネントは、`AtPassport` の初期化とエラーハンドリングを含む完全な例です。`startAtprotoOAuth()` はアプリ固有の atproto OAuth 開始処理に置き換えてください。`/callback` ページでは、1-1 のブラウザ（SPA）と同じように `passport.resolveCallback()` でコールバックを処理します。
+
 ```tsx
+import { useEffect, useState } from 'react';
+import { AtPassport } from '@atpassport/client';
 import { AtPassportButton } from '@atpassport/client/ui';
 
-<AtPassportButton
-  passport={passport}
-  onSelect={(result) => startAtprotoOAuth(result.username)}
-/>
+// アプリ固有の処理: 既存の atproto OAuth 開始処理に置き換えてください。
+async function startAtprotoOAuth(username: string): Promise<void> {
+  throw new Error(`Replace startAtprotoOAuth with your atproto OAuth flow (username: ${username})`);
+}
+
+export function LoginWithAtPassportButton() {
+  const [passport, setPassport] = useState<AtPassport | null>(null);
+
+  // SSR でも window を参照しないよう、マウント後に生成する
+  useEffect(() => {
+    setPassport(
+      new AtPassport({
+        callbackUrl: `${window.location.origin}/callback`,
+        fedcm: true,
+      }),
+    );
+  }, []);
+
+  if (!passport) return null;
+
+  return (
+    <AtPassportButton
+      passport={passport}
+      onSelect={(result) => startAtprotoOAuth(result.username)}
+      onError={(error) => {
+        console.error('atpassport login failed', error);
+      }}
+    />
+  );
+}
 ```
 
 `<AtPassportButton />` は外部CSS不要のドロップインReactボタンです。パッケージのルート（`.`）と `./core` はReact非依存のままです。
@@ -161,13 +262,147 @@ SDKを使わず、Fetch APIの `Request` / `Response` だけで実装するこ�
 - `return_errors=1` を付けると、atpassport側で「キャンセルして戻る」が表示され、`error=access_denied` と `atpstate` がcallbackに返ります。
 - リダイレクト応答には `Cache-Control: no-store` を付けます。
 
+`crypto.randomUUID()` が使えない環境では、`crypto.getRandomValues()` で十分な長さのランダム値を生成してください。
+
+#### コールバックの処理
+
+コールバックエンドポイントでは、次の順序で処理します。
+
+1. **メソッド制限**: `GET` 以外は `405 Method Not Allowed` で拒否します。
+2. **埋め込みコンテキストの拒否**: `Sec-Fetch-Dest` が `iframe` / `frame` / `fencedframe` / `embed` / `object` の場合は拒否します。ブラウザ側で開始ページやコールバックページを表示する場合も、`window.self !== window.top`（クロスオリジンの `SecurityError` を含む）を検出して拒否します。HTMLを返すページには `Content-Security-Policy: frame-ancestors 'none'` と `X-Frame-Options: DENY` を設定します。
+3. **URLの一致確認**: リクエストURLの `origin` と `pathname` が登録済みcallback URLと完全一致するか確認します。逆プロキシ構成で `req.url` が `http://0.0.0.0:3000` などの内部ホストになる場合は、`Host` / `X-Forwarded-Host` を信用せず、`pathname` と `search` を設定済みcallback URLのオリジンに載せ替えて検証します。
+4. **直接ログイン用パラメータの拒否（パターン1）**: callback URLに `iss` / `login_hint` / `boarding_token` のいずれかが含まれる場合は、通常のコールバックとして処理せず拒否します。双方向ログインに対応する場合は [2-3](#2-3-sdkを使わない場合) を参照してください。
+5. **`atpstate` の検証**: URL一致の確認後、Cookieとクエリパラメータの両方から `atpstate` を取得し、一致しない場合は拒否します。Cookieは取得した直後（検証の成否を問わず）に削除し、単回利用にします。
+6. **`error` の判定**: `atpstate` の検証後に判定します。`error=access_denied` はキャンセルなのでログイン画面へ戻します。それ以外のエラーは生の値を画面に表示せず、汎用エラーとして扱います。
+7. **callbackパラメータの検証**: `username`（または `handle`）・`did`・`pdsurl` の存在と形式を検証し、不正なら拒否します。
+
+次の検証規則はSDKの実装と同じものをアプリ側で実装してください。
+
+- `username` / `handle`: atprotoハンドルとして妥当で、仕様外のTLD（`alt` / `arpa` / `example` / `internal` / `invalid` / `local` / `localhost` / `onion`）ではないこと。検証後は小文字化します。
+- `did`: `did:plc:<...>` またはホスト形式の `did:web:<host>` のみ許可します。`did:web` のホストは `pdsurl` と同じ公開ホスト条件を満たし、ポートはローカル開発のloopbackのみ許可します。authority はホスト（と loopback のポート）だけに限り、パスセグメントや認証情報を含んではいけません。
+- `pdsurl`: 認証情報を含まない公開の `https:` URLのみ許可します。プライベート・予約IPv4、IPv6リテラル、単一ラベルホスト、特殊用途TLDは拒否します。loopbackは `callbackUrl` 自体がloopbackの場合のみ許可します。値はユーザーが書き換えられるため、サーバーから取得せず、OAuthが解決したPDSを使ってください。
+
+#### 完全な実装例（Fetch API ハンドラー）
+
+次の1ファイルに、ログイン開始・コールバック処理・検証ヘルパー・エラー/キャンセル時の扱いまでをまとめています。`startAtprotoOAuth()` はアプリ固有の atproto OAuth 開始処理に置き換えてください。
+
 ```typescript
 const ATPASSPORT_ORIGIN = 'https://atpassport.net';
 const CALLBACK_URL = 'https://myapp.example/api/atpassport/callback';
 const COOKIE_NAME = '__Host-atpstate';
 
+// ローカル開発の plain HTTP では COOKIE_NAME を 'atpstate' にし、Secure 属性を外す
 function atpstateCookie(value: string, maxAge = 600): string {
   return `${COOKIE_NAME}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
+}
+
+function readCookie(header: string | null, name: string): string {
+  if (!header) return '';
+  for (const part of header.split(';')) {
+    const index = part.indexOf('=');
+    if (index < 0) continue;
+    if (part.slice(0, index).trim() !== name) continue;
+    try {
+      return decodeURIComponent(part.slice(index + 1).trim().replace(/^"(.*)"$/, '$1'));
+    } catch {
+      return '';
+    }
+  }
+  return '';
+}
+
+const EMBEDDED_DESTINATIONS = new Set(['iframe', 'frame', 'fencedframe', 'embed', 'object']);
+
+// --- SDK と同じコールバック検証ルール ---
+const HANDLE_SYNTAX = /^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
+const DISALLOWED_HANDLE_TLDS = new Set([
+  'alt', 'arpa', 'example', 'internal', 'invalid', 'local', 'localhost', 'onion',
+]);
+
+function isValidHandle(value: string): boolean {
+  if (!HANDLE_SYNTAX.test(value)) return false;
+  const tld = value.slice(value.lastIndexOf('.') + 1).toLowerCase();
+  return !DISALLOWED_HANDLE_TLDS.has(tld);
+}
+
+function isLoopbackHost(host: string): boolean {
+  const h = host.toLowerCase();
+  return h === 'localhost' || h.endsWith('.localhost') || h === '[::1]' || /^127(\.\d{1,3}){3}$/.test(h);
+}
+
+function isNonPublicIpv4(host: string): boolean {
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!match) return false;
+  const [a, b, c] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  return a === 0 || a === 10 || a === 127 || a >= 224 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 0 && c === 0) ||
+    (a === 198 && (b === 18 || b === 19));
+}
+
+const NON_PUBLIC_HOST_TLDS = new Set([
+  'alt', 'arpa', 'internal', 'invalid', 'local', 'localhost', 'onion',
+]);
+
+function isAllowedHost(host: string, allowLoopback: boolean): boolean {
+  const h = host.toLowerCase().replace(/\.$/, '');
+  if (isLoopbackHost(h)) return allowLoopback;
+  if (h.startsWith('[')) return false; // IPv6 リテラルは許可しない
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) return !isNonPublicIpv4(h);
+  if (!h.includes('.')) return false; // 単一ラベルホストは許可しない
+  return !NON_PUBLIC_HOST_TLDS.has(h.slice(h.lastIndexOf('.') + 1));
+}
+
+const DID_SYNTAX = /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/;
+const DID_PLC = /^did:plc:[a-zA-Z0-9._-]+$/;
+const DID_WEB = /^did:web:([a-zA-Z0-9._%-]+)$/;
+
+function isValidDid(value: string, allowLoopback: boolean): boolean {
+  if (!DID_SYNTAX.test(value)) return false;
+  if (DID_PLC.test(value)) return true;
+
+  const web = DID_WEB.exec(value);
+  if (!web) return false;
+  let authority: string;
+  try {
+    authority = decodeURIComponent(web[1]);
+  } catch {
+    return false;
+  }
+  let url: URL;
+  try {
+    url = new URL(`https://${authority}`);
+  } catch {
+    return false;
+  }
+  // authority は host[:port] のみ。パスや認証情報を含むものは拒否する
+  if (url.host.toLowerCase() !== authority.toLowerCase() || url.username || url.password) return false;
+  if (url.port && !isLoopbackHost(url.hostname)) return false;
+  return isAllowedHost(url.hostname, allowLoopback);
+}
+
+function isValidPdsUrl(value: string, allowLoopback: boolean): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.username || url.password) return false;
+  if (isLoopbackHost(url.hostname.replace(/\.$/, ''))) {
+    return allowLoopback && (url.protocol === 'https:' || url.protocol === 'http:');
+  }
+  return url.protocol === 'https:' && isAllowedHost(url.hostname, false);
+}
+
+const CALLBACK_LOOPBACK = isLoopbackHost(new URL(CALLBACK_URL).hostname);
+
+// アプリ固有の処理: 既存の atproto OAuth 開始処理に置き換えてください。
+async function startAtprotoOAuth(username: string): Promise<URL> {
+  throw new Error(`Replace startAtprotoOAuth with your atproto OAuth flow (username: ${username})`);
 }
 
 // GET /api/atpassport/login
@@ -186,44 +421,6 @@ export function login(): Response {
     },
   });
 }
-```
-
-`crypto.randomUUID()` が使えない環境では、`crypto.getRandomValues()` で十分な長さのランダム値を生成してください。
-
-#### コールバックの処理
-
-コールバックエンドポイントでは、次の順序で処理します。
-
-1. **メソッド制限**: `GET` 以外は `405 Method Not Allowed` で拒否します。
-2. **埋め込みコンテキストの拒否**: `Sec-Fetch-Dest` が `iframe` / `frame` / `fencedframe` / `embed` / `object` の場合は拒否します。ブラウザ側で開始ページやコールバックページを表示する場合も、`window.self !== window.top`（クロスオリジンの `SecurityError` を含む）を検出して拒否します。HTMLを返すページには `Content-Security-Policy: frame-ancestors 'none'` と `X-Frame-Options: DENY` を設定します。
-3. **URLの一致確認**: リクエストURLの `origin` と `pathname` が登録済みcallback URLと完全一致するか確認します。逆プロキシ構成で `req.url` が `http://0.0.0.0:3000` などの内部ホストになる場合は、`Host` / `X-Forwarded-Host` を信用せず、`pathname` と `search` を設定済みcallback URLのオリジンに載せ替えて検証します。
-4. **`atpstate` の検証**: URL一致の確認後、Cookieとクエリパラメータの両方から `atpstate` を取得し、一致しない場合は拒否します。Cookieは取得した直後（検証の成否を問わず）に削除し、単回利用にします。
-5. **`error` の判定**: `atpstate` の検証後に判定します。`error=access_denied` はキャンセルなのでログイン画面へ戻します。それ以外のエラーは生の値を画面に表示せず、汎用エラーとして扱います。
-6. **callbackパラメータの検証**: `username`（または `handle`）・`did`・`pdsurl` の存在と形式を検証し、不正なら拒否します。
-
-次の検証規則はSDKの実装と同じものをアプリ側で実装してください。
-
-- `username` / `handle`: atprotoハンドルとして妥当で、仕様外のTLD（`alt` / `arpa` / `example` / `internal` / `invalid` / `local` / `localhost` / `onion`）ではないこと。検証後は小文字化します。
-- `did`: `did:plc:<...>` またはホスト形式の `did:web:<host>` のみ許可します。`did:web` のホストは `pdsurl` と同じ公開ホスト条件を満たし、ポートはローカル開発のloopbackのみ許可します。authority はホスト（と loopback のポート）だけに限り、パスセグメントや認証情報を含んではいけません。
-- `pdsurl`: 認証情報を含まない公開の `https:` URLのみ許可します。プライベート・予約IPv4、IPv6リテラル、単一ラベルホスト、特殊用途TLDは拒否します。loopbackは `callbackUrl` 自体がloopbackの場合のみ許可します。値はユーザーが書き換えられるため、サーバーから取得せず、OAuthが解決したPDSを使ってください。
-
-```typescript
-function readCookie(header: string | null, name: string): string {
-  if (!header) return '';
-  for (const part of header.split(';')) {
-    const index = part.indexOf('=');
-    if (index < 0) continue;
-    if (part.slice(0, index).trim() !== name) continue;
-    try {
-      return decodeURIComponent(part.slice(index + 1).trim().replace(/^"(.*)"$/, '$1'));
-    } catch {
-      return '';
-    }
-  }
-  return '';
-}
-
-const EMBEDDED_DESTINATIONS = new Set(['iframe', 'frame', 'fencedframe', 'embed', 'object']);
 
 // GET /api/atpassport/callback
 export async function callback(req: Request): Promise<Response> {
@@ -243,6 +440,14 @@ export async function callback(req: Request): Promise<Response> {
   }
 
   const clearCookie = atpstateCookie('', 0);
+
+  // 通常のコールバックに直接ログイン用パラメータが混ざっていたら拒否する
+  if (['iss', 'login_hint', 'boarding_token'].some((key) => incoming.searchParams.has(key))) {
+    return new Response('Bad Request', {
+      status: 400,
+      headers: { 'Set-Cookie': clearCookie },
+    });
+  }
 
   const expectedState = readCookie(req.headers.get('cookie'), COOKIE_NAME);
   const state = incoming.searchParams.get('atpstate') ?? '';
@@ -265,7 +470,11 @@ export async function callback(req: Request): Promise<Response> {
   const username = (incoming.searchParams.get('username') ?? incoming.searchParams.get('handle') ?? '').toLowerCase();
   const did = incoming.searchParams.get('did') ?? '';
   const pdsUrl = incoming.searchParams.get('pdsurl') ?? '';
-  if (!isValidHandle(username) || !isValidDid(did) || !isValidPdsUrl(pdsUrl)) {
+  if (
+    !isValidHandle(username) ||
+    !isValidDid(did, CALLBACK_LOOPBACK) ||
+    !isValidPdsUrl(pdsUrl, CALLBACK_LOOPBACK)
+  ) {
     return new Response('Invalid callback', {
       status: 400,
       headers: { 'Set-Cookie': clearCookie },
@@ -286,23 +495,6 @@ export async function callback(req: Request): Promise<Response> {
   }
 }
 ```
-
-`isValidHandle` / `isValidDid` / `isValidPdsUrl` は、上記の検証規則で実装します。ハンドルの構文は次の正規表現と禁止TLDの確認で判定できます。
-
-```typescript
-const HANDLE_SYNTAX = /^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
-const DISALLOWED_HANDLE_TLDS = new Set([
-  'alt', 'arpa', 'example', 'internal', 'invalid', 'local', 'localhost', 'onion',
-]);
-
-function isValidHandle(value: string): boolean {
-  if (!HANDLE_SYNTAX.test(value)) return false;
-  const tld = value.slice(value.lastIndexOf('.') + 1).toLowerCase();
-  return !DISALLOWED_HANDLE_TLDS.has(tld);
-}
-```
-
-`did:plc` は `^did:plc:[a-zA-Z0-9._-]+$`、`did:web` は `did:web:<host>` の形式で、ホスト部分を `pdsurl` と同じ公開ホスト条件で検証してください。
 
 #### エラー時の扱い
 
@@ -337,18 +529,57 @@ function isValidHandle(value: string): boolean {
 
 ### 2-2. SDKを使う場合
 
-ブラウザでは `startIfRequested()` を、サーバーでは `createStartRedirectIfRequested()` を、通常のコールバック処理より先に呼び出します。パターン1のコードに次の1行を追加するだけで、双方向ログインに対応できます。これらのヘルパーは `iss`・`login_hint`・`boarding_token` を検証し、`login_hint` と `boarding_token` の両方をatpassportの認証ページへ自動で引き継ぎます（atpassportに渡すcallback URLからは除去します）。独自実装でも両方を引き継ぐ必要があり、`boarding_token` を引き継がないと自動完了は行われず通常のハンドル選択になります。
+ブラウザでは `startIfRequested()` を、サーバーでは `createStartRedirectIfRequested()` を、通常のコールバック処理より先に呼び出します。パターン1の `/callback` 処理を次の完全な例で置き換えることで、双方向ログインに対応できます。これらのヘルパーは `iss`・`login_hint`・`boarding_token` を検証し、`login_hint` と `boarding_token` の両方をatpassportの認証ページへ自動で引き継ぎます（atpassportに渡すcallback URLからは除去します）。独自実装でも両方を引き継ぐ必要があり、`boarding_token` を引き継がないと自動完了は行われず通常のハンドル選択になります。
 
 #### ブラウザ（SPA）
 
-`resolveCallback()` や `parseCallback()` より先に、`startIfRequested()` を呼び出します。
+`resolveCallback()` や `parseCallback()` より先に、`startIfRequested()` を呼び出します。次のファイルは、1-1 の `/callback` 処理を双方向ログイン対応に置き換えた完全な例です。`startAtprotoOAuth()` はアプリ固有の atproto OAuth 開始処理に置き換えてください。
 
 ```typescript
-// /callback
-async function callback() {
-  if (passport.startIfRequested()) return;
-  const result = passport.resolveCallback();
-  await startAtprotoOAuth(result.username);
+import { AtPassport, AtPassportError } from '@atpassport/client';
+
+// アプリ固有の処理: 既存の atproto OAuth 開始処理に置き換えてください。
+async function startAtprotoOAuth(username: string): Promise<void> {
+  throw new Error(`Replace startAtprotoOAuth with your atproto OAuth flow (username: ${username})`);
+}
+
+const passport = new AtPassport({
+  callbackUrl: `${window.location.origin}/callback`,
+  fedcm: true,
+});
+
+// /callback ページの処理
+async function callback(): Promise<void> {
+  try {
+    // 直接ログインの開始パラメータ（iss / login_hint）があれば先に処理する
+    if (passport.startIfRequested()) return;
+
+    const result = passport.resolveCallback();
+    await startAtprotoOAuth(result.username); // username はヒント。OAuth の結果だけを信頼する
+  } catch (err) {
+    if (err instanceof AtPassportError) {
+      switch (err.code) {
+        case 'access_denied':
+          // atpassport で「キャンセル」が押された。ログイン画面へ戻す
+          window.location.replace('/login');
+          return;
+        case 'missing_state':
+        case 'state_mismatch':
+          // state の欠落・不一致。ログインをやり直してもらう
+          window.location.replace('/login?error=state');
+          return;
+        default:
+          // callback_mismatch / invalid_callback / service_error などは汎用エラー
+          window.location.replace('/login?error=service');
+          return;
+      }
+    }
+    throw err;
+  }
+}
+
+if (window.location.pathname === '/callback') {
+  void callback();
 }
 ```
 
@@ -360,20 +591,78 @@ async function callback() {
 
 #### サーバー（Fetch API ハンドラー）
 
-`handleCallbackRequest()` より先に `createStartRedirectIfRequested()` を呼び出します。
+`handleCallbackRequest()` より先に `createStartRedirectIfRequested()` を呼び出します。次のファイルは、1-1 のサーバー実装を双方向ログイン対応に置き換えた完全な例です。`startAtprotoOAuth()` はアプリ固有の atproto OAuth 開始処理に置き換えてください。
 
 ```typescript
+import { AtPassport, AtPassportError } from '@atpassport/client';
+
+// アプリ固有の処理: 既存の atproto OAuth 認可URL生成に置き換えてください。
+async function startAtprotoOAuth(username: string): Promise<URL> {
+  throw new Error(`Replace startAtprotoOAuth with your atproto OAuth flow (username: ${username})`);
+}
+
+const passport = new AtPassport({
+  callbackUrl: 'https://myapp.example/api/atpassport/callback',
+  // 逆プロキシ構成で req.url が内部ホストになる場合は true にする
+  // trustCallbackOrigin: true,
+});
+
+// GET /api/atpassport/login
+export function login(): Response {
+  return passport.createLoginRedirect();
+}
+
 // GET /api/atpassport/callback
 export async function callback(req: Request): Promise<Response> {
-  const redirect = passport.createStartRedirectIfRequested(req);
-  if (redirect) return redirect;
+  try {
+    // 直接ログインの開始パラメータ（iss / login_hint / boarding_token）があれば先に処理する
+    const redirect = passport.createStartRedirectIfRequested(req);
+    if (redirect) return redirect;
 
-  const { result, setCookie } = passport.handleCallbackRequest(req);
-  const authUrl = await startAtprotoOAuth(result.username);
-  return new Response(null, {
-    status: 303,
-    headers: { Location: authUrl.toString(), 'Set-Cookie': setCookie },
-  });
+    const { result, setCookie } = passport.handleCallbackRequest(req);
+    const authUrl = await startAtprotoOAuth(result.username); // username はヒント。OAuth の結果だけを信頼する
+    return new Response(null, {
+      status: 303,
+      headers: { Location: authUrl.toString(), 'Set-Cookie': setCookie },
+    });
+  } catch (err) {
+    // エラー時も使い捨ての atpstate cookie を削除する
+    const clearCookie = passport.clearAtpstateCookie();
+
+    if (err instanceof AtPassportError) {
+      if (err.code === 'access_denied') {
+        return new Response(null, {
+          status: 303,
+          headers: { Location: '/login', 'Set-Cookie': clearCookie },
+        });
+      }
+      if (err.code === 'missing_state' || err.code === 'state_mismatch') {
+        return new Response(null, {
+          status: 303,
+          headers: { Location: '/login?error=state', 'Set-Cookie': clearCookie },
+        });
+      }
+
+      const status =
+        err.code === 'method_not_allowed' ? 405 :
+        err.code === 'embedded_context' ? 403 :
+        err.code === 'callback_mismatch' ||
+        err.code === 'invalid_callback' ||
+        err.code === 'reserved_param' ||
+        err.code === 'missing_params' ? 400 :
+        500;
+      return new Response('Login error', {
+        status,
+        headers: { 'Set-Cookie': clearCookie },
+      });
+    }
+
+    console.error('Failed to start atproto OAuth', err);
+    return new Response('Login error', {
+      status: 500,
+      headers: { 'Set-Cookie': clearCookie },
+    });
+  }
 }
 ```
 
@@ -388,41 +677,117 @@ export async function callback(req: Request): Promise<Response> {
 
 ### 2-3. SDKを使わない場合
 
-パターン1のコールバック処理（[1-2](#1-2-sdkを使わない場合)）のURL検証の後、通常のコールバック処理の前に、次の直接ログイン処理を追加します。条件を満たす場合は新しい `atpstate` を発行してCookieに保存し、`callback` / `atpstate` / `return_errors=1` と受け取った `login_hint`・`boarding_token` を付けてatpassportの認証ページへリダイレクトします。`iss` はatpassportへ転送しません。以下の `boarding_token` の形式・個数検証はSDKの `_classifyStartRequest` に合わせています。
+パターン1のコールバック処理（[1-2](#1-2-sdkを使わない場合)）のURL検証の後、通常のコールバック処理の前に、直接ログイン処理を追加します。条件を満たす場合は新しい `atpstate` を発行してCookieに保存し、`callback` / `atpstate` / `return_errors=1` と受け取った `login_hint`・`boarding_token` を付けてatpassportの認証ページへリダイレクトします。`iss` はatpassportへ転送しません。
+
+次のコードは、1-2 の「完全な実装例」の `callback()` を置き換える完全版です（定数とヘルパーは1-2のファイルのものをそのまま使います）。`boarding_token` の形式・個数検証はSDKの `_classifyStartRequest` に合わせています。
 
 ```typescript
-// 1-2 の callback() 内、URL 検証の後・通常コールバック処理の前に追加
-if (incoming.searchParams.has('iss') || incoming.searchParams.has('login_hint')) {
-  const issuers = incoming.searchParams.getAll('iss');
-  const hints = incoming.searchParams.getAll('login_hint');
-  const boardingTokens = incoming.searchParams.getAll('boarding_token');
-  const mixed = ['username', 'handle', 'did', 'pdsurl', 'atpstate', 'error']
-    .some((key) => incoming.searchParams.has(key));
-  if (
-    issuers.length !== 1 || issuers[0] !== ATPASSPORT_ORIGIN ||
-    hints.length > 1 || (hints.length === 1 && (!hints[0].trim() || hints[0].length > 253)) ||
-    boardingTokens.length > 1 ||
-    (boardingTokens.length === 1 && !/^[A-Za-z0-9_-]{43}$/.test(boardingTokens[0])) ||
-    mixed
-  ) {
+// GET /api/atpassport/callback
+// 1-2 の「完全な実装例」の callback() をこの関数で置き換えます。
+export async function callback(req: Request): Promise<Response> {
+  if (req.method !== 'GET') {
+    return new Response('Method Not Allowed', { status: 405 });
+  }
+
+  const dest = req.headers.get('sec-fetch-dest')?.trim().toLowerCase();
+  if (dest && EMBEDDED_DESTINATIONS.has(dest)) {
+    return new Response('Forbidden', { status: 403 });
+  }
+
+  const expected = new URL(CALLBACK_URL);
+  const incoming = new URL(req.url);
+  if (incoming.origin !== expected.origin || incoming.pathname !== expected.pathname) {
     return new Response('Bad Request', { status: 400 });
   }
 
-  const atpstate = `atpstate-${crypto.randomUUID()}`;
-  const authUrl = new URL(`${ATPASSPORT_ORIGIN}/authentication`);
-  authUrl.searchParams.set('callback', CALLBACK_URL);
-  authUrl.searchParams.set('atpstate', atpstate);
-  authUrl.searchParams.set('return_errors', '1');
-  if (hints.length === 1) authUrl.searchParams.set('login_hint', hints[0]);
-  if (boardingTokens.length === 1) authUrl.searchParams.set('boarding_token', boardingTokens[0]);
-  return new Response(null, {
-    status: 302,
-    headers: {
-      Location: authUrl.toString(),
-      'Set-Cookie': atpstateCookie(atpstate),
-      'Cache-Control': 'no-store',
-    },
-  });
+  // 直接ログイン（双方向ログイン）: iss または login_hint がある場合は通常のコールバックより先に処理する
+  if (incoming.searchParams.has('iss') || incoming.searchParams.has('login_hint')) {
+    const issuers = incoming.searchParams.getAll('iss');
+    const hints = incoming.searchParams.getAll('login_hint');
+    const boardingTokens = incoming.searchParams.getAll('boarding_token');
+    const mixed = ['username', 'handle', 'did', 'pdsurl', 'atpstate', 'error']
+      .some((key) => incoming.searchParams.has(key));
+    if (
+      issuers.length !== 1 || issuers[0] !== ATPASSPORT_ORIGIN ||
+      hints.length > 1 || (hints.length === 1 && (!hints[0].trim() || hints[0].length > 253)) ||
+      boardingTokens.length > 1 ||
+      (boardingTokens.length === 1 && !/^[A-Za-z0-9_-]{43}$/.test(boardingTokens[0])) ||
+      mixed
+    ) {
+      return new Response('Bad Request', { status: 400 });
+    }
+
+    const atpstate = `atpstate-${crypto.randomUUID()}`;
+    const authUrl = new URL(`${ATPASSPORT_ORIGIN}/authentication`);
+    authUrl.searchParams.set('callback', CALLBACK_URL);
+    authUrl.searchParams.set('atpstate', atpstate);
+    authUrl.searchParams.set('return_errors', '1');
+    if (hints.length === 1) authUrl.searchParams.set('login_hint', hints[0]);
+    if (boardingTokens.length === 1) authUrl.searchParams.set('boarding_token', boardingTokens[0]);
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: authUrl.toString(),
+        'Set-Cookie': atpstateCookie(atpstate),
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
+
+  const clearCookie = atpstateCookie('', 0);
+
+  // 通常のコールバックに直接ログイン用パラメータが混ざっていたら拒否する（boarding_token 単独も含む）
+  if (['iss', 'login_hint', 'boarding_token'].some((key) => incoming.searchParams.has(key))) {
+    return new Response('Bad Request', {
+      status: 400,
+      headers: { 'Set-Cookie': clearCookie },
+    });
+  }
+
+  const expectedState = readCookie(req.headers.get('cookie'), COOKIE_NAME);
+  const state = incoming.searchParams.get('atpstate') ?? '';
+  if (!expectedState || !state || state !== expectedState) {
+    return new Response('Invalid state', {
+      status: 400,
+      headers: { 'Set-Cookie': clearCookie },
+    });
+  }
+
+  const error = incoming.searchParams.get('error');
+  if (error !== null) {
+    const location = error === 'access_denied' ? '/login' : '/login?error=service';
+    return new Response(null, {
+      status: 303,
+      headers: { Location: location, 'Set-Cookie': clearCookie },
+    });
+  }
+
+  const username = (incoming.searchParams.get('username') ?? incoming.searchParams.get('handle') ?? '').toLowerCase();
+  const did = incoming.searchParams.get('did') ?? '';
+  const pdsUrl = incoming.searchParams.get('pdsurl') ?? '';
+  if (
+    !isValidHandle(username) ||
+    !isValidDid(did, CALLBACK_LOOPBACK) ||
+    !isValidPdsUrl(pdsUrl, CALLBACK_LOOPBACK)
+  ) {
+    return new Response('Invalid callback', {
+      status: 400,
+      headers: { 'Set-Cookie': clearCookie },
+    });
+  }
+
+  try {
+    const authUrl = await startAtprotoOAuth(username); // username はヒント。OAuth の結果だけを信頼する
+    return new Response(null, {
+      status: 303,
+      headers: { Location: authUrl.toString(), 'Set-Cookie': clearCookie },
+    });
+  } catch {
+    return new Response('Failed to start OAuth', {
+      status: 500,
+      headers: { 'Set-Cookie': clearCookie },
+    });
+  }
 }
 ```
 
@@ -437,12 +802,12 @@ if (incoming.searchParams.has('iss') || incoming.searchParams.has('login_hint'))
 
 開発者ポータルのドメイン設定から、双方向ログインと対応アプリ一覧の表示に関する項目を設定できます。
 
-- **直接ログイン**: 「直接ログインを有効にする」をオンにし、atpassport callback URLを登録します。既存のコールバックURL（`startIfRequested()` / `createStartRedirectIfRequested()` を先頭で呼び出すURL）または既存のログイン開始URLを指定します。登録できるURLのホストは、ハンドル検証では登録ドメインまたはそのサブドメイン、ファイル検証・DNS TXT検証では登録したホストと完全一致するホストに限られます。遷移時に `iss`・`login_hint`・1回限りの `boarding_token` が自動付与されます。コールバック実装では `login_hint` と `boarding_token` の両方をatpassportの認証ページへ引き継ぐ必要があります。有効なトークン・セッション内の一致アカウント・確認済みのアプリoriginが揃っていれば自動で直接ログインが完了し、それ以外は通常のハンドル選択画面に戻ります（`login_hint` または `boarding_token` がある場合はエクスプレスパスの自動選択は無効です）。アプリoriginの初回利用時は初回利用通知パネルがインライン表示され、確認はサーバー側でセッション内のアプリoriginごとに記録されます。
+- **直接ログイン**: 「直接ログインを有効にする」をオンにし、atpassport callback URLを登録します。既存のコールバックURL（`startIfRequested()` / `createStartRedirectIfRequested()` を先頭で呼び出すURL）または既存のログイン開始URLを指定します。登録できるURLのホストは、検証方法にかかわらず登録ドメインまたはそのサブドメインに限られます（ファイル検証・DNS TXT検証でもサブドメインを指定できます）。遷移時に `iss`・`login_hint`・1回限りの `boarding_token` が自動付与されます。コールバック実装では `login_hint` と `boarding_token` の両方をatpassportの認証ページへ引き継ぐ必要があります。有効なトークン・セッション内の一致アカウント・確認済みのアプリoriginが揃っていれば自動で直接ログインが完了し、それ以外は通常のハンドル選択画面に戻ります（`login_hint` または `boarding_token` がある場合はエクスプレスパスの自動選択は無効です）。アプリoriginの初回利用時は初回利用通知パネルがインライン表示され、確認はサーバー側でセッション内のアプリoriginごとに記録されます。
 - **OAuth `client_id` URL**: IPピニング付きでOAuth client metadata JSONを取得し、`client_name` / `client_uri` / `policy_uri` / `tos_uri` を同期します（`logo_uri` は無視します）。`metadata.client_id` が入力URLと一致することも検証します。既存または指定の `oauthClientId` がある間は、プライバシーポリシー・利用規約URLを含む同期項目を手動で上書きできません（同期または解除操作で更新します）。
 - **外部アプリ情報の取得**: `at-store` / `TOKIMEKIアプリ` の公式 API（スクレイピング不使用）から説明文・アイコン・多言語情報・カテゴリを自動取得・キャッシュします。
 - **利用規約・プライバシーポリシーの同意管理**: atpassportの認証画面および対応アプリ一覧では登録された利用規約・プライバシーポリシーへのリンクを表示しますが、法的な同意の取得・証跡の記録・規約改定時の再同意管理は各アプリ側で行ってください。
 
-登録したURLのホスト条件は、`oauthClientId` を起点に取得するOAuthメタデータのURLと、プライバシーポリシー・利用規約URLにも適用されます。
+ホスト条件は登録するURLの種類によって異なります。直接ログインのatpassport callback URLと、`oauthClientId`（OAuth `client_id` URL）は、検証方法にかかわらず登録ドメインまたはそのサブドメインを許可します。一方、OAuthメタデータ内の `client_uri` / `policy_uri` / `tos_uri`、手動で登録するプライバシーポリシー・利用規約URL、AT Store / TOKIMEKIアプリの外部URLは、ハンドル検証（`oauth`）ではサブドメインを許可しますが、ファイル検証・DNS TXT検証では登録したホストと完全一致するホストに限られます。
 
 > エンドユーザーがatpassport経由で認証フローを進める際、そのドメインがatpassportに登録されていない場合は、ドメインの所有権が確認されていない旨の警告が表示されます。安心して利用していただくために、[開発者ポータル](/developers/verify) からドメインの登録を行うことをお勧めします。
 > 場合によっては、運営者が登録された情報を却下する場合があります。

@@ -1,6 +1,6 @@
 ---
 title: "Implement atpassport in an atproto app"
-last_updated: "2026-12-30"
+last_updated: "2026-12-31"
 ---
 
 atpassport provides two handle input methods for atproto apps: direct atpassport integration and browser extension input assist. atpassport integration has two patterns: the standard pattern where the app redirects to atpassport, and bidirectional login where users can also start login to the app from atpassport's Apps directory.
@@ -29,32 +29,70 @@ npm install @atpassport/client
 
 Use `start()` to begin login and `resolveCallback()` to handle the callback. With `fedcm: true`, supported browsers try the FedCM account chooser and return `null` if the user dismisses it. On unsupported browsers or recoverable errors, it automatically falls back to `fallbackUrl` when provided, or to the standard redirect via `generateAuthUrl()` and `setAtpstateCookie()` otherwise.
 
+The following file is a complete example including initialization, the login button handler, `/callback` handling, and error handling. Replace `startAtprotoOAuth()` with your app's atproto OAuth start logic.
+
 ```typescript
 import { AtPassport, AtPassportError } from '@atpassport/client';
+
+// App-specific: replace with your existing atproto OAuth start logic.
+async function startAtprotoOAuth(username: string): Promise<void> {
+  throw new Error(`Replace startAtprotoOAuth with your atproto OAuth flow (username: ${username})`);
+}
 
 const passport = new AtPassport({
   callbackUrl: `${window.location.origin}/callback`,
   fedcm: true,
 });
 
-// Login button
-async function login() {
-  const result = await passport.start();
-  if (result) await startAtprotoOAuth(result.username);
-}
-
-// /callback
-async function callback() {
+// Login button handler
+async function login(): Promise<void> {
   try {
-    const result = passport.resolveCallback();
-    await startAtprotoOAuth(result.username); // username is a hint: trust only what OAuth returns
+    const result = await passport.start();
+    // result is null when the user simply dismissed the FedCM chooser
+    if (result) await startAtprotoOAuth(result.username);
   } catch (err) {
-    if (err instanceof AtPassportError && err.code === 'access_denied') {
-      // The user pressed "Cancel" on atpassport. Return to the login screen.
+    if (err instanceof AtPassportError) {
+      // e.g. embedded_context: show a generic error on the login screen
+      console.error(`atpassport error: ${err.code}`, err.message);
       return;
     }
     throw err;
   }
+}
+
+// /callback page handling
+async function callback(): Promise<void> {
+  try {
+    const result = passport.resolveCallback();
+    await startAtprotoOAuth(result.username); // username is a hint: trust only what OAuth returns
+  } catch (err) {
+    if (err instanceof AtPassportError) {
+      switch (err.code) {
+        case 'access_denied':
+          // The user pressed "Cancel" on atpassport. Return to the login screen.
+          window.location.replace('/login');
+          return;
+        case 'missing_state':
+        case 'state_mismatch':
+          // Missing or mismatched state. Ask the user to restart login.
+          window.location.replace('/login?error=state');
+          return;
+        default:
+          // callback_mismatch / invalid_callback / service_error, etc.: generic error
+          window.location.replace('/login?error=service');
+          return;
+      }
+    }
+    throw err;
+  }
+}
+
+// Wiring example: login button (id="login-button") and /callback page
+document.querySelector('#login-button')?.addEventListener('click', () => {
+  void login();
+});
+if (window.location.pathname === '/callback') {
+  void callback();
 }
 ```
 
@@ -67,13 +105,20 @@ async function callback() {
 
 #### Server (Fetch API handlers)
 
-It works with Fetch API style handlers such as Next.js, Hono, and Cloudflare Workers.
+It works with Fetch API style handlers such as Next.js, Hono, and Cloudflare Workers. The following file is a complete example including login initiation, callback handling, and cookie clearing on errors. Replace `startAtprotoOAuth()` with your app's atproto OAuth start logic.
 
 ```typescript
 import { AtPassport, AtPassportError } from '@atpassport/client';
 
+// App-specific: replace with your existing atproto OAuth authorization URL generation.
+async function startAtprotoOAuth(username: string): Promise<URL> {
+  throw new Error(`Replace startAtprotoOAuth with your atproto OAuth flow (username: ${username})`);
+}
+
 const passport = new AtPassport({
   callbackUrl: 'https://myapp.example/api/atpassport/callback',
+  // Set to true when req.url reflects an internal host behind a reverse proxy
+  // trustCallbackOrigin: true,
 });
 
 // GET /api/atpassport/login
@@ -85,22 +130,48 @@ export function login(): Response {
 export async function callback(req: Request): Promise<Response> {
   try {
     const { result, setCookie } = passport.handleCallbackRequest(req);
-    const authUrl = await startAtprotoOAuth(result.username);
+    const authUrl = await startAtprotoOAuth(result.username); // username is a hint: trust only what OAuth returns
     return new Response(null, {
       status: 303,
       headers: { Location: authUrl.toString(), 'Set-Cookie': setCookie },
     });
   } catch (err) {
-    if (err instanceof AtPassportError && err.code === 'access_denied') {
-      return new Response(null, {
-        status: 303,
-        headers: {
-          Location: '/login',
-          'Set-Cookie': passport.clearAtpstateCookie(),
-        },
+    // Clear the single-use atpstate cookie on errors too
+    const clearCookie = passport.clearAtpstateCookie();
+
+    if (err instanceof AtPassportError) {
+      if (err.code === 'access_denied') {
+        return new Response(null, {
+          status: 303,
+          headers: { Location: '/login', 'Set-Cookie': clearCookie },
+        });
+      }
+      if (err.code === 'missing_state' || err.code === 'state_mismatch') {
+        return new Response(null, {
+          status: 303,
+          headers: { Location: '/login?error=state', 'Set-Cookie': clearCookie },
+        });
+      }
+
+      const status =
+        err.code === 'method_not_allowed' ? 405 :
+        err.code === 'embedded_context' ? 403 :
+        err.code === 'callback_mismatch' ||
+        err.code === 'invalid_callback' ||
+        err.code === 'reserved_param' ||
+        err.code === 'missing_params' ? 400 :
+        500;
+      return new Response('Login error', {
+        status,
+        headers: { 'Set-Cookie': clearCookie },
       });
     }
-    throw err;
+
+    console.error('Failed to start atproto OAuth', err);
+    return new Response('Login error', {
+      status: 500,
+      headers: { 'Set-Cookie': clearCookie },
+    });
   }
 }
 ```
@@ -113,13 +184,43 @@ export async function callback(req: Request): Promise<Response> {
 
 #### React login button
 
+The following component is a complete example including `AtPassport` initialization and error handling. Replace `startAtprotoOAuth()` with your app's atproto OAuth start logic. On the `/callback` page, handle the callback with `passport.resolveCallback()` as in the browser (SPA) example.
+
 ```tsx
+import { useEffect, useState } from 'react';
+import { AtPassport } from '@atpassport/client';
 import { AtPassportButton } from '@atpassport/client/ui';
 
-<AtPassportButton
-  passport={passport}
-  onSelect={(result) => startAtprotoOAuth(result.username)}
-/>
+// App-specific: replace with your existing atproto OAuth start logic.
+async function startAtprotoOAuth(username: string): Promise<void> {
+  throw new Error(`Replace startAtprotoOAuth with your atproto OAuth flow (username: ${username})`);
+}
+
+export function LoginWithAtPassportButton() {
+  const [passport, setPassport] = useState<AtPassport | null>(null);
+
+  // Create after mount so window is never accessed during SSR
+  useEffect(() => {
+    setPassport(
+      new AtPassport({
+        callbackUrl: `${window.location.origin}/callback`,
+        fedcm: true,
+      }),
+    );
+  }, []);
+
+  if (!passport) return null;
+
+  return (
+    <AtPassportButton
+      passport={passport}
+      onSelect={(result) => startAtprotoOAuth(result.username)}
+      onError={(error) => {
+        console.error('atpassport login failed', error);
+      }}
+    />
+  );
+}
 ```
 
 `<AtPassportButton />` is a drop-in React button that needs no external CSS. The package root (`.`) and `./core` stay React-free.
@@ -161,13 +262,147 @@ Generate `atpstate` with a cryptographically secure random value, store it in a 
 - Adding `return_errors=1` makes atpassport show "Cancel and return" and return `error=access_denied` with `atpstate` to the callback.
 - Add `Cache-Control: no-store` to the redirect response.
 
+If `crypto.randomUUID()` is unavailable, generate a sufficiently long random value with `crypto.getRandomValues()`.
+
+#### Handling the callback
+
+Process the callback endpoint in the following order.
+
+1. **Method restriction**: reject anything other than `GET` with `405 Method Not Allowed`.
+2. **Reject embedded contexts**: reject requests whose `Sec-Fetch-Dest` is `iframe`, `frame`, `fencedframe`, `embed`, or `object`. When rendering login initiation or callback pages in the browser, also reject when `window.self !== window.top` (including a cross-origin `SecurityError`). Set `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` on HTML pages.
+3. **URL match**: verify that the request URL's `origin` and `pathname` exactly match the registered callback URL. In reverse-proxy setups where `req.url` reflects an internal host such as `http://0.0.0.0:3000`, do not trust `Host` / `X-Forwarded-Host`; reattach `pathname` and `search` to the configured callback URL origin and validate.
+4. **Reject direct-login parameters (Pattern 1)**: if the callback URL carries `iss`, `login_hint`, or `boarding_token`, do not treat it as a normal callback result; reject it. For bidirectional login, see [2-3](#2-3-without-the-sdk).
+5. **`atpstate` validation**: after the URL match check, read `atpstate` from both the cookie and the query parameter and reject if they are missing or do not match. Delete the cookie immediately after reading it (regardless of success or failure) so it is single-use.
+6. **`error` evaluation**: evaluate after validating `atpstate`. `error=access_denied` means cancellation, so send the user back to the login screen. Handle other errors as generic errors without displaying the raw value.
+7. **Callback parameter validation**: require `username` (or `handle`), `did`, and `pdsurl` to be present and valid; reject otherwise.
+
+Implement the same validation rules as the SDK in your app.
+
+- `username` / `handle`: must be a valid atproto handle and not use a disallowed TLD (`alt`, `arpa`, `example`, `internal`, `invalid`, `local`, `localhost`, `onion`). Lowercase it after validation.
+- `did`: accept only `did:plc:<...>` or host-only `did:web:<host>`. The `did:web` host must satisfy the same public-host rules as `pdsurl`, and ports are allowed only for local-development loopback. The authority must be only the host (and port for loopback), with no path segments or credentials.
+- `pdsurl`: accept only a public `https:` URL without credentials. Reject private/reserved IPv4 ranges, IPv6 literals, single-label hosts, and special-use TLDs. Loopback is allowed only when `callbackUrl` itself is loopback. Treat it as user-editable: never fetch it from your server; use the PDS resolved by OAuth.
+
+#### Complete example (Fetch API handlers)
+
+The following single file includes login initiation, callback handling, validation helpers, and error/cancel handling. Replace `startAtprotoOAuth()` with your app's atproto OAuth start logic.
+
 ```typescript
 const ATPASSPORT_ORIGIN = 'https://atpassport.net';
 const CALLBACK_URL = 'https://myapp.example/api/atpassport/callback';
 const COOKIE_NAME = '__Host-atpstate';
 
+// For plain-HTTP local development, use COOKIE_NAME = 'atpstate' and drop the Secure attribute
 function atpstateCookie(value: string, maxAge = 600): string {
   return `${COOKIE_NAME}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
+}
+
+function readCookie(header: string | null, name: string): string {
+  if (!header) return '';
+  for (const part of header.split(';')) {
+    const index = part.indexOf('=');
+    if (index < 0) continue;
+    if (part.slice(0, index).trim() !== name) continue;
+    try {
+      return decodeURIComponent(part.slice(index + 1).trim().replace(/^"(.*)"$/, '$1'));
+    } catch {
+      return '';
+    }
+  }
+  return '';
+}
+
+const EMBEDDED_DESTINATIONS = new Set(['iframe', 'frame', 'fencedframe', 'embed', 'object']);
+
+// --- Same callback validation rules as the SDK ---
+const HANDLE_SYNTAX = /^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
+const DISALLOWED_HANDLE_TLDS = new Set([
+  'alt', 'arpa', 'example', 'internal', 'invalid', 'local', 'localhost', 'onion',
+]);
+
+function isValidHandle(value: string): boolean {
+  if (!HANDLE_SYNTAX.test(value)) return false;
+  const tld = value.slice(value.lastIndexOf('.') + 1).toLowerCase();
+  return !DISALLOWED_HANDLE_TLDS.has(tld);
+}
+
+function isLoopbackHost(host: string): boolean {
+  const h = host.toLowerCase();
+  return h === 'localhost' || h.endsWith('.localhost') || h === '[::1]' || /^127(\.\d{1,3}){3}$/.test(h);
+}
+
+function isNonPublicIpv4(host: string): boolean {
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!match) return false;
+  const [a, b, c] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  return a === 0 || a === 10 || a === 127 || a >= 224 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 0 && c === 0) ||
+    (a === 198 && (b === 18 || b === 19));
+}
+
+const NON_PUBLIC_HOST_TLDS = new Set([
+  'alt', 'arpa', 'internal', 'invalid', 'local', 'localhost', 'onion',
+]);
+
+function isAllowedHost(host: string, allowLoopback: boolean): boolean {
+  const h = host.toLowerCase().replace(/\.$/, '');
+  if (isLoopbackHost(h)) return allowLoopback;
+  if (h.startsWith('[')) return false; // IPv6 literals are not allowed
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) return !isNonPublicIpv4(h);
+  if (!h.includes('.')) return false; // single-label hosts are not allowed
+  return !NON_PUBLIC_HOST_TLDS.has(h.slice(h.lastIndexOf('.') + 1));
+}
+
+const DID_SYNTAX = /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/;
+const DID_PLC = /^did:plc:[a-zA-Z0-9._-]+$/;
+const DID_WEB = /^did:web:([a-zA-Z0-9._%-]+)$/;
+
+function isValidDid(value: string, allowLoopback: boolean): boolean {
+  if (!DID_SYNTAX.test(value)) return false;
+  if (DID_PLC.test(value)) return true;
+
+  const web = DID_WEB.exec(value);
+  if (!web) return false;
+  let authority: string;
+  try {
+    authority = decodeURIComponent(web[1]);
+  } catch {
+    return false;
+  }
+  let url: URL;
+  try {
+    url = new URL(`https://${authority}`);
+  } catch {
+    return false;
+  }
+  // The authority must be host[:port] only; reject paths and credentials
+  if (url.host.toLowerCase() !== authority.toLowerCase() || url.username || url.password) return false;
+  if (url.port && !isLoopbackHost(url.hostname)) return false;
+  return isAllowedHost(url.hostname, allowLoopback);
+}
+
+function isValidPdsUrl(value: string, allowLoopback: boolean): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.username || url.password) return false;
+  if (isLoopbackHost(url.hostname.replace(/\.$/, ''))) {
+    return allowLoopback && (url.protocol === 'https:' || url.protocol === 'http:');
+  }
+  return url.protocol === 'https:' && isAllowedHost(url.hostname, false);
+}
+
+const CALLBACK_LOOPBACK = isLoopbackHost(new URL(CALLBACK_URL).hostname);
+
+// App-specific: replace with your existing atproto OAuth start logic.
+async function startAtprotoOAuth(username: string): Promise<URL> {
+  throw new Error(`Replace startAtprotoOAuth with your atproto OAuth flow (username: ${username})`);
 }
 
 // GET /api/atpassport/login
@@ -186,44 +421,6 @@ export function login(): Response {
     },
   });
 }
-```
-
-If `crypto.randomUUID()` is unavailable, generate a sufficiently long random value with `crypto.getRandomValues()`.
-
-#### Handling the callback
-
-Process the callback endpoint in the following order.
-
-1. **Method restriction**: reject anything other than `GET` with `405 Method Not Allowed`.
-2. **Reject embedded contexts**: reject requests whose `Sec-Fetch-Dest` is `iframe`, `frame`, `fencedframe`, `embed`, or `object`. When rendering login initiation or callback pages in the browser, also reject when `window.self !== window.top` (including a cross-origin `SecurityError`). Set `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` on HTML pages.
-3. **URL match**: verify that the request URL's `origin` and `pathname` exactly match the registered callback URL. In reverse-proxy setups where `req.url` reflects an internal host such as `http://0.0.0.0:3000`, do not trust `Host` / `X-Forwarded-Host`; reattach `pathname` and `search` to the configured callback URL origin and validate.
-4. **`atpstate` validation**: after the URL match check, read `atpstate` from both the cookie and the query parameter and reject if they are missing or do not match. Delete the cookie immediately after reading it (regardless of success or failure) so it is single-use.
-5. **`error` evaluation**: evaluate after validating `atpstate`. `error=access_denied` means cancellation, so send the user back to the login screen. Handle other errors as generic errors without displaying the raw value.
-6. **Callback parameter validation**: require `username` (or `handle`), `did`, and `pdsurl` to be present and valid; reject otherwise.
-
-Implement the same validation rules as the SDK in your app.
-
-- `username` / `handle`: must be a valid atproto handle and not use a disallowed TLD (`alt`, `arpa`, `example`, `internal`, `invalid`, `local`, `localhost`, `onion`). Lowercase it after validation.
-- `did`: accept only `did:plc:<...>` or host-only `did:web:<host>`. The `did:web` host must satisfy the same public-host rules as `pdsurl`, and ports are allowed only for local-development loopback. The authority must be only the host (and port for loopback), with no path segments or credentials.
-- `pdsurl`: accept only a public `https:` URL without credentials. Reject private/reserved IPv4 ranges, IPv6 literals, single-label hosts, and special-use TLDs. Loopback is allowed only when `callbackUrl` itself is loopback. Treat it as user-editable: never fetch it from your server; use the PDS resolved by OAuth.
-
-```typescript
-function readCookie(header: string | null, name: string): string {
-  if (!header) return '';
-  for (const part of header.split(';')) {
-    const index = part.indexOf('=');
-    if (index < 0) continue;
-    if (part.slice(0, index).trim() !== name) continue;
-    try {
-      return decodeURIComponent(part.slice(index + 1).trim().replace(/^"(.*)"$/, '$1'));
-    } catch {
-      return '';
-    }
-  }
-  return '';
-}
-
-const EMBEDDED_DESTINATIONS = new Set(['iframe', 'frame', 'fencedframe', 'embed', 'object']);
 
 // GET /api/atpassport/callback
 export async function callback(req: Request): Promise<Response> {
@@ -243,6 +440,14 @@ export async function callback(req: Request): Promise<Response> {
   }
 
   const clearCookie = atpstateCookie('', 0);
+
+  // Reject direct-login parameters mixed into a normal callback
+  if (['iss', 'login_hint', 'boarding_token'].some((key) => incoming.searchParams.has(key))) {
+    return new Response('Bad Request', {
+      status: 400,
+      headers: { 'Set-Cookie': clearCookie },
+    });
+  }
 
   const expectedState = readCookie(req.headers.get('cookie'), COOKIE_NAME);
   const state = incoming.searchParams.get('atpstate') ?? '';
@@ -265,7 +470,11 @@ export async function callback(req: Request): Promise<Response> {
   const username = (incoming.searchParams.get('username') ?? incoming.searchParams.get('handle') ?? '').toLowerCase();
   const did = incoming.searchParams.get('did') ?? '';
   const pdsUrl = incoming.searchParams.get('pdsurl') ?? '';
-  if (!isValidHandle(username) || !isValidDid(did) || !isValidPdsUrl(pdsUrl)) {
+  if (
+    !isValidHandle(username) ||
+    !isValidDid(did, CALLBACK_LOOPBACK) ||
+    !isValidPdsUrl(pdsUrl, CALLBACK_LOOPBACK)
+  ) {
     return new Response('Invalid callback', {
       status: 400,
       headers: { 'Set-Cookie': clearCookie },
@@ -286,23 +495,6 @@ export async function callback(req: Request): Promise<Response> {
   }
 }
 ```
-
-Implement `isValidHandle`, `isValidDid`, and `isValidPdsUrl` using the validation rules above. Handle syntax can be checked with the following regular expression and disallowed-TLD list.
-
-```typescript
-const HANDLE_SYNTAX = /^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
-const DISALLOWED_HANDLE_TLDS = new Set([
-  'alt', 'arpa', 'example', 'internal', 'invalid', 'local', 'localhost', 'onion',
-]);
-
-function isValidHandle(value: string): boolean {
-  if (!HANDLE_SYNTAX.test(value)) return false;
-  const tld = value.slice(value.lastIndexOf('.') + 1).toLowerCase();
-  return !DISALLOWED_HANDLE_TLDS.has(tld);
-}
-```
-
-`did:plc` matches `^did:plc:[a-zA-Z0-9._-]+$`; `did:web` has the form `did:web:<host>`, and the host part must be validated with the same public-host rules as `pdsurl`.
 
 #### Error handling
 
@@ -337,18 +529,57 @@ This is an addition to the Pattern 1 implementation: handle the initiation param
 
 ### 2-2. With the SDK
 
-In the browser, call `startIfRequested()`; on the server, call `createStartRedirectIfRequested()` before normal callback handling. Adding one line to your Pattern 1 code enables bidirectional login. These helpers validate `iss`, `login_hint`, and `boarding_token`, and automatically forward both `login_hint` and `boarding_token` to the atpassport authentication page (and strip them from the callback URL passed to atpassport). Custom implementations must forward both as well; if `boarding_token` is dropped, automatic completion is unavailable and the user continues via normal handle selection.
+In the browser, call `startIfRequested()`; on the server, call `createStartRedirectIfRequested()` before normal callback handling. Replace your Pattern 1 `/callback` handling with the complete examples below to enable bidirectional login. These helpers validate `iss`, `login_hint`, and `boarding_token`, and automatically forward both `login_hint` and `boarding_token` to the atpassport authentication page (and strip them from the callback URL passed to atpassport). Custom implementations must forward both as well; if `boarding_token` is dropped, automatic completion is unavailable and the user continues via normal handle selection.
 
 #### Browser (SPA)
 
-Call `startIfRequested()` before `resolveCallback()` or `parseCallback()`.
+Call `startIfRequested()` before `resolveCallback()` or `parseCallback()`. The following file is a complete example that replaces the Pattern 1 `/callback` handler with bidirectional login support. Replace `startAtprotoOAuth()` with your app's atproto OAuth start logic.
 
 ```typescript
-// /callback
-async function callback() {
-  if (passport.startIfRequested()) return;
-  const result = passport.resolveCallback();
-  await startAtprotoOAuth(result.username);
+import { AtPassport, AtPassportError } from '@atpassport/client';
+
+// App-specific: replace with your existing atproto OAuth start logic.
+async function startAtprotoOAuth(username: string): Promise<void> {
+  throw new Error(`Replace startAtprotoOAuth with your atproto OAuth flow (username: ${username})`);
+}
+
+const passport = new AtPassport({
+  callbackUrl: `${window.location.origin}/callback`,
+  fedcm: true,
+});
+
+// /callback page handling
+async function callback(): Promise<void> {
+  try {
+    // Handle direct-login initiation (iss / login_hint) first
+    if (passport.startIfRequested()) return;
+
+    const result = passport.resolveCallback();
+    await startAtprotoOAuth(result.username); // username is a hint: trust only what OAuth returns
+  } catch (err) {
+    if (err instanceof AtPassportError) {
+      switch (err.code) {
+        case 'access_denied':
+          // The user pressed "Cancel" on atpassport. Return to the login screen.
+          window.location.replace('/login');
+          return;
+        case 'missing_state':
+        case 'state_mismatch':
+          // Missing or mismatched state. Ask the user to restart login.
+          window.location.replace('/login?error=state');
+          return;
+        default:
+          // callback_mismatch / invalid_callback / service_error, etc.: generic error
+          window.location.replace('/login?error=service');
+          return;
+      }
+    }
+    throw err;
+  }
+}
+
+if (window.location.pathname === '/callback') {
+  void callback();
 }
 ```
 
@@ -360,20 +591,78 @@ async function callback() {
 
 #### Server (Fetch API handlers)
 
-Call `createStartRedirectIfRequested()` before `handleCallbackRequest()`.
+Call `createStartRedirectIfRequested()` before `handleCallbackRequest()`. The following file is a complete example that replaces the Pattern 1 server implementation with bidirectional login support. Replace `startAtprotoOAuth()` with your app's atproto OAuth start logic.
 
 ```typescript
+import { AtPassport, AtPassportError } from '@atpassport/client';
+
+// App-specific: replace with your existing atproto OAuth authorization URL generation.
+async function startAtprotoOAuth(username: string): Promise<URL> {
+  throw new Error(`Replace startAtprotoOAuth with your atproto OAuth flow (username: ${username})`);
+}
+
+const passport = new AtPassport({
+  callbackUrl: 'https://myapp.example/api/atpassport/callback',
+  // Set to true when req.url reflects an internal host behind a reverse proxy
+  // trustCallbackOrigin: true,
+});
+
+// GET /api/atpassport/login
+export function login(): Response {
+  return passport.createLoginRedirect();
+}
+
 // GET /api/atpassport/callback
 export async function callback(req: Request): Promise<Response> {
-  const redirect = passport.createStartRedirectIfRequested(req);
-  if (redirect) return redirect;
+  try {
+    // Handle direct-login initiation (iss / login_hint / boarding_token) first
+    const redirect = passport.createStartRedirectIfRequested(req);
+    if (redirect) return redirect;
 
-  const { result, setCookie } = passport.handleCallbackRequest(req);
-  const authUrl = await startAtprotoOAuth(result.username);
-  return new Response(null, {
-    status: 303,
-    headers: { Location: authUrl.toString(), 'Set-Cookie': setCookie },
-  });
+    const { result, setCookie } = passport.handleCallbackRequest(req);
+    const authUrl = await startAtprotoOAuth(result.username); // username is a hint: trust only what OAuth returns
+    return new Response(null, {
+      status: 303,
+      headers: { Location: authUrl.toString(), 'Set-Cookie': setCookie },
+    });
+  } catch (err) {
+    // Clear the single-use atpstate cookie on errors too
+    const clearCookie = passport.clearAtpstateCookie();
+
+    if (err instanceof AtPassportError) {
+      if (err.code === 'access_denied') {
+        return new Response(null, {
+          status: 303,
+          headers: { Location: '/login', 'Set-Cookie': clearCookie },
+        });
+      }
+      if (err.code === 'missing_state' || err.code === 'state_mismatch') {
+        return new Response(null, {
+          status: 303,
+          headers: { Location: '/login?error=state', 'Set-Cookie': clearCookie },
+        });
+      }
+
+      const status =
+        err.code === 'method_not_allowed' ? 405 :
+        err.code === 'embedded_context' ? 403 :
+        err.code === 'callback_mismatch' ||
+        err.code === 'invalid_callback' ||
+        err.code === 'reserved_param' ||
+        err.code === 'missing_params' ? 400 :
+        500;
+      return new Response('Login error', {
+        status,
+        headers: { 'Set-Cookie': clearCookie },
+      });
+    }
+
+    console.error('Failed to start atproto OAuth', err);
+    return new Response('Login error', {
+      status: 500,
+      headers: { 'Set-Cookie': clearCookie },
+    });
+  }
 }
 ```
 
@@ -388,41 +677,117 @@ export async function callback(req: Request): Promise<Response> {
 
 ### 2-3. Without the SDK
 
-Add the following direct sign-in handling to the Pattern 1 callback handler ([1-2](#1-2-without-the-sdk)) after URL validation and before normal callback handling. When the conditions are met, issue a fresh `atpstate`, store it in a cookie, and redirect to the atpassport authentication page with `callback`, `atpstate`, `return_errors=1`, and the received `login_hint` and `boarding_token`. Do not forward `iss` to atpassport. The `boarding_token` format and count validation below matches the SDK's `_classifyStartRequest`.
+Add the direct sign-in handling to the Pattern 1 callback handler ([1-2](#1-2-without-the-sdk)) after URL validation and before normal callback handling. When the conditions are met, issue a fresh `atpstate`, store it in a cookie, and redirect to the atpassport authentication page with `callback`, `atpstate`, `return_errors=1`, and the received `login_hint` and `boarding_token`. Do not forward `iss` to atpassport.
+
+The following code is a complete replacement for the `callback()` in the 1-2 "Complete example" (it uses the same constants and helpers from the 1-2 file). The `boarding_token` format and count validation matches the SDK's `_classifyStartRequest`.
 
 ```typescript
-// Add inside callback() from 1-2, after URL validation and before normal callback handling
-if (incoming.searchParams.has('iss') || incoming.searchParams.has('login_hint')) {
-  const issuers = incoming.searchParams.getAll('iss');
-  const hints = incoming.searchParams.getAll('login_hint');
-  const boardingTokens = incoming.searchParams.getAll('boarding_token');
-  const mixed = ['username', 'handle', 'did', 'pdsurl', 'atpstate', 'error']
-    .some((key) => incoming.searchParams.has(key));
-  if (
-    issuers.length !== 1 || issuers[0] !== ATPASSPORT_ORIGIN ||
-    hints.length > 1 || (hints.length === 1 && (!hints[0].trim() || hints[0].length > 253)) ||
-    boardingTokens.length > 1 ||
-    (boardingTokens.length === 1 && !/^[A-Za-z0-9_-]{43}$/.test(boardingTokens[0])) ||
-    mixed
-  ) {
+// GET /api/atpassport/callback
+// Replace callback() in the 1-2 "Complete example" with this function.
+export async function callback(req: Request): Promise<Response> {
+  if (req.method !== 'GET') {
+    return new Response('Method Not Allowed', { status: 405 });
+  }
+
+  const dest = req.headers.get('sec-fetch-dest')?.trim().toLowerCase();
+  if (dest && EMBEDDED_DESTINATIONS.has(dest)) {
+    return new Response('Forbidden', { status: 403 });
+  }
+
+  const expected = new URL(CALLBACK_URL);
+  const incoming = new URL(req.url);
+  if (incoming.origin !== expected.origin || incoming.pathname !== expected.pathname) {
     return new Response('Bad Request', { status: 400 });
   }
 
-  const atpstate = `atpstate-${crypto.randomUUID()}`;
-  const authUrl = new URL(`${ATPASSPORT_ORIGIN}/authentication`);
-  authUrl.searchParams.set('callback', CALLBACK_URL);
-  authUrl.searchParams.set('atpstate', atpstate);
-  authUrl.searchParams.set('return_errors', '1');
-  if (hints.length === 1) authUrl.searchParams.set('login_hint', hints[0]);
-  if (boardingTokens.length === 1) authUrl.searchParams.set('boarding_token', boardingTokens[0]);
-  return new Response(null, {
-    status: 302,
-    headers: {
-      Location: authUrl.toString(),
-      'Set-Cookie': atpstateCookie(atpstate),
-      'Cache-Control': 'no-store',
-    },
-  });
+  // Direct login (bidirectional login): handle iss or login_hint before normal callback processing
+  if (incoming.searchParams.has('iss') || incoming.searchParams.has('login_hint')) {
+    const issuers = incoming.searchParams.getAll('iss');
+    const hints = incoming.searchParams.getAll('login_hint');
+    const boardingTokens = incoming.searchParams.getAll('boarding_token');
+    const mixed = ['username', 'handle', 'did', 'pdsurl', 'atpstate', 'error']
+      .some((key) => incoming.searchParams.has(key));
+    if (
+      issuers.length !== 1 || issuers[0] !== ATPASSPORT_ORIGIN ||
+      hints.length > 1 || (hints.length === 1 && (!hints[0].trim() || hints[0].length > 253)) ||
+      boardingTokens.length > 1 ||
+      (boardingTokens.length === 1 && !/^[A-Za-z0-9_-]{43}$/.test(boardingTokens[0])) ||
+      mixed
+    ) {
+      return new Response('Bad Request', { status: 400 });
+    }
+
+    const atpstate = `atpstate-${crypto.randomUUID()}`;
+    const authUrl = new URL(`${ATPASSPORT_ORIGIN}/authentication`);
+    authUrl.searchParams.set('callback', CALLBACK_URL);
+    authUrl.searchParams.set('atpstate', atpstate);
+    authUrl.searchParams.set('return_errors', '1');
+    if (hints.length === 1) authUrl.searchParams.set('login_hint', hints[0]);
+    if (boardingTokens.length === 1) authUrl.searchParams.set('boarding_token', boardingTokens[0]);
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: authUrl.toString(),
+        'Set-Cookie': atpstateCookie(atpstate),
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
+
+  const clearCookie = atpstateCookie('', 0);
+
+  // Reject direct-login parameters mixed into a normal callback (including boarding_token alone)
+  if (['iss', 'login_hint', 'boarding_token'].some((key) => incoming.searchParams.has(key))) {
+    return new Response('Bad Request', {
+      status: 400,
+      headers: { 'Set-Cookie': clearCookie },
+    });
+  }
+
+  const expectedState = readCookie(req.headers.get('cookie'), COOKIE_NAME);
+  const state = incoming.searchParams.get('atpstate') ?? '';
+  if (!expectedState || !state || state !== expectedState) {
+    return new Response('Invalid state', {
+      status: 400,
+      headers: { 'Set-Cookie': clearCookie },
+    });
+  }
+
+  const error = incoming.searchParams.get('error');
+  if (error !== null) {
+    const location = error === 'access_denied' ? '/login' : '/login?error=service';
+    return new Response(null, {
+      status: 303,
+      headers: { Location: location, 'Set-Cookie': clearCookie },
+    });
+  }
+
+  const username = (incoming.searchParams.get('username') ?? incoming.searchParams.get('handle') ?? '').toLowerCase();
+  const did = incoming.searchParams.get('did') ?? '';
+  const pdsUrl = incoming.searchParams.get('pdsurl') ?? '';
+  if (
+    !isValidHandle(username) ||
+    !isValidDid(did, CALLBACK_LOOPBACK) ||
+    !isValidPdsUrl(pdsUrl, CALLBACK_LOOPBACK)
+  ) {
+    return new Response('Invalid callback', {
+      status: 400,
+      headers: { 'Set-Cookie': clearCookie },
+    });
+  }
+
+  try {
+    const authUrl = await startAtprotoOAuth(username); // username is a hint: trust only what OAuth returns
+    return new Response(null, {
+      status: 303,
+      headers: { Location: authUrl.toString(), 'Set-Cookie': clearCookie },
+    });
+  } catch {
+    return new Response('Failed to start OAuth', {
+      status: 500,
+      headers: { 'Set-Cookie': clearCookie },
+    });
+  }
 }
 ```
 
@@ -437,12 +802,12 @@ if (incoming.searchParams.has('iss') || incoming.searchParams.has('login_hint'))
 
 In the Developer Portal settings for each verified domain, you can configure bidirectional login and Apps directory display.
 
-- **Direct login**: turn on "Enable direct login" and register the atpassport callback URL. Use your existing callback URL (calling `startIfRequested()` / `createStartRedirectIfRequested()` first) or an existing login initiation URL. The host must be the verified domain or a subdomain for handle verification, or exactly match the registered host for file and DNS TXT verification. `atpassport` automatically appends `iss`, `login_hint`, and a one-time `boarding_token` when launching. The callback implementation must forward both `login_hint` and `boarding_token` to the atpassport authentication page; with a valid token, matching session account, and confirmed app origin, atpassport completes the direct login automatically. Otherwise it falls back to the normal handle-selection screen (Express Login auto-selection is disabled when `login_hint` or `boarding_token` is present). On first use of an app origin, the inline first-use notice panel is shown and confirmation is recorded server-side per app origin for the session.
+- **Direct login**: turn on "Enable direct login" and register the atpassport callback URL. Use your existing callback URL (calling `startIfRequested()` / `createStartRedirectIfRequested()` first) or an existing login initiation URL. The host must be the verified domain or a subdomain regardless of the verification method (subdomains are also allowed for file and DNS TXT verification). `atpassport` automatically appends `iss`, `login_hint`, and a one-time `boarding_token` when launching. The callback implementation must forward both `login_hint` and `boarding_token` to the atpassport authentication page; with a valid token, matching session account, and confirmed app origin, atpassport completes the direct login automatically. Otherwise it falls back to the normal handle-selection screen (Express Login auto-selection is disabled when `login_hint` or `boarding_token` is present). On first use of an app origin, the inline first-use notice panel is shown and confirmation is recorded server-side per app origin for the session.
 - **OAuth `client_id` URL**: fetches your OAuth client metadata JSON with IP pinning and syncs `client_name`, `client_uri`, `policy_uri`, and `tos_uri` (`logo_uri` is ignored). It also verifies that `metadata.client_id` matches the supplied URL. While an existing or newly supplied `oauthClientId` is set, synced fields including the privacy policy and terms of service URLs cannot be overridden manually (update them through sync or by clearing the setting).
 - **External app info sources**: sync description, icon, localized text, and categories from `at-store` and/or `TOKIMEKI Apps`.
 - **Terms of Service & Privacy Policy consent**: atpassport displays links to your registered Terms of Service and Privacy Policy on the authentication screen and Apps directory, but obtaining legal consent, recording consent evidence, and prompting for re-consent after policy updates remain the responsibility of your app.
 
-The same host rule for registered URLs applies to URLs fetched from OAuth metadata via `oauthClientId` and to privacy policy and terms of service URLs.
+Host rules depend on the URL type. The direct-login atpassport callback URL and the `oauthClientId` (OAuth `client_id` URL) allow the verified domain or its subdomains regardless of the verification method. By contrast, `client_uri` / `policy_uri` / `tos_uri` in OAuth metadata, manually registered privacy policy and terms of service URLs, and external URLs for AT Store / TOKIMEKI Apps allow subdomains for handle verification (`oauth`) but must exactly match the registered host for file and DNS TXT verification.
 
 > When users go through the atpassport authentication flow, if the domain is not registered with atpassport, a warning will be displayed indicating that the domain's ownership has not been verified. To provide a secure authentication experience, we recommend registering your domain via the [Developer Portal](/developers/verify).
 > In some cases, the operator may reject the registered information.
