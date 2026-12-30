@@ -236,18 +236,19 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     const collapsedWidth = await card.evaluate(element => element.getBoundingClientRect().width);
     const gridWidth = await card.evaluate(element => element.parentElement!.getBoundingClientRect().width);
     await toggle.click();
-    await expect(card.getByRole('button', { name: '折りたたむ' })).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('button', { name: '一覧に戻る' })).toBeVisible();
+    await expect(page.locator('article')).toHaveCount(1);
     await expect(loginLinks).toHaveCount(1);
     await expect(loginLinks).toHaveText('atpassportでログイン');
     await expect(loginLinks).toHaveAttribute('data-size', 'md');
     await expect(loginLinks).toHaveAttribute('href', '/ja/authentication?boarding=ssr-rp.example');
-    expect(await loginLinks.evaluate(link => link.getBoundingClientRect().left - link.closest('article')!.getBoundingClientRect().left)).toBeLessThan(32);
+    expect(await loginLinks.evaluate(link => link.closest('article')!.getBoundingClientRect().right - link.getBoundingClientRect().right)).toBeLessThan(32);
     await expect.poll(() => card.evaluate(element => element.getBoundingClientRect().width)).toBeCloseTo(gridWidth, 0);
     await expect.poll(() => content.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
     if (gridWidth > collapsedWidth) {
       await expect.poll(() => content.evaluate(element => element.clientHeight)).toBeLessThanOrEqual(collapsedHeight);
     }
-    await card.getByRole('button', { name: '折りたたむ' }).click();
+    await page.getByRole('button', { name: '一覧に戻る' }).click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(loginLinks).toHaveCount(1);
     await expect(loginLinks.first()).toHaveText('ログイン');
@@ -295,7 +296,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     })).toBeLessThan(1);
     await expect(card.getByText(/The detailed description of the catalog app/)).toBeVisible();
     const summary = card.getByText('A short introduction.');
-    const tag = card.getByRole('button', { name: 'ツール', exact: true });
+    const tag = card.getByText('ツール', { exact: true });
     await expect(summary).toBeVisible();
     await expect(tag).toBeVisible();
     if (!isMobile) {
@@ -315,7 +316,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     const openBox = await openLinks.last().boundingBox();
     const galleryBox = await gallery.boundingBox();
     expect(openBox!.y).toBeGreaterThan(galleryBox!.y + galleryBox!.height);
-    expect(openBox!.x).toBeLessThan(ownerBox!.x);
+    expect(openBox!.x).toBeGreaterThan(ownerBox!.x);
     expect(Math.abs(openBox!.y + openBox!.height / 2 - ownerBox!.y - ownerBox!.height / 2)).toBeLessThan(1);
     await expect(gallery.getByRole('button', { name: /スクリーンショット \d+ を開く/ })).toHaveCount(4);
     const tabsBefore = page.context().pages().length;
@@ -334,8 +335,9 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect.poll(() => track.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
     await gallery.getByRole('button', { name: '前のスクリーンショット' }).click();
     await expect.poll(() => track.evaluate(element => element.scrollLeft)).toBeLessThanOrEqual(1);
-    await card.getByRole('button', { name: '折りたたむ' }).click();
+    await page.getByRole('button', { name: '一覧に戻る' }).click();
     await expect(card.getByText('A short introduction.')).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'アプリ名・ドメイン・説明で検索...' })).toHaveValue('Rich Catalog App');
     await expect(cardImage).toHaveCount(0);
     await expect(gallery).toHaveCount(0);
     await expect(openLinks).toHaveCount(1);

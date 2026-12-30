@@ -148,7 +148,8 @@ describe('DirectoryClient', () => {
     fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.description_expand }));
     expect(screen.getByText('SkyblurはBlueskyの投稿を伏せ字にできるツールです。')).toBeInTheDocument();
     expect(jaView.container.querySelector('img[src*="cover%40jpeg"]')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.description_collapse }));
+    expect(screen.queryByText('Custom manual summary')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.back_to_list }));
     expect(screen.getByText('伏せ字ツール')).toBeInTheDocument();
     expect(screen.getByText('Custom manual summary')).toBeInTheDocument();
     expect(screen.queryByText('Should not override manual description.')).toBeNull();
@@ -183,7 +184,7 @@ describe('DirectoryClient', () => {
     expect(screen.queryByText(fullDescription)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.description_expand }));
     expect(screen.getByText(fullDescription)).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.description_collapse }));
+    fireEvent.click(screen.getByRole('button', { name: enMessages.Directory.back_to_list }));
     expect(screen.getByText(tagline)).toBeVisible();
   });
 

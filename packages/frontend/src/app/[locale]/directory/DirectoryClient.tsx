@@ -14,6 +14,7 @@ import {
   Tooltip,
 } from '@mantine/core';
 import {
+  IconArrowLeft,
   IconInfoCircle,
   IconSearch,
   IconExternalLink,
@@ -22,7 +23,7 @@ import {
 } from '@tabler/icons-react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { AtPassportIcon } from '@atpassport/client/ui';
 import { CustomBadge } from '@/components/CustomBadge';
@@ -168,7 +169,22 @@ export default function DirectoryClient({
 
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>('all');
-  const [expandedDomains, setExpandedDomains] = useState<Set<string>>(() => new Set());
+  const [selectedDomain, setSelectedDomain] = useState<string | null>(null);
+  const listScroll = useRef<{ domain: string; top: number } | null>(null);
+  const backButton = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    if (selectedDomain) {
+      backButton.current?.focus({ preventScroll: true });
+      if (window.scrollY !== 0) window.scrollTo({ top: 0, behavior: 'instant' });
+    } else if (listScroll.current) {
+      const { domain, top } = listScroll.current;
+      listScroll.current = null;
+      document.getElementById(`directory-card-${domain}`)
+        ?.querySelector<HTMLElement>('button[aria-expanded]')?.focus({ preventScroll: true });
+      if (window.scrollY !== top) window.scrollTo({ top, behavior: 'instant' });
+    }
+  }, [selectedDomain]);
 
   useEffect(() => {
     const dids = initialDomains.map((d) => d.verifiedByDid);
@@ -216,6 +232,8 @@ export default function DirectoryClient({
     });
   }, [initialDomains, query, category, displayTag]);
 
+  const selectedApp = filteredDomains.find(domain => domain.domain === selectedDomain);
+  const visibleDomains = selectedApp ? [selectedApp] : filteredDomains;
   const categoryOptions = [...new Set(initialDomains.flatMap(getCategoryTags))].sort();
 
   if (!initialDomains.length) {
@@ -224,6 +242,12 @@ export default function DirectoryClient({
 
   return (
     <Stack gap="lg">
+      {selectedApp ? (
+        <Group>
+          <Button ref={backButton} variant="default" leftSection={<IconArrowLeft size={16} />}
+            onClick={() => setSelectedDomain(null)}>{t('back_to_list')}</Button>
+        </Group>
+      ) : (
       <div className={styles.toolbar}>
         <TextInput
           placeholder={t('search_placeholder')}
@@ -242,12 +266,13 @@ export default function DirectoryClient({
           className={styles.categorySelect}
         />
       </div>
+      )}
 
-      {filteredDomains.length === 0 ? (
+      {visibleDomains.length === 0 ? (
         <Text ta="center" py="xl">{t('no_matching_domains')}</Text>
       ) : (
         <div className={styles.grid}>
-          {filteredDomains.map((domain) => {
+          {visibleDomains.map((domain) => {
             const profile = profiles[domain.verifiedByDid];
             const display = resolveDomainDisplay(domain);
             const appHref = safeHttpsUrl(display.appUrl) ?? `https://${domain.domain}`;
@@ -267,14 +292,14 @@ export default function DirectoryClient({
               ? externalSources.map(source => source === 'atstore' ? 'at-store' : 'TOKIMEKI Atmosphere')
               : [t('app_info_source_manual')];
             const showDomainSubtitle = title.trim().toLowerCase() !== domain.domain.trim().toLowerCase();
-            const descriptionExpanded = expandedDomains.has(domain.domain);
+            const descriptionExpanded = selectedDomain === domain.domain;
             const setDescriptionExpanded = (expanded: boolean) => {
-              setExpandedDomains(previous => {
-                const next = new Set(previous);
-                if (expanded) next.add(domain.domain);
-                else next.delete(domain.domain);
-                return next;
-              });
+              if (expanded) {
+                listScroll.current = { domain: domain.domain, top: window.scrollY };
+                setSelectedDomain(domain.domain);
+              } else {
+                setSelectedDomain(null);
+              }
             };
             const ownerLabel = profile?.handle ? `@${profile.handle}` : domain.verifiedByDid;
 
@@ -317,7 +342,7 @@ export default function DirectoryClient({
             );
 
             return (
-              <article key={domain.domain} className={styles.card} data-expanded={descriptionExpanded || undefined}>
+              <article key={domain.domain} id={`directory-card-${domain.domain}`} className={styles.card} data-expanded={descriptionExpanded || undefined}>
                 <div className={styles.cardHeader}>
                   {iconUrl && (
                     <Avatar src={iconUrl} alt="" radius="md" size={40} className={styles.appIcon} />
@@ -368,7 +393,9 @@ export default function DirectoryClient({
                       <Group gap={6} className={styles.categoryTags}>
                         {categoryTags.map((tag) => {
                           const active = category === tag;
-                          return (
+                          return descriptionExpanded ? (
+                            <CustomBadge key={tag} variant={active ? 'filled' : 'light'} color="blue">{displayTag(tag)}</CustomBadge>
+                          ) : (
                             <button
                               key={tag}
                               type="button"
@@ -406,27 +433,32 @@ export default function DirectoryClient({
                         <Text size="sm" lineClamp={3} className={styles.description}>{displayDescription}</Text>
                       )}
                     </div>
-                    <Anchor component="button" type="button" size="xs" mt={4}
-                      aria-expanded={descriptionExpanded} aria-controls={`app-description-${domain.domain}`}
-                      onClick={() => setDescriptionExpanded(!descriptionExpanded)}>
-                      {t(descriptionExpanded ? 'description_collapse' : 'description_expand')}
-                    </Anchor>
+                    {!descriptionExpanded && (
+                      <Anchor component="button" type="button" size="xs" mt={4}
+                        aria-expanded={false} aria-controls={`app-description-${domain.domain}`}
+                        onClick={() => setDescriptionExpanded(true)}>
+                        {t('description_expand')}
+                      </Anchor>
+                    )}
                   </div>
                 ) : displayDescription && (
-                  <Spoiler
-                    // Keep the collapse control when the wider card fits the whole description.
-                    maxHeight={descriptionExpanded ? 0 : 66}
-                    expanded={descriptionExpanded}
-                    onExpandedChange={setDescriptionExpanded}
-                    showLabel={t('description_expand')}
-                    hideLabel={t('description_collapse')}
-                    className={styles.descriptionSpoiler}
-                    classNames={{ control: styles.descriptionControl }}
-                  >
-                    {descriptionExpanded ? <DescriptionParagraphs description={displayDescription} locale={locale} /> : (
+                  descriptionExpanded ? (
+                    <div role="region" className={styles.descriptionSpoiler}>
+                      <DescriptionParagraphs description={displayDescription} locale={locale} />
+                    </div>
+                  ) : (
+                    <Spoiler
+                      maxHeight={66}
+                      expanded={false}
+                      onExpandedChange={setDescriptionExpanded}
+                      showLabel={t('description_expand')}
+                      hideLabel={t('description_collapse')}
+                      className={styles.descriptionSpoiler}
+                      classNames={{ control: styles.descriptionControl }}
+                    >
                       <Text size="sm" className={styles.description}>{displayDescription}</Text>
-                    )}
-                  </Spoiler>
+                    </Spoiler>
+                  )
                 )}
 
                 <div className={styles.cardFooter}>
@@ -460,7 +492,6 @@ export default function DirectoryClient({
                   )}
 
                   <Group justify="space-between" wrap="nowrap" className={styles.owner} gap={8}>
-                    {descriptionExpanded && <div className={styles.headerAction}>{renderAppAction()}</div>}
                     <Group wrap="nowrap" gap={8} className={styles.ownerIdentity}>
                       <Avatar src={profile?.avatar} radius="xl" size={24} />
                       <Anchor
@@ -474,6 +505,7 @@ export default function DirectoryClient({
                         {ownerLabel}
                       </Anchor>
                     </Group>
+                    {descriptionExpanded && <div className={styles.headerAction}>{renderAppAction()}</div>}
                   </Group>
                 </div>
               </article>
