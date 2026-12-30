@@ -205,13 +205,17 @@ describe('ExpressLoginSetting', () => {
     );
 
     // Enable Express Pass (in-flight request #1)
+    const container = screen.getByTestId('express-login-setting');
+    expect(container).toHaveAttribute('aria-busy', 'false');
     fireEvent.click(screen.getByRole('switch'));
+    expect(container).toHaveAttribute('aria-busy', 'true');
 
     // Immediately pick @two.bsky.social (queued request #2)
     const input = screen.getByLabelText('Target handle');
     fireEvent.click(input);
     fireEvent.click(await screen.findByRole('option', { name: '@two.bsky.social', hidden: true }));
     expect(input).toHaveValue('@two.bsky.social');
+    expect(container).toHaveAttribute('aria-busy', 'true');
 
     // Request #1 resolves and triggers revalidation with stale targetDid=did:plc:one
     await act(async () => {
@@ -226,6 +230,7 @@ describe('ExpressLoginSetting', () => {
       />,
     );
     expect(screen.getByLabelText('Target handle')).toHaveValue('@two.bsky.social');
+    expect(container).toHaveAttribute('aria-busy', 'true');
 
     // Once request #2 completes, saving ends and subsequent prop updates sync again
     await act(async () => {
@@ -233,6 +238,7 @@ describe('ExpressLoginSetting', () => {
     });
     await waitFor(() => {
       expect(actions.updateExpressLoginAction).toHaveBeenCalledTimes(2);
+      expect(container).toHaveAttribute('aria-busy', 'false');
     });
     rerender(
       <ExpressLoginSetting

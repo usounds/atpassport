@@ -147,7 +147,11 @@ export function ExpressLoginSetting({
   };
 
   return (
-    <Box className={styles.expressSetting}>
+    <Box
+      className={styles.expressSetting}
+      data-testid="express-login-setting"
+      aria-busy={saving}
+    >
       <Group justify="space-between" align="center" gap="md" wrap="nowrap">
         <Box component="label" htmlFor={switchId} style={{ cursor: 'pointer', flex: 1, minWidth: 0 }}>
           <Text id={labelId} size="sm" fw={500}>{t('express_login_label')}</Text>
