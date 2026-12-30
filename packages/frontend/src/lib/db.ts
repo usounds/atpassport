@@ -269,9 +269,9 @@ async function handleStubCommand(command: StubCommand) {
     }
 
     if (item && input.UpdateExpression) {
-      const setMatch = input.UpdateExpression.match(/\bSET\s+(.*?)(?=\s+\bREMOVE\b|$)/);
-      if (setMatch && ExpressionAttributeValues) {
-        const assignments = setMatch[1].split(",").map((s) => s.trim()).filter(Boolean);
+      const setClause = extractUpdateClause(input.UpdateExpression, 'SET');
+      if (setClause && ExpressionAttributeValues) {
+        const assignments = setClause.split(",").map((s) => s.trim()).filter(Boolean);
         assignments.forEach((assign: string) => {
           const parts = assign.split(" = ");
           if (parts.length === 2) {
@@ -281,9 +281,9 @@ async function handleStubCommand(command: StubCommand) {
           }
         });
       }
-      const removeMatch = input.UpdateExpression.match(/\bREMOVE\s+(.*?)(?=\s+\bSET\b|$)/);
-      if (removeMatch) {
-        const targets = removeMatch[1].split(",").map((s) => s.trim()).filter(Boolean);
+      const removeClause = extractUpdateClause(input.UpdateExpression, 'REMOVE');
+      if (removeClause) {
+        const targets = removeClause.split(",").map((s) => s.trim()).filter(Boolean);
         targets.forEach((target: string) => {
           const actualName = names[target] || target.replace(/^#/, '');
           delete (item as Record<string, unknown>)[actualName];
@@ -295,6 +295,16 @@ async function handleStubCommand(command: StubCommand) {
   }
 
   return { Items: [], Item: null };
+}
+
+function extractUpdateClause(expr: string, keyword: 'SET' | 'REMOVE'): string | null {
+  const parts = expr.split(/\b(SET|REMOVE)\b/);
+  for (let i = 1; i < parts.length; i += 2) {
+    if (parts[i] === keyword) {
+      return (parts[i + 1] ?? '').trim();
+    }
+  }
+  return null;
 }
 
 const createStub = (originalClient: DynamoDBDocumentClient) => {

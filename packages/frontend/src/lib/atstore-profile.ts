@@ -26,14 +26,14 @@ function isExternalStale(domain: VerifiedDomain): boolean {
 
 function isManualOAuthStale(domain: VerifiedDomain): boolean {
   if (!domain.oauthClientId) return false;
-  const syncedAt = domain.metadataSyncedAt ? Date.parse(domain.metadataSyncedAt) : NaN;
+  const syncedAt = domain.metadataSyncedAt ? Date.parse(domain.metadataSyncedAt) : Number.NaN;
   return !Number.isFinite(syncedAt) || Date.now() - syncedAt >= TTL;
 }
 
 function isAtStoreOAuthStale(domain: VerifiedDomain): boolean {
   const sources = getExternalAppInfoSources(domain);
   if (!sources.includes('atstore') || !domain.atstoreOAuthClientId) return false;
-  const syncedAt = domain.atstoreOAuthSyncedAt ? Date.parse(domain.atstoreOAuthSyncedAt) : NaN;
+  const syncedAt = domain.atstoreOAuthSyncedAt ? Date.parse(domain.atstoreOAuthSyncedAt) : Number.NaN;
   return !Number.isFinite(syncedAt) || Date.now() - syncedAt >= TTL;
 }
 

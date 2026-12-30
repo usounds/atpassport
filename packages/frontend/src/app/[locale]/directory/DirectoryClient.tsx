@@ -246,7 +246,7 @@ export default function DirectoryClient({
   }, [initialDomains, query, category, displayTag]);
 
   const visibleDomains = detail ? initialDomains : filteredDomains;
-  const categoryOptions = [...new Set(initialDomains.flatMap(getCategoryTags))].sort();
+  const categoryOptions = [...new Set(initialDomains.flatMap(getCategoryTags))].sort((a, b) => a.localeCompare(b));
 
   if (!initialDomains.length) {
     return <Text ta="center" py="xl">{t('no_domains')}</Text>;

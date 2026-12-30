@@ -315,7 +315,7 @@ function DomainSettingsPanel({
               maxValues={20}
               value={normalizeCategorySlugs(categorySlugs)}
               onChange={(value) => setCategorySlugs(normalizeCategorySlugs(value))}
-              data={normalizeCategorySlugs([...normalizeCategorySlugs(categories), ...allDomains.flatMap(getCategorySlugs), ...normalizeCategorySlugs(categorySlugs)]).sort().map((value) => ({
+              data={normalizeCategorySlugs([...normalizeCategorySlugs(categories), ...allDomains.flatMap(getCategorySlugs), ...normalizeCategorySlugs(categorySlugs)]).sort((a, b) => a.localeCompare(b)).map((value) => ({
                 value,
                 label: categoryPathLabel(value),
               }))}

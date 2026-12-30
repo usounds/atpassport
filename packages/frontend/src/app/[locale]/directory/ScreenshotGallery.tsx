@@ -61,7 +61,7 @@ export function ScreenshotGallery({ urls }: { urls: string[] }) {
           </Group>
         )}
       </Group>
-      <div ref={track} className={styles.screenshotTrack} onScroll={updateEdges} tabIndex={0}
+      <div ref={track} className={styles.screenshotTrack} onScroll={updateEdges}
         role="group" aria-label={t('screenshots')}>
         {urls.map((url, index) => (
           <button key={url} type="button" className={styles.screenshotSlide}
