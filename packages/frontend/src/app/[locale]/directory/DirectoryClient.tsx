@@ -248,24 +248,24 @@ export default function DirectoryClient({
             onClick={() => setSelectedDomain(null)}>{t('back_to_list')}</Button>
         </Group>
       ) : (
-      <div className={styles.toolbar}>
-        <TextInput
-          placeholder={t('search_placeholder')}
-          aria-label={t('search_placeholder')}
-          leftSection={<IconSearch size={16} />}
-          value={query}
-          onChange={(event) => setQuery(event.currentTarget.value)}
-          className={styles.searchInput}
-        />
-        <Select
-          aria-label={t('category_filter_label')}
-          value={category}
-          onChange={(value) => setCategory(value || 'all')}
-          data={[{ value: 'all', label: t('category_all') }, ...categoryOptions.map((value) => ({ value, label: displayTag(value) }))]}
-          allowDeselect={false}
-          className={styles.categorySelect}
-        />
-      </div>
+        <div className={styles.toolbar}>
+          <TextInput
+            placeholder={t('search_placeholder')}
+            aria-label={t('search_placeholder')}
+            leftSection={<IconSearch size={16} />}
+            value={query}
+            onChange={(event) => setQuery(event.currentTarget.value)}
+            className={styles.searchInput}
+          />
+          <Select
+            aria-label={t('category_filter_label')}
+            value={category}
+            onChange={(value) => setCategory(value || 'all')}
+            data={[{ value: 'all', label: t('category_all') }, ...categoryOptions.map((value) => ({ value, label: displayTag(value) }))]}
+            allowDeselect={false}
+            className={styles.categorySelect}
+          />
+        </div>
       )}
 
       {visibleDomains.length === 0 ? (

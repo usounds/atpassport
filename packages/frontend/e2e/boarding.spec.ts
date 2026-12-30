@@ -235,6 +235,8 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     const collapsedHeight = await content.evaluate(element => element.clientHeight);
     const collapsedWidth = await card.evaluate(element => element.getBoundingClientRect().width);
     const gridWidth = await card.evaluate(element => element.parentElement!.getBoundingClientRect().width);
+    await toggle.scrollIntoViewIfNeeded();
+    const listScroll = await page.evaluate(() => window.scrollY);
     await toggle.click();
     await expect(page.getByRole('button', { name: '一覧に戻る' })).toBeVisible();
     await expect(page.locator('article')).toHaveCount(1);
@@ -250,6 +252,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     }
     await page.getByRole('button', { name: '一覧に戻る' }).click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeCloseTo(listScroll, 0);
     await expect(loginLinks).toHaveCount(1);
     await expect(loginLinks.first()).toHaveText('ログイン');
     await expect.poll(() => card.evaluate(element => element.getBoundingClientRect().width)).toBeCloseTo(collapsedWidth, 0);
@@ -266,6 +269,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
       await expect(page.locator('article')).toHaveCount(1, { timeout: 500 });
     }).toPass({ timeout: 10000 });
     const card = page.locator('article', { hasText: 'Rich Catalog App' });
+    await card.getByRole('button', { name: 'ツール', exact: true }).click();
     const openLinks = card.getByRole('link', { name: 'アプリを開く' });
     await expect(openLinks).toHaveCount(1);
     const cardImage = card.locator(`img[src*="${encodeURIComponent(cover)}"]`);
@@ -338,6 +342,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await page.getByRole('button', { name: '一覧に戻る' }).click();
     await expect(card.getByText('A short introduction.')).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'アプリ名・ドメイン・説明で検索...' })).toHaveValue('Rich Catalog App');
+    await expect(card.getByRole('button', { name: 'ツール', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(cardImage).toHaveCount(0);
     await expect(gallery).toHaveCount(0);
     await expect(openLinks).toHaveCount(1);
