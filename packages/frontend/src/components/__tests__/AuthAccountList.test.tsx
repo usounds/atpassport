@@ -781,6 +781,7 @@ describe('AuthAccountList', () => {
             initialItems={[mockItems[0]]}
             domain="app.example"
             callback="https://app.example/auth/atpassport"
+            appOrigin="https://app.example"
             isVerified
             boarding={{
               domain: 'app.example',
@@ -805,7 +806,11 @@ describe('AuthAccountList', () => {
           expect.objectContaining({
             method: 'POST',
             credentials: 'same-origin',
-            body: JSON.stringify({ domain: 'app.example', did: mockItems[0].did }),
+            body: JSON.stringify({
+              domain: 'app.example',
+              did: mockItems[0].did,
+              appOrigin: 'https://app.example',
+            }),
           }),
         );
         await waitFor(() => {
@@ -828,6 +833,7 @@ describe('AuthAccountList', () => {
             initialItems={[mockItems[0]]}
             domain="app.example"
             callback="https://app.example/auth/atpassport"
+            appOrigin="https://app.example"
             isVerified
             expressLogin
             boarding={{
@@ -849,7 +855,11 @@ describe('AuthAccountList', () => {
           '/api/boarding/start',
           expect.objectContaining({
             method: 'POST',
-            body: JSON.stringify({ domain: 'app.example', did: mockItems[0].did }),
+            body: JSON.stringify({
+              domain: 'app.example',
+              did: mockItems[0].did,
+              appOrigin: 'https://app.example',
+            }),
           }),
         );
         await act(async () => {

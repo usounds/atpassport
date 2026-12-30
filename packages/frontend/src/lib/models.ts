@@ -4,6 +4,7 @@ import { type AppBskyActorDefs } from "@atcute/bluesky";
 import type { Handle } from "@atcute/lexicons/syntax";
 import type { ExpressDelay } from "./callback-redirect";
 import {
+  APP_CONFIRMATION_RECORD_TYPE,
   SESSION_SETTINGS_SORT_KEY,
   isAssociationRecord as isAssociationSessionRecord,
   isSessionRetainedRecord,
@@ -59,20 +60,28 @@ function sortAssociations(items: IdentityAssociation[]): IdentityAssociation[] {
 }
 
 async function querySessionRecords(uuid: string): Promise<Record<string, unknown>[]> {
-  const result = (await db.send(
-    new QueryCommand({
-      TableName: SESSION_TABLE_NAME,
-      KeyConditionExpression: "#uuid = :uuid",
-      ExpressionAttributeNames: {
-        "#uuid": "uuid",
-      },
-      ExpressionAttributeValues: {
-        ":uuid": uuid,
-      },
-    })
-  )) as { Items?: Record<string, unknown>[] };
+  const items: Record<string, unknown>[] = [];
+  let exclusiveStartKey: Record<string, unknown> | undefined;
+  do {
+    const result = (await db.send(
+      new QueryCommand({
+        TableName: SESSION_TABLE_NAME,
+        KeyConditionExpression: "#uuid = :uuid",
+        ExpressionAttributeNames: {
+          "#uuid": "uuid",
+        },
+        ExpressionAttributeValues: {
+          ":uuid": uuid,
+        },
+        ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+      })
+    )) as { Items?: Record<string, unknown>[]; LastEvaluatedKey?: Record<string, unknown> };
 
-  return result.Items || [];
+    if (result.Items) items.push(...result.Items);
+    exclusiveStartKey = result.LastEvaluatedKey;
+  } while (exclusiveStartKey);
+
+  return items;
 }
 
 export async function addAssociation(uuid: string, did: string, handle: Handle, pdsUrl: string) {
@@ -106,16 +115,50 @@ const TOUCH_INTERVAL = 60 * 60 * 24;
  * Pushes the handles' deletion date to 365 days from now. Called whenever the
  * session is used, so only handles unused for 365 days expire (see the terms).
  */
+async function extendUnexpiredAppConfirmation(
+  uuid: string,
+  did: string,
+  expiresAt: number,
+  now: number,
+) {
+  try {
+    await db.send(
+      new UpdateCommand({
+        TableName: SESSION_TABLE_NAME,
+        Key: { uuid, did },
+        UpdateExpression: "SET expiresAt = :expiresAt",
+        ConditionExpression: "attribute_exists(did) AND expiresAt > :now",
+        ExpressionAttributeValues: {
+          ":expiresAt": expiresAt,
+          ":now": now,
+        },
+      })
+    );
+  } catch (error) {
+    if (error instanceof Error && error.name === "ConditionalCheckFailedException") return;
+    throw error;
+  }
+}
+
 export async function touchSession(uuid: string, preloaded?: IdentityAssociation[]) {
   const records = preloaded ?? (await querySessionRecords(uuid));
-  const newExpiresAt = Math.floor(Date.now() / 1000) + TTL_DURATION;
-  const stale = records.filter(
-    (record) => isSessionRetainedRecord(record)
-      && ((record.expiresAt as number | undefined) ?? 0) < newExpiresAt - TOUCH_INTERVAL
-  );
+  const now = Math.floor(Date.now() / 1000);
+  const newExpiresAt = now + TTL_DURATION;
+  const stale = records.filter((record) => {
+    if (!isSessionRetainedRecord(record)) return false;
+    const expiresAt = (record.expiresAt as number | undefined) ?? 0;
+    if (expiresAt >= newExpiresAt - TOUCH_INTERVAL) return false;
+    const recordType = (record as { recordType?: unknown }).recordType;
+    if (recordType === APP_CONFIRMATION_RECORD_TYPE && expiresAt <= now) return false;
+    return true;
+  });
 
   await Promise.all(
-    stale.map((record) => updateAssociation(uuid, record.did as string, { expiresAt: newExpiresAt }))
+    stale.map((record) => (
+      (record as { recordType?: unknown }).recordType === APP_CONFIRMATION_RECORD_TYPE
+        ? extendUnexpiredAppConfirmation(uuid, record.did as string, newExpiresAt, now)
+        : updateAssociation(uuid, record.did as string, { expiresAt: newExpiresAt })
+    ))
   );
 }
 

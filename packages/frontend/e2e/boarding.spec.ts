@@ -11,6 +11,17 @@ const SDK_DIST_DIR = path.resolve(__dirname, '../../atpassport-client/dist');
 
 let rpServer: http.Server;
 
+async function confirmFirstUse(
+  page: import('@playwright/test').Page,
+  origin: string,
+) {
+  const dialog = page.getByRole('dialog', { name: 'はじめて利用するアプリです' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(origin);
+  await dialog.getByRole('button', { name: '確認して進む' }).click();
+  await expect(dialog).not.toBeVisible();
+}
+
 async function registerHandleViaUi(
   page: import('@playwright/test').Page,
   handle: string,
@@ -484,8 +495,10 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     const ssrCard = page.locator('article', { hasText: 'SSR Boarding App' });
     await ssrCard.getByRole('link', { name: 'atpassportでログイン' }).click();
     await expect(page).toHaveURL(/\/ja\/authentication\?boarding=ssr-rp\.example$/);
+    await expect(page.getByTestId('first-use-notice')).toContainText(RP_ORIGIN);
 
     await page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ }).first().click();
+    await confirmFirstUse(page, RP_ORIGIN);
     await expect(page.locator('#ssr-result')).toBeVisible({ timeout: 15000 });
     expect(new URL(page.url()).searchParams.has('login_hint')).toBe(false);
 
@@ -498,6 +511,56 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(page).toHaveURL(/\/ja\/directory$/);
   });
 
+  test('requires first-use confirmation and cancels without starting boarding', async ({ page }) => {
+    await registerHandleViaUi(page, 'bsky.app', true);
+    await page.goto('/ja/directory');
+    const boardingRequests: string[] = [];
+    page.on('request', request => {
+      if (request.url().includes('/api/boarding/start')) boardingRequests.push(request.url());
+    });
+
+    await page.locator('article', { hasText: 'SSR Boarding App' })
+      .getByRole('link', { name: 'atpassportでログイン' }).click();
+    await expect(page).toHaveURL(/\/ja\/authentication\?boarding=ssr-rp\.example$/);
+    const notice = page.getByTestId('first-use-notice');
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText(RP_ORIGIN);
+
+    await page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'はじめて利用するアプリです' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(RP_ORIGIN);
+    await expect(dialog).toContainText('@bsky.app');
+    await dialog.getByRole('button', { name: 'キャンセル' }).click();
+    await expect(dialog).not.toBeVisible();
+
+    await expect(page).toHaveURL(/\/ja\/authentication\?boarding=ssr-rp\.example$/);
+    await expect(page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ })).toBeVisible();
+    expect(boardingRequests).toEqual([]);
+  });
+
+  test('skips first-use confirmation on a second sign-in to the same origin in one session', async ({ page }) => {
+    await registerHandleViaUi(page, 'bsky.app', true);
+    await page.goto('/ja/directory');
+    const login = page.locator('article', { hasText: 'SSR Boarding App' })
+      .getByRole('link', { name: 'atpassportでログイン' });
+
+    await login.click();
+    await page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ }).first().click();
+    await confirmFirstUse(page, RP_ORIGIN);
+    await expect(page.locator('#ssr-result')).toBeVisible({ timeout: 15000 });
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/ja\/directory$/);
+    await login.click();
+    await expect(page).toHaveURL(/\/ja\/authentication\?boarding=ssr-rp\.example$/);
+    await expect(page.getByTestId('first-use-notice')).toHaveCount(0);
+    await page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ }).first().click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('#ssr-result')).toBeVisible({ timeout: 15000 });
+    expect(JSON.parse((await page.locator('#ssr-result').textContent()) || '{}').username).toBe('bsky.app');
+  });
+
   test('supports same-tab SPA direct sign-in via startIfRequested() and parseCallback()', async ({ page }) => {
     await registerHandleViaUi(page, 'bsky.app', true);
     await page.goto('/ja/directory');
@@ -507,6 +570,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(page).toHaveURL(/\/ja\/authentication\?boarding=spa-rp\.example$/);
 
     await page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ }).first().click();
+    await confirmFirstUse(page, RP_ORIGIN);
     await expect(page.locator('#spa-result')).toContainText('bsky.app', { timeout: 15000 });
     expect(new URL(page.url()).searchParams.has('login_hint')).toBe(false);
 
@@ -522,7 +586,12 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await registerHandleViaUi(page, 'bsky.app', true);
     const response = await page.request.post('/api/boarding/start', {
       headers: { Origin: PASSPORT_ORIGIN },
-      data: { domain: 'ssr-rp.example', did: 'did:plc:z72i7hdynmk6r22z27h6tvur' },
+      data: {
+        domain: 'ssr-rp.example',
+        did: 'did:plc:z72i7hdynmk6r22z27h6tvur',
+        appOrigin: RP_ORIGIN,
+        confirm: true,
+      },
     });
     expect(response.ok()).toBe(true);
     const start = new URL((await response.json()).redirectUrl);
@@ -535,7 +604,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ })).toBeVisible();
   });
 
-  test('Express Pass automatically starts direct login for the selected handle', async ({ page }) => {
+  test('Express Pass waits for first-use confirmation and then starts automatically', async ({ page }) => {
     await registerHandleViaUi(page, 'bsky.app', true);
     await page.getByRole('button', { name: 'ハンドルを追加', exact: true }).click();
     await page.getByPlaceholder('example.bsky.social').fill('jay.bsky.social');
@@ -556,13 +625,98 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(express).toBeChecked();
     await expect(target).toHaveValue('@jay.bsky.social');
     await page.route('https://express-rp.example/callback?**', route => route.fulfill({ body: 'Direct login started' }));
+
+    await page.goto('/ja/authentication?boarding=express-rp.example');
+    await expect(page).toHaveURL(/\/ja\/authentication\?boarding=express-rp\.example$/);
+    await expect(page.getByTestId('first-use-notice')).toContainText('https://express-rp.example');
+    await page.waitForTimeout(2500);
+    await expect(page).toHaveURL(/\/ja\/authentication\?boarding=express-rp\.example$/);
+    await page.getByTestId('auth-account-select').filter({ hasText: /@jay\.bsky\.social/ }).click();
+    await confirmFirstUse(page, 'https://express-rp.example');
+    await page.waitForURL('https://express-rp.example/callback?**', { timeout: 15000 });
+    expect(new URL(page.url()).searchParams.get('login_hint')).toBe('jay.bsky.social');
+
     await page.goto('/ja/authentication?boarding=express-rp.example');
     await page.waitForURL('https://express-rp.example/callback?**', { timeout: 15000 });
     expect(new URL(page.url()).searchParams.get('login_hint')).toBe('jay.bsky.social');
   });
 
+  test('rejects a reused boarding token and falls back to manual selection', async ({ page }) => {
+    await registerHandleViaUi(page, 'bsky.app', true);
+    const response = await page.request.post('/api/boarding/start', {
+      headers: { Origin: PASSPORT_ORIGIN },
+      data: {
+        domain: 'ssr-rp.example',
+        did: 'did:plc:z72i7hdynmk6r22z27h6tvur',
+        appOrigin: RP_ORIGIN,
+        confirm: true,
+      },
+    });
+    expect(response.ok()).toBe(true);
+    const start = new URL((await response.json()).redirectUrl);
+    const token = start.searchParams.get('boarding_token');
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+
+    await page.goto(start.href);
+    await expect(page.locator('#ssr-result')).toBeVisible({ timeout: 15000 });
+    const payload = JSON.parse((await page.locator('#ssr-result').textContent()) || '{}');
+    expect(payload.username).toBe('bsky.app');
+    expect(payload.returnTo).toBe('/home');
+
+    await page.goto(start.href);
+    await expect(page).toHaveURL(/\/ja\/authentication\?/);
+    await expect(page.locator('#ssr-result')).toHaveCount(0);
+    await expect(page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ })).toBeVisible();
+  });
+
+  test('falls back to manual selection for an old SDK callback without a boarding token', async ({ page }) => {
+    await registerHandleViaUi(page, 'bsky.app', true);
+    const confirmation = await page.request.post('/api/boarding/start', {
+      headers: { Origin: PASSPORT_ORIGIN },
+      data: {
+        domain: 'express-rp.example',
+        did: 'did:plc:z72i7hdynmk6r22z27h6tvur',
+        appOrigin: 'https://express-rp.example',
+        confirm: true,
+      },
+    });
+    expect(confirmation.ok()).toBe(true);
+    let callbackUrl = '';
+    await page.route('https://express-rp.example/callback?**', async route => {
+      callbackUrl = route.request().url();
+      await route.fulfill({ body: 'Direct login completed' });
+    });
+
+    await page.goto('/ja/authentication?' + new URLSearchParams({
+      callback: 'https://express-rp.example/callback',
+      atpstate: 'atpstate-old-sdk',
+      login_hint: 'bsky.app',
+    }));
+    await expect(page).toHaveURL(/\/ja\/authentication\?/);
+    await expect(page.getByTestId('first-use-notice')).toHaveCount(0);
+    const account = page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ }).first();
+    await expect(account).toBeVisible();
+    await account.click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.waitForURL('https://express-rp.example/callback?**', { timeout: 15000 });
+    const callback = new URL(callbackUrl);
+    expect(callback.searchParams.get('username')).toBe('bsky.app');
+    expect(callback.searchParams.get('did')).toBe('did:plc:z72i7hdynmk6r22z27h6tvur');
+    expect(callback.searchParams.get('atpstate')).toBe('atpstate-old-sdk');
+  });
+
   test('cancelling Express Pass only cancels the current sign-in attempt', async ({ page }) => {
     await registerHandleViaUi(page, 'bsky.app', true);
+    const confirmation = await page.request.post('/api/boarding/start', {
+      headers: { Origin: PASSPORT_ORIGIN },
+      data: {
+        domain: 'express-rp.example',
+        did: 'did:plc:z72i7hdynmk6r22z27h6tvur',
+        appOrigin: 'https://express-rp.example',
+        confirm: true,
+      },
+    });
+    expect(confirmation.ok()).toBe(true);
     const express = page.getByRole('switch', { name: 'エクスプレスパス' });
     const expressSetting = page.getByTestId('express-login-setting');
     await page.getByText('エクスプレスパス', { exact: true }).click();

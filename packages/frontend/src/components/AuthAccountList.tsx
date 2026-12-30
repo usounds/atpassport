@@ -243,9 +243,10 @@ export function AuthAccountList({
     startRedirectRequest('/api/boarding/start', {
       domain: boardingDomain,
       did,
+      appOrigin,
       ...(confirm ? { confirm: true } : {}),
     });
-  }, [startRedirectRequest]);
+  }, [appOrigin, startRedirectRequest]);
 
   const startServerCompletion = useCallback((item: AssociationWithProfile, confirm = false) => {
     startRedirectRequest('/api/authentication/complete', {

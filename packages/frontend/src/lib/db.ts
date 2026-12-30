@@ -273,6 +273,12 @@ async function handleStubCommand(command: StubCommand) {
         name: "ConditionalCheckFailedException",
       });
     }
+    if (condition.includes("expiresAt > :now")
+      && (typeof item?.expiresAt !== "number" || item.expiresAt <= (values[":now"] as number))) {
+      throw Object.assign(new Error("The conditional request failed"), {
+        name: "ConditionalCheckFailedException",
+      });
+    }
     if (condition.includes("= :expectedDid")) {
       if (!item || item.verifiedByDid !== values[":expectedDid"]) {
         throw Object.assign(new Error("The conditional request failed"), {

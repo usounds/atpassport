@@ -38,6 +38,7 @@ export default async function AuthPage({
   let reason: string | undefined = undefined;
   let matchesRegisteredLoginOrigin = false;
   let matchesRegisteredLoginCallback = false;
+  let hasRegisteredCallbackUrl = false;
   let registeredLoginCallbackUrl: string | null = null;
   let boardingConfig: AuthBoardingConfig | null = null;
   let termsOfServiceUrl: string | undefined;
@@ -132,6 +133,7 @@ export default async function AuthPage({
       verified = true;
       reason = 'db';
       if (dbEntry.boardingUrl) {
+        hasRegisteredCallbackUrl = true;
         try {
           matchesRegisteredLoginOrigin = new URL(dbEntry.boardingUrl).origin === new URL(callback).origin;
           matchesRegisteredLoginCallback = isRegisteredCallbackUrl(callback, dbEntry.boardingUrl);
@@ -186,8 +188,17 @@ export default async function AuthPage({
   }
 
   const appOrigin = normalizeAppOrigin(callback) ?? '';
+  if (!appOrigin) {
+    return (
+      <Container size="sm" py="xl">
+        <Center style={{ minHeight: '60vh' }}>
+          <Text c="red" size="lg">{t('missing_callback')}</Text>
+        </Center>
+      </Container>
+    );
+  }
   const appAccessConfirmed = Boolean(
-    uuid && appOrigin && await isAppAccessConfirmed(uuid, appOrigin),
+    uuid && await isAppAccessConfirmed(uuid, appOrigin),
   );
   const requiresAppConfirmation = Boolean(
     appOrigin
@@ -197,12 +208,14 @@ export default async function AuthPage({
 
   // A direct-login return is automatic only with a valid, bound, one-time token.
   // Consent history alone, iss, login_hint, and atpstate are never sufficient.
+  const callbackBindingEligible = hasRegisteredCallbackUrl
+    ? Boolean(matchesRegisteredLoginCallback && registeredLoginCallbackUrl)
+    : true;
   if (
     !boardingConfig
     && uuid
     && appAccessConfirmed
-    && matchesRegisteredLoginCallback
-    && registeredLoginCallbackUrl
+    && callbackBindingEligible
     && typeof rawBoardingToken === 'string'
     && typeof atpstate === 'string'
     && atpstate.trim()
@@ -216,7 +229,7 @@ export default async function AuthPage({
         token: rawBoardingToken,
         targetDid: account.did,
         callback,
-        registeredCallbackUrl: registeredLoginCallbackUrl,
+        ...(registeredLoginCallbackUrl ? { registeredCallbackUrl: registeredLoginCallbackUrl } : {}),
       });
       if (consumed) redirect(buildSuccessCallbackUrl(callback, account, atpstate));
     }

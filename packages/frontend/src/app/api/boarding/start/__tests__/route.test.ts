@@ -9,11 +9,15 @@ import { confirmAppAccess, createBoardingToken, isAppAccessConfirmed } from "@/l
 vi.mock("@/lib/session", () => ({ getSessionUuid: vi.fn() }));
 vi.mock("@/lib/models", () => ({ getAssociations: vi.fn() }));
 vi.mock("@/lib/security", () => ({ getVerifiedDomainFromDb: vi.fn() }));
-vi.mock("@/lib/app-access", () => ({
-  confirmAppAccess: vi.fn(),
-  createBoardingToken: vi.fn(),
-  isAppAccessConfirmed: vi.fn(),
-}));
+vi.mock("@/lib/app-access", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/app-access")>();
+  return {
+    ...actual,
+    confirmAppAccess: vi.fn(),
+    createBoardingToken: vi.fn(),
+    isAppAccessConfirmed: vi.fn(),
+  };
+});
 
 describe("POST /api/boarding/start", () => {
   beforeEach(() => {
@@ -31,7 +35,7 @@ describe("POST /api/boarding/start", () => {
     vi.unstubAllEnvs();
   });
 
-  function makeReq(body: unknown, origin = "https://atpassport.net") {
+  function makeReq(body: Record<string, unknown>, origin = "https://atpassport.net") {
     return new Request("https://atpassport.net/api/boarding/start", {
       method: "POST",
       headers: {
@@ -39,7 +43,7 @@ describe("POST /api/boarding/start", () => {
         Origin: origin,
         Host: "atpassport.net",
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ appOrigin: "https://app.example", ...body }),
     });
   }
 
@@ -47,6 +51,38 @@ describe("POST /api/boarding/start", () => {
     const res = await POST(makeReq({ domain: "app.example", did: "did:plc:alice" }, "https://evil.example"));
     expect(res.status).toBe(403);
     await expect(res.json()).resolves.toEqual({ error: "invalid_origin" });
+  });
+
+  it("rejects a missing or mismatched appOrigin without confirming or issuing a token", async () => {
+    vi.mocked(getSessionUuid).mockResolvedValue("sess-1");
+    vi.mocked(getAssociations).mockResolvedValue([
+      { uuid: "sess-1", did: "did:plc:alice", handle: "alice.bsky.social", pdsUrl: "https://bsky.social", createdAt: "now" },
+    ]);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      domain: "app.example",
+      verifiedByDid: "did:plc:owner",
+      status: "approved",
+      verifiedAt: "now",
+      method: "oauth",
+      boardingUrl: "https://app.example/callback",
+    });
+
+    const missing = await POST(makeReq({
+      domain: "app.example",
+      did: "did:plc:alice",
+      appOrigin: undefined,
+    }));
+    expect(missing.status).toBe(400);
+
+    const mismatch = await POST(makeReq({
+      domain: "app.example",
+      did: "did:plc:alice",
+      appOrigin: "https://old.example",
+    }));
+    expect(mismatch.status).toBe(409);
+    await expect(mismatch.json()).resolves.toEqual({ error: "app_origin_mismatch" });
+    expect(confirmAppAccess).not.toHaveBeenCalled();
+    expect(createBoardingToken).not.toHaveBeenCalled();
   });
 
   it("rejects unauthenticated requests with 401", async () => {
@@ -134,7 +170,12 @@ describe("POST /api/boarding/start", () => {
     const res = await POST(makeReq({ domain: "app.example", did: "did:plc:alice", confirm: true }));
     expect(res.status).toBe(200);
     expect(confirmAppAccess).toHaveBeenCalledWith("sess-1", "https://app.example");
-    expect(createBoardingToken).toHaveBeenCalledOnce();
+    expect(createBoardingToken).toHaveBeenCalledWith(
+      "sess-1",
+      "did:plc:alice",
+      "https://app.example/callback",
+      "app.example",
+    );
   });
 
   it("appends issuer and login hint to redirectUrl", async () => {
@@ -166,6 +207,7 @@ describe("POST /api/boarding/start", () => {
       "sess-1",
       "did:plc:alice",
       "https://app.example/callback?from=dir",
+      "app.example",
     );
   });
 

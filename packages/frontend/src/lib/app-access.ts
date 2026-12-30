@@ -2,6 +2,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { DeleteCommand, GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { db, SESSION_TABLE_NAME } from "./db";
 import { hasReservedBoardingParam } from "./boarding-url";
+import { isAllowedCallbackUrl } from "./callback-url";
+import { getVerifiedDomainFromDb } from "./security";
 import {
   APP_CONFIRMATION_RECORD_TYPE,
   APP_CONFIRMATION_SORT_KEY_PREFIX,
@@ -35,6 +37,7 @@ interface BoardingTokenRecord extends BoardingTokenConsumption {
   uuid: string;
   did: string;
   recordType: typeof BOARDING_TOKEN_RECORD_TYPE;
+  registeredDomain: string;
   expiresAt: number;
 }
 
@@ -57,7 +60,14 @@ export function normalizeAppOrigin(value: string): string | null {
 function normalizeRegisteredCallbackUrl(value: string): string | null {
   try {
     const url = new URL(value);
-    if (!normalizeAppOrigin(url.href) || url.username || url.password || url.hash || hasReservedBoardingParam(url)) {
+    if (
+      !isAllowedCallbackUrl(url.href)
+      || !normalizeAppOrigin(url.href)
+      || url.username
+      || url.password
+      || url.hash
+      || hasReservedBoardingParam(url)
+    ) {
       return null;
     }
     return url.href;
@@ -160,10 +170,14 @@ export async function createBoardingToken(
   uuid: string,
   targetDid: string,
   rawRegisteredCallbackUrl: string,
+  rawRegisteredDomain: string,
 ): Promise<string> {
   const registeredCallbackUrl = normalizeRegisteredCallbackUrl(rawRegisteredCallbackUrl);
   const appOrigin = normalizeAppOrigin(registeredCallbackUrl ?? "");
-  if (!registeredCallbackUrl || !appOrigin) throw new Error("Invalid registered callback URL");
+  const registeredDomain = typeof rawRegisteredDomain === "string" ? rawRegisteredDomain.trim().toLowerCase() : "";
+  if (!registeredCallbackUrl || !appOrigin || !registeredDomain) {
+    throw new Error("Invalid registered callback URL");
+  }
 
   const token = randomBytes(32).toString("base64url");
   const item: BoardingTokenRecord = {
@@ -173,6 +187,7 @@ export async function createBoardingToken(
     targetDid,
     registeredCallbackUrl,
     appOrigin,
+    registeredDomain,
     expiresAt: Math.floor(Date.now() / 1000) + BOARDING_TOKEN_TTL_SECONDS,
   };
   await db.send(new PutCommand({
@@ -194,14 +209,59 @@ export async function consumeBoardingToken({
   token: string;
   targetDid: string;
   callback: string;
-  registeredCallbackUrl: string;
+  registeredCallbackUrl?: string;
 }): Promise<BoardingTokenConsumption | null> {
   if (!BOARDING_TOKEN_PATTERN.test(token)) return null;
-  const registeredCallbackUrl = normalizeRegisteredCallbackUrl(rawRegisteredCallbackUrl);
-  const appOrigin = normalizeAppOrigin(registeredCallbackUrl ?? "");
-  if (!registeredCallbackUrl || !appOrigin || !isRegisteredCallbackUrl(callback, registeredCallbackUrl)) {
-    return null;
+
+  let registeredCallbackUrl: string | null;
+  if (rawRegisteredCallbackUrl !== undefined) {
+    registeredCallbackUrl = normalizeRegisteredCallbackUrl(rawRegisteredCallbackUrl);
+    if (!registeredCallbackUrl || !isRegisteredCallbackUrl(callback, registeredCallbackUrl)) {
+      return null;
+    }
+  } else {
+    // Some registered apps (notably localhost/loopback development clients) cannot
+    // be discovered from the callback hostname alone. The token record stores the
+    // registered callback URL, so load it first and validate the same bindings.
+    const now = Math.floor(Date.now() / 1000);
+    const stored = await db.send(new GetCommand({
+      TableName: SESSION_TABLE_NAME,
+      Key: { uuid, did: `${BOARDING_TOKEN_SORT_KEY_PREFIX}${digest(token)}` },
+      ConsistentRead: true,
+    })) as { Item?: BoardingTokenRecord };
+    const item = stored.Item;
+    if (
+      !item
+      || item.recordType !== BOARDING_TOKEN_RECORD_TYPE
+      || item.targetDid !== targetDid
+      || typeof item.registeredCallbackUrl !== "string"
+      || typeof item.registeredDomain !== "string"
+      || !item.registeredDomain
+      || typeof item.expiresAt !== "number"
+      || item.expiresAt <= now
+    ) {
+      return null;
+    }
+    registeredCallbackUrl = normalizeRegisteredCallbackUrl(item.registeredCallbackUrl);
+    if (!registeredCallbackUrl || !isRegisteredCallbackUrl(callback, registeredCallbackUrl)) {
+      return null;
+    }
+    const storedOrigin = normalizeAppOrigin(registeredCallbackUrl);
+    if (!storedOrigin || item.appOrigin !== storedOrigin) {
+      return null;
+    }
+    const registration = await getVerifiedDomainFromDb(item.registeredDomain);
+    const activeCallback = registration?.status === "approved" && registration.boardingUrl
+      ? normalizeRegisteredCallbackUrl(registration.boardingUrl)
+      : null;
+    if (!activeCallback || activeCallback !== registeredCallbackUrl) {
+      return null;
+    }
   }
+
+  if (!registeredCallbackUrl) return null;
+  const appOrigin = normalizeAppOrigin(registeredCallbackUrl);
+  if (!appOrigin) return null;
 
   try {
     const result = await db.send(new DeleteCommand({

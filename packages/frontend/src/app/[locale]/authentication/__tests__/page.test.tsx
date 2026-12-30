@@ -111,6 +111,13 @@ describe('AuthPage', () => {
     });
     rerender(ui2);
     expect(screen.getByText(/HTTPS is required/i)).toBeInTheDocument();
+
+    const ui3 = await AuthPage({
+      params: Promise.resolve({ locale: 'en' }),
+      searchParams: Promise.resolve({ callback: 'https://user:pass@app.example/cb' }),
+    });
+    rerender(ui3);
+    expect(screen.getByText('Invalid callback URL')).toBeInTheDocument();
   });
 
   it('blocks banned domains and renders AuthAccountList for verified or loopback domains', async () => {
@@ -292,6 +299,37 @@ describe('AuthPage', () => {
 
     expect(redirect).not.toHaveBeenCalled();
     expect(screen.getByTestId('auth-account-list')).toHaveAttribute('data-express-login', 'false');
+  });
+
+  it('consumes a bound token for a registered loopback callback without a domain lookup', async () => {
+    mockDirectLoginSession();
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(null);
+    vi.mocked(isAppAccessConfirmed).mockResolvedValue(true);
+    vi.mocked(consumeBoardingToken).mockResolvedValue({
+      targetDid: 'did:plc:1',
+      registeredCallbackUrl: 'http://127.0.0.1:4199/callback',
+      appOrigin: 'http://127.0.0.1:4199',
+    });
+    const token = 'd'.repeat(43);
+
+    await expect(
+      AuthPage({
+        params: Promise.resolve({ locale: 'en' }),
+        searchParams: Promise.resolve({
+          callback: 'http://127.0.0.1:4199/callback?returnTo=%2Fhome',
+          atpstate: 'atpstate-loopback',
+          login_hint: 'alice.bsky.social',
+          boarding_token: token,
+        }),
+      }),
+    ).rejects.toThrow(/NEXT_REDIRECT:http:\/\/127\.0\.0\.1:4199\/callback\?/);
+
+    expect(consumeBoardingToken).toHaveBeenCalledWith({
+      uuid: 'uuid-1',
+      token,
+      targetDid: 'did:plc:1',
+      callback: 'http://127.0.0.1:4199/callback?returnTo=%2Fhome',
+    });
   });
 
   it('does not auto-select or consume a token when the registered callback path is modified', async () => {

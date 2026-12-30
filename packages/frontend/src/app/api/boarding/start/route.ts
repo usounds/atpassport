@@ -7,7 +7,7 @@ import { getClientIp, isRateLimited } from "@/lib/rate-limit";
 import { didSchema, domainSchema } from "@/lib/schemas";
 import { getPublicRequestOrigin, normalizeClientOrigin } from "@/lib/fedcm";
 import { isHostnameAllowedForVerifiedDomain } from "@/lib/oauth-client-metadata-fetch";
-import { confirmAppAccess, createBoardingToken, isAppAccessConfirmed } from "@/lib/app-access";
+import { confirmAppAccess, createBoardingToken, isAppAccessConfirmed, normalizeAppOrigin } from "@/lib/app-access";
 
 export const dynamic = "force-dynamic";
 
@@ -70,16 +70,23 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     }
 
-    let body: { domain?: unknown; did?: unknown; confirm?: unknown };
+    let body: { domain?: unknown; did?: unknown; confirm?: unknown; appOrigin?: unknown };
     try {
-      body = (await request.json()) as { domain?: unknown; did?: unknown; confirm?: unknown };
+      body = (await request.json()) as typeof body;
     } catch {
       return NextResponse.json({ error: "invalid_request" }, { status: 400 });
     }
 
     const rawDomain = typeof body.domain === "string" ? body.domain.toLowerCase().trim() : "";
     const rawDid = typeof body.did === "string" ? body.did.trim() : "";
-    if (!domainSchema.safeParse(rawDomain).success || !didSchema.safeParse(rawDid).success) {
+    const requestedAppOrigin = typeof body.appOrigin === "string"
+      ? normalizeAppOrigin(body.appOrigin)
+      : null;
+    if (
+      !domainSchema.safeParse(rawDomain).success
+      || !didSchema.safeParse(rawDid).success
+      || !requestedAppOrigin
+    ) {
       return NextResponse.json({ error: "invalid_request" }, { status: 400 });
     }
 
@@ -102,6 +109,9 @@ export async function POST(request: Request) {
     if (!target) {
       return NextResponse.json({ error: "invalid_boarding_url" }, { status: 400 });
     }
+    if (requestedAppOrigin !== target.origin) {
+      return NextResponse.json({ error: "app_origin_mismatch" }, { status: 409 });
+    }
 
     const alreadyConfirmed = await isAppAccessConfirmed(uuid, target.origin);
     if (!alreadyConfirmed && body.confirm !== true) {
@@ -114,7 +124,7 @@ export async function POST(request: Request) {
       await confirmAppAccess(uuid, target.origin);
     }
 
-    const boardingToken = await createBoardingToken(uuid, association.did, target.href);
+    const boardingToken = await createBoardingToken(uuid, association.did, target.href, verified.domain || rawDomain);
     target.searchParams.set("iss", getPublicRequestOrigin(request));
     target.searchParams.set("login_hint", association.handle);
     target.searchParams.set("boarding_token", boardingToken);
