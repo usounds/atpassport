@@ -5,6 +5,7 @@ import { getTranslations } from 'next-intl/server';
 import { getVerifiedDomainFromDb } from '@/lib/security';
 import { createPageMetadata, noIndexMetadata } from '@/lib/seo';
 import { resolveLocalizedCardText } from '@/lib/directory-display';
+import { scheduleAtStoreCategoryRefresh } from '@/lib/atstore-category-cache';
 import DirectoryClient from '../DirectoryClient';
 import styles from '../Directory.module.css';
 
@@ -37,6 +38,7 @@ export default async function DirectoryDetailPage({ params }: DetailPageProps) {
   const app = await getPublicApp(domain.toLowerCase());
   if (!app) notFound();
   if (domain !== app.domain) permanentRedirect(`/${locale}/directory/${encodeURIComponent(app.domain)}`);
+  scheduleAtStoreCategoryRefresh([app]);
 
   return (
     <div className="lp-hero">

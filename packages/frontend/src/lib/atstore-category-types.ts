@@ -1,4 +1,4 @@
-import { getExternalAppInfoSources } from './app-info-source';
+import { getDirectoryExternalAppInfoSources } from './app-info-source';
 
 export function isAtStoreCategorySlug(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 200 && /^[a-z0-9][a-z0-9-]*(\/[a-z0-9][a-z0-9-]*)*$/.test(value);
@@ -15,12 +15,14 @@ export function categoryPathLabel(slug: unknown): string {
 
 export function getCategorySlugs(domain: {
   appInfoSources?: readonly string[] | null;
+  atstorePublishedByDeveloper?: boolean | null;
+  tokimekiVerifiedByDeveloper?: boolean | null;
   categorySlugs?: string[] | null;
   externalAppInfoCategorySlugs?: string[] | null;
   category?: string | null;
 }): string[] {
   const explicitlyManual =
-    domain.appInfoSources !== undefined && getExternalAppInfoSources(domain).length === 0;
+    domain.appInfoSources !== undefined && getDirectoryExternalAppInfoSources(domain).length === 0;
   if (!explicitlyManual) {
     const imported = normalizeCategorySlugs(domain.externalAppInfoCategorySlugs);
     if (imported.length) return imported;
@@ -38,6 +40,8 @@ export function categoryTagLabel(tag: string): string {
 
 export function getCategoryTags(domain: {
   appInfoSources?: readonly string[] | null;
+  atstorePublishedByDeveloper?: boolean | null;
+  tokimekiVerifiedByDeveloper?: boolean | null;
   categorySlugs?: string[] | null;
   externalAppInfoCategorySlugs?: string[] | null;
   category?: string | null;

@@ -35,9 +35,9 @@ const domain: VerifiedDomain = {
 describe('at-store category & verification cache', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('refreshes external verifications even when appInfoSources is manual without overwriting manual fields', async () => {
+  it('refreshes external verifications even when appInfoSources is manual without overwriting manual fields when AT Store is not developer-approved', async () => {
     vi.mocked(lookupExternalDeveloperVerifications).mockResolvedValueOnce({
-      atstore: true,
+      atstore: false,
       tokimeki: true,
       atStoreResult: { found: false, data: null },
     });
@@ -55,10 +55,58 @@ describe('at-store category & verification cache', () => {
       Key: { domain: domain.domain },
       UpdateExpression: 'SET #verCheckedAt = :verCheckedAt, #publishedByDev = :publishedByDev, #tokimekiVerified = :tokimekiVerified',
       ExpressionAttributeValues: expect.objectContaining({
-        ':publishedByDev': true,
+        ':publishedByDev': false,
         ':tokimekiVerified': true,
       }),
     }) }));
+  });
+
+  it('caches AT Store metadata automatically for manual-mode domains that are developer-approved on AT Store without overwriting appInfoSources', async () => {
+    vi.mocked(lookupExternalDeveloperVerifications).mockResolvedValueOnce({
+      atstore: true,
+      tokimeki: false,
+      atStoreResult: {
+        found: true,
+        data: {
+          uri: 'at://did:plc:dev/fyi.atstore.listing.detail/skyblur',
+          name: 'Skyblur',
+          description: 'Short AT Store tagline',
+          fullDescription: 'Full AT Store description',
+          iconUrl: 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:dev/icon@jpeg',
+          heroImageUrl: 'https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:dev/cover@jpeg',
+          screenshotUrls: ['https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:dev/shot@jpeg'],
+          localized: null,
+          publishedByDeveloper: true,
+          categorySlugs: ['apps/bluesky/moderation'],
+          oauthClientId: null,
+          externalUrl: 'https://skyblur.uk/',
+        },
+      },
+    });
+    scheduleAtStoreCategoryRefresh([{
+      ...domain,
+      appInfoSources: ['manual'],
+      description: 'Manual description',
+      categorySlugs: ['tools'],
+    }]);
+    const callback = vi.mocked(after).mock.calls[0][0] as () => Promise<void>;
+    await callback();
+    expect(lookupTokimekiAtmosphereByDomain).not.toHaveBeenCalled();
+    const input = vi.mocked(db.send).mock.calls[0][0].input as { ExpressionAttributeValues?: Record<string, unknown> };
+    const values = input.ExpressionAttributeValues;
+    expect(values).toMatchObject({
+      ':sourcesKey': 'atstore',
+      ':externalAppInfoName': 'Skyblur',
+      ':externalAppInfoDesc': 'Short AT Store tagline',
+      ':fullDesc': 'Full AT Store description',
+      ':heroImageUrl': 'https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:dev/cover@jpeg',
+      ':screenshots': ['https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:dev/shot@jpeg'],
+      ':slugs': ['apps/bluesky/moderation'],
+      ':publishedByDev': true,
+      ':tokimekiVerified': false,
+    });
+    expect(values).not.toHaveProperty(':appInfoSources');
+    expect(values).not.toHaveProperty(':description');
   });
 
   it('backfills verified external metadata for a legacy domain without a saved source preference', async () => {

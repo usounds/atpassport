@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { getVerifiedDomainFromDb, type VerifiedDomain } from '@/lib/security';
+import { scheduleAtStoreCategoryRefresh } from '@/lib/atstore-category-cache';
 import DirectoryDetailPage, { generateMetadata } from '../page';
 
 vi.mock('@/i18n/routing', () => ({ routing: { locales: ['en', 'ja', 'pt', 'de', 'fr', 'es'], defaultLocale: 'en' } }));
 vi.mock('@/lib/security', () => ({ getVerifiedDomainFromDb: vi.fn() }));
+vi.mock('@/lib/atstore-category-cache', () => ({ scheduleAtStoreCategoryRefresh: vi.fn() }));
 vi.mock('next-intl/server', () => ({ getTranslations: vi.fn(async () => (key: string) => key) }));
 vi.mock('next/navigation', () => ({
   notFound: () => { throw new Error('not found'); },
@@ -27,6 +29,8 @@ describe('directory detail page', () => {
       alternates: { canonical: '/ja/directory/public.example' },
     });
     expect(getVerifiedDomainFromDb).toHaveBeenCalledWith('public.example', true);
+    await DirectoryDetailPage(props);
+    expect(scheduleAtStoreCategoryRefresh).toHaveBeenCalledWith([app]);
   });
 
   it('does not expose private or unknown apps in content or metadata', async () => {

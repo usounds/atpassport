@@ -17,7 +17,7 @@ function findLocalizedEntry(
 }
 
 export function resolveLocalizedCardText(domain: VerifiedDomain, locale: string): { title: string; description: string | null; fullDescription: string | null } {
-  const display = resolveDomainDisplay(domain);
+  const display = resolveDomainDisplay(domain, { includeDeveloperApprovedAtStore: true });
   if (!display.usesExternal) {
     return {
       title: display.appName || domain.domain,

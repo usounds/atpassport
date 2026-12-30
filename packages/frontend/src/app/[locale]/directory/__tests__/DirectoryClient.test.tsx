@@ -242,7 +242,7 @@ describe('DirectoryClient', () => {
         ...sampleDomains[0],
         description: multilineDesc,
         appInfoSources: ['manual'],
-        atstorePublishedByDeveloper: true,
+        atstorePublishedByDeveloper: false,
         tokimekiVerifiedByDeveloper: true,
         externalAppInfoFullDescription: 'External cached description that must stay hidden when manual',
       },
@@ -305,5 +305,35 @@ describe('DirectoryClient', () => {
     fireEvent.change(search, { target: { value: 'Bluesky' } });
     expect(screen.getByText('Alpha App')).toBeInTheDocument();
     expect(screen.queryByText('Beta Tool')).toBeNull();
+  });
+
+  it('unconditionally displays AT Store info on directory list and detail when atstorePublishedByDeveloper is true even if appInfoSources is manual', () => {
+    const cover = 'https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alpha/approved-cover@jpeg';
+    const approvedDomain: VerifiedDomain = {
+      ...sampleDomains[0],
+      appInfoSources: ['manual'],
+      atstorePublishedByDeveloper: true,
+      appName: 'Manual Name',
+      description: 'Manual Description',
+      categorySlugs: ['tools'],
+      externalAppInfoName: 'AT Store Name',
+      externalAppInfoDescription: 'AT Store Short',
+      externalAppInfoFullDescription: 'AT Store Full Detail',
+      externalAppInfoHeroImageUrl: cover,
+      externalAppInfoCategorySlugs: ['apps/bluesky/moderation'],
+    };
+
+    const listView = renderDirectory('ja', [approvedDomain]);
+    expect(screen.getByRole('link', { name: 'AT Store Name' })).toBeInTheDocument();
+    expect(screen.getByText('AT Store Short')).toBeInTheDocument();
+    expect(screen.queryByText('Manual Description')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Moderation' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'App information source: at-store' })).toBeInTheDocument();
+    listView.unmount();
+
+    const detailView = renderDirectory('ja', [approvedDomain], true);
+    expect(screen.getByRole('heading', { level: 1, name: 'AT Store Name' })).toBeInTheDocument();
+    expect(screen.getByText('AT Store Full Detail')).toBeInTheDocument();
+    expect(detailView.container.querySelector('img[src*="approved-cover%40jpeg"]')).toBeInTheDocument();
   });
 });

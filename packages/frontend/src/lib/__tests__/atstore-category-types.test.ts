@@ -24,5 +24,25 @@ describe('atstore-category-types tags', () => {
     expect(categoryTagLabel('bluesky')).toBe('Bluesky');
     expect(categoryTagLabel('teal-fm')).toBe('Teal Fm');
   });
+
+  it('uses AT Store category slugs when developer-approved on AT Store even if appInfoSources is manual', () => {
+    expect(
+      getCategoryTags({
+        appInfoSources: ['manual'],
+        atstorePublishedByDeveloper: true,
+        categorySlugs: ['tools'],
+        externalAppInfoCategorySlugs: ['apps/bluesky/moderation'],
+      }),
+    ).toEqual(['bluesky', 'moderation']);
+
+    expect(
+      getCategoryTags({
+        appInfoSources: ['manual'],
+        atstorePublishedByDeveloper: false,
+        categorySlugs: ['tools'],
+        externalAppInfoCategorySlugs: ['apps/bluesky/moderation'],
+      }),
+    ).toEqual(['tools']);
+  });
 });
 

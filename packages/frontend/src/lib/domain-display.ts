@@ -1,4 +1,4 @@
-import { getExternalAppInfoSources } from './app-info-source';
+import { getDirectoryExternalAppInfoSources, getExternalAppInfoSources } from './app-info-source';
 import type { VerifiedDomain } from './security';
 
 export interface ResolvedDomainDisplay {
@@ -35,8 +35,11 @@ export function resolveDomainDisplay(
     | 'externalAppInfoDescription'
     | 'externalAppInfoFullDescription'
   >,
+  options?: { includeDeveloperApprovedAtStore?: boolean },
 ): ResolvedDomainDisplay {
-  const externalSources = getExternalAppInfoSources(domain);
+  const externalSources = options?.includeDeveloperApprovedAtStore
+    ? getDirectoryExternalAppInfoSources(domain)
+    : getExternalAppInfoSources(domain);
   const usesExternal = externalSources.length > 0;
   const usesAtStore = externalSources.includes('atstore');
   const useAtStoreOAuth = usesAtStore && !domain.oauthClientId &&

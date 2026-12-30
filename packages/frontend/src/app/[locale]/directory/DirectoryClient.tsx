@@ -31,7 +31,7 @@ import { ScreenshotGallery } from './ScreenshotGallery';
 import type { VerifiedDomain } from '@/lib/security';
 import { categoryTagLabel, getCategoryTags } from '@/lib/atstore-category-types';
 import { resolveDomainDisplay } from '@/lib/domain-display';
-import { getExternalAppInfoSources } from '@/lib/app-info-source';
+import { getDirectoryExternalAppInfoSources } from '@/lib/app-info-source';
 import { resolveLocalizedCardText } from '@/lib/directory-display';
 
 const RETURN_KEY = 'atpassport.directory.return';
@@ -221,7 +221,7 @@ export default function DirectoryClient({
         return false;
       }
       if (!q) return true;
-      const display = resolveDomainDisplay(domain);
+      const display = resolveDomainDisplay(domain, { includeDeveloperApprovedAtStore: true });
       const localizedTexts = display.usesExternal
         ? Object.values(domain.externalAppInfoLocalized ?? {}).flatMap((entry) => [
             entry.name,
@@ -281,7 +281,7 @@ export default function DirectoryClient({
         <div className={detail ? undefined : styles.grid}>
           {visibleDomains.map((domain) => {
             const profile = profiles[domain.verifiedByDid];
-            const display = resolveDomainDisplay(domain);
+            const display = resolveDomainDisplay(domain, { includeDeveloperApprovedAtStore: true });
             const appHref = safeHttpsUrl(display.appUrl) ?? `https://${domain.domain}`;
             const { title, description: displayDescription, fullDescription } = resolveLocalizedCardText(domain, locale);
             const coverUrl = display.usesAtStore ? safeOptimizedImageUrl(domain.externalAppInfoHeroImageUrl) : null;
@@ -294,7 +294,7 @@ export default function DirectoryClient({
             const privacyUrl = safeHttpsUrl(display.privacyPolicyUrl);
             const hasLegalLinks = Boolean(termsUrl || privacyUrl);
             const categoryTags = getCategoryTags(domain);
-            const externalSources = getExternalAppInfoSources(domain);
+            const externalSources = getDirectoryExternalAppInfoSources(domain);
             const infoSources = externalSources.length
               ? externalSources.map(source => source === 'atstore' ? 'at-store' : 'TOKIMEKI Atmosphere')
               : [t('app_info_source_manual')];

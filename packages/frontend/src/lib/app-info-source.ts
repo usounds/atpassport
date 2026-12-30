@@ -49,6 +49,14 @@ export function getExternalAppInfoSources(domain: AppInfoSourceSelection): Exter
   return getAppInfoSources(domain).filter(isExternalAppInfoSource);
 }
 
+export function getDirectoryExternalAppInfoSources(domain: AppInfoSourceSelection): ExternalAppInfoSource[] {
+  const selected = new Set<ExternalAppInfoSource>(getExternalAppInfoSources(domain));
+  if (domain.atstorePublishedByDeveloper === true) {
+    selected.add('atstore');
+  }
+  return EXTERNAL_APP_INFO_SOURCES.filter((source) => selected.has(source));
+}
+
 export function sameAppInfoSources(a: readonly string[], b: readonly string[]): boolean {
   const normA = normalizeAppInfoSources(a);
   const normB = normalizeAppInfoSources(b);

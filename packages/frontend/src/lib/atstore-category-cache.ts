@@ -1,4 +1,4 @@
-import { getExternalAppInfoSources } from './app-info-source';
+import { getDirectoryExternalAppInfoSources } from './app-info-source';
 import { after } from 'next/server';
 import { UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import {
@@ -23,7 +23,7 @@ function needsRichBackfill(domain: VerifiedDomain): boolean {
 }
 
 function needsAppInfoRefresh(domain: VerifiedDomain, now: number): boolean {
-  const sources = getExternalAppInfoSources(domain);
+  const sources = getDirectoryExternalAppInfoSources(domain);
   return (
     sources.length > 0 &&
     (domain.externalAppInfoSourcesKey !== sources.join(',') ||
@@ -46,7 +46,7 @@ export async function cacheAtStoreCategories(
   result: AtStoreLookupResult | null,
   verifications?: { atstore?: boolean; tokimeki?: boolean },
 ): Promise<void> {
-  const sources = getExternalAppInfoSources(domain);
+  const sources = getDirectoryExternalAppInfoSources(domain);
   const shouldWriteAppInfo = sources.length > 0 && result !== null && !result.unavailable;
   if (!shouldWriteAppInfo && !verifications) return;
 
@@ -195,7 +195,7 @@ export function scheduleAtStoreCategoryRefresh(domains: VerifiedDomain[]): void 
       pending.add(domain.domain);
       try {
         const method = domain.method ?? 'oauth';
-        const initialSources = getExternalAppInfoSources(domain);
+        const initialSources = getDirectoryExternalAppInfoSources(domain);
         const [verifications, initialTokimekiResult] = await Promise.all([
           lookupExternalDeveloperVerifications(domain.domain, method),
           needsAppInfoRefresh(domain, Date.now()) && initialSources.includes('tokimeki')
@@ -207,7 +207,7 @@ export function scheduleAtStoreCategoryRefresh(domains: VerifiedDomain[]): void 
           atstorePublishedByDeveloper: verifications.atstore ?? domain.atstorePublishedByDeveloper,
           tokimekiVerifiedByDeveloper: verifications.tokimeki ?? domain.tokimekiVerifiedByDeveloper,
         };
-        const sources = getExternalAppInfoSources(effectiveDomain);
+        const sources = getDirectoryExternalAppInfoSources(effectiveDomain);
         const refreshApp = needsAppInfoRefresh(effectiveDomain, Date.now());
         const tokimekiResult = refreshApp && sources.includes('tokimeki')
           ? initialTokimekiResult ?? await lookupTokimekiAtmosphereByDomain(domain.domain, method)
