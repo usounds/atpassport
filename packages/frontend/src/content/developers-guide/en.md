@@ -377,7 +377,7 @@ export async function callback(req: Request): Promise<Response> {
 }
 ```
 
-- `createStartRedirectIfRequested(req, customParams?)` returns a `302` `Response` for direct sign-in when the GET request carries a valid `iss`. It returns `null` when initiation parameters are absent so normal callback handling can continue.
+- `createStartRedirectIfRequested(req, customParams?)` returns a `302` `Response` for direct sign-in when the GET request carries a valid `iss` (with optional `login_hint` / `boarding_token`, which it forwards to the atpassport authentication page). It returns `null` when initiation parameters are absent so normal callback handling can continue.
 - When `requiredParams` is configured, pass `customParams` such as `createStartRedirectIfRequested(req, { ... })`.
 - Non-GET requests throw `method_not_allowed`, embedded requests throw `embedded_context`, invalid `iss` or mixed parameters throw `invalid_callback`, and an origin or path mismatch throws `callback_mismatch`.
 

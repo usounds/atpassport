@@ -377,7 +377,7 @@ export async function callback(req: Request): Promise<Response> {
 }
 ```
 
-- `createStartRedirectIfRequested(req, customParams?)` は、有効な `iss` を含むGETリクエストで直接ログイン用の `302` `Response` を返します。開始パラメータがない場合は `null` を返すので、通常のコールバック処理へ進みます。
+- `createStartRedirectIfRequested(req, customParams?)` は、有効な `iss`（任意の `login_hint` / `boarding_token` を含み、atpassportの認証ページへ引き継ぎます）を含むGETリクエストで直接ログイン用の `302` `Response` を返します。開始パラメータがない場合は `null` を返すので、通常のコールバック処理へ進みます。
 - `requiredParams` を設定している場合は、`createStartRedirectIfRequested(req, { ... })` のように `customParams` を指定します。
 - 非GETは `method_not_allowed`、埋め込みリクエストは `embedded_context`、不正な `iss` や他パラメータとの混在は `invalid_callback`、オリジン・パスの不一致は `callback_mismatch` になります。
 
