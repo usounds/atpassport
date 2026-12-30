@@ -285,10 +285,10 @@ export default function DirectoryClient({
                     component={Link}
                     href={`/${locale}/authentication?boarding=${encodeURIComponent(domain.domain)}`}
                     prefetch={false}
-                    size="xs"
+                    size={descriptionExpanded ? "md" : "sm"}
                     radius="md"
-                    px={10}
-                    leftSection={<AtPassportIcon size={14} />}
+                    px={descriptionExpanded ? 18 : 12}
+                    leftSection={<AtPassportIcon size={descriptionExpanded ? 20 : 16} />}
                     aria-label={t('login_with_passport')}
                     className={styles.actionButton}
                   >
@@ -302,11 +302,11 @@ export default function DirectoryClient({
                     href={appHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    size="xs"
+                    size={descriptionExpanded ? "md" : "sm"}
                     radius="md"
-                    px={10}
+                    px={descriptionExpanded ? 18 : 12}
                     variant="default"
-                    leftSection={<IconExternalLink size={14} />}
+                    leftSection={<IconExternalLink size={descriptionExpanded ? 18 : 16} />}
                     aria-label={t('open_app')}
                     className={styles.actionButton}
                   >
@@ -356,9 +356,7 @@ export default function DirectoryClient({
                       </Text>
                     )}
                   </div>
-                  <div className={styles.headerAction}>
-                    {renderAppAction()}
-                  </div>
+                  {!descriptionExpanded && <div className={styles.headerAction}>{renderAppAction()}</div>}
                 </div>
 
                 {((descriptionExpanded && hasDetails && displayDescription) || categoryTags.length > 0) && (
@@ -462,6 +460,7 @@ export default function DirectoryClient({
                   )}
 
                   <Group justify="space-between" wrap="nowrap" className={styles.owner} gap={8}>
+                    {descriptionExpanded && <div className={styles.headerAction}>{renderAppAction()}</div>}
                     <Group wrap="nowrap" gap={8} className={styles.ownerIdentity}>
                       <Avatar src={profile?.avatar} radius="xl" size={24} />
                       <Anchor
@@ -475,7 +474,6 @@ export default function DirectoryClient({
                         {ownerLabel}
                       </Anchor>
                     </Group>
-                    {descriptionExpanded && <div className={styles.headerAction}>{renderAppAction()}</div>}
                   </Group>
                 </div>
               </article>

@@ -330,6 +330,10 @@
   min-width: 0;
 }
 
+.card[data-expanded] .ownerIdentity {
+  justify-content: flex-end;
+}
+
 .ownerIdentity a {
   min-width: 0;
   color: var(--passport-ink);

@@ -214,6 +214,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     const toggle = card.getByRole('button', { name: '続きを読む' });
     const loginLinks = card.getByRole('link', { name: 'atpassportでログイン' });
     await expect(loginLinks).toHaveCount(1);
+    await expect(loginLinks).toHaveAttribute('data-size', 'sm');
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     const content = card.getByRole('region');
     const collapsedHeight = await content.evaluate(element => element.clientHeight);
@@ -221,10 +222,11 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     const gridWidth = await card.evaluate(element => element.parentElement!.getBoundingClientRect().width);
     await toggle.click();
     await expect(card.getByRole('button', { name: '折りたたむ' })).toHaveAttribute('aria-expanded', 'true');
-    await expect(loginLinks).toHaveCount(2);
-    await expect(loginLinks.first()).toHaveText('atpassportでログイン');
-    await expect(loginLinks.last()).toHaveText('atpassportでログイン');
-    await expect(loginLinks.last()).toHaveAttribute('href', '/ja/authentication?boarding=ssr-rp.example');
+    await expect(loginLinks).toHaveCount(1);
+    await expect(loginLinks).toHaveText('atpassportでログイン');
+    await expect(loginLinks).toHaveAttribute('data-size', 'md');
+    await expect(loginLinks).toHaveAttribute('href', '/ja/authentication?boarding=ssr-rp.example');
+    expect(await loginLinks.evaluate(link => link.getBoundingClientRect().left - link.closest('article')!.getBoundingClientRect().left)).toBeLessThan(32);
     await expect.poll(() => card.evaluate(element => element.getBoundingClientRect().width)).toBeCloseTo(gridWidth, 0);
     await expect.poll(() => content.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
     if (gridWidth > collapsedWidth) {
@@ -290,14 +292,15 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect.poll(() => card.evaluate(element => Math.abs(element.getBoundingClientRect().width - element.parentElement!.getBoundingClientRect().width))).toBeLessThan(1);
     const gallery = card.getByRole('region', { name: 'スクリーンショット' });
     await expect(gallery).toBeVisible();
-    await expect(openLinks).toHaveCount(2);
+    await expect(openLinks).toHaveCount(1);
     await expect(openLinks.last()).toHaveAttribute('href', 'https://rich-catalog.example');
     await expect(openLinks.last()).toHaveAttribute('data-variant', 'default');
-    await expect(openLinks.last()).toHaveAttribute('data-size', 'xs');
+    await expect(openLinks.last()).toHaveAttribute('data-size', 'md');
     const ownerBox = await card.locator('a[href="https://bsky.app/profile/did:plc:e2eowner"]').boundingBox();
     const openBox = await openLinks.last().boundingBox();
     const galleryBox = await gallery.boundingBox();
     expect(openBox!.y).toBeGreaterThan(galleryBox!.y + galleryBox!.height);
+    expect(openBox!.x).toBeLessThan(ownerBox!.x);
     expect(Math.abs(openBox!.y + openBox!.height / 2 - ownerBox!.y - ownerBox!.height / 2)).toBeLessThan(1);
     await expect(gallery.getByRole('button', { name: /スクリーンショット \d+ を開く/ })).toHaveCount(4);
     const tabsBefore = page.context().pages().length;
