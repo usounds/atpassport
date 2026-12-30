@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUuid } from "@/lib/session";
-import { getAssociations } from "@/lib/models";
+import { getAssociations, updateAssociation } from "@/lib/models";
+import { resolveIdentity } from "@/lib/atproto-server";
 import { findVerifiedDomainForHostname, verifyDomain } from "@/lib/security";
 import { getClientIp, isRateLimited } from "@/lib/rate-limit";
 import { didSchema } from "@/lib/schemas";
@@ -46,7 +47,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     }
 
-    let body: { callback?: unknown; atpstate?: unknown; did?: unknown; confirm?: unknown };
+    let body: {
+      callback?: unknown;
+      atpstate?: unknown;
+      did?: unknown;
+      confirm?: unknown;
+      express?: unknown;
+      verified?: unknown;
+      refreshIdentity?: unknown;
+    };
     try {
       body = await request.json() as typeof body;
     } catch {
@@ -59,7 +68,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "invalid_request" }, { status: 400 });
     }
 
-    const associations = await getAssociations(uuid);
+    const associations = await getAssociations(uuid, true);
     const association = associations.find((item) => item.did === did);
     if (!association) return NextResponse.json({ error: "forbidden" }, { status: 403 });
 
@@ -77,6 +86,9 @@ export async function POST(request: Request) {
     }
     if (reason === "banned") {
       return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    }
+    if ((body.express === true || body.verified === true) && !verified) {
+      return NextResponse.json({ error: "verification_required" }, { status: 403 });
     }
 
     let registeredCallbackUrl: string | null = null;
@@ -101,8 +113,27 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "confirmation_required", appOrigin }, { status: 403 });
     }
 
+    let callbackIdentity = association;
+    if (body.refreshIdentity === true) {
+      const resolved = await resolveIdentity(association.did);
+      if (!resolved || resolved.did !== association.did || !resolved.handle || !resolved.pdsUrl) {
+        return NextResponse.json({ error: "identity_unavailable" }, { status: 409 });
+      }
+      callbackIdentity = {
+        ...association,
+        handle: resolved.handle,
+        pdsUrl: resolved.pdsUrl,
+      };
+      if (resolved.handle !== association.handle || resolved.pdsUrl !== association.pdsUrl) {
+        await updateAssociation(uuid, association.did, {
+          handle: resolved.handle,
+          pdsUrl: resolved.pdsUrl,
+        });
+      }
+    }
+
     // Validate and construct the exact destination before persisting consent.
-    const redirectUrl = buildSuccessCallbackUrl(callback, association, atpstate);
+    const redirectUrl = buildSuccessCallbackUrl(callback, callbackIdentity, atpstate);
     if (requiresConfirmation && !alreadyConfirmed) {
       await confirmAppAccess(uuid, appOrigin);
     }

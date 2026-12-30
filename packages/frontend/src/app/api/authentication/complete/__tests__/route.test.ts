@@ -1,13 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "../route";
 import { getSessionUuid } from "@/lib/session";
-import { getAssociations } from "@/lib/models";
+import { getAssociations, updateAssociation } from "@/lib/models";
+import { resolveIdentity } from "@/lib/atproto-server";
 import { findVerifiedDomainForHostname, verifyDomain } from "@/lib/security";
 import { confirmAppAccess, isAppAccessConfirmed } from "@/lib/app-access";
 import { resetRateLimit } from "@/lib/rate-limit";
 
 vi.mock("@/lib/session", () => ({ getSessionUuid: vi.fn() }));
-vi.mock("@/lib/models", () => ({ getAssociations: vi.fn() }));
+vi.mock("@/lib/models", () => ({
+  getAssociations: vi.fn(),
+  updateAssociation: vi.fn(),
+}));
+vi.mock("@/lib/atproto-server", () => ({ resolveIdentity: vi.fn() }));
 vi.mock("@/lib/security", () => ({
   findVerifiedDomainForHostname: vi.fn(),
   verifyDomain: vi.fn(),
@@ -56,6 +61,12 @@ describe("POST /api/authentication/complete", () => {
     resetRateLimit();
     vi.mocked(getSessionUuid).mockResolvedValue("sess-1");
     vi.mocked(getAssociations).mockResolvedValue([association]);
+    vi.mocked(updateAssociation).mockResolvedValue(undefined);
+    vi.mocked(resolveIdentity).mockResolvedValue({
+      did: association.did,
+      handle: association.handle,
+      pdsUrl: association.pdsUrl,
+    });
     vi.mocked(findVerifiedDomainForHostname).mockResolvedValue(verified);
     vi.mocked(verifyDomain).mockReturnValue({ verified: false, reason: "unverified" });
     vi.mocked(isAppAccessConfirmed).mockResolvedValue(false);
@@ -156,6 +167,59 @@ describe("POST /api/authentication/complete", () => {
     expect(confirmAppAccess).not.toHaveBeenCalled();
   });
 
+  it("rejects automatic Express completion when verification was withdrawn after page render", async () => {
+    vi.mocked(findVerifiedDomainForHostname).mockResolvedValue(null);
+    vi.mocked(verifyDomain).mockReturnValue({ verified: false, reason: "unverified" });
+    vi.mocked(isAppAccessConfirmed).mockResolvedValue(true);
+
+    const res = await POST(makeReq({
+      callback: "https://app.example/callback",
+      atpstate: "state-1",
+      did: association.did,
+      express: true,
+    }));
+
+    expect(res.status).toBe(403);
+    await expect(res.json()).resolves.toEqual({ error: "verification_required" });
+    expect(confirmAppAccess).not.toHaveBeenCalled();
+    expect(getAssociations).toHaveBeenCalledWith("sess-1", true);
+  });
+
+  it("rejects manual completion from a picker rendered as verified after verification was withdrawn", async () => {
+    vi.mocked(findVerifiedDomainForHostname).mockResolvedValue(null);
+    vi.mocked(verifyDomain).mockReturnValue({ verified: false, reason: "unverified" });
+    vi.mocked(isAppAccessConfirmed).mockResolvedValue(true);
+
+    const stalePicker = await POST(makeReq({
+      callback: "https://app.example/callback",
+      atpstate: "state-1",
+      did: association.did,
+      verified: true,
+    }));
+    expect(stalePicker.status).toBe(403);
+    await expect(stalePicker.json()).resolves.toEqual({ error: "verification_required" });
+
+    const freshManual = await POST(makeReq({
+      callback: "https://app.example/callback",
+      atpstate: "state-1",
+      did: association.did,
+    }));
+    expect(freshManual.status).toBe(200);
+    expect(confirmAppAccess).not.toHaveBeenCalled();
+  });
+
+  it("allows automatic Express completion while verification and consent remain current", async () => {
+    vi.mocked(isAppAccessConfirmed).mockResolvedValue(true);
+    const res = await POST(makeReq({
+      callback: "https://app.example/callback",
+      atpstate: "state-1",
+      did: association.did,
+      express: true,
+    }));
+    expect(res.status).toBe(200);
+    expect(confirmAppAccess).not.toHaveBeenCalled();
+  });
+
   it("keeps the existing manual unverified-app flow without creating verified-app consent", async () => {
     vi.mocked(findVerifiedDomainForHostname).mockResolvedValue(null);
     const res = await POST(makeReq({
@@ -168,6 +232,51 @@ describe("POST /api/authentication/complete", () => {
     expect(confirmAppAccess).not.toHaveBeenCalled();
     const data = await res.json() as { redirectUrl: string };
     expect(new URL(data.redirectUrl).searchParams.get("custom")).toBe("kept");
+  });
+
+  it("refreshes identity metadata for add completion before building the callback", async () => {
+    vi.mocked(findVerifiedDomainForHostname).mockResolvedValue(null);
+    vi.mocked(verifyDomain).mockReturnValue({ verified: false, reason: "unverified" });
+    vi.mocked(resolveIdentity).mockResolvedValue({
+      did: association.did,
+      handle: "new.alice.bsky.social",
+      pdsUrl: "https://new-pds.example",
+    });
+
+    const res = await POST(makeReq({
+      callback: "https://app.example/callback",
+      atpstate: "state-add",
+      did: association.did,
+      refreshIdentity: true,
+    }));
+
+    expect(res.status).toBe(200);
+    expect(resolveIdentity).toHaveBeenCalledWith(association.did);
+    expect(updateAssociation).toHaveBeenCalledWith("sess-1", association.did, {
+      handle: "new.alice.bsky.social",
+      pdsUrl: "https://new-pds.example",
+    });
+    const data = await res.json() as { redirectUrl: string };
+    const callback = new URL(data.redirectUrl);
+    expect(callback.searchParams.get("username")).toBe("new.alice.bsky.social");
+    expect(callback.searchParams.get("pdsurl")).toBe("https://new-pds.example");
+  });
+
+  it("does not return an add callback when the refreshed identity cannot be resolved", async () => {
+    vi.mocked(findVerifiedDomainForHostname).mockResolvedValue(null);
+    vi.mocked(verifyDomain).mockReturnValue({ verified: false, reason: "unverified" });
+    vi.mocked(resolveIdentity).mockResolvedValue(null);
+
+    const res = await POST(makeReq({
+      callback: "https://app.example/callback",
+      atpstate: "state-add",
+      did: association.did,
+      refreshIdentity: true,
+    }));
+
+    expect(res.status).toBe(409);
+    await expect(res.json()).resolves.toEqual({ error: "identity_unavailable" });
+    expect(updateAssociation).not.toHaveBeenCalled();
   });
 
   it("rejects cross-site requests", async () => {

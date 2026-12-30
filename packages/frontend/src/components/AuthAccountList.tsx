@@ -120,6 +120,9 @@ export function AuthAccountList({
 
   const expressDelayMs = getExpressDelayMs(expressDelay);
   const [autoCancelled, setAutoCancelled] = useState(false);
+  const [verificationLost, setVerificationLost] = useState(false);
+  const [confirmationRequired, setConfirmationRequired] = useState(requiresConfirmation);
+  const [confirmationOrigin, setConfirmationOrigin] = useState(appOrigin);
   const [pendingConfirmation, setPendingConfirmation] = useState<AssociationWithProfile | null>(null);
   const [buttonPaused, setButtonPaused] = useState(false);
   const [pageHidden, setPageHidden] = useState(
@@ -149,8 +152,10 @@ export function AuthAccountList({
       ? initialItems[0]
       : null;
 
+  const effectiveVerified = isVerified && !verificationLost;
+  const effectiveAppOrigin = confirmationOrigin || appOrigin;
   const shouldAutoSelect =
-    expressLogin && !requiresConfirmation && !autoCancelled && targetItem !== null && isVerified && !isLoopback;
+    expressLogin && !confirmationRequired && !autoCancelled && targetItem !== null && effectiveVerified && !isLoopback;
   const autoItem = shouldAutoSelect ? targetItem : null;
   const autoDid = autoItem?.did;
   const autoHandle = autoItem?.handle;
@@ -210,7 +215,16 @@ export function AuthAccountList({
     })
       .then(async (res) => {
         if (!res.ok) {
-          throw new Error('authentication_start_failed');
+          let code: string | undefined;
+          let errorAppOrigin: string | undefined;
+          try {
+            const errorData = (await res.json()) as { error?: unknown; appOrigin?: unknown };
+            if (typeof errorData.error === 'string') code = errorData.error;
+            if (typeof errorData.appOrigin === 'string') errorAppOrigin = errorData.appOrigin;
+          } catch {
+            // Ignore non-JSON error bodies and fall back to the generic failure UI.
+          }
+          throw Object.assign(new Error('authentication_start_failed'), { code, appOrigin: errorAppOrigin });
         }
         const data = (await res.json()) as { redirectUrl?: unknown };
         if (typeof data.redirectUrl !== 'string' || !data.redirectUrl) {
@@ -222,7 +236,7 @@ export function AuthAccountList({
           window.location.replace(redirectUrl);
         }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (cancelled) return;
         if (timer !== undefined) {
           window.clearTimeout(timer);
@@ -231,6 +245,26 @@ export function AuthAccountList({
         topLoaderRef.current.done?.();
         setSelectedItem(null);
         setDepartureDate(null);
+        const errorCode = error instanceof Error
+          ? (error as Error & { code?: unknown }).code
+          : undefined;
+        if (errorCode === 'verification_required') {
+          setVerificationLost(true);
+          setConfirmationRequired(false);
+          setPendingConfirmation(null);
+          setAutoCancelled(true);
+          setExpressStamped(false);
+          setIsAutoSelected(false);
+        } else if (errorCode === 'confirmation_required') {
+          const errorAppOrigin = (error as Error & { appOrigin?: unknown }).appOrigin;
+          setConfirmationRequired(true);
+          if (typeof errorAppOrigin === 'string' && errorAppOrigin) {
+            setConfirmationOrigin(errorAppOrigin);
+          }
+          setAutoCancelled(true);
+          setExpressStamped(false);
+          setIsAutoSelected(false);
+        }
         notifications.show({
           title: t('boarding_error_title'),
           message: t('boarding_failed'),
@@ -243,19 +277,25 @@ export function AuthAccountList({
     startRedirectRequest('/api/boarding/start', {
       domain: boardingDomain,
       did,
-      appOrigin,
+      appOrigin: effectiveAppOrigin,
       ...(confirm ? { confirm: true } : {}),
     });
-  }, [appOrigin, startRedirectRequest]);
+  }, [effectiveAppOrigin, startRedirectRequest]);
 
-  const startServerCompletion = useCallback((item: AssociationWithProfile, confirm = false) => {
+  const startServerCompletion = useCallback((
+    item: AssociationWithProfile,
+    confirm = false,
+    express = false,
+  ) => {
     startRedirectRequest('/api/authentication/complete', {
       callback,
       atpstate,
       did: item.did,
       ...(confirm ? { confirm: true } : {}),
+      ...(express ? { express: true } : {}),
+      ...(effectiveVerified ? { verified: true } : {}),
     });
-  }, [atpstate, callback, startRedirectRequest]);
+  }, [atpstate, callback, effectiveVerified, startRedirectRequest]);
 
   useEffect(() => {
     if (!shouldAutoSelect || expressStamped || !autoDid || !autoHandle || !autoPdsUrl) return;
@@ -379,7 +419,7 @@ export function AuthAccountList({
       };
     }
     if (secureCompletion && autoItem) {
-      startServerCompletion(autoItem);
+      startServerCompletion(autoItem, false, true);
       return () => {
         boardingAbortRef.current?.();
         boardingAbortRef.current = null;
@@ -426,7 +466,7 @@ export function AuthAccountList({
   const { pending, handleMove, handleRefresh, handleDelete } = useHandleActions();
 
   const handleSelect = (item: AssociationWithProfile) => {
-    if (requiresConfirmation) {
+    if (confirmationRequired) {
       topLoaderRef.current.done?.();
       setPendingConfirmation(item);
       return;
@@ -605,7 +645,7 @@ export function AuthAccountList({
     <>
       <Stack gap="lg">
         <PassportBook title={t('title')} destination={{ label: t('destination'), domain }}>
-        {requiresConfirmation && (
+        {confirmationRequired && (
           <Alert
             color="blue"
             radius={0}
@@ -615,11 +655,11 @@ export function AuthAccountList({
             data-testid="first-use-notice"
           >
             <Text size="xs" lh={1.65}>{t('first_use_notice')}</Text>
-            <Text size="xs" fw={700} lh={1.65} dir="ltr">{appOrigin || domain}</Text>
+            <Text size="xs" fw={700} lh={1.65} dir="ltr">{effectiveAppOrigin || domain}</Text>
           </Alert>
         )}
 
-        {(isLoopback || !isVerified) && (
+        {(isLoopback || !effectiveVerified) && (
           <Alert
             color="orange"
             radius={0}
@@ -669,7 +709,7 @@ export function AuthAccountList({
                   isLast={index === items.length - 1}
                   disabled={pending || !!departureDate}
                   index={index}
-                  disableDefaultRedirect={Boolean(boarding) || secureCompletion || requiresConfirmation}
+                  disableDefaultRedirect={Boolean(boarding) || secureCompletion || confirmationRequired}
                 />
               ))}
             </Stack>
@@ -697,7 +737,7 @@ export function AuthAccountList({
             <Text size="sm" lh={1.65}>{t('first_use_message')}</Text>
             <Box className={styles.firstUseOrigin}>
               <Text size="xs" c="dimmed">{t('first_use_origin')}</Text>
-              <Text fw={700} dir="ltr" style={{ overflowWrap: 'anywhere' }}>{appOrigin || domain}</Text>
+              <Text fw={700} dir="ltr" style={{ overflowWrap: 'anywhere' }}>{effectiveAppOrigin || domain}</Text>
             </Box>
             <Text size="sm" lh={1.65}>
               {t('first_use_account', { handle: `@${pendingConfirmation.handle}` })}

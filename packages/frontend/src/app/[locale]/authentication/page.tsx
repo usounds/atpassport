@@ -13,7 +13,6 @@ import { noIndexMetadata } from '@/lib/seo';
 import {
   consumeBoardingToken,
   isAppAccessConfirmed,
-  isRegisteredCallbackUrl,
   normalizeAppOrigin,
 } from '@/lib/app-access';
 
@@ -37,9 +36,6 @@ export default async function AuthPage({
   let verified = false;
   let reason: string | undefined = undefined;
   let matchesRegisteredLoginOrigin = false;
-  let matchesRegisteredLoginCallback = false;
-  let hasRegisteredCallbackUrl = false;
-  let registeredLoginCallbackUrl: string | null = null;
   let boardingConfig: AuthBoardingConfig | null = null;
   let termsOfServiceUrl: string | undefined;
   let privacyPolicyUrl: string | undefined;
@@ -57,7 +53,7 @@ export default async function AuthPage({
       );
     }
 
-    const verifiedEntry = await getVerifiedDomainFromDb(boardingDomain);
+    const verifiedEntry = await getVerifiedDomainFromDb(boardingDomain, true);
     if (!verifiedEntry || !verifiedEntry.boardingUrl) {
       return (
         <Container size="sm" py="xl">
@@ -70,8 +66,6 @@ export default async function AuthPage({
 
     callback = verifiedEntry.boardingUrl;
     matchesRegisteredLoginOrigin = true;
-    matchesRegisteredLoginCallback = true;
-    registeredLoginCallbackUrl = verifiedEntry.boardingUrl;
     domain = verifiedEntry.domain;
     verified = true;
     reason = 'db';
@@ -133,14 +127,10 @@ export default async function AuthPage({
       verified = true;
       reason = 'db';
       if (dbEntry.boardingUrl) {
-        hasRegisteredCallbackUrl = true;
         try {
           matchesRegisteredLoginOrigin = new URL(dbEntry.boardingUrl).origin === new URL(callback).origin;
-          matchesRegisteredLoginCallback = isRegisteredCallbackUrl(callback, dbEntry.boardingUrl);
-          if (matchesRegisteredLoginCallback) registeredLoginCallbackUrl = dbEntry.boardingUrl;
         } catch {
           matchesRegisteredLoginOrigin = false;
-          matchesRegisteredLoginCallback = false;
         }
       }
       const dbDisplay = resolveDomainDisplay(dbEntry);
@@ -158,7 +148,7 @@ export default async function AuthPage({
   let expressTargetDid: string | null = null;
   let expressDelay: ExpressDelay = 'normal';
   if (uuid) {
-    const sessionData = await getSessionAssociationsAndSettings(uuid);
+    const sessionData = await getSessionAssociationsAndSettings(uuid, true);
     expressLogin = sessionData.expressLogin;
     expressTargetDid = sessionData.expressTargetDid;
     expressDelay = sessionData.expressDelay;
@@ -208,14 +198,10 @@ export default async function AuthPage({
 
   // A direct-login return is automatic only with a valid, bound, one-time token.
   // Consent history alone, iss, login_hint, and atpstate are never sufficient.
-  const callbackBindingEligible = hasRegisteredCallbackUrl
-    ? Boolean(matchesRegisteredLoginCallback && registeredLoginCallbackUrl)
-    : true;
   if (
     !boardingConfig
     && uuid
     && appAccessConfirmed
-    && callbackBindingEligible
     && typeof rawBoardingToken === 'string'
     && typeof atpstate === 'string'
     && atpstate.trim()
@@ -228,8 +214,9 @@ export default async function AuthPage({
         uuid,
         token: rawBoardingToken,
         targetDid: account.did,
+        targetHandle: account.handle,
+        targetPdsUrl: account.pdsUrl,
         callback,
-        ...(registeredLoginCallbackUrl ? { registeredCallbackUrl: registeredLoginCallbackUrl } : {}),
       });
       if (consumed) redirect(buildSuccessCallbackUrl(callback, account, atpstate));
     }

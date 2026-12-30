@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DeleteCommand, GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, PutCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { db } from "../db";
 import {
   BOARDING_TOKEN_TTL_SECONDS,
@@ -109,18 +109,43 @@ describe("app access confirmation and boarding tokens", () => {
     await expect(isAppAccessConfirmed("session-1", "https://app.example")).resolves.toBe(false);
   });
 
-  it("creates a five-minute token bound to session, DID, and registered callback", async () => {
+  const target = {
+    targetHandle: "alice.bsky.social",
+    targetPdsUrl: "https://bsky.social",
+  };
+
+  it("creates a five-minute token bound to session, DID, and registered callback only while the registration is active", async () => {
     vi.mocked(db.send).mockResolvedValue({});
     const token = await createBoardingToken(
       "session-1",
       "did:plc:alice",
+      "alice.bsky.social",
+      "https://bsky.social",
       "https://app.example/callback?from=directory",
       "app.example",
     );
 
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    const command = vi.mocked(db.send).mock.calls[0][0] as PutCommand;
-    expect(command.input.Item).toMatchObject({
+    const transaction = vi.mocked(db.send).mock.calls[0][0] as TransactWriteCommand;
+    expect(transaction).toBeInstanceOf(TransactWriteCommand);
+    const conditionCheck = transaction.input.TransactItems?.[0]?.ConditionCheck;
+    expect(conditionCheck).toMatchObject({
+      TableName: "test-verified-domains",
+      Key: { domain: "app.example" },
+    });
+    expect(conditionCheck?.ConditionExpression).toContain("#status = :approved");
+    expect(conditionCheck?.ConditionExpression).toContain("boardingUrl = :registeredCallbackUrl");
+    const associationCheck = transaction.input.TransactItems?.[1]?.ConditionCheck;
+    expect(associationCheck).toMatchObject({
+      TableName: "test-sessions",
+      Key: { uuid: "session-1", did: "did:plc:alice" },
+    });
+    expect(associationCheck?.ConditionExpression).toContain("attribute_exists(did)");
+    expect(associationCheck?.ConditionExpression).toContain("handle = :targetHandle");
+    expect(associationCheck?.ConditionExpression).toContain("pdsUrl = :targetPdsUrl");
+    const put = transaction.input.TransactItems?.[2]?.Put;
+    expect(put?.ConditionExpression).toBe("attribute_not_exists(did)");
+    expect(put?.Item).toMatchObject({
       uuid: "session-1",
       recordType: "boarding_token",
       targetDid: "did:plc:alice",
@@ -128,120 +153,167 @@ describe("app access confirmation and boarding tokens", () => {
       appOrigin: "https://app.example",
       registeredDomain: "app.example",
     });
-    const item = command.input.Item as { did: string; expiresAt: number };
+    const item = put?.Item as { did: string; expiresAt: number };
     expect(item.did).toMatch(/^__boarding_token__:[a-f0-9]{64}$/);
     expect(item.expiresAt - Math.floor(Date.now() / 1000)).toBe(BOARDING_TOKEN_TTL_SECONDS);
+
+    vi.mocked(db.send).mockReset();
+    vi.mocked(db.send).mockRejectedValueOnce(Object.assign(new Error("revoked"), {
+      name: "TransactionCanceledException",
+    }));
+    await expect(createBoardingToken(
+      "session-1",
+      "did:plc:alice",
+      "alice.bsky.social",
+      "https://bsky.social",
+      "https://app.example/callback",
+      "app.example",
+    )).resolves.toBeNull();
   });
 
-  it("atomically consumes a valid token once and preserves custom query params", async () => {
-    const token = "a".repeat(43);
-    const registeredCallbackUrl = "https://app.example/callback?from=directory";
-    const old = {
+  function verifiedRegistration(domain: string, boardingUrl: string) {
+    return {
+      domain,
+      verifiedByDid: "did:plc:owner",
+      status: "approved",
+      verifiedAt: "now",
+      method: "oauth",
+      boardingUrl,
+    };
+  }
+
+  function boardingTokenRecord(overrides: Record<string, unknown> = {}) {
+    return {
       uuid: "session-1",
-      did: "__boarding_token__:hash",
+      did: `__boarding_token__:${"0".repeat(64)}`,
       recordType: "boarding_token",
       targetDid: "did:plc:alice",
-      registeredCallbackUrl,
+      registeredCallbackUrl: "https://app.example/callback",
       appOrigin: "https://app.example",
+      registeredDomain: "app.example",
       expiresAt: Math.floor(Date.now() / 1000) + 100,
+      ...overrides,
     };
-    vi.mocked(db.send).mockResolvedValueOnce({ Attributes: old });
+  }
+
+  it("atomically consumes a valid token once after checking its exact registration", async () => {
+    const token = "a".repeat(43);
+    const registeredCallbackUrl = "https://app.example/callback?from=directory";
+    const record = boardingTokenRecord({ registeredCallbackUrl });
+    vi.mocked(db.send)
+      .mockResolvedValueOnce({ Item: record })
+      .mockResolvedValueOnce({ Item: verifiedRegistration("app.example", registeredCallbackUrl) })
+      .mockResolvedValueOnce({});
 
     await expect(consumeBoardingToken({
       uuid: "session-1",
       token,
       targetDid: "did:plc:alice",
+      ...target,
       callback: "https://app.example/callback?from=directory&returnTo=%2Fhome",
-      registeredCallbackUrl,
     })).resolves.toEqual({
       targetDid: "did:plc:alice",
       registeredCallbackUrl,
       appOrigin: "https://app.example",
     });
 
-    const command = vi.mocked(db.send).mock.calls[0][0] as DeleteCommand;
-    expect(command).toBeInstanceOf(DeleteCommand);
-    expect(command.input.ReturnValues).toBe("ALL_OLD");
-    expect(command.input.ConditionExpression).toContain("targetDid = :targetDid");
-    expect(command.input.ConditionExpression).toContain("registeredCallbackUrl = :registeredCallbackUrl");
-    expect(command.input.ConditionExpression).toContain("expiresAt > :now");
+    expect(vi.mocked(db.send).mock.calls[0][0]).toBeInstanceOf(GetCommand);
+    expect(vi.mocked(db.send).mock.calls[1][0]).toBeInstanceOf(GetCommand);
+    expect((vi.mocked(db.send).mock.calls[1][0] as GetCommand).input).toMatchObject({
+      TableName: "test-verified-domains",
+      Key: { domain: "app.example" },
+      ConsistentRead: true,
+    });
+    const transaction = vi.mocked(db.send).mock.calls[2][0] as TransactWriteCommand;
+    expect(transaction).toBeInstanceOf(TransactWriteCommand);
+    const conditionCheck = transaction.input.TransactItems?.[0]?.ConditionCheck;
+    expect(conditionCheck).toMatchObject({
+      TableName: "test-verified-domains",
+      Key: { domain: "app.example" },
+    });
+    expect(conditionCheck?.ConditionExpression).toContain("#status = :approved");
+    expect(conditionCheck?.ConditionExpression).toContain("boardingUrl = :registeredCallbackUrl");
+    const associationCheck = transaction.input.TransactItems?.[1]?.ConditionCheck;
+    expect(associationCheck).toMatchObject({
+      TableName: "test-sessions",
+      Key: { uuid: "session-1", did: "did:plc:alice" },
+    });
+    expect(associationCheck?.ConditionExpression).toContain("attribute_exists(did)");
+    expect(associationCheck?.ConditionExpression).toContain("handle = :targetHandle");
+    expect(associationCheck?.ConditionExpression).toContain("pdsUrl = :targetPdsUrl");
+    const deletion = transaction.input.TransactItems?.[2]?.Delete;
+    expect(deletion?.ConditionExpression).toContain("recordType = :recordType");
+    expect(deletion?.ConditionExpression).toContain("targetDid = :targetDid");
+    expect(deletion?.ConditionExpression).toContain("registeredCallbackUrl = :registeredCallbackUrl");
+    expect(deletion?.ConditionExpression).toContain("registeredDomain = :registeredDomain");
+    expect(deletion?.ConditionExpression).toContain("expiresAt > :now");
 
-    vi.mocked(db.send).mockRejectedValueOnce(Object.assign(new Error("used"), {
-      name: "ConditionalCheckFailedException",
-    }));
+    vi.mocked(db.send).mockReset();
+    vi.mocked(db.send)
+      .mockResolvedValueOnce({ Item: record })
+      .mockResolvedValueOnce({ Item: verifiedRegistration("app.example", registeredCallbackUrl) })
+      .mockRejectedValueOnce(Object.assign(new Error("used"), {
+        name: "TransactionCanceledException",
+      }));
     await expect(consumeBoardingToken({
       uuid: "session-1",
       token,
       targetDid: "did:plc:alice",
+      ...target,
       callback: "https://app.example/callback?from=directory",
-      registeredCallbackUrl,
     })).resolves.toBeNull();
   });
 
   it("rejects modified callbacks, wrong DIDs, expired tokens, and malformed tokens", async () => {
-    const registeredCallbackUrl = "https://app.example/callback";
+    const token = "b".repeat(43);
     const base = {
       uuid: "session-1",
-      token: "b".repeat(43),
+      token,
       targetDid: "did:plc:alice",
+      ...target,
       callback: "https://app.example/callback",
-      registeredCallbackUrl,
     };
+    const record = boardingTokenRecord();
 
-    await expect(consumeBoardingToken({
-      ...base,
-      callback: "https://app.example/modified",
-    })).resolves.toBeNull();
-    expect(db.send).not.toHaveBeenCalled();
+    vi.mocked(db.send).mockResolvedValueOnce({ Item: record });
+    await expect(consumeBoardingToken({ ...base, callback: "https://app.example/modified" })).resolves.toBeNull();
+    expect(db.send).toHaveBeenCalledOnce();
 
-    vi.mocked(db.send).mockRejectedValue(Object.assign(new Error("mismatch"), {
-      name: "ConditionalCheckFailedException",
-    }));
+    vi.mocked(db.send).mockReset();
+    vi.mocked(db.send).mockResolvedValueOnce({ Item: record });
     await expect(consumeBoardingToken({ ...base, targetDid: "did:plc:other" })).resolves.toBeNull();
-    await expect(consumeBoardingToken({ ...base, token: "short" })).resolves.toBeNull();
+    expect(db.send).toHaveBeenCalledOnce();
 
-    vi.mocked(db.send).mockResolvedValue({ Attributes: {
-      uuid: "session-1",
-      did: "__boarding_token__:hash",
-      recordType: "boarding_token",
-      targetDid: "did:plc:alice",
-      registeredCallbackUrl,
-      appOrigin: "https://app.example",
-      expiresAt: Math.floor(Date.now() / 1000) - 1,
-    } });
+    vi.mocked(db.send).mockReset();
+    vi.mocked(db.send).mockResolvedValueOnce({
+      Item: boardingTokenRecord({ expiresAt: Math.floor(Date.now() / 1000) - 1 }),
+    });
     await expect(consumeBoardingToken(base)).resolves.toBeNull();
+    expect(db.send).toHaveBeenCalledOnce();
+
+    vi.mocked(db.send).mockReset();
+    await expect(consumeBoardingToken({ ...base, token: "short" })).resolves.toBeNull();
+    expect(db.send).not.toHaveBeenCalled();
   });
 
-  it("consumes by stored callback registration when the callback host has no verified domain", async () => {
+  it("consumes a loopback token by its stored registration when the callback host has no verified domain", async () => {
     const token = "c".repeat(43);
     const registeredCallbackUrl = "http://127.0.0.1:4199/callback?from=dev";
-    const record = {
-      uuid: "session-1",
-      did: `__boarding_token__:${"0".repeat(64)}`,
-      recordType: "boarding_token",
-      targetDid: "did:plc:alice",
+    const record = boardingTokenRecord({
       registeredCallbackUrl,
       appOrigin: "http://127.0.0.1:4199",
       registeredDomain: "ssr-rp.example",
-      expiresAt: Math.floor(Date.now() / 1000) + 100,
-    };
-    const verifiedRegistration = {
-      domain: "ssr-rp.example",
-      verifiedByDid: "did:plc:owner",
-      status: "approved",
-      verifiedAt: "now",
-      method: "oauth",
-      boardingUrl: registeredCallbackUrl,
-    };
+    });
     vi.mocked(db.send)
       .mockResolvedValueOnce({ Item: record })
-      .mockResolvedValueOnce({ Item: verifiedRegistration })
-      .mockResolvedValueOnce({ Attributes: record });
+      .mockResolvedValueOnce({ Item: verifiedRegistration("ssr-rp.example", registeredCallbackUrl) })
+      .mockResolvedValueOnce({});
 
     await expect(consumeBoardingToken({
       uuid: "session-1",
       token,
       targetDid: "did:plc:alice",
+      ...target,
       callback: "http://127.0.0.1:4199/callback?from=dev&returnTo=%2Fhome",
     })).resolves.toEqual({
       targetDid: "did:plc:alice",
@@ -251,28 +323,22 @@ describe("app access confirmation and boarding tokens", () => {
 
     expect(vi.mocked(db.send).mock.calls[0][0]).toBeInstanceOf(GetCommand);
     expect(vi.mocked(db.send).mock.calls[1][0]).toBeInstanceOf(GetCommand);
-    const del = vi.mocked(db.send).mock.calls[2][0] as DeleteCommand;
-    expect(del).toBeInstanceOf(DeleteCommand);
-    expect(del.input.ConditionExpression).toContain("registeredCallbackUrl = :registeredCallbackUrl");
+    expect(vi.mocked(db.send).mock.calls[2][0]).toBeInstanceOf(TransactWriteCommand);
   });
 
   it("rejects a stored token when the callback does not match its registered URL", async () => {
-    const record = {
-      uuid: "session-1",
-      did: `__boarding_token__:${"0".repeat(64)}`,
-      recordType: "boarding_token",
-      targetDid: "did:plc:alice",
+    const record = boardingTokenRecord({
       registeredCallbackUrl: "http://127.0.0.1:4199/callback",
       appOrigin: "http://127.0.0.1:4199",
       registeredDomain: "ssr-rp.example",
-      expiresAt: Math.floor(Date.now() / 1000) + 100,
-    };
+    });
     vi.mocked(db.send).mockResolvedValueOnce({ Item: record });
 
     await expect(consumeBoardingToken({
       uuid: "session-1",
       token: "c".repeat(43),
       targetDid: "did:plc:alice",
+      ...target,
       callback: "http://127.0.0.1:4199/other",
     })).resolves.toBeNull();
     expect(db.send).toHaveBeenCalledOnce();
@@ -280,26 +346,14 @@ describe("app access confirmation and boarding tokens", () => {
 
   it.each([
     ["removed", null],
-    ["changed", {
-      domain: "ssr-rp.example",
-      verifiedByDid: "did:plc:owner",
-      status: "approved",
-      verifiedAt: "now",
-      method: "oauth",
-      boardingUrl: "http://127.0.0.1:4199/new-callback",
-    }],
+    ["changed", verifiedRegistration("ssr-rp.example", "http://127.0.0.1:4199/new-callback")],
   ])("rejects a stored token when its registration was %s", async (_label, registration) => {
     const registeredCallbackUrl = "http://127.0.0.1:4199/callback";
-    const record = {
-      uuid: "session-1",
-      did: `__boarding_token__:${"0".repeat(64)}`,
-      recordType: "boarding_token",
-      targetDid: "did:plc:alice",
+    const record = boardingTokenRecord({
       registeredCallbackUrl,
       appOrigin: "http://127.0.0.1:4199",
       registeredDomain: "ssr-rp.example",
-      expiresAt: Math.floor(Date.now() / 1000) + 100,
-    };
+    });
     vi.mocked(db.send)
       .mockResolvedValueOnce({ Item: record })
       .mockResolvedValueOnce(registration ? { Item: registration } : { Item: undefined });
@@ -308,16 +362,50 @@ describe("app access confirmation and boarding tokens", () => {
       uuid: "session-1",
       token: "c".repeat(43),
       targetDid: "did:plc:alice",
+      ...target,
       callback: registeredCallbackUrl,
     })).resolves.toBeNull();
     expect(db.send).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(db.send).mock.calls.every(([command]) => !(command instanceof DeleteCommand))).toBe(true);
+    expect(vi.mocked(db.send).mock.calls.every(([command]) => !(command instanceof TransactWriteCommand))).toBe(true);
+    expect((vi.mocked(db.send).mock.calls[1][0] as GetCommand).input).toMatchObject({
+      TableName: "test-verified-domains",
+      Key: { domain: "ssr-rp.example" },
+      ConsistentRead: true,
+    });
+  });
+
+  it("does not accept a surviving overlapping HTTPS registration for a withdrawn issuer", async () => {
+    const sharedCallback = "https://app.example.com/callback";
+    const record = boardingTokenRecord({
+      registeredCallbackUrl: sharedCallback,
+      appOrigin: "https://app.example.com",
+      registeredDomain: "issuer.example",
+    });
+    vi.mocked(db.send)
+      .mockResolvedValueOnce({ Item: record })
+      .mockResolvedValueOnce({ Item: undefined });
+
+    await expect(consumeBoardingToken({
+      uuid: "session-1",
+      token: "e".repeat(43),
+      targetDid: "did:plc:alice",
+      ...target,
+      callback: sharedCallback,
+    })).resolves.toBeNull();
+    expect(db.send).toHaveBeenCalledTimes(2);
+    expect((vi.mocked(db.send).mock.calls[1][0] as GetCommand).input).toMatchObject({
+      Key: { domain: "issuer.example" },
+      ConsistentRead: true,
+    });
+    expect(vi.mocked(db.send).mock.calls.some(([command]) => command instanceof TransactWriteCommand)).toBe(false);
   });
 
   it("rejects non-HTTPS non-loopback registered callbacks", async () => {
     await expect(createBoardingToken(
       "session-1",
       "did:plc:alice",
+      "alice.bsky.social",
+      "https://bsky.social",
       "http://app.example/callback",
       "app.example",
     )).rejects.toThrow("Invalid registered callback URL");

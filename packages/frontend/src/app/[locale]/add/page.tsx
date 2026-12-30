@@ -8,6 +8,8 @@ import { getProfile } from '@/lib/atproto';
 import { resolveIdentity } from '@/lib/atproto-server';
 import { AddHandleClient } from './AddHandleClient';
 import { getCallbackUrlError, getCancelCallbackUrl } from '@/lib/callback-url';
+import { findVerifiedDomainForHostname, verifyDomain } from '@/lib/security';
+import { isAppAccessConfirmed, normalizeAppOrigin } from '@/lib/app-access';
 import { noIndexMetadata } from '@/lib/seo';
 
 export const metadata = noIndexMetadata;
@@ -29,6 +31,11 @@ export default async function AddPage({
     );
   }
 
+  let appOrigin = '';
+  let callbackDomain = '';
+  let isLoopback = false;
+  let matchesRegisteredLoginOrigin = false;
+
   if (callback) {
     const callbackError = getCallbackUrlError(callback);
     if (callbackError) {
@@ -36,6 +43,19 @@ export default async function AddPage({
         <PassportPage title={t('title')}><Text c="red" size="lg">{callbackError}</Text></PassportPage>
       );
     }
+    appOrigin = normalizeAppOrigin(callback) ?? '';
+    if (!appOrigin) {
+      return (
+        <PassportPage title={t('title')}><Text c="red" size="lg">Invalid callback URL</Text></PassportPage>
+      );
+    }
+    const callbackUrl = new URL(callback);
+    callbackDomain = callbackUrl.hostname;
+    const lowerHostname = callbackDomain.toLowerCase();
+    isLoopback = lowerHostname === 'localhost'
+      || lowerHostname === '127.0.0.1'
+      || lowerHostname === '[::1]'
+      || lowerHostname.endsWith('.localhost');
   }
 
   const resolved = await resolveIdentity(handle);
@@ -46,13 +66,51 @@ export default async function AddPage({
   }
 
   const uuid = await getSessionUuid();
+  let associations: Awaited<ReturnType<typeof getAssociations>> = [];
   let isAlreadyRegistered = false;
   let handleCount = 0;
   if (uuid) {
-    const associations = await getAssociations(uuid);
+    associations = await getAssociations(uuid, true);
     isAlreadyRegistered = associations.some(a => a.did === resolved.did);
     handleCount = associations.length;
   }
+
+  let verified = false;
+  let reason: string | undefined;
+  if (callback) {
+    const dbEntry = await findVerifiedDomainForHostname(callbackDomain);
+    if (dbEntry) {
+      verified = true;
+      reason = 'db';
+      if (dbEntry.boardingUrl) {
+        try {
+          matchesRegisteredLoginOrigin = new URL(dbEntry.boardingUrl).origin === new URL(callback).origin;
+        } catch {
+          matchesRegisteredLoginOrigin = false;
+        }
+      }
+    }
+    if (!verified) {
+      const result = verifyDomain(callbackDomain, associations.map((assoc) => assoc.handle));
+      verified = result.verified;
+      reason = result.reason;
+    }
+  }
+  if (reason === 'banned') {
+    return (
+      <PassportPage title={t('title')}><Text c="red" size="lg">Access denied: This domain is banned.</Text></PassportPage>
+    );
+  }
+
+  const appAccessConfirmed = Boolean(
+    uuid && appOrigin && await isAppAccessConfirmed(uuid, appOrigin),
+  );
+  const requiresAppConfirmation = Boolean(
+    callback
+    && appOrigin
+    && !appAccessConfirmed
+    && ((verified && !isLoopback) || matchesRegisteredLoginOrigin),
+  );
 
   const profile: AppBskyActorDefs.ProfileViewDetailed | null = await getProfile(resolved.did);
 
@@ -77,6 +135,10 @@ export default async function AddPage({
           isAlreadyRegistered={isAlreadyRegistered}
           needsConsent={handleCount === 0}
           cancelUrl={getCancelCallbackUrl(callback, atpstate, returnErrors)}
+          appOrigin={appOrigin}
+          isVerified={verified}
+          isLoopback={isLoopback}
+          requiresConfirmation={requiresAppConfirmation}
         />
       </Stack>
     </PassportPage>

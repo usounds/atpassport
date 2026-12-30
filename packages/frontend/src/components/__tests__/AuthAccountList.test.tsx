@@ -419,12 +419,128 @@ describe('AuthAccountList', () => {
               atpstate: 'state-1',
               did: 'did:plc:1',
               confirm: true,
+              verified: true,
             }),
           }),
         ));
         await waitFor(() => expect(window.location.replace).toHaveBeenCalledWith(
           'https://app.example/callback?username=user1.test',
         ));
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('clears first-use confirmation UI when verification is lost after confirming the dialog', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        Response.json({ error: 'verification_required' }, { status: 403 }),
+      );
+      try {
+        render(
+          <AuthAccountList
+            initialItems={[mockItems[0]]}
+            domain="app.example"
+            appOrigin="https://app.example"
+            callback="https://app.example/callback"
+            atpstate="state-1"
+            isVerified
+            requiresConfirmation
+            secureCompletion
+          />,
+        );
+
+        expect(screen.getByTestId('first-use-notice')).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('auth-account-select'));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm and continue' }));
+
+        await waitFor(() => expect(screen.getByText('Unverified Domain')).toBeInTheDocument());
+        expect(screen.queryByTestId('first-use-notice')).not.toBeInTheDocument();
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(fetchSpy).toHaveBeenCalledWith(
+          '/api/authentication/complete',
+          expect.objectContaining({
+            body: JSON.stringify({
+              callback: 'https://app.example/callback',
+              atpstate: 'state-1',
+              did: mockItems[0].did,
+              confirm: true,
+              verified: true,
+            }),
+          }),
+        );
+        expect(window.location.replace).not.toHaveBeenCalled();
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('returns to explicit confirmation when consent expired after render and retries only after confirming', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(Response.json(
+          { error: 'confirmation_required', appOrigin: 'https://app.example' },
+          { status: 403 },
+        ))
+        .mockResolvedValueOnce(
+          Response.json({ redirectUrl: 'https://app.example/callback?username=user1.test' }),
+        );
+      try {
+        render(
+          <AuthAccountList
+            initialItems={[mockItems[0]]}
+            domain="app.example"
+            appOrigin="https://app.example"
+            callback="https://app.example/callback"
+            atpstate="state-1"
+            isVerified
+            secureCompletion
+          />,
+        );
+        expect(screen.queryByTestId('first-use-notice')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByTestId('auth-account-select'));
+        await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+        expect(fetchSpy).toHaveBeenNthCalledWith(
+          1,
+          '/api/authentication/complete',
+          expect.objectContaining({
+            body: JSON.stringify({
+              callback: 'https://app.example/callback',
+              atpstate: 'state-1',
+              did: mockItems[0].did,
+              verified: true,
+            }),
+          }),
+        );
+
+        await waitFor(() => expect(screen.getByTestId('first-use-notice')).toBeInTheDocument());
+        expect(window.location.replace).not.toHaveBeenCalled();
+        expect(screen.getByTestId('auth-account-select')).toBeVisible();
+
+        fireEvent.click(screen.getByTestId('auth-account-select'));
+        const dialog = await screen.findByRole('dialog');
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm and continue' }));
+
+        await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+        expect(fetchSpy).toHaveBeenNthCalledWith(
+          2,
+          '/api/authentication/complete',
+          expect.objectContaining({
+            body: JSON.stringify({
+              callback: 'https://app.example/callback',
+              atpstate: 'state-1',
+              did: mockItems[0].did,
+              confirm: true,
+              verified: true,
+            }),
+          }),
+        );
+        await waitFor(() => {
+          expect(window.location.replace).toHaveBeenCalledWith(
+            'https://app.example/callback?username=user1.test',
+          );
+        }, { timeout: 2000 });
       } finally {
         fetchSpy.mockRestore();
       }
@@ -455,6 +571,7 @@ describe('AuthAccountList', () => {
               callback: 'https://app.example/callback',
               atpstate: undefined,
               did: 'did:plc:1',
+              verified: true,
             }),
           }),
         ));
@@ -868,6 +985,81 @@ describe('AuthAccountList', () => {
         });
         expect(window.location.replace).toHaveBeenCalledWith('https://app.example/auth/atpassport');
         expect(window.location.assign).not.toHaveBeenCalled();
+      } finally {
+        fetchSpy.mockRestore();
+        vi.useRealTimers();
+      }
+    });
+
+    it('falls back to manual selection when Express completion loses verification', async () => {
+      vi.useFakeTimers();
+      const fetchSpy = vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(Response.json({ error: 'verification_required' }, { status: 403 }))
+        .mockResolvedValueOnce(
+          Response.json({ redirectUrl: 'https://app.example/callback?username=user1.test' }),
+        );
+      try {
+        render(
+          <AuthAccountList
+            initialItems={[mockItems[0]]}
+            domain="app.example"
+            callback="https://app.example/callback"
+            atpstate="state-1"
+            appOrigin="https://app.example"
+            isVerified
+            isLoopback={false}
+            expressLogin
+            secureCompletion
+          />,
+        );
+
+        expect(screen.getByRole('heading', { name: 'Departing for app.example' })).toBeInTheDocument();
+        act(() => {
+          vi.advanceTimersByTime(2000);
+        });
+        expect(fetchSpy).toHaveBeenCalledWith(
+          '/api/authentication/complete',
+          expect.objectContaining({
+            method: 'POST',
+            body: JSON.stringify({
+              callback: 'https://app.example/callback',
+              atpstate: 'state-1',
+              did: mockItems[0].did,
+              express: true,
+              verified: true,
+            }),
+          }),
+        );
+        await act(async () => {
+          await Promise.resolve();
+          await Promise.resolve();
+          vi.advanceTimersByTime(500);
+        });
+
+        expect(window.location.replace).not.toHaveBeenCalled();
+        expect(screen.getByText('Authentication')).toBeInTheDocument();
+        expect(screen.getByText('Unverified Domain')).toBeInTheDocument();
+        expect(screen.getByText('Domain app.example is not verified')).toBeInTheDocument();
+        expect(screen.getByTestId('auth-account-select')).toBeVisible();
+
+        fireEvent.click(screen.getByTestId('auth-account-select'));
+        expect(fetchSpy).toHaveBeenNthCalledWith(
+          2,
+          '/api/authentication/complete',
+          expect.objectContaining({
+            body: JSON.stringify({
+              callback: 'https://app.example/callback',
+              atpstate: 'state-1',
+              did: mockItems[0].did,
+            }),
+          }),
+        );
+        await act(async () => {
+          await Promise.resolve();
+          await Promise.resolve();
+          vi.advanceTimersByTime(500);
+        });
+        expect(window.location.replace).toHaveBeenCalledWith('https://app.example/callback?username=user1.test');
       } finally {
         fetchSpy.mockRestore();
         vi.useRealTimers();

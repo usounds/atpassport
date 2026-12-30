@@ -173,9 +173,32 @@ describe("POST /api/boarding/start", () => {
     expect(createBoardingToken).toHaveBeenCalledWith(
       "sess-1",
       "did:plc:alice",
+      "alice.bsky.social",
+      "https://bsky.social",
       "https://app.example/callback",
       "app.example",
     );
+  });
+
+  it("does not redirect if the registration changes before token issuance", async () => {
+    vi.mocked(getSessionUuid).mockResolvedValueOnce("sess-1");
+    vi.mocked(getAssociations).mockResolvedValueOnce([
+      { uuid: "sess-1", did: "did:plc:alice", handle: "alice.bsky.social", pdsUrl: "https://bsky.social", createdAt: "now" },
+    ]);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValueOnce({
+      domain: "app.example",
+      verifiedByDid: "did:plc:owner",
+      status: "approved",
+      verifiedAt: "now",
+      method: "oauth",
+      boardingUrl: "https://app.example/callback",
+    });
+    vi.mocked(createBoardingToken).mockResolvedValueOnce(null);
+
+    const res = await POST(makeReq({ domain: "app.example", did: "did:plc:alice" }));
+    expect(res.status).toBe(409);
+    await expect(res.json()).resolves.toEqual({ error: "boarding_registration_changed" });
+    expect(res.headers.get("Cache-Control")).toBeNull();
   });
 
   it("appends issuer and login hint to redirectUrl", async () => {
@@ -203,9 +226,13 @@ describe("POST /api/boarding/start", () => {
     expect(redirectUrl.searchParams.get("iss")).toBe("https://atpassport.net");
     expect(redirectUrl.searchParams.get("login_hint")).toBe("alice.bsky.social");
     expect(redirectUrl.searchParams.get("boarding_token")).toBe("a".repeat(43));
+    expect(getAssociations).toHaveBeenCalledWith("sess-1", true);
+    expect(getVerifiedDomainFromDb).toHaveBeenCalledWith("app.example", true);
     expect(createBoardingToken).toHaveBeenCalledWith(
       "sess-1",
       "did:plc:alice",
+      "alice.bsky.social",
+      "https://bsky.social",
       "https://app.example/callback?from=dir",
       "app.example",
     );

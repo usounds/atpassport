@@ -84,6 +84,19 @@ describe('Models Library (IdentityAssociation)', () => {
       expect(result[0].did).toBe('did:1');
     });
 
+    it('uses consistent reads when requested for authentication-critical association lookups', async () => {
+      vi.mocked(db.send).mockResolvedValue({
+        Items: [
+          { uuid: mockUuid, did: 'did:1', handle: 'h1.test' as any, sortOrder: 0, createdAt: '2024-01-01T00:00:00Z' },
+        ],
+      });
+
+      await getAssociations(mockUuid, true);
+
+      const query = vi.mocked(db.send).mock.calls[0][0] as QueryCommand;
+      expect(query.input.ConsistentRead).toBe(true);
+    });
+
     it('follows query pagination for sessions with many internal records', async () => {
       vi.mocked(db.send)
         .mockResolvedValueOnce({
@@ -292,10 +305,12 @@ describe('Models Library (IdentityAssociation)', () => {
       ]);
       const confirmationUpdate = updateCalls[1][0] as UpdateCommand;
       expect(confirmationUpdate.input.ConditionExpression).toContain('attribute_exists(did)');
-      expect(confirmationUpdate.input.ConditionExpression).toContain('expiresAt > :now');
+      expect(confirmationUpdate.input.ConditionExpression).toContain('expiresAt > :renewAfter');
+      expect((confirmationUpdate.input.ExpressionAttributeValues as Record<string, unknown>)[':renewAfter'])
+        .toBeGreaterThan(now);
     });
 
-    it('does not revive expired app confirmations', async () => {
+    it('does not revive expired or near-expiry app confirmations', async () => {
       const now = Math.floor(Date.now() / 1000);
       const mockItems = [
         { uuid: mockUuid, did: 'did:1', handle: 'h1' },
@@ -304,6 +319,12 @@ describe('Models Library (IdentityAssociation)', () => {
           did: '__app_confirmation__:expired',
           recordType: 'app_confirmation',
           expiresAt: now - 60,
+        },
+        {
+          uuid: mockUuid,
+          did: '__app_confirmation__:near-expiry',
+          recordType: 'app_confirmation',
+          expiresAt: now + 60,
         },
       ];
       vi.mocked(db.send).mockResolvedValueOnce({ Items: mockItems });

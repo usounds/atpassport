@@ -90,13 +90,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "invalid_request" }, { status: 400 });
     }
 
-    const associations = await getAssociations(uuid);
+    const associations = await getAssociations(uuid, true);
     const association = associations.find((a) => a.did === rawDid);
     if (!association) {
       return NextResponse.json({ error: "forbidden" }, { status: 403 });
     }
 
-    const verified = await getVerifiedDomainFromDb(rawDomain);
+    const verified = await getVerifiedDomainFromDb(rawDomain, true);
     if (!verified) {
       return NextResponse.json({ error: "domain_not_verified" }, { status: 404 });
     }
@@ -124,7 +124,17 @@ export async function POST(request: Request) {
       await confirmAppAccess(uuid, target.origin);
     }
 
-    const boardingToken = await createBoardingToken(uuid, association.did, target.href, verified.domain || rawDomain);
+    const boardingToken = await createBoardingToken(
+      uuid,
+      association.did,
+      association.handle,
+      association.pdsUrl,
+      target.href,
+      verified.domain || rawDomain,
+    );
+    if (!boardingToken) {
+      return NextResponse.json({ error: "boarding_registration_changed" }, { status: 409 });
+    }
     target.searchParams.set("iss", getPublicRequestOrigin(request));
     target.searchParams.set("login_hint", association.handle);
     target.searchParams.set("boarding_token", boardingToken);

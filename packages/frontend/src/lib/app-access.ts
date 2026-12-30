@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import { DeleteCommand, GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
-import { db, SESSION_TABLE_NAME } from "./db";
+import { GetCommand, PutCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { db, SESSION_TABLE_NAME, VERIFIED_DOMAINS_TABLE_NAME } from "./db";
 import { hasReservedBoardingParam } from "./boarding-url";
 import { isAllowedCallbackUrl } from "./callback-url";
 import { getVerifiedDomainFromDb } from "./security";
@@ -169,13 +169,21 @@ export async function confirmAppAccess(uuid: string, rawAppOrigin: string): Prom
 export async function createBoardingToken(
   uuid: string,
   targetDid: string,
+  targetHandle: string,
+  targetPdsUrl: string,
   rawRegisteredCallbackUrl: string,
   rawRegisteredDomain: string,
-): Promise<string> {
+): Promise<string | null> {
   const registeredCallbackUrl = normalizeRegisteredCallbackUrl(rawRegisteredCallbackUrl);
   const appOrigin = normalizeAppOrigin(registeredCallbackUrl ?? "");
   const registeredDomain = typeof rawRegisteredDomain === "string" ? rawRegisteredDomain.trim().toLowerCase() : "";
-  if (!registeredCallbackUrl || !appOrigin || !registeredDomain) {
+  if (
+    !registeredCallbackUrl
+    || !appOrigin
+    || !registeredDomain
+    || !targetHandle
+    || !targetPdsUrl
+  ) {
     throw new Error("Invalid registered callback URL");
   }
 
@@ -190,11 +198,54 @@ export async function createBoardingToken(
     registeredDomain,
     expiresAt: Math.floor(Date.now() / 1000) + BOARDING_TOKEN_TTL_SECONDS,
   };
-  await db.send(new PutCommand({
-    TableName: SESSION_TABLE_NAME,
-    Item: item,
-  }));
-  return token;
+  try {
+    await db.send(new TransactWriteCommand({
+      TransactItems: [
+        {
+          ConditionCheck: {
+            TableName: VERIFIED_DOMAINS_TABLE_NAME,
+            Key: { domain: registeredDomain },
+            ConditionExpression: "attribute_exists(#domain) AND #status = :approved AND boardingUrl = :registeredCallbackUrl",
+            ExpressionAttributeNames: {
+              "#domain": "domain",
+              "#status": "status",
+            },
+            ExpressionAttributeValues: {
+              ":approved": "approved",
+              ":registeredCallbackUrl": registeredCallbackUrl,
+            },
+          },
+        },
+        {
+          ConditionCheck: {
+            TableName: SESSION_TABLE_NAME,
+            Key: { uuid, did: targetDid },
+            ConditionExpression: "attribute_exists(did) AND handle = :targetHandle AND pdsUrl = :targetPdsUrl",
+            ExpressionAttributeValues: {
+              ":targetHandle": targetHandle,
+              ":targetPdsUrl": targetPdsUrl,
+            },
+          },
+        },
+        {
+          Put: {
+            TableName: SESSION_TABLE_NAME,
+            Item: item,
+            ConditionExpression: "attribute_not_exists(did)",
+          },
+        },
+      ],
+    }));
+    return token;
+  } catch (error) {
+    if (
+      error instanceof Error
+      && (error.name === "TransactionCanceledException" || error.name === "ConditionalCheckFailedException")
+    ) {
+      return null;
+    }
+    throw error;
+  }
 }
 
 /** Validates all caller-controlled bindings before atomically consuming the token. */
@@ -202,95 +253,117 @@ export async function consumeBoardingToken({
   uuid,
   token,
   targetDid,
+  targetHandle,
+  targetPdsUrl,
   callback,
-  registeredCallbackUrl: rawRegisteredCallbackUrl,
 }: {
   uuid: string;
   token: string;
   targetDid: string;
+  targetHandle: string;
+  targetPdsUrl: string;
   callback: string;
-  registeredCallbackUrl?: string;
 }): Promise<BoardingTokenConsumption | null> {
   if (!BOARDING_TOKEN_PATTERN.test(token)) return null;
+  if (!targetHandle || !targetPdsUrl) return null;
 
-  let registeredCallbackUrl: string | null;
-  if (rawRegisteredCallbackUrl !== undefined) {
-    registeredCallbackUrl = normalizeRegisteredCallbackUrl(rawRegisteredCallbackUrl);
-    if (!registeredCallbackUrl || !isRegisteredCallbackUrl(callback, registeredCallbackUrl)) {
-      return null;
-    }
-  } else {
-    // Some registered apps (notably localhost/loopback development clients) cannot
-    // be discovered from the callback hostname alone. The token record stores the
-    // registered callback URL, so load it first and validate the same bindings.
-    const now = Math.floor(Date.now() / 1000);
-    const stored = await db.send(new GetCommand({
-      TableName: SESSION_TABLE_NAME,
-      Key: { uuid, did: `${BOARDING_TOKEN_SORT_KEY_PREFIX}${digest(token)}` },
-      ConsistentRead: true,
-    })) as { Item?: BoardingTokenRecord };
-    const item = stored.Item;
-    if (
-      !item
-      || item.recordType !== BOARDING_TOKEN_RECORD_TYPE
-      || item.targetDid !== targetDid
-      || typeof item.registeredCallbackUrl !== "string"
-      || typeof item.registeredDomain !== "string"
-      || !item.registeredDomain
-      || typeof item.expiresAt !== "number"
-      || item.expiresAt <= now
-    ) {
-      return null;
-    }
-    registeredCallbackUrl = normalizeRegisteredCallbackUrl(item.registeredCallbackUrl);
-    if (!registeredCallbackUrl || !isRegisteredCallbackUrl(callback, registeredCallbackUrl)) {
-      return null;
-    }
-    const storedOrigin = normalizeAppOrigin(registeredCallbackUrl);
-    if (!storedOrigin || item.appOrigin !== storedOrigin) {
-      return null;
-    }
-    const registration = await getVerifiedDomainFromDb(item.registeredDomain);
-    const activeCallback = registration?.status === "approved" && registration.boardingUrl
-      ? normalizeRegisteredCallbackUrl(registration.boardingUrl)
-      : null;
-    if (!activeCallback || activeCallback !== registeredCallbackUrl) {
-      return null;
-    }
+  // Always reload the token to bind consumption to the exact registration that
+  // issued it. A callback hostname lookup can report a different, overlapping
+  // registration than the one that authorized the token.
+  const now = Math.floor(Date.now() / 1000);
+  const stored = await db.send(new GetCommand({
+    TableName: SESSION_TABLE_NAME,
+    Key: { uuid, did: `${BOARDING_TOKEN_SORT_KEY_PREFIX}${digest(token)}` },
+    ConsistentRead: true,
+  })) as { Item?: BoardingTokenRecord };
+  const item = stored.Item;
+  if (
+    !item
+    || item.recordType !== BOARDING_TOKEN_RECORD_TYPE
+    || item.targetDid !== targetDid
+    || typeof item.registeredCallbackUrl !== "string"
+    || typeof item.registeredDomain !== "string"
+    || !item.registeredDomain
+    || typeof item.appOrigin !== "string"
+    || typeof item.expiresAt !== "number"
+    || item.expiresAt <= now
+  ) {
+    return null;
   }
 
-  if (!registeredCallbackUrl) return null;
+  const registeredCallbackUrl = normalizeRegisteredCallbackUrl(item.registeredCallbackUrl);
+  if (!registeredCallbackUrl || !isRegisteredCallbackUrl(callback, registeredCallbackUrl)) {
+    return null;
+  }
   const appOrigin = normalizeAppOrigin(registeredCallbackUrl);
-  if (!appOrigin) return null;
+  if (!appOrigin || item.appOrigin !== appOrigin) {
+    return null;
+  }
+  const registeredDomain = item.registeredDomain.trim().toLowerCase();
+  if (!registeredDomain) return null;
+
+  const registration = await getVerifiedDomainFromDb(registeredDomain, true);
+  const activeCallback = registration?.status === "approved" && registration.boardingUrl
+    ? normalizeRegisteredCallbackUrl(registration.boardingUrl)
+    : null;
+  if (!activeCallback || activeCallback !== registeredCallbackUrl) {
+    return null;
+  }
 
   try {
-    const result = await db.send(new DeleteCommand({
-      TableName: SESSION_TABLE_NAME,
-      Key: { uuid, did: `${BOARDING_TOKEN_SORT_KEY_PREFIX}${digest(token)}` },
-      ConditionExpression: "attribute_exists(did) AND recordType = :recordType AND targetDid = :targetDid AND registeredCallbackUrl = :registeredCallbackUrl AND appOrigin = :appOrigin AND expiresAt > :now",
-      ExpressionAttributeValues: {
-        ":recordType": BOARDING_TOKEN_RECORD_TYPE,
-        ":targetDid": targetDid,
-        ":registeredCallbackUrl": registeredCallbackUrl,
-        ":appOrigin": appOrigin,
-        ":now": Math.floor(Date.now() / 1000),
-      },
-      ReturnValues: "ALL_OLD",
-    })) as { Attributes?: BoardingTokenRecord };
-    const item = result.Attributes;
+    await db.send(new TransactWriteCommand({
+      TransactItems: [
+        {
+          ConditionCheck: {
+            TableName: VERIFIED_DOMAINS_TABLE_NAME,
+            Key: { domain: registeredDomain },
+            ConditionExpression: "attribute_exists(#domain) AND #status = :approved AND boardingUrl = :registeredCallbackUrl",
+            ExpressionAttributeNames: {
+              "#domain": "domain",
+              "#status": "status",
+            },
+            ExpressionAttributeValues: {
+              ":approved": "approved",
+              ":registeredCallbackUrl": registeredCallbackUrl,
+            },
+          },
+        },
+        {
+          ConditionCheck: {
+            TableName: SESSION_TABLE_NAME,
+            Key: { uuid, did: targetDid },
+            ConditionExpression: "attribute_exists(did) AND handle = :targetHandle AND pdsUrl = :targetPdsUrl",
+            ExpressionAttributeValues: {
+              ":targetHandle": targetHandle,
+              ":targetPdsUrl": targetPdsUrl,
+            },
+          },
+        },
+        {
+          Delete: {
+            TableName: SESSION_TABLE_NAME,
+            Key: { uuid, did: `${BOARDING_TOKEN_SORT_KEY_PREFIX}${digest(token)}` },
+            ConditionExpression: "attribute_exists(did) AND recordType = :recordType AND targetDid = :targetDid AND registeredCallbackUrl = :registeredCallbackUrl AND appOrigin = :appOrigin AND registeredDomain = :registeredDomain AND expiresAt > :now",
+            ExpressionAttributeValues: {
+              ":recordType": BOARDING_TOKEN_RECORD_TYPE,
+              ":targetDid": targetDid,
+              ":registeredCallbackUrl": registeredCallbackUrl,
+              ":appOrigin": appOrigin,
+              ":registeredDomain": registeredDomain,
+              ":now": Math.floor(Date.now() / 1000),
+            },
+          },
+        },
+      ],
+    }));
+    return { targetDid, registeredCallbackUrl, appOrigin };
+  } catch (error) {
     if (
-      !item
-      || item.recordType !== BOARDING_TOKEN_RECORD_TYPE
-      || item.targetDid !== targetDid
-      || item.registeredCallbackUrl !== registeredCallbackUrl
-      || item.appOrigin !== appOrigin
-      || item.expiresAt <= Math.floor(Date.now() / 1000)
+      error instanceof Error
+      && (error.name === "TransactionCanceledException" || error.name === "ConditionalCheckFailedException")
     ) {
       return null;
     }
-    return { targetDid, registeredCallbackUrl, appOrigin };
-  } catch (error) {
-    if (error instanceof Error && error.name === "ConditionalCheckFailedException") return null;
     throw error;
   }
 }

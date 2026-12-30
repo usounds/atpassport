@@ -136,7 +136,7 @@ export async function findVerifiedDomainForHostname(hostname: string): Promise<V
   const domainParts = hostname.toLowerCase().split(".");
   for (let index = 0; index < domainParts.length - 1; index += 1) {
     const candidate = domainParts.slice(index).join(".");
-    const entry = await getVerifiedDomainFromDb(candidate);
+    const entry = await getVerifiedDomainFromDb(candidate, true);
     if (entry && (index === 0 || (entry.method ?? "oauth") === "oauth")) {
       return entry;
     }

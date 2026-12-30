@@ -229,8 +229,9 @@ describe('AuthPage', () => {
       uuid: 'uuid-1',
       token,
       targetDid: 'did:plc:1',
+      targetHandle: 'alice.bsky.social',
+      targetPdsUrl: 'https://bsky.social',
       callback: 'https://app.example/callback?returnTo=%2Fhome',
-      registeredCallbackUrl: 'https://app.example/callback',
     });
     const redirectTarget = vi.mocked(redirect).mock.calls[0][0] as string;
     expect(redirectTarget).toContain('returnTo=%2Fhome');
@@ -301,6 +302,46 @@ describe('AuthPage', () => {
     expect(screen.getByTestId('auth-account-list')).toHaveAttribute('data-express-login', 'false');
   });
 
+  it('auto-redirects a valid parent token when an exact child registration uses another callback path', async () => {
+    mockDirectLoginSession();
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
+      domain: 'app.example.com',
+      verifiedByDid: 'did:plc:child',
+      status: 'approved',
+      verifiedAt: '2026-01-01',
+      method: 'oauth',
+      boardingUrl: 'https://app.example.com/child-callback',
+    });
+    vi.mocked(isAppAccessConfirmed).mockResolvedValue(true);
+    vi.mocked(consumeBoardingToken).mockResolvedValue({
+      targetDid: 'did:plc:1',
+      registeredCallbackUrl: 'https://app.example.com/parent-callback',
+      appOrigin: 'https://app.example.com',
+    });
+    const token = 'f'.repeat(43);
+
+    await expect(
+      AuthPage({
+        params: Promise.resolve({ locale: 'en' }),
+        searchParams: Promise.resolve({
+          callback: 'https://app.example.com/parent-callback',
+          atpstate: 'atpstate-parent',
+          login_hint: 'alice.bsky.social',
+          boarding_token: token,
+        }),
+      }),
+    ).rejects.toThrow(/NEXT_REDIRECT:https:\/\/app\.example\.com\/parent-callback\?/);
+
+    expect(consumeBoardingToken).toHaveBeenCalledWith({
+      uuid: 'uuid-1',
+      token,
+      targetDid: 'did:plc:1',
+      targetHandle: 'alice.bsky.social',
+      targetPdsUrl: 'https://bsky.social',
+      callback: 'https://app.example.com/parent-callback',
+    });
+  });
+
   it('consumes a bound token for a registered loopback callback without a domain lookup', async () => {
     mockDirectLoginSession();
     vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(null);
@@ -328,13 +369,16 @@ describe('AuthPage', () => {
       uuid: 'uuid-1',
       token,
       targetDid: 'did:plc:1',
+      targetHandle: 'alice.bsky.social',
+      targetPdsUrl: 'https://bsky.social',
       callback: 'http://127.0.0.1:4199/callback?returnTo=%2Fhome',
     });
   });
 
-  it('does not auto-select or consume a token when the registered callback path is modified', async () => {
+  it('does not auto-select when transactional token consumption rejects a modified callback', async () => {
     mockDirectLoginSession();
     vi.mocked(isAppAccessConfirmed).mockResolvedValue(true);
+    vi.mocked(consumeBoardingToken).mockResolvedValue(null);
 
     const ui = await AuthPage({
       params: Promise.resolve({ locale: 'en' }),
@@ -348,7 +392,14 @@ describe('AuthPage', () => {
     render(ui);
 
     expect(redirect).not.toHaveBeenCalled();
-    expect(consumeBoardingToken).not.toHaveBeenCalled();
+    expect(consumeBoardingToken).toHaveBeenCalledWith({
+      uuid: 'uuid-1',
+      token: 'c'.repeat(43),
+      targetDid: 'did:plc:1',
+      targetHandle: 'alice.bsky.social',
+      targetPdsUrl: 'https://bsky.social',
+      callback: 'https://app.example/other-callback',
+    });
   });
 
   it('does not redirect for a login hint when atpstate is missing', async () => {
