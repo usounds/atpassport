@@ -187,4 +187,61 @@ describe('ExpressLoginSetting', () => {
     );
     expect(screen.getByLabelText('Target handle')).toHaveValue('@two.bsky.social');
   });
+
+  it('ignores stale intermediate props while a queued update is still saving', async () => {
+    let resolveFirst!: (val: boolean) => void;
+    let resolveSecond!: (val: boolean) => void;
+    vi.mocked(actions.updateExpressLoginAction)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve; }));
+
+    const { rerender } = render(
+      <ExpressLoginSetting
+        initialEnabled={false}
+        initialTargetDid={null}
+        initialDelay="normal"
+        handles={twoHandles}
+      />,
+    );
+
+    // Enable Express Pass (in-flight request #1)
+    fireEvent.click(screen.getByRole('switch'));
+
+    // Immediately pick @two.bsky.social (queued request #2)
+    const input = screen.getByLabelText('Target handle');
+    fireEvent.click(input);
+    fireEvent.click(await screen.findByRole('option', { name: '@two.bsky.social', hidden: true }));
+    expect(input).toHaveValue('@two.bsky.social');
+
+    // Request #1 resolves and triggers revalidation with stale targetDid=did:plc:one
+    await act(async () => {
+      resolveFirst(true);
+    });
+    rerender(
+      <ExpressLoginSetting
+        initialEnabled={true}
+        initialTargetDid="did:plc:one"
+        initialDelay="normal"
+        handles={twoHandles}
+      />,
+    );
+    expect(screen.getByLabelText('Target handle')).toHaveValue('@two.bsky.social');
+
+    // Once request #2 completes, saving ends and subsequent prop updates sync again
+    await act(async () => {
+      resolveSecond(true);
+    });
+    await waitFor(() => {
+      expect(actions.updateExpressLoginAction).toHaveBeenCalledTimes(2);
+    });
+    rerender(
+      <ExpressLoginSetting
+        initialEnabled={true}
+        initialTargetDid="did:plc:one"
+        initialDelay="long"
+        handles={twoHandles}
+      />,
+    );
+    expect(screen.getByLabelText('Target handle')).toHaveValue('@one.bsky.social');
+  });
 });

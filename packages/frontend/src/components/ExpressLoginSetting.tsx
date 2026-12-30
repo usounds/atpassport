@@ -53,22 +53,25 @@ export function ExpressLoginSetting({
   const [prevInitialTargetDid, setPrevInitialTargetDid] = useState<string | null>(resolvedInitialTargetDid);
   const [delay, setDelay] = useState<ExpressDelay>(initialDelay);
   const [prevInitialDelay, setPrevInitialDelay] = useState<ExpressDelay>(initialDelay);
+  const [saving, setSaving] = useState(false);
 
   const inFlightRef = useRef(false);
   const queuedNextRef = useRef<ExpressSettingsState | null>(null);
   const rollbackRef = useRef<ExpressSettingsState | null>(null);
 
-  if (initialEnabled !== prevInitialEnabled) {
-    setEnabled(initialEnabled);
-    setPrevInitialEnabled(initialEnabled);
-  }
-  if (resolvedInitialTargetDid !== prevInitialTargetDid) {
-    setTargetDid(resolvedInitialTargetDid);
-    setPrevInitialTargetDid(resolvedInitialTargetDid);
-  }
-  if (initialDelay !== prevInitialDelay) {
-    setDelay(initialDelay);
-    setPrevInitialDelay(initialDelay);
+  if (!saving) {
+    if (initialEnabled !== prevInitialEnabled) {
+      setEnabled(initialEnabled);
+      setPrevInitialEnabled(initialEnabled);
+    }
+    if (resolvedInitialTargetDid !== prevInitialTargetDid) {
+      setTargetDid(resolvedInitialTargetDid);
+      setPrevInitialTargetDid(resolvedInitialTargetDid);
+    }
+    if (initialDelay !== prevInitialDelay) {
+      setDelay(initialDelay);
+      setPrevInitialDelay(initialDelay);
+    }
   }
 
   const effectiveTargetDid =
@@ -88,6 +91,7 @@ export function ExpressLoginSetting({
 
     rollbackRef.current = { enabled, targetDid: effectiveTargetDid, delay };
     inFlightRef.current = true;
+    setSaving(true);
     let current = next;
 
     try {
@@ -111,6 +115,7 @@ export function ExpressLoginSetting({
       notifications.show({ color: 'red', message: t('update_failed') });
     } finally {
       inFlightRef.current = false;
+      setSaving(false);
     }
   };
 

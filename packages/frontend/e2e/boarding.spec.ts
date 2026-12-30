@@ -430,6 +430,14 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(page.getByTestId('auth-account-select').filter({ hasText: /@bsky\.app/ })).toBeVisible();
   });
 
+  const waitForExpressSave = (page: import('@playwright/test').Page) =>
+    page.waitForResponse(
+      (res) =>
+        res.request().method() === 'POST' &&
+        new URL(res.url()).pathname.endsWith('/handles') &&
+        res.ok(),
+    );
+
   test('Express Pass automatically starts direct login for the selected handle', async ({ page }) => {
     await registerHandleViaUi(page, 'bsky.app', true);
     await page.getByRole('button', { name: 'ハンドルを追加', exact: true }).click();
@@ -437,11 +445,18 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await page.getByRole('button', { name: '追加する', exact: true }).click();
     await expect(page.locator('.picker-item').getByText('@jay.bsky.social', { exact: true })).toBeVisible();
     const express = page.getByRole('switch', { name: 'エクスプレスパス' });
-    await page.getByText('エクスプレスパス', { exact: true }).click();
+    await Promise.all([
+      waitForExpressSave(page),
+      page.getByText('エクスプレスパス', { exact: true }).click(),
+    ]);
     const target = page.getByLabel('対象ハンドル');
     await expect(target).toBeVisible();
     await target.click();
-    await page.getByRole('option', { name: '@jay.bsky.social' }).click();
+    await Promise.all([
+      waitForExpressSave(page),
+      page.getByRole('option', { name: '@jay.bsky.social' }).click(),
+    ]);
+    await expect(target).toHaveValue('@jay.bsky.social');
     await page.reload();
     await expect(express).toBeChecked();
     await expect(target).toHaveValue('@jay.bsky.social');
@@ -453,7 +468,10 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
 
   test('cancelling Express Pass only cancels the current sign-in attempt', async ({ page }) => {
     await registerHandleViaUi(page, 'bsky.app', true);
-    await page.getByText('エクスプレスパス', { exact: true }).click();
+    await Promise.all([
+      waitForExpressSave(page),
+      page.getByText('エクスプレスパス', { exact: true }).click(),
+    ]);
     await expect(page.getByRole('switch', { name: 'エクスプレスパス' })).toBeChecked();
     await page.route('https://express-rp.example/callback?**', route => route.fulfill({ body: 'Direct login started' }));
     await page.goto('/ja/directory');
