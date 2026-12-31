@@ -190,7 +190,6 @@ describe('XRPC: net.atpassport.verify.update', () => {
         oauthClientId: 'https://example.com/oauth-client-metadata.json',
         privacyPolicyUrl: 'https://example.com/manual-override',
         description: 'Hello\u202E World',
-        category: 'tools',
         boardingUrl: 'https://example.com/callback',
       }),
     });
@@ -209,7 +208,6 @@ describe('XRPC: net.atpassport.verify.update', () => {
         termsOfServiceUrl: 'https://example.com/terms-from-oauth',
         metadataSyncedAt: '2026-12-29T00:00:00.000Z',
         description: 'Hello World',
-        category: 'tools',
         boardingUrl: 'https://example.com/callback',
       },
       '2026-01-01T00:00:00.000Z',
@@ -369,7 +367,7 @@ describe('XRPC: net.atpassport.verify.update', () => {
     );
   });
 
-  it('should disable boarding gate and clear description/category when set to null/empty', async () => {
+  it('should disable boarding gate and clear description when set to null/empty', async () => {
     vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
     vi.mocked(getVerifiedDomainFromDb).mockResolvedValue({
       domain,
@@ -378,7 +376,6 @@ describe('XRPC: net.atpassport.verify.update', () => {
       verifiedAt: '2026-01-01T00:00:00.000Z',
       method: 'oauth',
       description: 'Old desc',
-      category: 'tools',
       boardingUrl: 'https://example.com/callback',
     });
 
@@ -388,7 +385,6 @@ describe('XRPC: net.atpassport.verify.update', () => {
         domain,
         isPublic: true,
         description: '',
-        category: null,
         boardingUrl: null,
       }),
     });
@@ -401,11 +397,52 @@ describe('XRPC: net.atpassport.verify.update', () => {
       true,
       {
         description: null,
-        category: null,
         boardingUrl: null,
       },
       '2026-01-01T00:00:00.000Z',
     );
+  });
+
+  it('validates and normalizes categorySlugs while ignoring the removed category field', async () => {
+    vi.mocked(verifyServiceAuth).mockResolvedValue(mockDid);
+    vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(baseExisting);
+
+    const saveRes = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain,
+        categorySlugs: ['apps/bluesky', 'apps/bluesky', 'protocol/pds'],
+        category: 'social',
+      }),
+    }));
+    expect(saveRes.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenLastCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      { categorySlugs: ['apps/bluesky', 'protocol/pds'] },
+      '2026-01-01T00:00:00.000Z',
+    );
+
+    const clearRes = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({ domain, categorySlugs: null }),
+    }));
+    expect(clearRes.status).toBe(200);
+    expect(updateVerifiedDomainInDb).toHaveBeenLastCalledWith(
+      domain,
+      mockDid,
+      undefined,
+      { categorySlugs: [] },
+      '2026-01-01T00:00:00.000Z',
+    );
+
+    const invalidRes = await POST(new Request('https://example.com/xrpc/net.atpassport.verify.update', {
+      method: 'POST',
+      body: JSON.stringify({ domain, categorySlugs: ['Not A Slug'] }),
+    }));
+    expect(invalidRes.status).toBe(400);
+    await expect(invalidRes.json()).resolves.toEqual({ success: false, error: 'invalid_category' });
   });
 
   it('should return 409 conflict when optimistic lock fails', async () => {

@@ -29,11 +29,6 @@ const _domainSchema = /*#__PURE__*/ v.object({
     /*#__PURE__*/ v.genericUriString(),
   ),
   boardingUrl: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.genericUriString()),
-  category: /*#__PURE__*/ v.optional(
-    /*#__PURE__*/ v.string<
-      "blog" | "media" | "other" | "social" | "tools" | (string & {})
-    >(),
-  ),
   categorySlugs: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.array(/*#__PURE__*/ v.string()),
   ),

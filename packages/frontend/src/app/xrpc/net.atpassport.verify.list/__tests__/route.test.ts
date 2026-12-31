@@ -49,7 +49,7 @@ describe('XRPC: net.atpassport.verify.list', () => {
         appName: 'Example App',
         appUrl: 'https://example.com/',
         description: 'Example description',
-        category: 'tools',
+        categorySlugs: ['apps/bluesky/moderation'],
         boardingUrl: 'https://example.com/callback',
         metadataSyncedAt: '2026-12-29T00:00:00Z',
       }
@@ -72,7 +72,7 @@ describe('XRPC: net.atpassport.verify.list', () => {
             appName: 'Example App',
             appUrl: 'https://example.com/',
             description: 'Example description',
-            category: 'tools',
+            categorySlugs: ['apps/bluesky/moderation'],
             boardingUrl: 'https://example.com/callback',
             metadataSyncedAt: '2026-12-29T00:00:00Z',
           })

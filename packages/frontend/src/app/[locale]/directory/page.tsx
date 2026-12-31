@@ -6,6 +6,13 @@ import { createPageMetadata } from '@/lib/seo';
 import styles from './Directory.module.css';
 import DirectoryClient from './DirectoryClient';
 import { scheduleAtStoreCategoryRefresh } from '@/lib/atstore-category-cache';
+import { normalizeCategorySlugs } from '@/lib/atstore-category-types';
+import { normalizeSelectedTags } from './directory-filters';
+
+function toArray(value: string | string[] | undefined): string[] {
+  if (value === undefined) return [];
+  return Array.isArray(value) ? value : [value];
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -30,13 +37,15 @@ export default async function DirectoryPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams?: Promise<{ q?: string | string[]; category?: string | string[] }>;
+  searchParams?: Promise<{ q?: string | string[]; category?: string | string[]; tag?: string | string[] }>;
 }) {
   const { locale } = await params;
   const filters = await searchParams;
   const t = await getTranslations({ locale, namespace: 'Directory' });
   const domains = await getPublicVerifiedDomains();
   scheduleAtStoreCategoryRefresh(domains);
+  const initialCategories = normalizeCategorySlugs(toArray(filters?.category));
+  const initialTags = normalizeSelectedTags(toArray(filters?.tag));
 
   return (
     <div className="lp-hero">
@@ -50,7 +59,8 @@ export default async function DirectoryPage({
         </header>
         <DirectoryClient locale={locale} initialDomains={domains}
           initialQuery={typeof filters?.q === 'string' ? filters.q : ''}
-          initialCategory={typeof filters?.category === 'string' ? filters.category : 'all'} />
+          initialCategories={initialCategories}
+          initialTags={initialTags} />
         <section className={styles.sourceSection} aria-label={t('directory_sources')}>
           <Text size="sm" fw={600} mb="sm">{t('directory_sources')}</Text>
           <div className={styles.sourceBanners}>

@@ -29,7 +29,6 @@
         "termsOfServiceUrl",
         "oauthClientId",
         "description",
-        "category",
         "categorySlugs",
         "boardingUrl"
       ],
@@ -42,7 +41,6 @@
         "termsOfServiceUrl": { "type": "string" },
         "oauthClientId": { "type": "string" },
         "description": { "type": "string" },
-        "category": { "type": "string" },
         "categorySlugs": { "type": "array", "items": { "type": "string" } },
         "boardingUrl": { "type": "string" },
         "syncMetadata": { "type": "boolean" },

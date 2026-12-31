@@ -46,7 +46,6 @@
         "manualAppName": { "type": "string" },
         "appUrl": { "type": "string", "format": "uri" },
         "description": { "type": "string", "maxLength": 2400, "maxGraphemes": 600 },
-        "category": { "type": "string", "knownValues": ["social", "blog", "media", "tools", "other"] },
         "categorySlugs": { "type": "array", "items": { "type": "string" } },
         "externalAppInfoStale": { "type": "boolean" },
         "atstoreOAuthManaged": { "type": "boolean" },

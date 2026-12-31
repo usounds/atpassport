@@ -10,7 +10,7 @@ import {
   sanitizeMultilineText,
   sanitizePlainText,
 } from "./oauth-client-metadata-fetch";
-import { isAtStoreCategorySlug } from './atstore-category-types';
+import { normalizeAppTags, normalizeCategorySlugs } from './atstore-category-types';
 import {
   checkTokimekiVerification,
   lookupTokimekiAtmosphereByDomain,
@@ -60,6 +60,27 @@ const atStoreAuthResponseSchema = z.object({
 
 type AtStoreListing = z.infer<typeof atStoreListingSchema> & { isStoreManaged?: boolean };
 
+function getListingCategorySlugs(listing: AtStoreListing): string[] {
+  const primary = listing.categorySlug === undefined
+    ? []
+    : Array.isArray(listing.categorySlug)
+      ? listing.categorySlug
+      : [listing.categorySlug];
+  return normalizeCategorySlugs([...primary, ...(listing.categorySlugs ?? [])]);
+}
+
+function mergeListingFallback(candidate: AtStoreListing, resolved: AtStoreListing): AtStoreListing {
+  return {
+    ...candidate,
+    ...resolved,
+    description: resolved.description ?? candidate.description,
+    screenshots: resolved.screenshots ?? candidate.screenshots,
+    categorySlug: resolved.categorySlug ?? candidate.categorySlug,
+    categorySlugs: resolved.categorySlugs?.length ? resolved.categorySlugs : candidate.categorySlugs,
+    appTags: resolved.appTags?.length ? resolved.appTags : candidate.appTags,
+  };
+}
+
 export interface AtStoreLookupData {
   uri: string | null;
   name: string | null;
@@ -72,6 +93,7 @@ export interface AtStoreLookupData {
   fieldSources?: ExternalAppInfoFieldSources;
   publishedByDeveloper: boolean | null;
   categorySlugs: string[];
+  appTags: string[];
   oauthClientId: string | null;
   externalUrl: string;
 }
@@ -178,7 +200,7 @@ async function lookupAtStoreOnly(
           const resolved = extractListingFromGetResponse(detail.data);
           if (!resolved) continue;
           candidateFetchedDetail = true;
-          listing = resolved;
+          listing = mergeListingFallback(candidate, resolved);
         }
         const validExternal = isExternalUrlAllowed(listing.externalUrl, lowerDomain, method);
         if (validExternal) {
@@ -205,11 +227,7 @@ async function lookupAtStoreOnly(
       const resolved = extractListingFromGetResponse(detailRes.data);
       if (resolved) {
         fetchedDetail = true;
-        matchedListing = {
-          ...matchedListing,
-          ...resolved,
-          description: resolved.description ?? matchedListing.description,
-        };
+        matchedListing = mergeListingFallback(matchedListing, resolved);
       }
     }
   }
@@ -274,7 +292,8 @@ async function lookupAtStoreOnly(
       screenshotUrls,
       localized: null,
       publishedByDeveloper,
-      categorySlugs: [...new Set((matchedListing.categorySlugs?.length ? matchedListing.categorySlugs : [matchedListing.categorySlug].flat()).filter(isAtStoreCategorySlug))],
+      categorySlugs: getListingCategorySlugs(matchedListing),
+      appTags: normalizeAppTags(matchedListing.appTags),
       oauthClientId,
       externalUrl: matchedExternalUrl,
     },
@@ -330,8 +349,8 @@ export function mergeAppInfoResults(
   }
 
   const categorySlugs = atStore?.categorySlugs.length
-    ? atStore.categorySlugs
-    : (tokimeki?.categorySlugs ?? []);
+    ? normalizeCategorySlugs(atStore.categorySlugs)
+    : normalizeCategorySlugs(tokimeki?.categorySlugs ?? []);
 
   const fieldSources: ExternalAppInfoFieldSources = {};
   if (tokimeki?.name) fieldSources.name = "tokimeki";
@@ -359,6 +378,7 @@ export function mergeAppInfoResults(
       fieldSources,
       publishedByDeveloper: atStore?.publishedByDeveloper ?? null,
       categorySlugs,
+      appTags: normalizeAppTags(atStore?.appTags),
       oauthClientId: atStore?.oauthClientId ?? null,
       externalUrl: (atStore?.externalUrl ?? tokimeki?.externalUrl)!,
     },

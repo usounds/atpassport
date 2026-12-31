@@ -21,14 +21,12 @@ import { isAtStoreCategorySlug } from '@/lib/atstore-category-types';
 import { resolveDomainDisplay } from '@/lib/domain-display';
 import { toVerifiedDomainView } from '@/lib/verified-domain-view';
 import {
-  DOMAIN_CATEGORIES,
   fetchAndValidateOAuthClientMetadata,
   MAX_APP_NAME_LENGTH,
   MAX_DESCRIPTION_LENGTH,
   normalizeVerifiedDomainUrl,
   sanitizeMultilineText,
   sanitizePlainText,
-  type DomainCategory,
   type SyncedOAuthClientMetadata,
 } from '@/lib/oauth-client-metadata-fetch';
 
@@ -249,25 +247,11 @@ export async function POST(request: Request) {
       }
     }
 
-    if (body.category !== undefined) {
-      if (body.category === null || body.category.trim() === '') {
-        metadata.category = null;
-      } else {
-        const cat = body.category.trim().toLowerCase();
-        if (!DOMAIN_CATEGORIES.includes(cat as DomainCategory)) {
-          const output: NetAtpassportVerifyUpdate.Output = { success: false, error: 'invalid_category' };
-          return NextResponse.json(output, { status: 400 });
-        }
-        metadata.category = cat as DomainCategory;
-      }
-    }
-
     if (body.categorySlugs !== undefined) {
       if (body.categorySlugs !== null && (!Array.isArray(body.categorySlugs) || body.categorySlugs.length > 20 || !body.categorySlugs.every(isAtStoreCategorySlug))) {
         return NextResponse.json({ success: false, error: 'invalid_category' }, { status: 400 });
       }
       metadata.categorySlugs = body.categorySlugs === null ? [] : [...new Set(body.categorySlugs)];
-      metadata.category = null;
     }
 
     if (body.boardingUrl !== undefined) {

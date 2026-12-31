@@ -34,6 +34,21 @@ describe("toVerifiedDomainView", () => {
     expect(v.safeParse(domainSchema, view).ok).toBe(true);
   });
 
+  it("exposes normalized categorySlugs without the removed manual category", () => {
+    const view = toVerifiedDomainView({
+      ...base,
+      categorySlugs: ["apps/bluesky", "Invalid", "apps/bluesky"],
+      externalAppInfoCategorySlugs: ["apps/bluesky/moderation"],
+    });
+
+    expect(view).toMatchObject({
+      categorySlugs: ["apps/bluesky"],
+      externalAppInfoCategorySlugs: ["apps/bluesky/moderation"],
+    });
+    expect(view).not.toHaveProperty("category");
+    expect(v.safeParse(domainSchema, view).ok).toBe(true);
+  });
+
   it("omits AT Store OAuth fields when no AT Store values exist", () => {
     const view = toVerifiedDomainView({ ...base, appInfoSources: ["manual"] });
 

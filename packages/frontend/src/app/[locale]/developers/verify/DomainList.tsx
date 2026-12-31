@@ -121,7 +121,6 @@ export interface DomainSettingsPatch {
   termsOfServiceUrl?: string | null;
   oauthClientId?: string | null;
   description?: string | null;
-  category?: string | null;
   categorySlugs?: string[] | null;
   boardingUrl?: string | null;
   syncMetadata?: boolean;
@@ -184,7 +183,7 @@ function DomainSettingsPanel({
   const savedSources = getAppInfoSources(domain);
   const savedManualCategorySlugs = Array.isArray(domain.categorySlugs)
     ? normalizeCategorySlugs(domain.categorySlugs)
-    : normalizeCategorySlugs([domain.category]);
+    : [];
   const savedManualAppName = domain.manualAppName ?? (savedExternal.length === 0 ? (domain.appName ?? '') : '');
   const savedOauthClientId = stripHttpsPrefix(domain.oauthClientId ?? '');
   const savedOauthClientUrl = toHttpsUrl(savedOauthClientId);

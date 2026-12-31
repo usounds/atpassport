@@ -22,8 +22,14 @@ vi.mock('@/i18n/routing', () => ({
 }));
 
 vi.mock('../DirectoryClient', () => ({
-  default: ({ locale, initialDomains }: { locale: string; initialDomains: { domain: string }[] }) => (
-    <div data-testid="directory-client">{`${locale}:${initialDomains.length}`}</div>
+  default: ({ locale, initialDomains, initialTags }: {
+    locale: string;
+    initialDomains: { domain: string }[];
+    initialTags?: string[];
+  }) => (
+    <div data-testid="directory-client" data-tags={JSON.stringify(initialTags ?? [])}>
+      {`${locale}:${initialDomains.length}`}
+    </div>
   ),
 }));
 
@@ -50,5 +56,38 @@ describe('DirectoryPage', () => {
     expect(scheduleAtStoreCategoryRefresh).toHaveBeenCalledWith(domains);
     expect(screen.getByRole('heading', { name: 'title', level: 1 })).toBeInTheDocument();
     expect(screen.getByTestId('directory-client')).toHaveTextContent('ja:1');
+  });
+
+  it('normalizes tag search params with the same rules as app tags', async () => {
+    const domains = [
+      {
+        domain: 'app.example',
+        verifiedByDid: 'did:plc:1',
+        status: 'approved' as const,
+        verifiedAt: '2026-12-01T00:00:00Z',
+        method: 'oauth' as const,
+      },
+    ];
+    vi.mocked(getPublicVerifiedDomains).mockResolvedValueOnce(domains);
+    const longTag = 'a'.repeat(51);
+    const manyTags = Array.from({ length: 31 }, (_, index) => `tag-${String(index + 1).padStart(2, '0')}`);
+    const tags = [' Social ', 'SOCIAL', longTag, ...manyTags];
+
+    const ui = await DirectoryPage({
+      params: Promise.resolve({ locale: 'ja' }),
+      searchParams: Promise.resolve({ tag: tags }),
+    });
+    render(ui);
+
+    const normalized = JSON.parse(
+      screen.getByTestId('directory-client').getAttribute('data-tags') ?? '[]',
+    ) as string[];
+    expect(normalized).toHaveLength(30);
+    expect(normalized).toContain('social');
+    expect(normalized).not.toContain('Social');
+    expect(normalized).not.toContain(longTag);
+    expect(normalized).toContain('tag-29');
+    expect(normalized).not.toContain('tag-30');
+    expect(normalized).not.toContain('tag-31');
   });
 });

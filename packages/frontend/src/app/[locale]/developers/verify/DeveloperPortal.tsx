@@ -614,7 +614,6 @@ export function DeveloperPortal({
         ...(patch.termsOfServiceUrl !== undefined ? { termsOfServiceUrl: patch.termsOfServiceUrl } : {}),
         ...(patch.oauthClientId !== undefined ? { oauthClientId: patch.oauthClientId } : {}),
         ...(patch.description !== undefined ? { description: patch.description } : {}),
-        ...(patch.category !== undefined ? { category: patch.category } : {}),
         ...(patch.categorySlugs !== undefined ? { categorySlugs: patch.categorySlugs } : {}),
         ...(patch.boardingUrl !== undefined ? { boardingUrl: patch.boardingUrl } : {}),
         ...(patch.syncMetadata !== undefined ? { syncMetadata: patch.syncMetadata } : {}),

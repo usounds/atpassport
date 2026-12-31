@@ -30,6 +30,7 @@ function isExternalStale(domain: VerifiedDomain): boolean {
       domain.externalAppInfoFullDescription === undefined ||
       domain.externalAppInfoLocalized === undefined ||
       domain.externalAppInfoFieldSources === undefined ||
+      domain.externalAppInfoAppTags === undefined ||
       (sources.includes('atstore') &&
         (domain.externalAppInfoHeroImageUrl === undefined || domain.externalAppInfoScreenshotUrls === undefined || domain.atstorePublishedByDeveloper === undefined || domain.atstoreOAuthClientId === undefined)))
   );
@@ -89,6 +90,7 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
       if (domain.appInfoSources == null) patch.appInfoSources = sources;
       patch.externalAppInfoCategoriesCheckedAt = now;
       patch.externalAppInfoCategorySlugs = data.categorySlugs;
+      patch.externalAppInfoAppTags = data.appTags;
       patch.externalAppInfoName = data.name ?? null;
       patch.externalAppInfoUrl = data.externalUrl ?? null;
       patch.externalAppInfoIconUrl = data.iconUrl ?? null;
@@ -109,6 +111,7 @@ async function refresh(domain: VerifiedDomain): Promise<VerifiedDomain> {
       if (domain.externalAppInfoFullDescription === undefined) patch.externalAppInfoFullDescription = null;
       if (domain.externalAppInfoLocalized === undefined) patch.externalAppInfoLocalized = null;
       if (domain.externalAppInfoFieldSources === undefined) patch.externalAppInfoFieldSources = null;
+      if (domain.externalAppInfoAppTags === undefined) patch.externalAppInfoAppTags = [];
       if (sources.includes('atstore')) {
         if (domain.atstorePublishedByDeveloper === undefined) patch.atstorePublishedByDeveloper = null;
         patch.atstoreOAuthClientId = null;

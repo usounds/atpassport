@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { NextIntlClientProvider } from 'next-intl';
 import DirectoryClient from '../DirectoryClient';
@@ -26,7 +26,6 @@ const sampleDomains: VerifiedDomain[] = [
     appName: 'Alpha App',
     appUrl: 'https://alpha.example/home',
     description: 'Microblog client',
-    category: 'social',
     boardingUrl: 'https://alpha.example/callback',
     termsOfServiceUrl: 'https://alpha.example/terms',
     privacyPolicyUrl: 'https://alpha.example/privacy',
@@ -40,7 +39,6 @@ const sampleDomains: VerifiedDomain[] = [
     isPublic: 'true',
     appName: 'Beta Tool',
     description: 'Developer helper',
-    category: 'tools',
     boardingUrl: 'https://beta.example/post-cb',
     termsOfServiceUrl: 'javascript:alert(1)',
   },
@@ -54,11 +52,53 @@ const sampleDomains: VerifiedDomain[] = [
   },
 ];
 
-function renderDirectory(locale = 'en', domains = sampleDomains, detail = false) {
+const facetDomains: VerifiedDomain[] = [
+  {
+    ...sampleDomains[0],
+    domain: 'client.example',
+    appName: 'Client App',
+    appUrl: 'https://client.example',
+    description: 'Social microblog client',
+    externalAppInfoCategorySlugs: ['apps/bluesky/client'],
+    externalAppInfoAppTags: ['social'],
+  },
+  {
+    ...sampleDomains[0],
+    domain: 'moderation.example',
+    appName: 'Moderation App',
+    appUrl: 'https://moderation.example',
+    description: 'Moderation helper',
+    externalAppInfoCategorySlugs: ['apps/bluesky/moderation'],
+    externalAppInfoAppTags: ['social', 'developer'],
+  },
+  {
+    ...sampleDomains[1],
+    domain: 'pds.example',
+    appName: 'PDS Tool',
+    appUrl: 'https://pds.example',
+    description: 'Developer PDS utility',
+    externalAppInfoCategorySlugs: ['protocol/pds'],
+    externalAppInfoAppTags: ['developer'],
+  },
+];
+
+function renderDirectory(
+  locale = 'en',
+  domains = sampleDomains,
+  detail = false,
+  filters: { initialQuery?: string; initialCategories?: string[]; initialTags?: string[] } = {},
+) {
   return render(
-    <MantineProvider>
+    <MantineProvider env="test">
       <NextIntlClientProvider locale={locale} messages={enMessages}>
-        <DirectoryClient locale={locale} initialDomains={domains} detail={detail} />
+        <DirectoryClient
+          locale={locale}
+          initialDomains={domains}
+          detail={detail}
+          initialQuery={filters.initialQuery}
+          initialCategories={filters.initialCategories}
+          initialTags={filters.initialTags}
+        />
       </NextIntlClientProvider>
     </MantineProvider>,
   );
@@ -499,7 +539,7 @@ describe('DirectoryClient', () => {
     expect(descEl).toBeTruthy();
   });
 
-  it('splits hierarchical category slugs into clickable tags and supports searching by them', () => {
+  it('renders category paths as clickable tags and filters exact or descendant paths', () => {
     const domains: VerifiedDomain[] = [
       {
         ...sampleDomains[0],
@@ -510,13 +550,11 @@ describe('DirectoryClient', () => {
         categorySlugs: ['tools/scheduling'],
       },
     ];
-    renderDirectory('en', domains);
+    const view = renderDirectory('en', domains);
 
-    expect(screen.queryByText('Apps / Bluesky / Moderation')).toBeNull();
-    const blueskyTag = screen.getByRole('button', { name: 'Bluesky' });
-    const moderationTag = screen.getByRole('button', { name: 'Moderation' });
-    expect(blueskyTag).toHaveAttribute('aria-pressed', 'false');
-    expect(moderationTag).toBeInTheDocument();
+    const moderationTag = screen.getByRole('button', { name: 'Bluesky / Moderation' });
+    expect(screen.getByRole('button', { name: 'Tools / Scheduling' })).toBeInTheDocument();
+    expect(moderationTag).toHaveAttribute('aria-pressed', 'false');
 
     fireEvent.click(moderationTag);
     expect(moderationTag).toHaveAttribute('aria-pressed', 'true');
@@ -529,6 +567,11 @@ describe('DirectoryClient', () => {
 
     const search = screen.getByLabelText(enMessages.Directory.search_placeholder);
     fireEvent.change(search, { target: { value: 'Bluesky' } });
+    expect(screen.getByText('Alpha App')).toBeInTheDocument();
+    expect(screen.queryByText('Beta Tool')).toBeNull();
+    view.unmount();
+
+    renderDirectory('en', domains, false, { initialCategories: ['apps/bluesky'] });
     expect(screen.getByText('Alpha App')).toBeInTheDocument();
     expect(screen.queryByText('Beta Tool')).toBeNull();
   });
@@ -553,7 +596,7 @@ describe('DirectoryClient', () => {
     expect(screen.getByRole('link', { name: 'AT Store Name' })).toBeInTheDocument();
     expect(screen.getByText('AT Store Short')).toBeInTheDocument();
     expect(screen.queryByText('Manual Description')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Moderation' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Bluesky / Moderation' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'App information source: at-store' })).toBeInTheDocument();
     listView.unmount();
 
@@ -644,5 +687,333 @@ describe('DirectoryClient', () => {
         enMessages.Directory.source_field_long_description,
       ].join(' · '),
     ]);
+  });
+
+  it('opens the category tree, collapses/expands, searches, and filters descendants from a parent category', async () => {
+    const view = renderDirectory('en', facetDomains);
+    const trigger = screen.getByRole('button', { name: 'Filter by category' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole('dialog', { name: 'Category' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Collapse Bluesky' }));
+    expect(within(dialog).queryByRole('button', { name: 'Client' })).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Expand Bluesky' }));
+    expect(within(dialog).getByRole('button', { name: 'Client' })).toBeVisible();
+
+    const search = within(dialog).getByRole('textbox', { name: 'Search categories' });
+    fireEvent.change(search, { target: { value: 'moder' } });
+    const filteredTree = within(dialog).getByRole('tree');
+    expect(within(filteredTree).getAllByRole('treeitem')).toHaveLength(1);
+    expect(within(dialog).getByRole('button', { name: 'Bluesky / Moderation' })).toBeVisible();
+    expect(within(dialog).queryByRole('button', { name: 'Client' })).toBeNull();
+
+    fireEvent.change(search, { target: { value: 'zzzz' } });
+    expect(within(dialog).getByText('No matches')).toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: 'Blue' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bluesky' }));
+
+    expect(screen.getByRole('button', { name: 'Remove category: Bluesky' })).toBeInTheDocument();
+    expect(screen.getByText('Client App')).toBeInTheDocument();
+    expect(screen.getByText('Moderation App')).toBeInTheDocument();
+    expect(screen.queryByText('PDS Tool')).toBeNull();
+    expect(new URL(window.location.href).searchParams.getAll('category')).toEqual(['apps/bluesky']);
+
+    fireEvent.change(search, { target: { value: '' } });
+    const coveredChild = within(dialog).getByRole('checkbox', { name: 'Moderation' });
+    expect(coveredChild).toBeChecked();
+    expect(coveredChild).toBeDisabled();
+    expect(coveredChild).toHaveAttribute('title', 'Included by Bluesky');
+    expect(within(dialog).getByRole('checkbox', { name: 'Bluesky' })).toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: 'Bluesky' })).not.toBeDisabled();
+
+    view.unmount();
+  });
+
+  it('combines multiple categories and tags with OR and intersects category and tag filters', async () => {
+    const view = renderDirectory('en', facetDomains);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by category' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Category' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bluesky' }));
+    expect(screen.getByText('Client App')).toBeInTheDocument();
+    expect(screen.getByText('Moderation App')).toBeInTheDocument();
+    expect(screen.queryByText('PDS Tool')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'PDS' }));
+    expect(screen.getByText('Client App')).toBeInTheDocument();
+    expect(screen.getByText('Moderation App')).toBeInTheDocument();
+    expect(screen.getByText('PDS Tool')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Category' })).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by tags' }));
+    dialog = await screen.findByRole('dialog', { name: 'Tag' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'social' }));
+    expect(screen.getByText('Client App')).toBeInTheDocument();
+    expect(screen.getByText('Moderation App')).toBeInTheDocument();
+    expect(screen.queryByText('PDS Tool')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'developer' }));
+    expect(screen.getByText('Client App')).toBeInTheDocument();
+    expect(screen.getByText('Moderation App')).toBeInTheDocument();
+    expect(screen.getByText('PDS Tool')).toBeInTheDocument();
+    view.unmount();
+    window.history.replaceState(null, '', '/');
+
+    const andView = renderDirectory('en', facetDomains);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by category' }));
+    dialog = await screen.findByRole('dialog', { name: 'Category' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bluesky' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Category' })).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by tags' }));
+    dialog = await screen.findByRole('dialog', { name: 'Tag' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'developer' }));
+    expect(screen.getByText('Moderation App')).toBeInTheDocument();
+    expect(screen.queryByText('Client App')).toBeNull();
+    expect(screen.queryByText('PDS Tool')).toBeNull();
+
+    const search = screen.getByLabelText(enMessages.Directory.search_placeholder);
+    fireEvent.change(search, { target: { value: 'Moderation' } });
+    expect(screen.getByText('Moderation App')).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: 'Client' } });
+    expect(screen.getByText(enMessages.Directory.no_matching_domains)).toBeInTheDocument();
+    expect(screen.queryByText('Moderation App')).toBeNull();
+    fireEvent.change(search, { target: { value: '' } });
+    expect(screen.getByText('Moderation App')).toBeInTheDocument();
+    andView.unmount();
+  });
+
+  it('removes chips individually, clears all selections while keeping q, and clears from the empty state', () => {
+    const view = renderDirectory('en', facetDomains, false, {
+      initialCategories: ['apps/bluesky'],
+      initialTags: ['social'],
+      initialQuery: 'App',
+    });
+    const activeFilters = screen.getByRole('group', { name: 'Active filters' });
+    expect(within(activeFilters).getByRole('button', { name: 'Remove category: Bluesky' })).toBeInTheDocument();
+    expect(within(activeFilters).getByRole('button', { name: 'Remove tag: social' })).toBeInTheDocument();
+
+    fireEvent.click(within(activeFilters).getByRole('button', { name: 'Remove tag: social' }));
+    expect(within(activeFilters).queryByRole('button', { name: 'Remove tag: social' })).toBeNull();
+    expect(within(activeFilters).getByRole('button', { name: 'Remove category: Bluesky' })).toBeInTheDocument();
+    expect(screen.getByLabelText(enMessages.Directory.search_placeholder)).toHaveValue('App');
+    let params = new URL(window.location.href).searchParams;
+    expect(params.get('q')).toBe('App');
+    expect(params.getAll('category')).toEqual(['apps/bluesky']);
+    expect(params.getAll('tag')).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear selections' }));
+    expect(screen.queryByRole('group', { name: 'Active filters' })).toBeNull();
+    expect(screen.getByLabelText(enMessages.Directory.search_placeholder)).toHaveValue('App');
+    params = new URL(window.location.href).searchParams;
+    expect(params.get('q')).toBe('App');
+    expect(params.getAll('category')).toEqual([]);
+    expect(params.getAll('tag')).toEqual([]);
+    view.unmount();
+    window.history.replaceState(null, '', '/');
+
+    const emptyView = renderDirectory('en', facetDomains, false, {
+      initialCategories: ['protocol/pds'],
+      initialTags: ['social'],
+    });
+    expect(screen.getByText(enMessages.Directory.no_matching_domains)).toBeInTheDocument();
+    const clearButtons = screen.getAllByRole('button', { name: 'Clear selections' });
+    expect(clearButtons).toHaveLength(2);
+    fireEvent.click(clearButtons[1]);
+    expect(screen.getByText('Client App')).toBeInTheDocument();
+    expect(screen.getByText('Moderation App')).toBeInTheDocument();
+    expect(screen.getByText('PDS Tool')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Active filters' })).toBeNull();
+    emptyView.unmount();
+  });
+
+  it('normalizes selected tags from the URL and props consistently with app tags', () => {
+    const longTag = 'a'.repeat(51);
+    const manyTags = Array.from({ length: 31 }, (_, index) => `tag-${String(index + 1).padStart(2, '0')}`);
+    const params = new URLSearchParams();
+    for (const tag of [' Social ', 'SOCIAL', ' Social ', longTag, ...manyTags]) {
+      params.append('tag', tag);
+    }
+    window.history.replaceState(null, '', `/?${params.toString()}`);
+
+    const view = renderDirectory('en', facetDomains);
+    const activeFilters = screen.getByRole('group', { name: 'Active filters' });
+    expect(within(activeFilters).getByRole('button', { name: 'Remove tag: social' })).toBeInTheDocument();
+    expect(within(activeFilters).queryByRole('button', { name: 'Remove tag: Social' })).toBeNull();
+    expect(within(activeFilters).getAllByRole('button', { name: /^Remove tag:/ })).toHaveLength(30);
+    expect(within(activeFilters).getByRole('button', { name: 'Remove tag: tag-29' })).toBeInTheDocument();
+    expect(within(activeFilters).queryByRole('button', { name: 'Remove tag: tag-30' })).toBeNull();
+    expect(within(activeFilters).queryByRole('button', { name: new RegExp(longTag) })).toBeNull();
+    expect(screen.getByText('Client App')).toBeInTheDocument();
+    expect(screen.getByText('Moderation App')).toBeInTheDocument();
+    expect(screen.queryByText('PDS Tool')).toBeNull();
+
+    const moderationCard = screen.getByText('Moderation App').closest('article')!;
+    expect(within(moderationCard).getByRole('button', { name: 'social' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(moderationCard).getByRole('button', { name: 'developer' })).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(screen.getByRole('button', { name: /^Filter by tags/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Tag' });
+    expect(within(dialog).getByRole('checkbox', { name: 'social' })).toBeChecked();
+    expect(within(dialog).queryByRole('checkbox', { name: 'Social' })).toBeNull();
+    view.unmount();
+    window.history.replaceState(null, '', '/');
+
+    const propsView = renderDirectory('en', facetDomains, false, {
+      initialTags: [' Social ', 'SOCIAL', longTag, ...manyTags],
+    });
+    const propFilters = screen.getByRole('group', { name: 'Active filters' });
+    expect(within(propFilters).getByRole('button', { name: 'Remove tag: social' })).toBeInTheDocument();
+    expect(within(propFilters).getAllByRole('button', { name: /^Remove tag:/ })).toHaveLength(30);
+    propsView.unmount();
+  });
+
+  it('normalizes ancestor/descendant categories from the URL and keeps unknown valid slugs while dropping invalid ones', () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/?category=apps%2Fbluesky&category=apps%2Fbluesky%2Fclient',
+    );
+    const ancestorView = renderDirectory('en', facetDomains);
+    expect(screen.getByRole('button', { name: 'Remove category: Bluesky' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove category: Bluesky / Client' })).toBeNull();
+    expect(screen.getByText('Client App')).toBeInTheDocument();
+    expect(screen.getByText('Moderation App')).toBeInTheDocument();
+    ancestorView.unmount();
+
+    window.history.replaceState(
+      null,
+      '',
+      '/?category=apps%2Fbluesky&category=unknown%2Fpath&category=Invalid%20Slug&category=..%2Fbad',
+    );
+    const unknownView = renderDirectory('en', facetDomains);
+    expect(screen.getByRole('button', { name: 'Remove category: Bluesky' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove category: Unknown / Path' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Invalid/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /\.\./ })).toBeNull();
+    expect(screen.getByText('Client App')).toBeInTheDocument();
+    unknownView.unmount();
+
+    window.history.replaceState(null, '', '/');
+    const propsView = renderDirectory('en', facetDomains, false, {
+      initialCategories: ['apps/bluesky/client', 'apps/bluesky', 'apps/bluesky/client'],
+      initialTags: ['social', 'developer', 'social'],
+    });
+    expect(screen.getByRole('button', { name: 'Remove category: Bluesky' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove category: Bluesky / Client' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Remove tag: social' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove tag: developer' })).toBeInTheDocument();
+    expect(screen.getByText('Client App')).toBeInTheDocument();
+    expect(screen.getByText('Moderation App')).toBeInTheDocument();
+    expect(screen.queryByText('PDS Tool')).toBeNull();
+    propsView.unmount();
+  });
+
+  it('writes repeated sorted category/tag URL params and restores filters on popstate', async () => {
+    const view = renderDirectory('en', facetDomains);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by category' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Category' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'PDS' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bluesky' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Category' })).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by tags' }));
+    dialog = await screen.findByRole('dialog', { name: 'Tag' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'social' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'developer' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Tag' })).not.toBeInTheDocument();
+    });
+
+    let params = new URL(window.location.href).searchParams;
+    expect(params.getAll('category')).toEqual(['apps/bluesky', 'protocol/pds']);
+    expect(params.getAll('tag')).toEqual(['developer', 'social']);
+
+    fireEvent.change(screen.getByLabelText(enMessages.Directory.search_placeholder), {
+      target: { value: 'Sample' },
+    });
+    params = new URL(window.location.href).searchParams;
+    expect(params.get('q')).toBe('Sample');
+    expect(params.getAll('category')).toEqual(['apps/bluesky', 'protocol/pds']);
+    expect(params.getAll('tag')).toEqual(['developer', 'social']);
+
+    window.history.replaceState(null, '', '/?q=PDS&category=protocol%2Fpds&tag=developer');
+    fireEvent.popState(window);
+    expect(screen.getByLabelText(enMessages.Directory.search_placeholder)).toHaveValue('PDS');
+    expect(screen.getByRole('button', { name: 'Remove category: Protocol / PDS' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove tag: developer' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove category: Bluesky' })).toBeNull();
+    expect(screen.getByText('PDS Tool')).toBeInTheDocument();
+    expect(screen.queryByText('Client App')).toBeNull();
+
+    window.history.replaceState(null, '', '/?q=Client');
+    fireEvent.popState(window);
+    expect(screen.getByLabelText(enMessages.Directory.search_placeholder)).toHaveValue('Client');
+    expect(screen.queryByRole('group', { name: 'Active filters' })).toBeNull();
+    expect(screen.getByText('Client App')).toBeInTheDocument();
+    expect(screen.queryByText('Moderation App')).toBeNull();
+    view.unmount();
+  });
+
+  it('renders blue category trail badges and neutral tag badges, toggles cards, and keeps details non-interactive', () => {
+    const moderationDomain = facetDomains[1];
+    const view = renderDirectory('en', [moderationDomain], false, {
+      initialCategories: ['apps/bluesky'],
+    });
+    const card = screen.getByText('Moderation App').closest('article')!;
+    const categoryButton = within(card).getByRole('button', { name: 'Bluesky / Moderation' });
+    expect(categoryButton).toHaveAttribute('aria-pressed', 'false');
+    const categoryBadge = within(categoryButton).getByText('Bluesky / Moderation');
+    expect(categoryBadge.getAttribute('style')).toContain('--mantine-color-blue-light');
+    const tagButton = within(card).getByRole('button', { name: 'social' });
+    const tagBadge = within(tagButton).getByText('social');
+    expect(tagBadge.getAttribute('style')).toContain('transparent');
+    expect(tagBadge.getAttribute('style')).toContain('--mantine-color-gray-3');
+
+    fireEvent.click(categoryButton);
+    expect(within(card).getByRole('button', { name: 'Bluesky / Moderation' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: 'Remove category: Bluesky' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Remove category: Bluesky / Moderation' })).toBeInTheDocument();
+    expect(new URL(window.location.href).searchParams.getAll('category')).toEqual(['apps/bluesky/moderation']);
+
+    fireEvent.click(tagButton);
+    expect(within(card).getByRole('button', { name: 'social' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Remove tag: social' })).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole('button', { name: 'social' }));
+    expect(within(card).getByRole('button', { name: 'social' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('button', { name: 'Remove tag: social' })).toBeNull();
+    view.unmount();
+
+    renderDirectory('en', [moderationDomain], true, {
+      initialCategories: ['apps/bluesky'],
+      initialTags: ['social'],
+    });
+    expect(screen.queryByLabelText(enMessages.Directory.search_placeholder)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Filter by category/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Filter by tags/ })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Active filters' })).toBeNull();
+    const detailCard = screen.getByRole('heading', { level: 1, name: 'Moderation App' }).closest('article')!;
+    const detailCategoryBadge = within(detailCard).getByText('Bluesky / Moderation');
+    const detailTagBadge = within(detailCard).getByText('social');
+    expect(detailCategoryBadge.getAttribute('style')).toContain('--mantine-color-blue-light');
+    expect(detailTagBadge.getAttribute('style')).toContain('transparent');
+    expect(within(detailCard).queryByRole('button', { name: 'Bluesky / Moderation' })).toBeNull();
+    expect(within(detailCard).queryByRole('button', { name: 'social' })).toBeNull();
+    expect(within(detailCard).getByText('Category')).toBeInTheDocument();
+    expect(within(detailCard).getByText('Tag')).toBeInTheDocument();
   });
 });

@@ -25,7 +25,6 @@ export function toVerifiedDomainView(d: VerifiedDomain): NetAtpassportVerifyList
     ...(d.atstorePrivacyPolicyUrl ? { atstorePrivacyPolicyUrl: d.atstorePrivacyPolicyUrl as NetAtpassportVerifyList.Domain['atstorePrivacyPolicyUrl'] } : {}),
     ...(d.atstoreTermsOfServiceUrl ? { atstoreTermsOfServiceUrl: d.atstoreTermsOfServiceUrl as NetAtpassportVerifyList.Domain['atstoreTermsOfServiceUrl'] } : {}),
     ...(d.atstoreOAuthSyncedAt ? { atstoreOAuthSyncedAt: d.atstoreOAuthSyncedAt } : {}),
-    ...(d.category ? { category: d.category } : {}),
     ...(Array.isArray(d.categorySlugs) ? { categorySlugs: normalizeCategorySlugs(d.categorySlugs) } : {}),
     ...(Array.isArray(d.externalAppInfoCategorySlugs) ? { externalAppInfoCategorySlugs: normalizeCategorySlugs(d.externalAppInfoCategorySlugs) } : {}),
     ...(d.boardingUrl ? { boardingUrl: d.boardingUrl as NetAtpassportVerifyList.Domain['boardingUrl'] } : {}),

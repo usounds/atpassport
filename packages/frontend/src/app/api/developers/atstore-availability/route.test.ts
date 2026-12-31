@@ -25,7 +25,7 @@ describe('app info source availability before registration', () => {
       .mockResolvedValueOnce({ found: false, data: null })
       .mockResolvedValueOnce({ found: false, data: null, unavailable: true })
       .mockResolvedValueOnce({ found: true, data: {
-        name: 'App', description: null, fullDescription: null, iconUrl: null, localized: null, publishedByDeveloper: null, uri: null, categorySlugs: [], oauthClientId: null, externalUrl: 'https://app.example/',
+        name: 'App', description: null, fullDescription: null, iconUrl: null, localized: null, publishedByDeveloper: null, uri: null, categorySlugs: [], appTags: [], oauthClientId: null, externalUrl: 'https://app.example/',
       } });
     expect(await (await check('app.example', 'tokimeki')).json()).toEqual({ found: false, error: 'app_info_not_found', hasOAuth: false });
     expect((await check('app.example', 'tokimeki')).status).toBe(503);
@@ -45,6 +45,7 @@ describe('app info source availability before registration', () => {
         publishedByDeveloper: true,
         uri: 'at://did:plc:dev/fyi.atstore.listing.detail/skyblur',
         categorySlugs: ['apps/bluesky/moderation'],
+        appTags: ['moderation'],
         oauthClientId: 'https://skyblur.uk/client-metadata.json',
         externalUrl: 'https://skyblur.uk/',
       },

@@ -3,21 +3,17 @@ import { z } from "zod";
 import { fetchPinnedJson } from "./verification-fetch";
 
 import {
-  DOMAIN_CATEGORIES,
   MAX_APP_NAME_LENGTH,
   MAX_DESCRIPTION_LENGTH,
   MAX_FULL_DESCRIPTION_LENGTH,
   MAX_VERIFIED_URL_LENGTH,
-  type DomainCategory,
 } from "./domain-metadata-limits";
 
 export {
-  DOMAIN_CATEGORIES,
   MAX_APP_NAME_LENGTH,
   MAX_DESCRIPTION_LENGTH,
   MAX_FULL_DESCRIPTION_LENGTH,
   MAX_VERIFIED_URL_LENGTH,
-  type DomainCategory,
 };
 
 export function normalizeAtStoreIconUrl(raw?: string | null): string | null {

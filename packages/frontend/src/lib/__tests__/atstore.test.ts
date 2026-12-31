@@ -43,6 +43,7 @@ describe("atstore lookup", () => {
             heroImageUrl,
             externalUrl: "https://chronosky.app",
             categorySlug: "tools/scheduling",
+            appTags: [" Photo ", "photo", "video"],
           },
           sourceFullDescription: fullDescription,
           screenshots: [screenshot, "https://evil.example/screenshot.png", screenshot],
@@ -69,6 +70,7 @@ describe("atstore lookup", () => {
         localized: null,
         publishedByDeveloper: true,
         categorySlugs: ["tools/scheduling"],
+        appTags: ["photo", "video"],
         oauthClientId: "https://chronosky.app/oauth-client-metadata.json",
         externalUrl: "https://chronosky.app/",
       },
@@ -135,8 +137,31 @@ describe("atstore lookup", () => {
       localized: null,
       publishedByDeveloper: false,
       categorySlugs: [],
+      appTags: ["social"],
       oauthClientId: null,
       externalUrl: "https://example.com/app",
+    });
+  });
+
+  it("merges primary categorySlug with categorySlugs first and normalizes appTags", async () => {
+    vi.mocked(fetchPinnedJson).mockResolvedValueOnce({
+      ok: true,
+      data: {
+        listing: {
+          uri: "at://did:plc:abc123/fyi.atstore.listing.detail/merge",
+          name: "Merge App",
+          externalUrl: "https://example.com/",
+          categorySlug: "apps/bluesky",
+          categorySlugs: ["apps/bluesky/moderation", "apps/bluesky", "Invalid Slug"],
+          appTags: ["  PHOTO ", "", "Photo", "video"],
+        },
+      },
+    });
+
+    const result = await lookupAtStoreByDomain("example.com", "oauth", false);
+    expect(result.data).toMatchObject({
+      categorySlugs: ["apps/bluesky", "apps/bluesky/moderation"],
+      appTags: ["photo", "video"],
     });
   });
 
@@ -213,6 +238,7 @@ describe("atstore lookup", () => {
       fullDescription: "Long description",
       publishedByDeveloper: null,
       categorySlugs: ["tools"],
+      appTags: [],
       oauthClientId: null,
       externalUrl: "https://toki.example/",
     });
@@ -232,6 +258,7 @@ describe("atstore lookup", () => {
             iconUrl: "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:abc123/atstore@png",
             externalUrl: "https://skyblur.uk/",
             categorySlugs: ["apps/bluesky/moderation"],
+            appTags: ["Photo"],
           },
         },
       })
@@ -283,10 +310,43 @@ describe("atstore lookup", () => {
         },
         publishedByDeveloper: true,
         categorySlugs: ["apps/bluesky/moderation"],
+        appTags: ["photo"],
         oauthClientId: "https://skyblur.uk/oauth-client-metadata.json",
         externalUrl: "https://skyblur.uk/",
       },
     });
+  });
+
+  it("uses TOKIMEKI category only as a fallback when at-store categories are empty", async () => {
+    vi.mocked(fetchPinnedJson).mockResolvedValueOnce({
+      ok: true,
+      data: {
+        listing: {
+          uri: "at://did:plc:abc123/fyi.atstore.listing.detail/skyblur",
+          name: "Skyblur",
+          externalUrl: "https://skyblur.uk/",
+        },
+      },
+    });
+    vi.mocked(lookupTokimekiAtmosphereByDomain).mockResolvedValueOnce({
+      found: true,
+      data: {
+        uri: "at://did:plc:toki/tech.tokimeki.atmosphere.service/rkey1",
+        name: "Skyblur",
+        description: "Short",
+        fullDescription: "Long description",
+        iconUrl: null,
+        localized: null,
+        categorySlugs: ["social"],
+        externalUrl: "https://skyblur.uk/",
+        verifiedByDeveloper: true,
+      },
+    });
+
+    const result = await lookupAppInfoBySources(["atstore", "tokimeki"], "skyblur.uk", "oauth", false);
+    expect(result.found).toBe(true);
+    expect(result.data?.categorySlugs).toEqual(["social"]);
+    expect(result.data?.appTags).toEqual([]);
   });
 
   it("returns independent developer verification flags from both at-store and TOKIMEKI Apps", async () => {

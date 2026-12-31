@@ -36,6 +36,7 @@ describe('at-store profile refresh', () => {
         localized,
         publishedByDeveloper: true,
         categorySlugs: ['tools'],
+        appTags: ['photo'],
         oauthClientId,
       },
     });
@@ -70,6 +71,7 @@ describe('at-store profile refresh', () => {
       externalAppInfoFullDescription: null,
       externalAppInfoLocalized: null,
       externalAppInfoFieldSources: null,
+      externalAppInfoAppTags: [],
       atstorePublishedByDeveloper: null,
       atstoreOAuthClientId: null,
     });
@@ -92,6 +94,7 @@ describe('at-store profile refresh', () => {
       ':externalAppInfoFieldSources': { name: 'atstore' },
       ':atstorePublishedByDeveloper': true,
       ':externalAppInfoCategorySlugs': ['tools'],
+      ':externalAppInfoAppTags': ['photo'],
       ':atstoreOAuthClientId': oauthClientId,
       ':externalAppInfoName': 'OAuth App',
       ':externalAppInfoUrl': 'https://app.example/app',
@@ -107,6 +110,29 @@ describe('at-store profile refresh', () => {
     expect(values).not.toHaveProperty(':appUrl');
   });
 
+  it('backfills fresh profiles missing app tags metadata', async () => {
+    const freshWithoutAppTags = {
+      ...domain,
+      externalAppInfoSourcesKey: 'atstore',
+      externalAppInfoCheckedAt: Date.now(),
+      externalAppInfoIconUrl: null,
+      externalAppInfoHeroImageUrl: null,
+      externalAppInfoScreenshotUrls: [],
+      externalAppInfoFullDescription: null,
+      externalAppInfoLocalized: null,
+      externalAppInfoFieldSources: null,
+      atstorePublishedByDeveloper: true,
+      atstoreOAuthClientId: oauthClientId,
+      atstoreOAuthSyncedAt: new Date().toISOString(),
+    };
+    expect(isProfileStale(freshWithoutAppTags)).toBe(true);
+    await refreshProfile(freshWithoutAppTags);
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0].input.ExpressionAttributeValues).toMatchObject({
+      ':externalAppInfoAppTags': ['photo'],
+    });
+  });
+
   it('backfills fresh profiles missing screenshot metadata', async () => {
     await refreshProfile({
       ...domain,
@@ -117,6 +143,7 @@ describe('at-store profile refresh', () => {
       externalAppInfoFullDescription: null,
       externalAppInfoLocalized: null,
       externalAppInfoFieldSources: null,
+      externalAppInfoAppTags: [],
       atstorePublishedByDeveloper: null,
       atstoreOAuthClientId: null,
     });
@@ -187,6 +214,7 @@ describe('at-store profile refresh', () => {
       externalAppInfoFullDescription: null,
       externalAppInfoLocalized: null,
       externalAppInfoFieldSources: null,
+      externalAppInfoAppTags: [],
       atstorePublishedByDeveloper: true,
     });
     expect(lookup).not.toHaveBeenCalled();
@@ -257,6 +285,7 @@ describe('at-store profile refresh', () => {
       externalAppInfoFullDescription: null,
       externalAppInfoLocalized: null,
       externalAppInfoFieldSources: null,
+      externalAppInfoAppTags: [],
       atstorePublishedByDeveloper: true,
       atstoreOAuthClientId: oauthClientId,
       atstoreOAuthSyncedAt: '2026-01-01T00:00:00.000Z',
@@ -405,6 +434,7 @@ describe('at-store profile refresh', () => {
       externalAppInfoFullDescription: null,
       externalAppInfoLocalized: null,
       externalAppInfoFieldSources: null,
+      externalAppInfoAppTags: [],
       atstorePublishedByDeveloper: true,
       atstoreOAuthClientId: 'https://app.example/old-client.json',
       atstoreOAuthSyncedAt: '2026-12-29T00:00:00.000Z',
@@ -484,6 +514,7 @@ describe('at-store profile refresh', () => {
       externalAppInfoFullDescription: null,
       externalAppInfoLocalized: null,
       externalAppInfoFieldSources: null,
+      externalAppInfoAppTags: [],
       atstorePublishedByDeveloper: true,
       atstoreOAuthClientId: oauthClientId,
       atstoreOAuthSyncedAt: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString(),

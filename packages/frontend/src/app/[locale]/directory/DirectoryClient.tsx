@@ -7,7 +7,6 @@ import {
   Anchor,
   Text,
   TextInput,
-  Select,
   Button,
   Stack,
   Tooltip,
@@ -18,18 +17,34 @@ import {
   IconExternalLink,
   IconFileText,
   IconShieldLock,
+  IconX,
 } from '@tabler/icons-react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { AtPassportIcon } from '@atpassport/client/ui';
 import { CustomBadge } from '@/components/CustomBadge';
 import { useProfileStore } from '@/lib/profile-store';
 import styles from './Directory.module.css';
 import { ScreenshotGallery } from './ScreenshotGallery';
+import { CategoryFilterPopover } from './CategoryFilterPopover';
+import { TagFilterPopover } from './TagFilterPopover';
+import {
+  buildCategoryTree,
+  buildTagOptions,
+  formatCategoryTrail,
+  normalizeSelectedCategories,
+  normalizeSelectedTags,
+  type CategoryRootKey,
+} from './directory-filters';
 import type { VerifiedDomain } from '@/lib/security';
-import { categoryTagLabel, getCategoryTags } from '@/lib/atstore-category-types';
+import {
+  domainMatchesAppTags,
+  domainMatchesCategoryFilters,
+  getAppTags,
+  getCategorySlugs,
+} from '@/lib/atstore-category-types';
 import { resolveDomainDisplay } from '@/lib/domain-display';
 import { getDirectoryExternalAppInfoSources } from '@/lib/app-info-source';
 import { resolveLocalizedCardText } from '@/lib/directory-display';
@@ -49,9 +64,25 @@ function readDirectoryReturn(): DirectoryReturn | null {
   return null;
 }
 
+const EMPTY_FILTERS: string[] = [];
+
 function readLocationParam(name: string, fallback: string, detail: boolean): string {
   if (detail || typeof window === 'undefined') return fallback;
   return new URL(window.location.href).searchParams.get(name) ?? fallback;
+}
+
+function readInitialCategories(initialCategories: string[], detail: boolean): string[] {
+  if (detail) return [];
+  if (typeof window === 'undefined') return normalizeSelectedCategories(initialCategories);
+  const values = new URL(window.location.href).searchParams.getAll('category');
+  return normalizeSelectedCategories(values.length > 0 ? values : initialCategories);
+}
+
+function readInitialTags(initialTags: string[], detail: boolean): string[] {
+  if (detail) return [];
+  if (typeof window === 'undefined') return normalizeSelectedTags(initialTags);
+  const values = new URL(window.location.href).searchParams.getAll('tag');
+  return normalizeSelectedTags(values.length > 0 ? values : initialTags);
 }
 
 interface DirectoryClientProps {
@@ -59,7 +90,8 @@ interface DirectoryClientProps {
   initialDomains: VerifiedDomain[];
   detail?: boolean;
   initialQuery?: string;
-  initialCategory?: string;
+  initialCategories?: string[];
+  initialTags?: string[];
 }
 
 function safeHttpsUrl(raw?: string | null): string | null {
@@ -147,14 +179,22 @@ export default function DirectoryClient({
   initialDomains,
   detail = false,
   initialQuery = '',
-  initialCategory = 'all',
+  initialCategories = EMPTY_FILTERS,
+  initialTags = EMPTY_FILTERS,
 }: DirectoryClientProps) {
   const t = useTranslations('Directory');
   const profiles = useProfileStore((state) => state.profiles);
   const fetchProfiles = useProfileStore((state) => state.fetchProfiles);
 
   const [query, setQuery] = useState(() => readLocationParam('q', initialQuery, detail));
-  const [category, setCategory] = useState(() => readLocationParam('category', initialCategory, detail));
+  const [categories, setCategories] = useState<string[]>(
+    () => readInitialCategories(initialCategories, detail),
+  );
+  const [tags, setTags] = useState<string[]>(
+    () => readInitialTags(initialTags, detail),
+  );
+  const categoryTriggerRef = useRef<HTMLButtonElement>(null);
+  const tagTriggerRef = useRef<HTMLButtonElement>(null);
   const detailHeaderActionRef = useRef<HTMLDivElement>(null);
   const [showDetailStickyAction, setShowDetailStickyAction] = useState(false);
 
@@ -208,22 +248,61 @@ export default function DirectoryClient({
     if (detail) return;
     const onPopState = () => {
       const url = new URL(window.location.href);
+      const urlCategories = url.searchParams.getAll('category');
+      const urlTags = url.searchParams.getAll('tag');
       setQuery(url.searchParams.get('q') ?? initialQuery);
-      setCategory(url.searchParams.get('category') ?? initialCategory);
+      setCategories(normalizeSelectedCategories(
+        urlCategories.length > 0 ? urlCategories : initialCategories,
+      ));
+      setTags(normalizeSelectedTags(urlTags.length > 0 ? urlTags : initialTags));
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [detail, initialQuery, initialCategory]);
+  }, [detail, initialQuery, initialCategories, initialTags]);
 
-  const updateFilters = (nextQuery: string, nextCategory: string) => {
+  const updateFilters = (
+    nextQuery: string,
+    nextCategories: readonly string[],
+    nextTags: readonly string[],
+  ) => {
+    const normalizedCategories = normalizeSelectedCategories(nextCategories);
+    const normalizedTags = normalizeSelectedTags(nextTags);
     setQuery(nextQuery);
-    setCategory(nextCategory);
+    setCategories(normalizedCategories);
+    setTags(normalizedTags);
     const url = new URL(window.location.href);
     if (nextQuery) url.searchParams.set('q', nextQuery);
     else url.searchParams.delete('q');
-    if (nextCategory !== 'all') url.searchParams.set('category', nextCategory);
-    else url.searchParams.delete('category');
+    url.searchParams.delete('category');
+    for (const category of normalizedCategories) {
+      url.searchParams.append('category', category);
+    }
+    url.searchParams.delete('tag');
+    for (const tag of normalizedTags) {
+      url.searchParams.append('tag', tag);
+    }
     window.history.replaceState(null, '', url);
+  };
+
+  const toggleCategory = (slug: string) => {
+    const next = categories.includes(slug)
+      ? categories.filter((item) => item !== slug)
+      : [
+          ...categories.filter((item) => !(slug.startsWith(`${item}/`) || item.startsWith(`${slug}/`))),
+          slug,
+        ];
+    updateFilters(query, next, tags);
+  };
+
+  const toggleTag = (tag: string) => {
+    const next = tags.includes(tag)
+      ? tags.filter((item) => item !== tag)
+      : [...tags, tag];
+    updateFilters(query, categories, next);
+  };
+
+  const clearSelectedFilters = () => {
+    updateFilters(query, [], []);
   };
 
   const rememberList = () => {
@@ -241,22 +320,21 @@ export default function DirectoryClient({
     void fetchProfiles(dids);
   }, [initialDomains, fetchProfiles]);
 
-  const displayTag = useMemo(
-    () => (tag: string) =>
-      ['social', 'blog', 'media', 'tools', 'other'].includes(tag)
-        ? t(`category_${tag}` as Parameters<typeof t>[0])
-        : categoryTagLabel(tag),
-    [t],
+  const translateCategoryRoot = useCallback((key: CategoryRootKey) => t(key), [t]);
+  const categoryTree = useMemo(
+    () => buildCategoryTree(initialDomains, translateCategoryRoot),
+    [initialDomains, translateCategoryRoot],
   );
+  const tagOptions = useMemo(() => buildTagOptions(initialDomains), [initialDomains]);
 
   const filteredDomains = useMemo(() => {
     const q = query.trim().toLowerCase();
     return initialDomains.filter((domain) => {
-      const domainTags = getCategoryTags(domain);
-      if (category !== 'all' && !domainTags.includes(category)) {
-        return false;
-      }
+      if (!domainMatchesCategoryFilters(domain, categories)) return false;
+      if (!domainMatchesAppTags(domain, tags)) return false;
       if (!q) return true;
+      const domainCategories = getCategorySlugs(domain);
+      const domainAppTags = getAppTags(domain);
       const display = resolveDomainDisplay(domain, { includeDeveloperApprovedAtStore: true });
       const localizedTexts = display.usesExternal
         ? Object.values(domain.externalAppInfoLocalized ?? {}).flatMap((entry) => [
@@ -270,8 +348,9 @@ export default function DirectoryClient({
         domain.domain,
         domain.description,
         ...(display.usesExternal ? [domain.externalAppInfoFullDescription, domain.externalAppInfoDescription] : []),
-        ...domainTags,
-        ...domainTags.map(displayTag),
+        ...domainCategories,
+        ...domainCategories.map((slug) => formatCategoryTrail(slug, translateCategoryRoot)),
+        ...domainAppTags,
         ...localizedTexts,
       ]
         .filter((v): v is string => typeof v === 'string' && v.length > 0)
@@ -279,10 +358,9 @@ export default function DirectoryClient({
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [initialDomains, query, category, displayTag]);
+  }, [initialDomains, query, categories, tags, translateCategoryRoot]);
 
   const visibleDomains = detail ? initialDomains : filteredDomains;
-  const categoryOptions = [...new Set(initialDomains.flatMap(getCategoryTags))].sort((a, b) => a.localeCompare(b));
 
   if (!initialDomains.length) {
     return <Text ta="center" py="xl">{t('no_domains')}</Text>;
@@ -291,28 +369,89 @@ export default function DirectoryClient({
   return (
     <Stack gap="lg">
       {!detail && (
-        <div className={styles.toolbar}>
-          <TextInput
-            placeholder={t('search_placeholder')}
-            aria-label={t('search_placeholder')}
-            leftSection={<IconSearch size={16} />}
-            value={query}
-            onChange={(event) => updateFilters(event.currentTarget.value, category)}
-            className={styles.searchInput}
-          />
-          <Select
-            aria-label={t('category_filter_label')}
-            value={category}
-            onChange={(value) => updateFilters(query, value || 'all')}
-            data={[{ value: 'all', label: t('category_all') }, ...categoryOptions.map((value) => ({ value, label: displayTag(value) }))]}
-            allowDeselect={false}
-            className={styles.categorySelect}
-          />
-        </div>
+        <>
+          <div className={styles.toolbar}>
+            <TextInput
+              placeholder={t('search_placeholder')}
+              aria-label={t('search_placeholder')}
+              leftSection={<IconSearch size={16} />}
+              value={query}
+              onChange={(event) => updateFilters(event.currentTarget.value, categories, tags)}
+              className={styles.searchInput}
+            />
+            {categoryTree.length > 0 && (
+              <CategoryFilterPopover
+                tree={categoryTree}
+                selected={categories}
+                onChange={(next) => updateFilters(query, next, tags)}
+                triggerRef={categoryTriggerRef}
+              />
+            )}
+            {tagOptions.length > 0 && (
+              <TagFilterPopover
+                options={tagOptions}
+                selected={tags}
+                onChange={(next) => updateFilters(query, categories, next)}
+                triggerRef={tagTriggerRef}
+              />
+            )}
+          </div>
+          {(categories.length > 0 || tags.length > 0) && (
+            <div
+              className={styles.activeFilters}
+              role="group"
+              aria-label={t('active_filters_label')}
+            >
+              {categories.map((slug) => {
+                const label = formatCategoryTrail(slug, translateCategoryRoot);
+                return (
+                  <button
+                    key={`category-${slug}`}
+                    type="button"
+                    className={`${styles.activeFilterChip} ${styles.activeFilterChipCategory}`}
+                    aria-label={t('remove_category_filter', { name: label })}
+                    onClick={() => {
+                      updateFilters(query, categories.filter((item) => item !== slug), tags);
+                      categoryTriggerRef.current?.focus();
+                    }}
+                  >
+                    {label}
+                    <IconX size={12} aria-hidden />
+                  </button>
+                );
+              })}
+              {tags.map((tag) => (
+                <button
+                  key={`tag-${tag}`}
+                  type="button"
+                  className={`${styles.activeFilterChip} ${styles.activeFilterChipTag}`}
+                  aria-label={t('remove_tag_filter', { name: tag })}
+                  onClick={() => {
+                    updateFilters(query, categories, tags.filter((item) => item !== tag));
+                    tagTriggerRef.current?.focus();
+                  }}
+                >
+                  {tag}
+                  <IconX size={12} aria-hidden />
+                </button>
+              ))}
+              <Button variant="subtle" size="xs" onClick={clearSelectedFilters}>
+                {t('clear_selected_filters')}
+              </Button>
+            </div>
+          )}
+        </>
       )}
 
       {visibleDomains.length === 0 ? (
-        <Text ta="center" py="xl">{t('no_matching_domains')}</Text>
+        <div className={styles.emptyResult}>
+          <Text ta="center" py="xl">{t('no_matching_domains')}</Text>
+          {!detail && (categories.length > 0 || tags.length > 0) && (
+            <Button variant="subtle" size="xs" onClick={clearSelectedFilters}>
+              {t('clear_selected_filters')}
+            </Button>
+          )}
+        </div>
       ) : (
         <div className={detail ? undefined : styles.grid}>
           {visibleDomains.map((domain) => {
@@ -329,7 +468,9 @@ export default function DirectoryClient({
             const termsUrl = safeHttpsUrl(display.termsOfServiceUrl);
             const privacyUrl = safeHttpsUrl(display.privacyPolicyUrl);
             const hasLegalLinks = Boolean(termsUrl || privacyUrl);
-            const categoryTags = getCategoryTags(domain);
+            const categorySlugs = getCategorySlugs(domain);
+            const appTags = getAppTags(domain);
+            const hasFacets = categorySlugs.length > 0 || appTags.length > 0;
             const externalSources = getDirectoryExternalAppInfoSources(domain);
             const infoSources = externalSources.length
               ? externalSources.map(source => source === 'atstore' ? 'at-store' : t('source_tokimeki'))
@@ -512,32 +653,73 @@ export default function DirectoryClient({
                   {!descriptionExpanded && domain.boardingUrl && <div className={styles.headerAction}>{renderAppAction()}</div>}
                 </div>
 
-                {((descriptionExpanded && hasDetails && displayDescription) || categoryTags.length > 0) && (
+                {((descriptionExpanded && hasDetails && displayDescription) || hasFacets) && (
                   <div className={styles.cardMetadata}>
                     {descriptionExpanded && hasDetails && displayDescription && (
                       <Text size="sm" className={styles.expandedSummary}>{displayDescription}</Text>
                     )}
-                    {categoryTags.length > 0 && (
-                      <Group gap={6} className={styles.categoryTags}>
-                        {categoryTags.map((tag) => {
-                          const active = category === tag;
-                          return descriptionExpanded ? (
-                            <CustomBadge key={tag} variant={active ? 'filled' : 'light'} color="blue">{displayTag(tag)}</CustomBadge>
-                          ) : (
-                            <button
-                              key={tag}
-                              type="button"
-                              className={styles.categoryTagButton}
-                              aria-pressed={active}
-                              onClick={() => updateFilters(query, category === tag ? 'all' : tag)}
-                            >
-                              <CustomBadge variant={active ? 'filled' : 'light'} color="blue">
-                                {displayTag(tag)}
-                              </CustomBadge>
-                            </button>
-                          );
-                        })}
-                      </Group>
+                    {hasFacets && (
+                      <div className={styles.cardFacets}>
+                        {categorySlugs.length > 0 && (
+                          <div className={styles.facetGroup}>
+                            {descriptionExpanded && (
+                              <span className={styles.facetGroupLabel}>{t('category_filter_button')}</span>
+                            )}
+                            {categorySlugs.map((slug) => {
+                              const label = formatCategoryTrail(slug, translateCategoryRoot);
+                              return descriptionExpanded ? (
+                                <CustomBadge key={`category-${slug}`} variant="light" color="blue">
+                                  {label}
+                                </CustomBadge>
+                              ) : (
+                                <button
+                                  key={`category-${slug}`}
+                                  type="button"
+                                  className={styles.facetChipButton}
+                                  aria-pressed={categories.includes(slug)}
+                                  onClick={() => toggleCategory(slug)}
+                                >
+                                  <CustomBadge
+                                    variant={categories.includes(slug) ? 'filled' : 'light'}
+                                    color="blue"
+                                  >
+                                    {label}
+                                  </CustomBadge>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                        {appTags.length > 0 && (
+                          <div className={styles.facetGroup}>
+                            {descriptionExpanded && (
+                              <span className={styles.facetGroupLabel}>{t('tag_filter_button')}</span>
+                            )}
+                            {appTags.map((tag) => (
+                              descriptionExpanded ? (
+                                <CustomBadge key={`tag-${tag}`} variant="dot" color="gray">
+                                  {tag}
+                                </CustomBadge>
+                              ) : (
+                                <button
+                                  key={`tag-${tag}`}
+                                  type="button"
+                                  className={styles.facetChipButton}
+                                  aria-pressed={tags.includes(tag)}
+                                  onClick={() => toggleTag(tag)}
+                                >
+                                  <CustomBadge
+                                    variant={tags.includes(tag) ? 'filled' : 'dot'}
+                                    color="gray"
+                                  >
+                                    {tag}
+                                  </CustomBadge>
+                                </button>
+                              )
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}

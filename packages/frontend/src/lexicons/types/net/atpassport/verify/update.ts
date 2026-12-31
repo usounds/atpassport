@@ -20,9 +20,6 @@ const _inputSchema = /*#__PURE__*/ v.object({
   boardingUrl: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string()),
   ),
-  category: /*#__PURE__*/ v.optional(
-    /*#__PURE__*/ v.nullable(/*#__PURE__*/ v.string()),
-  ),
   categorySlugs: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.nullable(/*#__PURE__*/ v.array(/*#__PURE__*/ v.string())),
   ),

@@ -1,6 +1,5 @@
 import { db, VERIFIED_DOMAINS_TABLE_NAME } from "./db";
 import { GetCommand, PutCommand, QueryCommand, DeleteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import type { DomainCategory } from "./oauth-client-metadata-fetch";
 import type { AppInfoSource, ExternalAppInfoSource } from "./app-info-source";
 
 export class DomainUpdateConflictError extends Error {
@@ -51,7 +50,6 @@ export interface VerifiedDomain {
   appName?: string | null;
   appUrl?: string | null;
   description?: string | null;
-  category?: DomainCategory | null;
   categorySlugs?: string[] | null;
   appInfoSources?: AppInfoSource[];
   externalAppInfoCheckedAt?: number;
@@ -75,6 +73,7 @@ export interface VerifiedDomain {
   tokimekiVerifiedByDeveloper?: boolean | null;
   externalVerificationsCheckedAt?: number | null;
   externalAppInfoCategorySlugs?: string[] | null;
+  externalAppInfoAppTags?: string[] | null;
   externalAppInfoCategoriesCheckedAt?: number;
   boardingUrl?: string | null;
   metadataSyncedAt?: string | null;
@@ -86,6 +85,7 @@ export interface VerifiedDomainMetadata {
   externalAppInfoSourcesKey?: string | null;
   externalAppInfoCategoriesCheckedAt?: number | null;
   externalAppInfoCategorySlugs?: string[] | null;
+  externalAppInfoAppTags?: string[] | null;
   externalAppInfoName?: string | null;
   externalAppInfoUrl?: string | null;
   atstorePrivacyPolicyUrl?: string | null;
@@ -110,7 +110,6 @@ export interface VerifiedDomainMetadata {
   appName?: string | null;
   appUrl?: string | null;
   description?: string | null;
-  category?: DomainCategory | null;
   categorySlugs?: string[] | null;
   boardingUrl?: string | null;
   metadataSyncedAt?: string | null;
@@ -229,7 +228,6 @@ export async function verifyDomainInDb(
   if (metadata.appName != null) item.appName = metadata.appName;
   if (metadata.appUrl != null) item.appUrl = metadata.appUrl;
   if (metadata.description != null) item.description = metadata.description;
-  if (metadata.category != null) item.category = metadata.category;
   if (metadata.categorySlugs != null) item.categorySlugs = metadata.categorySlugs;
   if (metadata.boardingUrl != null) item.boardingUrl = metadata.boardingUrl;
   if (metadata.metadataSyncedAt != null) item.metadataSyncedAt = metadata.metadataSyncedAt;
@@ -246,6 +244,7 @@ const METADATA_FIELDS = [
   "externalAppInfoSourcesKey",
   "externalAppInfoCategoriesCheckedAt",
   "externalAppInfoCategorySlugs",
+  "externalAppInfoAppTags",
   "externalAppInfoName",
   "externalAppInfoUrl",
   "atstorePrivacyPolicyUrl",
@@ -270,7 +269,6 @@ const METADATA_FIELDS = [
   "appName",
   "appUrl",
   "description",
-  "category",
   "categorySlugs",
   "boardingUrl",
   "metadataSyncedAt",

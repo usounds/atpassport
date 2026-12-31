@@ -78,6 +78,7 @@ describe('at-store category & verification cache', () => {
           localized: null,
           publishedByDeveloper: true,
           categorySlugs: ['apps/bluesky/moderation'],
+          appTags: ['photo', 'video'],
           oauthClientId: null,
           externalUrl: 'https://skyblur.uk/',
         },
@@ -102,6 +103,7 @@ describe('at-store category & verification cache', () => {
       ':heroImageUrl': 'https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:dev/cover@jpeg',
       ':screenshots': ['https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:dev/shot@jpeg'],
       ':slugs': ['apps/bluesky/moderation'],
+      ':appTags': ['photo', 'video'],
       ':publishedByDev': true,
       ':tokimekiVerified': false,
     });
@@ -115,7 +117,7 @@ describe('at-store category & verification cache', () => {
       atStoreResult: { found: true, data: {
         uri: null, name: 'Skyblur', description: 'Spoiler protection',
         fullDescription: 'Full description', externalUrl: 'https://skyblur.uk/',
-        categorySlugs: ['apps/bluesky/moderation'], oauthClientId: null,
+        categorySlugs: ['apps/bluesky/moderation'], appTags: [], oauthClientId: null,
         iconUrl: null, heroImageUrl: 'https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:dev/cover@jpeg',
         screenshotUrls: ['https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:dev/screenshot@jpeg'], localized: null,
         publishedByDeveloper: true,
@@ -150,11 +152,39 @@ describe('at-store category & verification cache', () => {
       externalAppInfoFullDescription: null,
       externalAppInfoLocalized: null,
       externalAppInfoFieldSources: null,
+      externalAppInfoAppTags: [],
       atstorePublishedByDeveloper: false,
       tokimekiVerifiedByDeveloper: false,
     }]);
     expect(after).not.toHaveBeenCalled();
     expect(lookupExternalDeveloperVerifications).not.toHaveBeenCalled();
+  });
+
+  it('refreshes cached app info when the app tags field is missing', async () => {
+    vi.mocked(lookupExternalDeveloperVerifications).mockResolvedValueOnce({
+      atstore: false,
+      tokimeki: false,
+      atStoreResult: { found: false, data: null },
+    });
+    scheduleAtStoreCategoryRefresh([{
+      ...domain,
+      externalAppInfoSourcesKey: 'atstore',
+      externalAppInfoCategoriesCheckedAt: Date.now(),
+      externalVerificationsCheckedAt: Date.now(),
+      externalAppInfoIconUrl: null,
+      externalAppInfoHeroImageUrl: null,
+      externalAppInfoScreenshotUrls: [],
+      externalAppInfoFullDescription: null,
+      externalAppInfoLocalized: null,
+      externalAppInfoFieldSources: null,
+      atstorePublishedByDeveloper: false,
+      tokimekiVerifiedByDeveloper: false,
+    }]);
+    const callback = vi.mocked(after).mock.calls[0][0] as () => Promise<void>;
+    await callback();
+    expect(lookupExternalDeveloperVerifications).toHaveBeenCalledTimes(1);
+    const input = vi.mocked(db.send).mock.calls[0][0].input as { ExpressionAttributeValues?: Record<string, unknown> };
+    expect(input.ExpressionAttributeValues).toMatchObject({ ':appTags': [] });
   });
 
   it('merges TOKIMEKI and at-store app info when both sources are enabled without duplicating at-store requests', async () => {
@@ -179,6 +209,7 @@ describe('at-store category & verification cache', () => {
           },
           publishedByDeveloper: true,
           categorySlugs: ['apps/bluesky/moderation'],
+          appTags: ['photo'],
           oauthClientId: null,
           externalUrl: 'https://skyblur.uk/',
         },
@@ -208,6 +239,7 @@ describe('at-store category & verification cache', () => {
       Key: { domain: domain.domain },
       ExpressionAttributeValues: expect.objectContaining({
         ':slugs': ['apps/bluesky/moderation'],
+        ':appTags': ['photo'],
         ':iconUrl': iconUrl,
         ':fullDesc': '詳しい説明',
         ':localized': {

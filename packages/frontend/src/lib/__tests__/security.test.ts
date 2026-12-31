@@ -140,7 +140,7 @@ describe('Security Library', () => {
         oauthClientId: 'https://clear.com/client.json',
         appName: 'Clear App',
         description: 'Some text',
-        category: 'tools',
+        categorySlugs: ['tools'],
         boardingUrl: 'https://clear.com/callback',
       });
       expect((await getVerifiedDomainFromDb(domain))?.boardingUrl).toBe('https://clear.com/callback');
@@ -149,7 +149,7 @@ describe('Security Library', () => {
         oauthClientId: null,
         appName: null,
         description: null,
-        category: null,
+        categorySlugs: null,
         boardingUrl: null,
       });
       const cleared = await getVerifiedDomainFromDb(domain);
@@ -157,7 +157,7 @@ describe('Security Library', () => {
       expect(cleared).not.toHaveProperty('oauthClientId');
       expect(cleared).not.toHaveProperty('appName');
       expect(cleared).not.toHaveProperty('description');
-      expect(cleared).not.toHaveProperty('category');
+      expect(cleared).not.toHaveProperty('categorySlugs');
       expect(cleared).not.toHaveProperty('boardingUrl');
     });
 
@@ -167,13 +167,13 @@ describe('Security Library', () => {
         oauthClientId: 'https://partial.com/client.json',
         appName: 'Partial App',
         description: 'Keep me',
-        category: 'tools',
+        categorySlugs: ['tools'],
         boardingUrl: 'https://partial.com/callback',
       });
       const initial = await getVerifiedDomainFromDb(domain);
       expect(initial).not.toBeNull();
 
-      // Update description and clear boardingUrl; leave oauthClientId/appName/category undefined.
+      // Update description and clear boardingUrl; leave oauthClientId/appName/categorySlugs undefined.
       const savedDomain = await updateVerifiedDomainInDb(
         domain,
         'did:1',
@@ -193,7 +193,7 @@ describe('Security Library', () => {
       expect(updated?.isPublic).toBe('true');
       expect(updated?.oauthClientId).toBe('https://partial.com/client.json');
       expect(updated?.appName).toBe('Partial App');
-      expect(updated?.category).toBe('tools');
+      expect(updated?.categorySlugs).toEqual(['tools']);
       expect(updated).not.toHaveProperty('boardingUrl');
 
       // Stale verifiedAt must throw DomainUpdateConflictError

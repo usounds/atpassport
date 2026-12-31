@@ -280,7 +280,8 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
       await expect(page.locator('article')).toHaveCount(1, { timeout: 500 });
     }).toPass({ timeout: 10000 });
     const card = page.locator('article', { hasText: 'Rich Catalog App' });
-    await card.getByRole('button', { name: 'ツール', exact: true }).click();
+    await expect(card.getByRole('button', { name: 'Tools / Scheduling', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    await expect(card.getByRole('button', { name: 'productivity', exact: true })).toHaveAttribute('aria-pressed', 'false');
     const openLinks = card.getByRole('link', { name: 'アプリを開く' });
     await expect(openLinks).toHaveCount(0);
     const cardImage = card.locator(`img[src*="${encodeURIComponent(cover)}"]`);
@@ -312,15 +313,22 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     })).toBeLessThan(1);
     await expect(card.getByText(/The detailed description of the catalog app/)).toBeVisible();
     const summary = card.getByText('A short introduction.');
-    const tag = card.getByText('ツール', { exact: true });
-    await expect(summary).toBeVisible();
-    await expect(tag).toBeVisible();
-    if (!isMobile) {
-      const summaryBox = await summary.boundingBox();
-      const tagBox = await tag.boundingBox();
-      expect(tagBox!.x).toBeGreaterThan(summaryBox!.x);
-      expect(Math.abs(tagBox!.y + tagBox!.height / 2 - summaryBox!.y - summaryBox!.height / 2)).toBeLessThan(1);
+    const categoryLabel = card.getByText('カテゴリ', { exact: true });
+    const categoryBadge = card.getByText('Tools / Scheduling', { exact: true });
+    const tagLabel = card.getByText('タグ', { exact: true });
+    const tagBadge = card.getByText('productivity', { exact: true });
+    for (const item of [summary, categoryLabel, categoryBadge, tagLabel, tagBadge]) {
+      await expect(item).toBeVisible();
     }
+    await expect(card.getByRole('button', { name: 'Tools / Scheduling', exact: true })).toHaveCount(0);
+    await expect(card.getByRole('button', { name: 'productivity', exact: true })).toHaveCount(0);
+    const summaryBox = await summary.boundingBox();
+    const categoryLabelBox = await categoryLabel.boundingBox();
+    const categoryBadgeBox = await categoryBadge.boundingBox();
+    const tagLabelBox = await tagLabel.boundingBox();
+    expect(categoryLabelBox!.y).toBeGreaterThan(summaryBox!.y);
+    expect(categoryBadgeBox!.x).toBeGreaterThan(categoryLabelBox!.x);
+    expect(tagLabelBox!.y).toBeGreaterThan(categoryLabelBox!.y);
     await expect.poll(() => card.evaluate(element => Math.abs(element.getBoundingClientRect().width - element.parentElement!.getBoundingClientRect().width))).toBeLessThan(1);
     const gallery = card.getByRole('region', { name: 'スクリーンショット' });
     await expect(gallery).toBeVisible();
@@ -360,7 +368,8 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await page.goBack();
     await expect(card.getByText('A short introduction.')).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'アプリ名・ドメイン・説明で検索...' })).toHaveValue('Rich Catalog App');
-    await expect(card.getByRole('button', { name: 'ツール', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(card.getByRole('button', { name: 'Tools / Scheduling', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    await expect(card.getByRole('button', { name: 'productivity', exact: true })).toHaveAttribute('aria-pressed', 'false');
     await expect(cardImage).toHaveCount(0);
     await expect(gallery).toHaveCount(0);
     await expect(openLinks).toHaveCount(0);
