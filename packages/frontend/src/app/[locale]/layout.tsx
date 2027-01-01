@@ -9,12 +9,15 @@ import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/Header';
 import { MantineScript } from '@/components/MantineScript';
+import { ThemeScript } from '@/components/ThemeScript';
 import { Footer } from '@/components/Footer';
+import { Toaster } from '@/components/ui/sonner';
 import { FedCmSessionMigration } from '@/components/FedCmSessionMigration';
 import { DeveloperSessionWarmup } from '@/components/DeveloperSessionWarmup';
 import { serializeJsonLd } from '@/lib/seo';
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
+import 'sonner/dist/styles.css';
 import "./globals.css";
 
 const geistSans = Geist({
@@ -91,6 +94,7 @@ export const viewport: Viewport = {
 import { cookies, headers } from 'next/headers';
 import { SESSION_COOKIE_NAME } from '@/lib/session';
 import { MantineThemeProvider } from '@/providers/MantineThemeProvider';
+import { ThemeProvider, ThemeSync } from '@/providers/ThemeProvider';
 
 export default async function RootLayout({
   children,
@@ -104,12 +108,15 @@ export default async function RootLayout({
   const [headersList, cookieStore] = await Promise.all([headers(), cookies()]);
   const nonce = headersList.get('x-nonce') ?? undefined;
   const messages = await getMessages();
-  const colorScheme = 'light';
+  const tDirectory = await getTranslations({ locale, namespace: 'Directory' });
+  const mantineColorScheme = cookieStore.get('mantine-color-scheme')?.value;
+  const colorScheme = mantineColorScheme === 'dark' ? 'dark' : 'light';
 
   return (
     <html lang={locale} suppressHydrationWarning>
       <head>
         <MantineScript defaultColorScheme={colorScheme} nonce={nonce} />
+        <ThemeScript nonce={nonce} />
         <script nonce={nonce} type="application/ld+json">
           {serializeJsonLd({
             '@context': 'https://schema.org',
@@ -134,34 +141,38 @@ export default async function RootLayout({
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} ${displayFont.variable}`}>
         <NextIntlClientProvider messages={messages}>
-          <MantineThemeProvider defaultColorScheme={colorScheme} nonce={nonce}>
-            {cookieStore.has(SESSION_COOKIE_NAME) && <FedCmSessionMigration />}
-            <DeveloperSessionWarmup />
-            <span
-              aria-hidden="true"
-              style={{
-                position: 'absolute',
-                width: 0,
-                height: 0,
-                overflow: 'hidden',
-                pointerEvents: 'none',
-                fontFamily: 'var(--font-geist-mono), monospace',
-              }}
-            >
-              0
-            </span>
-            <NextTopLoader color="#58A7F6" showSpinner={false} height={3} nonce={nonce} />
-            <Notifications position="top-right" zIndex={1000} />
-            <Stack gap={0} style={{ minHeight: '100vh' }}>
-              <Suspense fallback={<div style={{ height: 60 }} />}>
-                <Header />
-              </Suspense>
-              <main style={{ flex: 1 }}>
-                {children}
-              </main>
-              <Footer />
-            </Stack>
-          </MantineThemeProvider>
+          <ThemeProvider>
+            <MantineThemeProvider defaultColorScheme={colorScheme} nonce={nonce}>
+              <ThemeSync />
+              <Toaster closeButtonAriaLabel={tDirectory('filter_close')} />
+              {cookieStore.has(SESSION_COOKIE_NAME) && <FedCmSessionMigration />}
+              <DeveloperSessionWarmup />
+              <span
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  width: 0,
+                  height: 0,
+                  overflow: 'hidden',
+                  pointerEvents: 'none',
+                  fontFamily: 'var(--font-geist-mono), monospace',
+                }}
+              >
+                0
+              </span>
+              <NextTopLoader color="#58A7F6" showSpinner={false} height={3} nonce={nonce} />
+              <Notifications position="top-right" zIndex={1000} />
+              <Stack gap={0} style={{ minHeight: '100vh' }}>
+                <Suspense fallback={<div style={{ height: 60 }} />}>
+                  <Header />
+                </Suspense>
+                <main className="flex flex-1 flex-col">
+                  {children}
+                </main>
+                <Footer />
+              </Stack>
+            </MantineThemeProvider>
+          </ThemeProvider>
         </NextIntlClientProvider>
       </body>
     </html>

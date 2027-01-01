@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@/test/utils';
 import { AddHandleClient } from '../AddHandleClient';
 import { initializeSession, registerHandle } from '@/lib/actions';
-import { notifications } from '@mantine/notifications';
+import { toast } from 'sonner';
 
 const replaceMock = vi.fn();
 
@@ -30,8 +30,12 @@ vi.mock('@/lib/actions', () => ({
   registerHandle: vi.fn(),
 }));
 
-vi.mock('@mantine/notifications', () => ({
-  notifications: { show: vi.fn() },
+vi.mock('sonner', () => ({
+  toast: {
+    loading: vi.fn(),
+    success: vi.fn(),
+    error: vi.fn(),
+  },
 }));
 
 describe('AddHandleClient', () => {
@@ -109,6 +113,11 @@ describe('AddHandleClient', () => {
         }),
       );
       expect(locationReplace).toHaveBeenCalledWith('https://app.example/cb?username=alice.bsky.social');
+      expect(toast.loading).toHaveBeenCalledWith('departure', {
+        duration: Infinity,
+        dismissible: false,
+        closeButton: false,
+      });
     });
   });
 
@@ -266,8 +275,30 @@ describe('AddHandleClient', () => {
     fireEvent.click(screen.getByRole('button', { name: 'register_only' }));
 
     await waitFor(() => {
-      expect(notifications.show).toHaveBeenCalledWith({ message: 'rate_limit', color: 'red' });
+      expect(toast.error).toHaveBeenCalledWith('rate_limit');
     });
     errSpy.mockRestore();
+  });
+
+  it('shows a success toast when registering without a callback', async () => {
+    vi.mocked(initializeSession).mockResolvedValueOnce(true);
+    vi.mocked(registerHandle).mockResolvedValueOnce({ success: true });
+
+    render(
+      <AddHandleClient
+        handle="alice.bsky.social"
+        did="did:plc:1"
+        pdsUrl="https://bsky.social"
+        isAlreadyRegistered={false}
+        needsConsent={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'register_only' }));
+
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith('success');
+      expect(replaceMock).toHaveBeenCalledWith('/handles');
+    });
   });
 });

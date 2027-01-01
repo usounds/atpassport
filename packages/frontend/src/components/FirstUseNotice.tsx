@@ -1,8 +1,6 @@
 import type { ReactNode } from 'react';
-import { Globe } from 'lucide-react';
-import { Text } from '@mantine/core';
-import { IconShieldLock } from '@tabler/icons-react';
-import styles from './AssociationList.module.css';
+import { cn } from 'cn';
+import { IconShieldLock, IconWorld } from '@tabler/icons-react';
 
 export function FirstUseNotice({
   title,
@@ -19,34 +17,45 @@ export function FirstUseNotice({
 }) {
   return (
     <section
-      className={embedded ? `${styles.firstUse} ${styles.firstUseEmbedded}` : styles.firstUse}
+      className={cn(
+        'rounded-xl border border-primary/20 bg-primary/5 p-4 text-foreground shadow-none [overflow-wrap:anywhere]',
+        embedded ? 'm-0' : 'mx-4 mt-4 sm:mx-5'
+      )}
       aria-labelledby="first-use-title"
       data-testid="first-use-notice"
     >
-      <div className={styles.firstUseMain}>
-        <span className={styles.firstUseBadge} aria-hidden="true">
-          <IconShieldLock size={20} stroke={1.9} />
-        </span>
-        <div className={styles.firstUseContent}>
-          <Text component="h2" id="first-use-title" className={styles.firstUseTitle}>
+      <div className="flex items-start gap-3">
+        <IconShieldLock
+          size={18}
+          strokeWidth={1.75}
+          className="mt-0.5 shrink-0 text-primary"
+          aria-hidden="true"
+        />
+        <div className="min-w-0 flex-1">
+          <h2
+            id="first-use-title"
+            className="text-base leading-[1.4] font-semibold text-foreground"
+          >
             {title}
-          </Text>
-          <Text component="p" className={styles.firstUseNotice}>
-            {notice}
-          </Text>
-          <div className={styles.firstUseDestination}>
-            <Globe size={14} strokeWidth={2} aria-hidden />
-            <bdi dir="ltr" className={styles.firstUseOriginValue}>
+          </h2>
+          <p className="mt-1 text-xs leading-[1.65] text-muted-foreground">{notice}</p>
+          <div className="mt-3 flex items-start gap-2 rounded-md border border-border bg-background px-3 py-2">
+            <IconWorld
+              size={16}
+              strokeWidth={1.75}
+              className="mt-0.5 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <bdi
+              dir="ltr"
+              className="min-w-0 flex-1 font-mono text-sm leading-[1.45] font-semibold text-foreground [overflow-wrap:anywhere]"
+            >
               {origin}
             </bdi>
           </div>
         </div>
       </div>
-      {footer && (
-        <div className={styles.legalSection}>
-          {footer}
-        </div>
-      )}
+      {footer && <div className="mt-3 border-t border-border pt-2">{footer}</div>}
     </section>
   );
 }

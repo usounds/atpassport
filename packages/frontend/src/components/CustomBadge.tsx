@@ -1,75 +1,119 @@
 'use client';
 
-import { Box, BoxProps, rem } from '@mantine/core';
+import type { ComponentProps, CSSProperties, ReactNode } from 'react';
+import { cn } from 'cn';
+import { Badge } from '@/components/ui/badge';
 
-interface CustomBadgeProps extends BoxProps {
-  children: React.ReactNode;
+interface CustomBadgeProps extends Omit<ComponentProps<'span'>, 'color'> {
+  children: ReactNode;
   color?: string;
   variant?: 'light' | 'filled' | 'dot';
+  style?: CSSProperties;
 }
 
-export function CustomBadge({ children, color = 'blue', variant = 'light', style, ...others }: CustomBadgeProps) {
-  const getColors = () => {
-    if (variant === 'filled') {
-      return {
-        backgroundColor: `var(--mantine-color-${color}-filled)`,
-        color: 'var(--mantine-color-white)',
-      };
-    }
-    if (variant === 'dot') {
-       return {
-         backgroundColor: 'transparent',
-         color: 'var(--mantine-color-text)',
-         border: '1px solid light-dark(var(--mantine-color-gray-3), rgba(255, 255, 255, 0.14))',
-         paddingLeft: rem(24), // Space for the dot
-         position: 'relative' as const,
-       };
-    }
-    // light variant (default)
-    return {
-      backgroundColor: `var(--mantine-color-${color}-light)`,
-      color: `var(--mantine-color-${color}-light-color)`,
-    };
-  };
+const dotColorClass: Record<string, string> = {
+  teal: 'bg-success',
+  gray: 'bg-muted-foreground',
+  blue: 'bg-primary',
+  orange: 'bg-warning',
+  red: 'bg-destructive',
+};
 
-  const { backgroundColor, color: textColor, border, paddingLeft, position } = getColors();
-
-  return (
-    <Box
-      component="span"
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: `${rem(3)} ${rem(10)}`,
-        borderRadius: rem(100),
-        fontSize: rem(12),
-        fontWeight: 700,
-        backgroundColor,
-        color: textColor,
-        border,
-        paddingLeft: paddingLeft || rem(10),
-        position,
-        whiteSpace: 'nowrap',
-        lineHeight: 1.2,
-        ...style,
-      }}
-      {...others}
-    >
-      {variant === 'dot' && (
-        <Box
-          component="span"
-          style={{
-            position: 'absolute',
-            left: rem(10),
-            width: rem(8),
-            height: rem(8),
-            borderRadius: '50%',
-            backgroundColor: `var(--mantine-color-${color}-filled)`,
-          }}
+export function CustomBadge({
+  children,
+  color = 'blue',
+  variant = 'light',
+  className,
+  style,
+  ...others
+}: CustomBadgeProps) {
+  if (variant === 'dot') {
+    return (
+      <Badge variant="outline" className={cn('gap-1.5', className)} style={style} {...others}>
+        <span
+          aria-hidden="true"
+          className={cn(
+            'size-2 shrink-0 rounded-full',
+            dotColorClass[color] ?? 'bg-muted-foreground'
+          )}
         />
-      )}
+        {children}
+      </Badge>
+    );
+  }
+
+  if (variant === 'filled') {
+    if (color === 'teal') {
+      return (
+        <Badge
+          className={cn('border-transparent bg-success text-success-foreground', className)}
+          style={style}
+          {...others}
+        >
+          {children}
+        </Badge>
+      );
+    }
+    if (color === 'orange') {
+      return (
+        <Badge
+          className={cn('border-transparent bg-warning text-warning-foreground', className)}
+          style={style}
+          {...others}
+        >
+          {children}
+        </Badge>
+      );
+    }
+    if (color === 'red') {
+      return (
+        <Badge variant="destructive" className={className} style={style} {...others}>
+          {children}
+        </Badge>
+      );
+    }
+    // blue / gray (and default) map to the primary tint in Phase 2
+    return (
+      <Badge variant="info" className={className} style={style} {...others}>
+        {children}
+      </Badge>
+    );
+  }
+
+  // light variant (default)
+  if (color === 'teal') {
+    return (
+      <Badge variant="success" className={className} style={style} {...others}>
+        {children}
+      </Badge>
+    );
+  }
+  if (color === 'orange') {
+    return (
+      <Badge variant="warning" className={className} style={style} {...others}>
+        {children}
+      </Badge>
+    );
+  }
+  if (color === 'red') {
+    return (
+      <Badge
+        variant="outline"
+        className={cn(
+          'border-destructive-border bg-destructive-subtle text-destructive-subtle-foreground',
+          className
+        )}
+        style={style}
+        {...others}
+      >
+        {children}
+      </Badge>
+    );
+  }
+  // blue / gray (and default) map to secondary in Phase 2
+  return (
+    <Badge variant="secondary" className={className} style={style} {...others}>
       {children}
-    </Box>
+    </Badge>
   );
 }

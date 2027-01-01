@@ -1,11 +1,13 @@
-import React from 'react';
-import { Alert, Button, Container, Group, Stack, Text, Title, Paper } from '@mantine/core';
 import { IconShieldCheck } from '@tabler/icons-react';
 import { setRequestLocale } from 'next-intl/server';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Link } from '@/i18n/routing';
+import { StaticArticle } from '@/components/StaticArticle';
+import { TableOfContents } from '@/components/TableOfContents';
+import { createMarkdownComponents } from '@/components/markdown/MarkdownProse';
+import { Button } from '@/components/ui/button';
 import { contentLocales, createPageMetadata, serializeJsonLd } from '@/lib/seo';
+import { extractMarkdownToc } from '@/lib/markdown-toc';
 import { getMarkdownContent } from '@/lib/markdown';
 
 export function generateStaticParams() {
@@ -13,6 +15,8 @@ export function generateStaticParams() {
 }
 
 export const dynamicParams = false;
+
+const NOTE_TITLE_ID = 'developers-guide-note-title';
 
 const descriptions: Record<string, string> = {
   en: 'Implementation guide for adding atpassport handle selection, callback handling, domain verification, and extension support to an atproto app.',
@@ -77,133 +81,80 @@ export default async function DeveloperGuidePage({
   setRequestLocale(locale);
   const { data, content } = await getMarkdownContent('developers-guide', locale);
   const faq = faqItems[locale] ?? faqItems.en;
+  const { items: tocItems, headingIdsByLine } = extractMarkdownToc(content);
+
+  const markdownComponents = createMarkdownComponents(
+    {
+      p: ({ children }) => (
+        <p className="m-0 mb-4 whitespace-pre-wrap text-base leading-[1.8] [overflow-wrap:break-word] last:mb-0">
+          {children}
+        </p>
+      ),
+    },
+    { headingIds: headingIdsByLine }
+  );
 
   return (
-    <div className="lp-hero">
-      <Container size="sm" py={{ base: 'md', sm: 'xl' }}>
-      <Stack gap="xl">
-        <script type="application/ld+json">
-          {serializeJsonLd({
-            '@context': 'https://schema.org',
-            '@type': 'FAQPage',
-            mainEntity: faq.map((item) => ({
-              '@type': 'Question',
-              name: item.question,
-              acceptedAnswer: {
-                '@type': 'Answer',
-                text: item.answer,
-              },
-            })),
-          })}
-        </script>
-        <Paper p={{ base: 'md', sm: 'xl' }} radius="md" shadow="sm" className="responsive-content-paper">
-          <Stack gap="lg">
+    <>
+      <script type="application/ld+json">
+        {serializeJsonLd({
+          '@context': 'https://schema.org',
+          '@type': 'FAQPage',
+          mainEntity: faq.map((item) => ({
+            '@type': 'Question',
+            name: item.question,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: item.answer,
+            },
+          })),
+        })}
+      </script>
+      <StaticArticle
+        title={data.title}
+        lastUpdated={data.last_updated}
+        locale={locale}
+        toc={
+          tocItems.length > 0 ? (
+            <TableOfContents
+              items={tocItems}
+              title={locale === 'ja' ? '目次' : 'On this page'}
+            />
+          ) : undefined
+        }
+      >
+        <section
+          aria-labelledby={NOTE_TITLE_ID}
+          className="mb-6 flex gap-3 rounded-lg border border-primary/20 bg-primary/5 p-4 sm:mb-8 sm:p-5"
+        >
+          <IconShieldCheck
+            size={16}
+            strokeWidth={1.75}
+            aria-hidden
+            className="mt-0.5 shrink-0 text-primary"
+          />
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
+            <h2 id={NOTE_TITLE_ID} className="font-heading text-lg leading-[1.4] font-bold">
+              {locale === 'ja' ? 'ドメイン確認まで含めて実装できます' : 'Add domain verification to the integration'}
+            </h2>
+            <p className="text-base leading-[1.8]">
+              {locale === 'ja'
+                ? 'このガイドでは、ハンドル選択、callback処理、未確認ドメイン警告を避けるためのドメイン確認までをまとめて扱います。'
+                : 'This guide covers handle selection, callback handling, and domain verification to avoid unverified-domain warnings during authentication.'}
+            </p>
             <div>
-              <Title order={2}>{data.title}</Title>
-              <Text size="sm" c="dimmed" mt="xs">
-                {locale === 'ja' ? `最終更新日: ${data.last_updated}` : `Last updated: ${data.last_updated}`}
-              </Text>
+              <Button asChild size="sm">
+                <a href={`/${locale}/developers/verify`}>
+                  {locale === 'ja' ? 'ドメインを確認する' : 'Verify a domain'}
+                </a>
+              </Button>
             </div>
-
-            <Alert
-              color="blue"
-              variant="light"
-              icon={<IconShieldCheck size={18} />}
-              title={locale === 'ja' ? 'ドメイン確認まで含めて実装できます' : 'Add domain verification to the integration'}
-            >
-              <Stack gap="sm">
-                <Text size="sm">
-                  {locale === 'ja'
-                    ? 'このガイドでは、ハンドル選択、callback処理、未確認ドメイン警告を避けるためのドメイン確認までをまとめて扱います。'
-                    : 'This guide covers handle selection, callback handling, and domain verification to avoid unverified-domain warnings during authentication.'}
-                </Text>
-                <Group>
-                  <Button component="a" href={`/${locale}/developers/verify`} size="xs" variant="light">
-                    {locale === 'ja' ? 'ドメインを確認する' : 'Verify a domain'}
-                  </Button>
-                </Group>
-              </Stack>
-            </Alert>
-
-            <div style={{ lineHeight: 1.6 }}>
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                components={{
-                  h2: ({ children }) => <Title order={3} size="h4" mb="xs" mt="lg">{children}</Title>,
-                  h3: ({ children }) => <Title order={4} size="h5" mb="xs" mt="md">{children}</Title>,
-                  p: ({ children }) => <Text size="sm" mb="sm" style={{ whiteSpace: 'pre-wrap' }}>{children}</Text>,
-                  ul: ({ children }) => <ul style={{ paddingLeft: 20, marginBottom: 16 }}>{children}</ul>,
-                  ol: ({ children }) => <ol style={{ paddingLeft: 20, marginBottom: 16 }}>{children}</ol>,
-                  li: ({ children }) => (
-                    <li style={{ fontSize: 'var(--mantine-font-size-sm)', marginBottom: 4 }}>
-                      {children}
-                    </li>
-                  ),
-                  code: ({ className, children }) => {
-                    const isBlock = className?.includes('language-') || (typeof children === 'string' && children.includes('\n'));
-
-                    if (isBlock) {
-                      return (
-                        <pre style={{
-                          whiteSpace: 'pre-wrap',
-                          overflowWrap: 'break-word',
-                          backgroundColor: 'light-dark(rgba(0, 0, 0, 0.03), rgba(255, 255, 255, 0.05))',
-                          padding: 12,
-                          borderRadius: 8,
-                          fontSize: 'var(--mantine-font-size-sm)',
-                          border: '1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4))',
-                          marginBottom: 16,
-                          marginTop: 8,
-                        }}>{children}</pre>
-                      );
-                    }
-
-                    return (
-                      <code style={{
-                        whiteSpace: 'pre-wrap',
-                        overflowWrap: 'break-word',
-                        backgroundColor: 'light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.1))',
-                        padding: '2px 4px',
-                        borderRadius: 4,
-                        fontSize: '0.9em',
-                      }}>{children}</code>
-                    );
-                  },
-                  pre: ({ children }) => <>{children}</>,
-                  blockquote: ({ children }) => (
-                    <div style={{
-                      borderLeft: '3px solid var(--mantine-color-blue-5)',
-                      paddingLeft: 12,
-                      marginBottom: 16,
-                      color: 'var(--mantine-color-dimmed)',
-                    }}>
-                      {children}
-                    </div>
-                  ),
-                  a: ({ href, children }) => {
-                    const isInternal = !!href && (
-                      href.startsWith('/') ||
-                      href === 'https://atpassport.net' ||
-                      href.startsWith('https://atpassport.net/') ||
-                      href === 'https://dev.atpassport.net' ||
-                      href.startsWith('https://dev.atpassport.net/')
-                    );
-                    const finalHref = href?.replace(/^https:\/\/(dev\.)?atpassport\.net(\/[a-z]{2})?/, '') || '';
-
-                    if (isInternal && href) {
-                      return <Link href={finalHref as "/"} style={{ color: 'var(--mantine-color-anchor)' }}>{children}</Link>;
-                    }
-                    return <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-anchor)' }}>{children}</a>;
-                  },
-                }}
-              >
-                {content}
-              </ReactMarkdown>
-            </div>
-          </Stack>
-        </Paper>
-      </Stack>
-      </Container>
-    </div>
+          </div>
+        </section>
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+          {content}
+        </ReactMarkdown>
+      </StaticArticle>
+    </>
   );
 }

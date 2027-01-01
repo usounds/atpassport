@@ -1,7 +1,7 @@
 'use client';
 
 import type { MouseEvent } from 'react';
-import { Anchor, Group } from '@mantine/core';
+import { cn } from 'cn';
 import { IconArrowLeft } from '@tabler/icons-react';
 
 /**
@@ -25,24 +25,19 @@ export function CancelReturnLink({
   };
 
   return (
-    <Group justify="center">
-      <Anchor
+    <div className="flex justify-center">
+      <a
         href={href}
         onClick={onClick}
-        size="sm"
-        c="dimmed"
-        underline="hover"
         aria-disabled={disabled || undefined}
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 4,
-          ...(disabled ? { pointerEvents: 'none', opacity: 0.5 } : {}),
-        }}
+        className={cn(
+          'inline-flex min-h-9 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground hover:underline underline-offset-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+          disabled && 'pointer-events-none opacity-50'
+        )}
       >
-        <IconArrowLeft size={14} stroke={1.75} aria-hidden />
+        <IconArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
         {label}
-      </Anchor>
-    </Group>
+      </a>
+    </div>
   );
 }

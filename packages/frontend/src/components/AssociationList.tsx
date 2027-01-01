@@ -1,4 +1,3 @@
-import { Container, Stack, Text } from '@mantine/core';
 import { PassportBook } from './PassportBook';
 import { getTranslations } from 'next-intl/server';
 import { getSessionAssociationsAndSettings } from '@/lib/models';
@@ -7,7 +6,6 @@ import { AssociationListClient } from './AssociationListClient';
 import { ExpressLoginSetting } from './ExpressLoginSetting';
 import { RegisterForm } from './RegisterForm';
 import { ShareSection } from './ShareSection';
-import styles from './AssociationList.module.css';
 
 export async function AssociationList() {
   const t = await getTranslations('Home');
@@ -18,35 +16,39 @@ export async function AssociationList() {
   const count = associations.length;
 
   return (
-    <div className="lp-hero">
-      <Container size={568} className={styles.container}>
-        {count === 0 ? (
-          <PassportBook title={t('handles_title')} count={0}>
-            <div className={styles.body}>
-              <Stack gap="md">
-                <Text fw={600} size="md">{t('first_handle')}</Text>
+    <div className="flex-1 bg-background">
+      <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 md:py-20">
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
+          {count === 0 ? (
+            <PassportBook variant="refreshed" title={t('handles_title')} count={0}>
+              <div className="relative z-10 flex flex-col gap-4 bg-brand-paper px-5 py-6 [overflow-wrap:anywhere] dark:bg-card">
+                <p className="text-base font-semibold">{t('first_handle')}</p>
                 <RegisterForm handleCount={0} ledger />
-              </Stack>
-            </div>
-          </PassportBook>
-        ) : (
-          <Stack gap="md">
-            <PassportBook title={t('handles_title')} count={count}>
-              <AssociationListClient initialItems={associations.map(item => ({ ...item, profile: null }))} />
-              <ExpressLoginSetting
-                initialEnabled={expressLogin}
-                initialTargetDid={expressTargetDid}
-                initialDelay={expressDelay}
-                handles={associations.map(item => ({ did: item.did, handle: item.handle }))}
-              />
-              <div className={styles.add}>
-                <RegisterForm handleCount={count} ledger />
               </div>
             </PassportBook>
-            <ShareSection />
-          </Stack>
-        )}
-      </Container>
+          ) : (
+            <>
+              <PassportBook variant="refreshed" title={t('handles_title')} count={count}>
+                <AssociationListClient initialItems={associations.map(item => ({ ...item, profile: null }))} />
+                <div aria-hidden="true" className="relative z-10 mx-4 h-px bg-border" />
+                <div className="relative z-10 bg-brand-paper dark:bg-card">
+                  <ExpressLoginSetting
+                    initialEnabled={expressLogin}
+                    initialTargetDid={expressTargetDid}
+                    initialDelay={expressDelay}
+                    handles={associations.map(item => ({ did: item.did, handle: item.handle }))}
+                  />
+                </div>
+                <div aria-hidden="true" className="relative z-10 mx-4 h-px bg-border" />
+                <div className="relative z-10 bg-brand-paper px-4 py-3 dark:bg-card">
+                  <RegisterForm handleCount={count} ledger />
+                </div>
+              </PassportBook>
+              <ShareSection />
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,23 +1,30 @@
 'use client';
 
-import { Plane } from 'lucide-react';
-import { useState, useEffect, useRef } from 'react';
-import { TextInput, Text, Button, Stack, Checkbox, Box, Group, Avatar, UnstyledButton } from '@mantine/core';
+import { useState, useEffect, useRef, useId } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useDebouncedCallback } from '@mantine/hooks';
 import { registerHandle, initializeSession } from '@/lib/actions';
 import { publicAgent } from '@/lib/atproto';
 import { ok } from '@atcute/client';
-import styles from './AssociationList.module.css';
-import { IconPlus, IconAlertCircle } from '@tabler/icons-react';
+import { IconPlus, IconAlertCircle, IconLoader2 } from '@tabler/icons-react';
+import { cn } from 'cn';
 import { Link } from '@/i18n/routing';
 import { MAX_HANDLES } from '@/lib/handle-limit';
+import { useDebouncedCallback } from '@/hooks/useDebouncedCallback';
+import { Alert } from '@/components/ui/alert';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 interface HandleSuggestion {
   handle: string;
   displayName?: string;
   avatar?: string;
 }
+
+const focusRing =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
 
 export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?: number; ledger?: boolean }) {
   const [handle, setHandle] = useState('');
@@ -28,11 +35,20 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
   const [agreed, setAgreed] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const toggleButtonRef = useRef<HTMLButtonElement>(null);
+  const shouldRestoreFocusRef = useRef(false);
   const initPromiseRef = useRef<Promise<void> | null>(null);
   const sessionInitializedRef = useRef(false);
   const submittingRef = useRef(false);
   const latestQuery = useRef('');
+  const requestIdRef = useRef(0);
   const isFocusedRef = useRef(true);
+  const baseId = useId();
+  const inputId = `${baseId}-handle`;
+  const listboxId = `${baseId}-suggestions`;
+  const errorId = `${baseId}-error`;
+  const consentId = `${baseId}-consent`;
+  const optionId = (index: number) => `${listboxId}-option-${index}`;
   const t = useTranslations('Home');
   const locale = useLocale();
   const legalLocale = locale === 'ja' ? 'ja' : 'en';
@@ -54,6 +70,13 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
     return () => clearTimeout(timer);
   }, [needsConsent, isLimitReached]);
 
+  useEffect(() => {
+    if (!showForm && !isLimitReached && shouldRestoreFocusRef.current) {
+      shouldRestoreFocusRef.current = false;
+      toggleButtonRef.current?.focus();
+    }
+  }, [showForm, isLimitReached]);
+
   const normalize = (v: string) => {
     const f = v.trim().replace(/@/g, '').toLowerCase();
     if (f && !f.includes('.')) {
@@ -62,7 +85,8 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
     return f;
   };
 
-  const fetchSuggestions = useDebouncedCallback(async (val: string) => {
+  const fetchSuggestions = useDebouncedCallback(async (val: string, requestId: number) => {
+    if (requestId !== requestIdRef.current) return;
     const trimmed = val.trim();
     if (!trimmed) {
       setSuggestions([]);
@@ -78,7 +102,11 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
         },
       }));
 
-      if (!isFocusedRef.current || val !== latestQuery.current) return;
+      if (
+        requestId !== requestIdRef.current ||
+        !isFocusedRef.current ||
+        val !== latestQuery.current
+      ) return;
       const actors = res.actors ?? [];
       if (actors.some((actor) => actor.handle.toLowerCase() === trimmed)) {
         setSuggestions([]);
@@ -93,7 +121,11 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
       setActiveIndex(-1);
     } catch {
       // Typeahead suggestions are best-effort; direct entry remains usable.
-      if (val === latestQuery.current) {
+      if (
+        requestId === requestIdRef.current &&
+        isFocusedRef.current &&
+        val === latestQuery.current
+      ) {
         setSuggestions([]);
         setActiveIndex(-1);
       }
@@ -101,6 +133,8 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
   }, 250);
 
   const selectSuggestion = (suggestion: HandleSuggestion) => {
+    fetchSuggestions.cancel();
+    requestIdRef.current += 1;
     const nextHandle = suggestion.handle.toLowerCase();
     latestQuery.current = nextHandle;
     setHandle(nextHandle);
@@ -139,8 +173,10 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
       return;
     }
 
+    fetchSuggestions.cancel();
+    requestIdRef.current += 1;
     setHandle(currentHandle);
-    latestQuery.current = currentHandle;
+    latestQuery.current = '';
     setSuggestions([]);
     setActiveIndex(-1);
 
@@ -174,11 +210,16 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
       } catch {
         // Login Status API is optional and does not affect registration success.
       }
+      fetchSuggestions.cancel();
+      requestIdRef.current += 1;
       latestQuery.current = '';
       setHandle('');
       setSuggestions([]);
       setActiveIndex(-1);
       setAgreed(false);
+      if (!needsConsent) {
+        shouldRestoreFocusRef.current = true;
+      }
       setExpanded(false);
 
       if (typeof window !== 'undefined' && 'IdentityProvider' in window) {
@@ -198,224 +239,289 @@ export function RegisterForm({ handleCount = 0, ledger = false }: { handleCount?
   };
 
   const handleCancel = () => {
+    fetchSuggestions.cancel();
+    requestIdRef.current += 1;
     latestQuery.current = '';
     setHandle('');
     setSuggestions([]);
     setActiveIndex(-1);
     setError(null);
+    shouldRestoreFocusRef.current = true;
     setExpanded(false);
   };
 
   if (isLimitReached) {
     return (
-      <Group
-        gap="xs"
-        p="sm"
-        style={{
-          borderRadius: 'var(--mantine-radius-md)',
-          background: 'light-dark(var(--mantine-color-orange-light), rgba(255, 145, 0, 0.05))',
-          border: '1px solid light-dark(var(--mantine-color-orange-light-hover), rgba(255, 145, 0, 0.2))'
-        }}
-      >
-        <IconAlertCircle size={18} color="var(--mantine-color-orange-filled)" />
-        <Text size="xs" fw={700} c="light-dark(orange.9, orange.4)">
-          {t('handle_limit_reached')}
-        </Text>
-      </Group>
+      <Alert className="rounded-lg border-warning-border bg-warning-subtle p-4 text-warning-subtle-foreground">
+        <IconAlertCircle size={16} strokeWidth={1.75} aria-hidden className="size-4" />
+        <p className="col-start-2 text-sm font-medium">{t('handle_limit_reached')}</p>
+      </Alert>
     );
   }
 
   if (!showForm) {
     return (
-      <Box>
-        <Button
-          fullWidth
-          size={ledger ? 'md' : 'sm'}
-          variant={ledger ? 'transparent' : 'filled'}
-          color="blue"
-          leftSection={ledger ? (
-            <span className={styles.addIcon} aria-hidden>
-              <IconPlus size={16} className={styles.plus} />
-              <Plane size={20} className={styles.flyIn} />
-            </span>
-          ) : <IconPlus size={16} />}
-          onClick={() => setExpanded(true)}
-          radius={ledger ? 'xl' : 'md'}
-          style={ledger ? undefined : {
-            boxShadow: '0 4px 12px rgba(0, 133, 255, 0.2)',
-          }}
-        >
-          {t('add_handle')}
-        </Button>
-      </Box>
+      <Button
+        ref={toggleButtonRef}
+        type="button"
+        variant={ledger ? 'ghost' : 'default'}
+        size="default"
+        className={ledger
+          ? 'w-full justify-center gap-2 text-primary hover:bg-accent hover:text-primary'
+          : 'w-full'}
+        onClick={() => setExpanded(true)}
+      >
+        <IconPlus size={16} strokeWidth={1.75} aria-hidden />
+        {t('add_handle')}
+      </Button>
     );
   }
 
   return (
-    <Stack gap={needsConsent ? 'md' : 'sm'} p={needsConsent ? undefined : 'xs'} ta="left">
-      <Stack gap="xs">
-        <TextInput
-          ref={inputRef}
-          label={t('handle')}
-          name="handle"
-          placeholder={t('placeholder_handle')}
-          required
-          aria-required="true"
-          aria-invalid={!!error}
-          size="md"
-          radius="xl"
-          autoFocus={!needsConsent}
-          autoCapitalize="none"
-          autoCorrect="off"
-          autoComplete="off"
-          spellCheck={false}
-          value={handle}
-          leftSection={<Text size="sm" c="dimmed">@</Text>}
-          onFocus={() => {
-            isFocusedRef.current = true;
-          }}
-          onChange={(event) => {
-            const val = event.currentTarget.value.replace(/@/g, '').toLowerCase();
-            isFocusedRef.current = true;
-            setHandle(val);
-            latestQuery.current = val;
-            setError(null);
-            if (!val.trim()) {
+    <div className={cn('flex flex-col', needsConsent ? 'gap-4' : 'gap-3')}>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={inputId} className="text-sm font-medium leading-[1.4]">
+          {t('handle')}
+        </Label>
+        <div className="relative">
+          <span
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground select-none"
+          >
+            @
+          </span>
+          <Input
+            ref={inputRef}
+            id={inputId}
+            name="handle"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={suggestions.length > 0}
+            aria-controls={suggestions.length > 0 ? listboxId : undefined}
+            aria-activedescendant={activeIndex >= 0 && suggestions[activeIndex] ? optionId(activeIndex) : undefined}
+            aria-required="true"
+            aria-invalid={!!error}
+            aria-describedby={error ? errorId : undefined}
+            placeholder={t('placeholder_handle')}
+            autoFocus={!needsConsent}
+            autoCapitalize="none"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
+            value={handle}
+            className={cn(
+              'h-9 rounded-md border border-input bg-transparent pl-7 text-base shadow-none placeholder:text-muted-foreground sm:text-sm',
+              focusRing,
+              'aria-invalid:border-destructive'
+            )}
+            onFocus={() => {
+              isFocusedRef.current = true;
+            }}
+            onChange={(event) => {
+              const val = event.currentTarget.value.replace(/@/g, '').toLowerCase();
+              isFocusedRef.current = true;
+              const requestId = ++requestIdRef.current;
+              setHandle(val);
+              latestQuery.current = val;
+              setError(null);
               setSuggestions([]);
               setActiveIndex(-1);
-            }
-            fetchSuggestions(val);
-          }}
-          onBlur={() => {
-            isFocusedRef.current = false;
-            setSuggestions([]);
-            setActiveIndex(-1);
-            setHandle(prev => normalize(prev));
-          }}
-          error={error}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown' && suggestions.length > 0) {
-              e.preventDefault();
-              setActiveIndex((prev) => (prev + 1) % suggestions.length);
-            } else if (e.key === 'ArrowUp' && suggestions.length > 0) {
-              e.preventDefault();
-              setActiveIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
-            } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              e.stopPropagation();
-              if (activeIndex >= 0 && suggestions[activeIndex]) {
-                selectSuggestion(suggestions[activeIndex]);
+              if (!val.trim()) {
+                fetchSuggestions.cancel();
               } else {
-                void handleRegister();
+                fetchSuggestions(val, requestId);
               }
-            } else if (e.key === 'Escape') {
-              if (suggestions.length > 0) {
+            }}
+            onBlur={() => {
+              isFocusedRef.current = false;
+              fetchSuggestions.cancel();
+              requestIdRef.current += 1;
+              setSuggestions([]);
+              setActiveIndex(-1);
+              const normalized = normalize(handle);
+              latestQuery.current = normalized;
+              setHandle(normalized);
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229 || e.nativeEvent.keyCode === 229) return;
+              if (e.key === 'ArrowDown' && suggestions.length > 0) {
                 e.preventDefault();
-                setSuggestions([]);
-                setActiveIndex(-1);
-              } else if (!needsConsent) {
+                setActiveIndex((prev) => (prev + 1) % suggestions.length);
+              } else if (e.key === 'ArrowUp' && suggestions.length > 0) {
                 e.preventDefault();
-                handleCancel();
+                setActiveIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
+              } else if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                if (activeIndex >= 0 && suggestions[activeIndex]) {
+                  selectSuggestion(suggestions[activeIndex]);
+                } else {
+                  void handleRegister();
+                }
+              } else if (e.key === 'Escape') {
+                fetchSuggestions.cancel();
+                requestIdRef.current += 1;
+                latestQuery.current = '';
+                if (suggestions.length > 0) {
+                  e.preventDefault();
+                  setSuggestions([]);
+                  setActiveIndex(-1);
+                } else if (!needsConsent) {
+                  e.preventDefault();
+                  handleCancel();
+                }
               }
-            }
-          }}
-          styles={{
-            input: {
-              fontSize: 16,
-            },
-          }}
-        />
+            }}
+          />
+        </div>
         {suggestions.length > 0 && (
-          <Box
+          <div
+            id={listboxId}
             role="listbox"
             aria-label={t('handle')}
-            className={styles.suggestions}
+            className="mt-2 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-none"
           >
             {suggestions.map((item, idx) => (
-              <UnstyledButton
+              <button
                 key={item.handle}
                 type="button"
                 role="option"
+                id={optionId(idx)}
+                tabIndex={-1}
                 aria-selected={idx === activeIndex}
-                data-active={idx === activeIndex ? 'true' : undefined}
-                className={styles.suggestionItem}
+                className={cn(
+                  'flex w-full appearance-none items-center gap-3 border-0 bg-transparent px-3 py-2 text-left text-foreground transition-colors duration-150 [font:inherit]',
+                  idx > 0 && 'border-t border-border',
+                  idx === activeIndex ? 'bg-primary/10 text-primary' : 'hover:bg-accent'
+                )}
                 onMouseDown={(e) => e.preventDefault()}
                 onPointerDown={(e) => e.preventDefault()}
                 onClick={() => selectSuggestion(item)}
               >
-                <Group gap="sm" wrap="nowrap">
-                  <Avatar src={item.avatar} size={28} radius="xl" />
-                  <Box style={{ minWidth: 0, flex: 1 }}>
-                    {item.displayName ? (
-                      <>
-                        <Text size="sm" fw={600} lh={1.25} truncate>{item.displayName}</Text>
-                        <Text size="xs" c="dimmed" lh={1.25} truncate dir="ltr">@{item.handle}</Text>
-                      </>
-                    ) : (
-                      <Text size="sm" fw={600} truncate dir="ltr">@{item.handle}</Text>
-                    )}
-                  </Box>
-                </Group>
-              </UnstyledButton>
+                <Avatar className="size-7 shrink-0">
+                  {item.avatar && <AvatarImage src={item.avatar} alt="" />}
+                  <AvatarFallback className="text-xs">
+                    {item.handle.charAt(0).toUpperCase()}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="min-w-0 flex-1">
+                  {item.displayName ? (
+                    <>
+                      <p className="truncate text-sm font-medium">{item.displayName}</p>
+                      <p className="truncate text-xs text-muted-foreground" dir="ltr">@{item.handle}</p>
+                    </>
+                  ) : (
+                    <p className="truncate text-sm font-medium" dir="ltr">@{item.handle}</p>
+                  )}
+                </div>
+              </button>
             ))}
-          </Box>
+          </div>
         )}
-      </Stack>
+        {error && (
+          <div className="flex items-start gap-1.5 text-sm text-destructive">
+            <IconAlertCircle size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 size-4 shrink-0" />
+            <p id={errorId} role="alert">{error}</p>
+          </div>
+        )}
+      </div>
       {needsConsent && (
-        <Checkbox
-          checked={agreed}
-          onChange={(e) => {
-            setAgreed(e.currentTarget.checked);
-          }}
-          required
-          aria-required="true"
-          label={t.rich('agree_to_terms', {
-            terms: (chunks: React.ReactNode) => (
-              <Link href="/terms" locale={legalLocale} prefetch={false} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-anchor)' }}>
-                {chunks}
-              </Link>
-            ),
-            privacy: (chunks: React.ReactNode) => (
-              <Link href="/privacy" locale={legalLocale} prefetch={false} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-anchor)' }}>
-                {chunks}
-              </Link>
-            ),
-          })}
-          size="sm"
-        />
+        <div className="flex items-start gap-2">
+          <Checkbox
+            id={consentId}
+            checked={agreed}
+            onCheckedChange={(value) => setAgreed(value === true)}
+            required
+            aria-required="true"
+            className={cn(focusRing, 'mt-0.5')}
+          />
+          <label htmlFor={consentId} className="text-sm leading-[1.6]">
+            {t.rich('agree_to_terms', {
+              terms: (chunks: React.ReactNode) => (
+                <Link
+                  href="/terms"
+                  locale={legalLocale}
+                  prefetch={false}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cn(
+                    'rounded-sm text-primary underline underline-offset-4 hover:no-underline',
+                    focusRing
+                  )}
+                >
+                  {chunks}
+                </Link>
+              ),
+              privacy: (chunks: React.ReactNode) => (
+                <Link
+                  href="/privacy"
+                  locale={legalLocale}
+                  prefetch={false}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cn(
+                    'rounded-sm text-primary underline underline-offset-4 hover:no-underline',
+                    focusRing
+                  )}
+                >
+                  {chunks}
+                </Link>
+              ),
+            })}
+          </label>
+        </div>
       )}
       {needsConsent ? (
         <Button
+          type="button"
+          size="lg"
+          className="w-full"
           onClick={handleRegister}
-          loading={loading}
-          fullWidth
-          size="md"
-          radius="xl"
-          disabled={!agreed || !normalize(handle)}
+          disabled={loading || !agreed || !normalize(handle)}
+          aria-busy={loading}
         >
+          {loading && (
+            <IconLoader2
+              size={16}
+              strokeWidth={1.75}
+              aria-hidden
+              className="animate-spin motion-reduce:animate-none"
+            />
+          )}
           {t('get_started')}
         </Button>
       ) : (
-        <Group justify="flex-end" gap="xs">
+        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
           <Button
-            variant="default"
-            size="sm"
-            radius="xl"
+            type="button"
+            variant="outline"
+            size="default"
+            className="w-full sm:w-auto"
             onClick={handleCancel}
             disabled={loading}
           >
             {t('cancel')}
           </Button>
           <Button
+            type="button"
+            size="default"
+            className="w-full sm:w-auto"
             onClick={handleRegister}
-            loading={loading}
-            size="sm"
-            radius="xl"
+            disabled={loading}
+            aria-busy={loading}
           >
+            {loading && (
+              <IconLoader2
+                size={16}
+                strokeWidth={1.75}
+                aria-hidden
+                className="animate-spin motion-reduce:animate-none"
+              />
+            )}
             {t('register')}
           </Button>
-        </Group>
+        </div>
       )}
-    </Stack>
+    </div>
   );
 }

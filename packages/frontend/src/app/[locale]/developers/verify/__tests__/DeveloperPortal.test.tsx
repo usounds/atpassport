@@ -10,7 +10,7 @@ import { useProfileStore } from '@/lib/profile-store';
 import { getStoredSession, listStoredSessions, deleteStoredSession, createAuthorizationUrl } from '@atcute/oauth-browser-client';
 import { resolveHandle } from '@/lib/actions';
 import { getProfile } from '@/lib/atproto';
-import { notifications } from '@mantine/notifications';
+import { toast } from 'sonner';
 
 const requestHandleAssistMock = vi.fn();
 const startIfRequestedMock = vi.fn(() => false);
@@ -75,13 +75,18 @@ vi.mock('@atpassport/client/ui', () => ({
   AtPassportIcon: () => <span>icon</span>,
 }));
 
-vi.mock('@mantine/notifications', () => ({
-  notifications: { show: vi.fn(() => 'notif-1'), update: vi.fn() },
+vi.mock('sonner', () => ({
+  toast: {
+    loading: vi.fn(() => 'toast-1'),
+    success: vi.fn(),
+    error: vi.fn(),
+  },
 }));
 
 describe('DeveloperPortal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(toast.loading).mockReturnValue('toast-1');
     window.localStorage.clear();
     window.sessionStorage.clear();
     resetDeveloperPortalStore();
@@ -124,7 +129,10 @@ describe('DeveloperPortal', () => {
     const handleInput = screen.getByLabelText('login_handle');
     fireEvent.change(handleInput, { target: { value: 'invalid handle' } });
     fireEvent.click(screen.getByRole('button', { name: /login_button/i }));
-    expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ color: 'red' }));
+    expect(toast.error).toHaveBeenCalledWith('error_title', {
+      description: 'invalid_handle_format',
+      duration: 5000,
+    });
 
     fireEvent.click(screen.getByRole('button', { name: /Skip Login/i }));
     expect(await screen.findByRole('heading', { name: 'test.bsky.social' })).toBeInTheDocument();
@@ -144,7 +152,13 @@ describe('DeveloperPortal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
     fireEvent.click(screen.getByRole('button', { name: 'register_app' }));
     await waitFor(() => {
-      expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'verification_mismatch', color: 'red' }));
+      expect(toast.error).toHaveBeenCalledWith('error_title', {
+        id: 'toast-1',
+        description: 'verification_mismatch',
+        duration: 5000,
+        dismissible: true,
+        closeButton: true,
+      });
     });
 
     // Valid file verify succeeds and refreshes list
@@ -171,7 +185,13 @@ describe('DeveloperPortal', () => {
     fireEvent.click(await screen.findByRole('switch', { name: 'list_in_directory' }));
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => {
-      expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'invalid_policy_url', color: 'red' }));
+      expect(toast.error).toHaveBeenCalledWith('error_title', {
+        id: 'toast-1',
+        description: 'invalid_policy_url',
+        duration: 5000,
+        dismissible: true,
+        closeButton: true,
+      });
     });
 
     clientPostMock.mockResolvedValueOnce({ data: { success: true } });
@@ -211,6 +231,18 @@ describe('DeveloperPortal', () => {
     await screen.findByText('withdraw_confirm');
     fireEvent.click(screen.getByRole('button', { name: 'cancel_verification' }));
     await waitFor(() => expect(screen.getByText('empty_domains')).toBeInTheDocument());
+    expect(toast.loading).toHaveBeenCalledWith('processing', {
+      duration: Infinity,
+      dismissible: false,
+      closeButton: false,
+    });
+    expect(toast.success).toHaveBeenCalledWith('success_title', {
+      id: 'toast-1',
+      description: 'withdraw_success',
+      duration: 4000,
+      dismissible: true,
+      closeButton: true,
+    });
 
     // Logout (manual input view remains open since showManualInput was toggled)
     fireEvent.click(screen.getByRole('button', { name: 'logout' }));
@@ -261,7 +293,10 @@ describe('DeveloperPortal', () => {
 
     const { unmount } = render(<DeveloperPortal locale="en" />);
     expect(await screen.findByRole('button', { name: /passport_login/i })).toBeInTheDocument();
-    expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ message: 'session_expired', color: 'red' }));
+    expect(toast.error).toHaveBeenCalledWith('error_title', {
+      description: 'session_expired',
+      duration: 5000,
+    });
     unmount();
 
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -283,9 +318,10 @@ describe('DeveloperPortal', () => {
     render(<DeveloperPortal locale="en" />);
     fireEvent.click(await screen.findByRole('button', { name: /passport_login/i }));
     await waitFor(() => {
-      expect(notifications.show).toHaveBeenCalledWith(
-        expect.objectContaining({ message: 'login_failed (check_cors_hint)', color: 'red' }),
-      );
+      expect(toast.error).toHaveBeenCalledWith('error_title', {
+        description: 'login_failed (check_cors_hint)',
+        duration: 5000,
+      });
     });
 
     vi.mocked(createAuthorizationUrl).mockRejectedValueOnce(new Error('unexpected failure'));
@@ -293,9 +329,10 @@ describe('DeveloperPortal', () => {
     fireEvent.change(screen.getByLabelText('login_handle'), { target: { value: 'alice.example' } });
     fireEvent.click(screen.getByRole('button', { name: /login_button/i }));
     await waitFor(() => {
-      expect(notifications.show).toHaveBeenCalledWith(
-        expect.objectContaining({ message: 'login_failed', color: 'red' }),
-      );
+      expect(toast.error).toHaveBeenCalledWith('error_title', {
+        description: 'login_failed',
+        duration: 5000,
+      });
     });
 
     vi.mocked(createAuthorizationUrl).mockResolvedValueOnce('https://pds.example/auth' as any);
@@ -314,7 +351,10 @@ describe('DeveloperPortal', () => {
 
     const { unmount } = render(<DeveloperPortal locale="en" />);
     await waitFor(() => {
-      expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ message: 'list_failed', color: 'red' }));
+      expect(toast.error).toHaveBeenCalledWith('error_title', {
+        description: 'list_failed',
+        duration: 5000,
+      });
     });
     unmount();
 
@@ -322,7 +362,10 @@ describe('DeveloperPortal', () => {
     clientGetMock.mockRejectedValueOnce({ status: 401 });
     render(<DeveloperPortal locale="en" />);
     await waitFor(() => {
-      expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ message: 'session_expired', color: 'red' }));
+      expect(toast.error).toHaveBeenCalledWith('error_title', {
+        description: 'session_expired',
+        duration: 5000,
+      });
     });
     warnSpy.mockRestore();
   });
@@ -352,7 +395,13 @@ describe('DeveloperPortal', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'list_in_directory' }));
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => {
-      expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'update_conflict', color: 'red' }));
+      expect(toast.error).toHaveBeenCalledWith('error_title', {
+        id: 'toast-1',
+        description: 'update_conflict',
+        duration: 5000,
+        dismissible: true,
+        closeButton: true,
+      });
     });
 
     // Update settings -> unknown error falls back to failed_to_update_settings
@@ -360,14 +409,26 @@ describe('DeveloperPortal', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'list_in_directory' }));
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => {
-      expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'failed_to_update_settings', color: 'red' }));
+      expect(toast.error).toHaveBeenCalledWith('error_title', {
+        id: 'toast-1',
+        description: 'failed_to_update_settings',
+        duration: 5000,
+        dismissible: true,
+        closeButton: true,
+      });
     });
 
     // Update settings -> missing policies for direct sign-in maps to policy_required
     clientPostMock.mockRejectedValueOnce({ kind: 'net.atpassport.verify.update#policy_required' });
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => {
-      expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'policy_required', color: 'red' }));
+      expect(toast.error).toHaveBeenCalledWith('error_title', {
+        id: 'toast-1',
+        description: 'policy_required',
+        duration: 5000,
+        dismissible: true,
+        closeButton: true,
+      });
     });
 
     // Withdraw -> non-401 error
@@ -376,7 +437,13 @@ describe('DeveloperPortal', () => {
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'cancel_verification' }));
     await waitFor(() => {
-      expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'failed', color: 'red' }));
+      expect(toast.error).toHaveBeenCalledWith('error_title', {
+        id: 'toast-1',
+        description: 'failed',
+        duration: 5000,
+        dismissible: true,
+        closeButton: true,
+      });
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -391,7 +458,13 @@ describe('DeveloperPortal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
     fireEvent.click(screen.getByRole('button', { name: 'register_app' }));
     await waitFor(() => {
-      expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'unreachable_url', color: 'red' }));
+      expect(toast.error).toHaveBeenCalledWith('error_title', {
+        id: 'toast-1',
+        description: 'unreachable_url',
+        duration: 5000,
+        dismissible: true,
+        closeButton: true,
+      });
     });
 
     // OAuth verify -> verification_mismatch error (go back to step 0)
@@ -405,7 +478,13 @@ describe('DeveloperPortal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'next_step' }));
     fireEvent.click(screen.getByRole('button', { name: 'register_app' }));
     await waitFor(() => {
-      expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ message: 'verification_mismatch', color: 'red' }));
+      expect(toast.error).toHaveBeenCalledWith('error_title', {
+        id: 'toast-1',
+        description: 'verification_mismatch',
+        duration: 5000,
+        dismissible: true,
+        closeButton: true,
+      });
     });
 
     // OAuth verify -> 401 logs out
@@ -673,9 +752,10 @@ describe('DeveloperPortal', () => {
     clientPostMock.mockResolvedValueOnce({ status: 401, data: { success: false, error: 'unauthorized' } });
     fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
     await waitFor(() => expect(deleteStoredSession).toHaveBeenCalledWith('did:plc:alice'));
-    expect(notifications.show).toHaveBeenCalledWith(
-      expect.objectContaining({ message: 'session_expired', color: 'red' }),
-    );
+    expect(toast.error).toHaveBeenCalledWith('error_title', {
+      description: 'session_expired',
+      duration: 5000,
+    });
   });
 
   it('forwards expectedOAuthClientId when saving after a metadata preview', async () => {

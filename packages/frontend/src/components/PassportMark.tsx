@@ -1,5 +1,5 @@
 import styles from './PassportVisual.module.css';
 
-export function PassportMark() {
-  return <span className={styles.type}>ATPROTO</span>;
+export function PassportMark({ fontSize = 11 }: { fontSize?: number }) {
+  return <span className={styles.type} style={{ fontSize }}>ATPROTO</span>;
 }

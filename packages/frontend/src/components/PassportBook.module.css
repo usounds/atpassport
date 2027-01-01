@@ -1,0 +1,11 @@
+.cover {
+  position: relative;
+  z-index: 1;
+  background-color: var(--brand-navy);
+  background-image: repeating-radial-gradient(
+    circle at 98% 0%,
+    rgb(255 255 255 / 0.05) 0 1px,
+    transparent 1px 10px
+  );
+}
+

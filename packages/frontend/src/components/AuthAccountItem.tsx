@@ -1,19 +1,36 @@
 'use client';
 
-import { Card, Avatar, Text, Group, UnstyledButton, Stack, Box, ActionIcon, Menu, Modal, Button } from '@mantine/core';
 import {
   IconDotsVertical,
   IconRefresh,
   IconChevronUp,
   IconChevronDown,
-  IconTrash
+  IconTrash,
+  IconLoader2,
 } from '@tabler/icons-react';
-import { useDisclosure } from '@mantine/hooks';
 import { useTranslations } from 'next-intl';
 import { useTopLoader } from 'nextjs-toploader';
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { cn } from 'cn';
 import { type AssociationWithProfile } from '@/lib/models';
 import { scheduleCallbackRedirect } from '@/lib/callback-redirect';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 export function AuthAccountItem({
   item,
@@ -50,9 +67,12 @@ export function AuthAccountItem({
 }) {
   const t = useTranslations('Auth');
   const topLoader = useTopLoader();
-  const [opened, { open, close }] = useDisclosure(false);
+  const [opened, setOpened] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
-  const [menuOpened, setMenuOpened] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement>(null);
+  const displayNameId = useId();
+  const handleId = useId();
 
   const pdsHostname = (() => {
     try {
@@ -84,7 +104,7 @@ export function AuthAccountItem({
   };
 
   const handleDelete = () => {
-    open();
+    setOpened(true);
   };
 
   const confirmDelete = async () => {
@@ -93,7 +113,7 @@ export function AuthAccountItem({
       if (onDelete) await onDelete();
     } finally {
       setIsUpdating(false);
-      close();
+      setOpened(false);
     }
   };
 
@@ -109,137 +129,171 @@ export function AuthAccountItem({
 
   const displayName = item.profile?.displayName || item.handle;
   const avatar = item.profile?.avatar;
+  const isDisabled = Boolean(disabled || isUpdating);
 
   return (
     <>
-      <Box className={selected ? undefined : `animate-slide-in stagger-${Math.min(index + 1, 10)}`}>
-        <Group wrap="nowrap" gap={0} align="center">
-          <UnstyledButton
-            component="div"
-            role="button"
-            tabIndex={0}
+      <div className={selected ? undefined : `animate-slide-in stagger-${Math.min(index + 1, 10)}`}>
+        <div
+          data-auth-account-row
+          data-auth-account-did={item.did}
+          className="relative flex items-center gap-1 px-1.5 py-1 sm:px-2"
+        >
+          <button
+            type="button"
             data-testid="auth-account-select"
-            aria-label={`Select ${item.handle}`}
+            aria-labelledby={`${displayNameId} ${handleId}`}
             onClick={handleSelect}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                handleSelect();
-              }
-            }}
-            style={{
-              flex: 1,
-              cursor: (disabled || isUpdating) ? 'not-allowed' : 'pointer',
-              opacity: ((disabled || isUpdating) && !selected) ? 0.6 : undefined,
-              minWidth: 0,
-            }}
+            disabled={isDisabled}
+            className={cn(
+              'flex min-w-0 flex-1 appearance-none items-center gap-3 rounded-md border-0 bg-transparent px-2.5 py-2 text-left transition-colors duration-150 hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-brand-paper disabled:pointer-events-none sm:px-3 dark:focus-visible:ring-offset-card',
+              !selected && isDisabled && 'opacity-60'
+            )}
           >
-            <Card
-              padding="sm"
-              radius={0}
-              className="picker-item"
-              style={{
-                backgroundColor: 'transparent',
-                border: 'none',
-                pointerEvents: 'none',
-              }}
-            >
-              <Group wrap="nowrap" gap="md" align="center" style={{ minWidth: 0 }}>
-                <Avatar src={avatar} radius="md" size={46} />
-                <Stack gap={0} style={{ flex: 1, overflow: 'hidden', minWidth: 0 }}>
-                  <Text fw={700} size="md" truncate>{displayName}</Text>
-                  <Text size="sm" c="var(--mantine-color-anchor)" truncate>
-                    @{item.handle}
-                  </Text>
-                  <Text fz={11} lh={1.4} pb={1} c="light-dark(#586678, #b6c2d3)" truncate>
-                    PDS: {pdsHostname}
-                  </Text>
-                </Stack>
-              </Group>
-            </Card>
-          </UnstyledButton>
+            <Avatar className="size-10 shrink-0 rounded-md">
+              {avatar && <AvatarImage src={avatar} alt="" />}
+              <AvatarFallback className="rounded-md bg-muted text-sm font-semibold text-muted-foreground">
+                {displayName.trim().charAt(0).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span
+                id={displayNameId}
+                className="block truncate text-base leading-normal font-semibold text-foreground"
+              >
+                {displayName}
+              </span>
+              <span
+                id={handleId}
+                className="block text-sm leading-[1.5] text-primary [overflow-wrap:anywhere]"
+              >
+                @{item.handle}
+              </span>
+              <span className="block text-xs leading-[1.5] text-muted-foreground [overflow-wrap:anywhere]">
+                PDS: {pdsHostname}
+              </span>
+            </span>
+          </button>
 
           {!hideMenu && (
-            <Box pr="xs">
-              <Menu
-                shadow="md"
-                width={200}
-                position="bottom-end"
-                radius="md"
-                opened={menuOpened}
-                onChange={setMenuOpened}
-              >
-                <Menu.Target>
-                  <ActionIcon 
-                    variant="subtle" 
-                    color="gray" 
-                    size="lg" 
-                    radius="md" 
-                    aria-label={t('manage_account')}
-                    disabled={disabled}
-                    loading={isUpdating}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <IconDotsVertical size={20} />
-                  </ActionIcon>
-                </Menu.Target>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild disabled={isDisabled}>
+                <Button
+                  ref={menuButtonRef}
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  data-auth-account-menu
+                  aria-label={`${t('manage_account')} @${item.handle}`}
+                  aria-haspopup="menu"
+                  aria-busy={isUpdating || undefined}
+                  disabled={isDisabled}
+                  className="shrink-0"
+                >
+                  {isUpdating ? (
+                    <IconLoader2
+                      size={18}
+                      strokeWidth={1.75}
+                      className="size-[18px] animate-spin motion-reduce:animate-none"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <IconDotsVertical
+                      size={18}
+                      strokeWidth={1.75}
+                      className="size-[18px]"
+                      aria-hidden="true"
+                    />
+                  )}
+                </Button>
+              </DropdownMenuTrigger>
 
-                <Menu.Dropdown onClick={(e) => e.stopPropagation()}>
-                  <Menu.Label>{t('manage_account')}</Menu.Label>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuLabel>{t('manage_account')}</DropdownMenuLabel>
 
-                  <Menu.Item
-                    leftSection={<IconChevronUp size={16} />}
-                    onClick={() => handleMove('up')}
-                    disabled={isFirst}
-                  >
-                    {t('move_up')}
-                  </Menu.Item>
+                <DropdownMenuItem onSelect={() => handleMove('up')} disabled={isFirst}>
+                  <IconChevronUp size={16} strokeWidth={1.75} aria-hidden="true" />
+                  {t('move_up')}
+                </DropdownMenuItem>
 
-                  <Menu.Item
-                    leftSection={<IconChevronDown size={16} />}
-                    onClick={() => handleMove('down')}
-                    disabled={isLast}
-                  >
-                    {t('move_down')}
-                  </Menu.Item>
+                <DropdownMenuItem onSelect={() => handleMove('down')} disabled={isLast}>
+                  <IconChevronDown size={16} strokeWidth={1.75} aria-hidden="true" />
+                  {t('move_down')}
+                </DropdownMenuItem>
 
-                  <Menu.Item
-                    leftSection={<IconRefresh size={16} />}
-                    onClick={handleRefresh}
-                  >
-                    {t('refresh_metadata')}
-                  </Menu.Item>
+                <DropdownMenuItem onSelect={() => handleRefresh()}>
+                  <IconRefresh size={16} strokeWidth={1.75} aria-hidden="true" />
+                  {t('refresh_metadata')}
+                </DropdownMenuItem>
 
-                  <Menu.Divider />
+                <DropdownMenuSeparator />
 
-                  <Menu.Item
-                    color="red"
-                    leftSection={<IconTrash size={16} />}
-                    onClick={handleDelete}
-                  >
-                    {t('delete')}
-                  </Menu.Item>
-                </Menu.Dropdown>
-              </Menu>
-            </Box>
+                <DropdownMenuItem variant="destructive" onSelect={handleDelete}>
+                  <IconTrash
+                    size={16}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                    className="text-current"
+                  />
+                  {t('delete')}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
-        </Group>
-      </Box>
+        </div>
+      </div>
 
-      <Modal
-        opened={opened}
-        onClose={close}
-        title={t('confirm_delete_title')}
-        closeOnClickOutside={false}
-      >
-        <Text size="sm" mb="lg">
-          {t('confirm_delete_text', { handle: item.handle })}
-        </Text>
-        <Group justify="flex-end" gap="xs">
-          <Button variant="subtle" onClick={close}>{t('cancel')}</Button>
-          <Button color="red" onClick={confirmDelete} loading={isUpdating}>{t('delete')}</Button>
-        </Group>
-      </Modal>
+      <Dialog open={opened} onOpenChange={setOpened}>
+        <DialogContent
+          showCloseButton={false}
+          className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+          onInteractOutside={(e) => e.preventDefault()}
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            cancelButtonRef.current?.focus();
+          }}
+          onCloseAutoFocus={(e) => {
+            if (menuButtonRef.current?.isConnected) {
+              e.preventDefault();
+              menuButtonRef.current.focus();
+            }
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t('confirm_delete_title')}</DialogTitle>
+            <DialogDescription className="[overflow-wrap:anywhere]">
+              {t('confirm_delete_text', { handle: item.handle })}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2 pt-2 sm:flex-row sm:justify-end">
+            <Button
+              ref={cancelButtonRef}
+              type="button"
+              variant="outline"
+              onClick={() => setOpened(false)}
+            >
+              {t('cancel')}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={confirmDelete}
+              disabled={isUpdating}
+              aria-busy={isUpdating || undefined}
+            >
+              {isUpdating && (
+                <IconLoader2
+                  size={16}
+                  strokeWidth={1.75}
+                  className="animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+              )}
+              {t('delete')}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

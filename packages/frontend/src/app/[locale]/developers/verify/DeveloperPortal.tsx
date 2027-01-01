@@ -16,7 +16,7 @@ import {
   type RestoreSessionResult,
 } from '@/lib/developer-portal-store';
 import { VerifyDomainStepper } from './VerifyDomainStepper';
-import { notifications } from '@mantine/notifications';
+import { toast } from 'sonner';
 import { AtPassport, setAtpstateCookie } from '@atpassport/client/core';
 import { AtPassportIcon } from '@atpassport/client/ui';
 import { atpstateCookieOptions } from '@/lib/atpstate-cookie';
@@ -156,20 +156,12 @@ export function DeveloperPortal({
       if (isSessionExpiredError(err)) {
         console.warn('Session expired or unauthorized, logging out...');
         await handleLogout();
-        notifications.show({
-          title: t('error_title'),
-          message: t('session_expired'),
-          color: 'red'
-        });
+        toast.error(t('error_title'), { description: t('session_expired'), duration: 5000 });
         return;
       }
 
       setDomainsStatus('error');
-      notifications.show({
-        title: t('error_title'),
-        message: t('list_failed'),
-        color: 'red'
-      });
+      toast.error(t('error_title'), { description: t('list_failed'), duration: 5000 });
     }
   }, [getProxyClient, handleLogout, t, setDomains, setDomainsStatus]);
 
@@ -178,7 +170,7 @@ export function DeveloperPortal({
     if (!handle) return;
 
     if (!isActorIdentifier(handle)) {
-      notifications.show({ title: t('error_title'), message: t('invalid_handle_format'), color: 'red' });
+      toast.error(t('error_title'), { description: t('invalid_handle_format'), duration: 5000 });
       return;
     }
 
@@ -202,10 +194,9 @@ export function DeveloperPortal({
       const isFetchError = error instanceof Error && 
         (error.message.includes('fetch') || error.message.includes('NetworkError') || error.message.includes('DID'));
       
-      notifications.show({ 
-        title: t('error_title'), 
-        message: isFetchError ? `${t('login_failed')} (${t('check_cors_hint')})` : t('login_failed'), 
-        color: 'red' 
+      toast.error(t('error_title'), {
+        description: isFetchError ? `${t('login_failed')} (${t('check_cors_hint')})` : t('login_failed'),
+        duration: 5000,
       });
     }
   }, [handleInput, t]);
@@ -284,11 +275,7 @@ export function DeveloperPortal({
 
         if (result.status === 'expired') {
           await handleLogoutRef.current();
-          notifications.show({
-            title: t('error_title'),
-            message: t('session_expired'),
-            color: 'red',
-          });
+          toast.error(t('error_title'), { description: t('session_expired'), duration: 5000 });
           return;
         }
 
@@ -368,16 +355,16 @@ export function DeveloperPortal({
   const handleVerifyOAuth = useCallback(async (domain: string, isPublic: boolean, appInfoSources: AppInfoSource[], boardingUrl?: `https://${string}`, manualInfo?: { appName?: string; description?: string }) => {
     if (!session) return;
     setActionLoading(true);
-    const id = notifications.show({ title: t('processing'), message: '', loading: true, autoClose: false, withCloseButton: false });
+    const id = toast.loading(t('processing'), { duration: Infinity, dismissible: false, closeButton: false });
     try {
       const proxyClient = getProxyClient();
       if (!proxyClient) {
-        notifications.update({ id, title: t('error_title'), message: 'Client setup failed', color: 'red', loading: false, autoClose: true, withCloseButton: true });
+        toast.error(t('error_title'), { id, description: 'Client setup failed', duration: 5000, dismissible: true, closeButton: true });
         return;
       }
 
       if (!profile?.handle) {
-        notifications.update({ id, title: t('error_title'), message: t('invalid_domain_format'), color: 'red', loading: false, autoClose: true, withCloseButton: true });
+        toast.error(t('error_title'), { id, description: t('invalid_domain_format'), duration: 5000, dismissible: true, closeButton: true });
         return;
       }
 
@@ -396,22 +383,14 @@ export function DeveloperPortal({
       }
 
       await fetchData(session, { silentList: true });
-      notifications.update({ id, title: t('success_title'), message: t('success_message', { domain }), color: 'green', loading: false, autoClose: true, withCloseButton: true });
+      toast.success(t('success_title'), { id, description: t('success_message', { domain }), duration: 4000, dismissible: true, closeButton: true });
       setSelectedDomainName(domain);
       setIsAdding(false);
     } catch (error: unknown) {
       console.error('[Verify Proxy] Error:', error);
       if (isSessionExpiredError(error)) {
         await handleLogout();
-        notifications.update({
-          id,
-          title: t('error_title'),
-          message: t('session_expired'),
-          color: 'red',
-          loading: false,
-          autoClose: true,
-          withCloseButton: true,
-        });
+        toast.error(t('error_title'), { id, description: t('session_expired'), duration: 5000, dismissible: true, closeButton: true });
         return;
       }
       const err = error as { message?: string; kind?: string; error?: string };
@@ -451,7 +430,7 @@ export function DeveloperPortal({
         }
       }
       
-      notifications.update({ id, title: t('error_title'), message: displayMessage, color: 'red', loading: false, autoClose: true, withCloseButton: true });
+      toast.error(t('error_title'), { id, description: displayMessage, duration: 5000, dismissible: true, closeButton: true });
     } finally {
       setActionLoading(false);
     }
@@ -460,18 +439,18 @@ export function DeveloperPortal({
   const handleVerifyFile = useCallback(async (domain: string, isPublic: boolean, appInfoSources: AppInfoSource[], boardingUrl?: `https://${string}`, method: 'file' | 'dns' = 'file', manualInfo?: { appName?: string; description?: string }) => {
     if (!session) return;
     setActionLoading(true);
-    const id = notifications.show({ title: t('processing'), message: '', loading: true, autoClose: false, withCloseButton: false });
+    const id = toast.loading(t('processing'), { duration: Infinity, dismissible: false, closeButton: false });
     try {
       const proxyClient = getProxyClient();
       if (!proxyClient) {
-        notifications.update({ id, title: t('error_title'), message: 'Client setup failed', color: 'red', loading: false, autoClose: true, withCloseButton: true });
+        toast.error(t('error_title'), { id, description: 'Client setup failed', duration: 5000, dismissible: true, closeButton: true });
         return;
       }
 
       // Simplified regex for local testing
       const domainRegex = /^([a-zA-Z0-9.-]+)(:[0-9]+)?$/;
       if (!domainRegex.test(domain.trim().toLowerCase())) {
-        notifications.update({ id, title: t('error_title'), message: `${t('invalid_domain_format')} (client)`, color: 'red', loading: false, autoClose: true, withCloseButton: true });
+        toast.error(t('error_title'), { id, description: `${t('invalid_domain_format')} (client)`, duration: 5000, dismissible: true, closeButton: true });
         return;
       }
 
@@ -483,22 +462,14 @@ export function DeveloperPortal({
       }
 
       await fetchData(session, { silentList: true });
-      notifications.update({ id, title: t('success_title'), message: t('success_message', { domain }), color: 'green', loading: false, autoClose: true, withCloseButton: true });
+      toast.success(t('success_title'), { id, description: t('success_message', { domain }), duration: 4000, dismissible: true, closeButton: true });
       setSelectedDomainName(domain.trim().toLowerCase());
       setIsAdding(false);
     } catch (error: unknown) {
       console.error('[Verify File] Error:', error);
       if (isSessionExpiredError(error)) {
         await handleLogout();
-        notifications.update({
-          id,
-          title: t('error_title'),
-          message: t('session_expired'),
-          color: 'red',
-          loading: false,
-          autoClose: true,
-          withCloseButton: true,
-        });
+        toast.error(t('error_title'), { id, description: t('session_expired'), duration: 5000, dismissible: true, closeButton: true });
         return;
       }
       const err = error as { message?: string; kind?: string; error?: string };
@@ -533,7 +504,7 @@ export function DeveloperPortal({
         }
       }
       
-      notifications.update({ id, title: t('error_title'), message: displayMessage, color: 'red', loading: false, autoClose: true, withCloseButton: true });
+      toast.error(t('error_title'), { id, description: displayMessage, duration: 5000, dismissible: true, closeButton: true });
     } finally {
       setActionLoading(false);
     }
@@ -542,7 +513,7 @@ export function DeveloperPortal({
   const handleWithdraw = async (domain: string) => {
     if (!session) return;
     setActionLoading(true);
-    const id = notifications.show({ title: t('processing'), message: '', loading: true, autoClose: false, withCloseButton: false });
+    const id = toast.loading(t('processing'), { duration: Infinity, dismissible: false, closeButton: false });
     try {
       const proxyClient = getProxyClient();
       if (!proxyClient) throw new Error('Client setup failed');
@@ -550,20 +521,12 @@ export function DeveloperPortal({
       const input: NetAtpassportVerifyWithdraw.Input = { domain };
       await proxyClient.post('net.atpassport.verify.withdraw', { input });
       await fetchData(session, { silentList: true });
-      notifications.update({ id, title: t('success_title'), message: t('withdraw_success'), color: 'blue', loading: false, autoClose: true, withCloseButton: true });
+      toast.success(t('success_title'), { id, description: t('withdraw_success'), duration: 4000, dismissible: true, closeButton: true });
     } catch (error: unknown) {
       console.error('[Withdraw Proxy] Error:', error);
       if (isSessionExpiredError(error)) {
         await handleLogout();
-        notifications.update({
-          id,
-          title: t('error_title'),
-          message: t('session_expired'),
-          color: 'red',
-          loading: false,
-          autoClose: true,
-          withCloseButton: true,
-        });
+        toast.error(t('error_title'), { id, description: t('session_expired'), duration: 5000, dismissible: true, closeButton: true });
         return;
       }
       const err = error as { message?: string; kind?: string; error?: string };
@@ -588,7 +551,7 @@ export function DeveloperPortal({
         }
       }
       
-      notifications.update({ id, title: t('error_title'), message: displayMessage, color: 'red', loading: false, autoClose: true, withCloseButton: true });
+      toast.error(t('error_title'), { id, description: displayMessage, duration: 5000, dismissible: true, closeButton: true });
     } finally {
       setActionLoading(false);
     }
@@ -600,7 +563,7 @@ export function DeveloperPortal({
   ): Promise<boolean> => {
     if (!session) return false;
     setActionLoading(true);
-    const id = notifications.show({ title: t('processing'), message: '', loading: true, autoClose: false, withCloseButton: false });
+    const id = toast.loading(t('processing'), { duration: Infinity, dismissible: false, closeButton: false });
     try {
       const proxyClient = getProxyClient();
       if (!proxyClient) throw new Error('Client setup failed');
@@ -639,21 +602,13 @@ export function DeveloperPortal({
       } else {
         await fetchData(session, { silentList: true });
       }
-      notifications.update({ id, title: t('success_title'), message: t('update_success'), color: 'green', loading: false, autoClose: true, withCloseButton: true });
+      toast.success(t('success_title'), { id, description: t('update_success'), duration: 4000, dismissible: true, closeButton: true });
       return true;
     } catch (error: unknown) {
       console.error('[Update Settings Proxy] Error:', error);
       if (isSessionExpiredError(error)) {
         await handleLogout();
-        notifications.update({
-          id,
-          title: t('error_title'),
-          message: t('session_expired'),
-          color: 'red',
-          loading: false,
-          autoClose: true,
-          withCloseButton: true,
-        });
+        toast.error(t('error_title'), { id, description: t('session_expired'), duration: 5000, dismissible: true, closeButton: true });
         return false;
       }
       const err = error as { message?: string; kind?: string; error?: string };
@@ -688,7 +643,7 @@ export function DeveloperPortal({
       if (errorKey === 'conflict') {
         await fetchData(session, { silentList: true });
       }
-      notifications.update({ id, title: t('error_title'), message, color: 'red', loading: false, autoClose: true, withCloseButton: true });
+      toast.error(t('error_title'), { id, description: message, duration: 5000, dismissible: true, closeButton: true });
       return false;
     } finally {
       setActionLoading(false);
@@ -713,11 +668,7 @@ export function DeveloperPortal({
     ): Promise<OAuthMetadataFetchResult | null> => {
       if (status === 401) {
         await handleLogout();
-        notifications.show({
-          title: t('error_title'),
-          message: t('session_expired'),
-          color: 'red',
-        });
+        toast.error(t('error_title'), { description: t('session_expired'), duration: 5000 });
         return { ok: false, error: 'unauthorized' };
       }
       if (status === 403) return { ok: false, error: 'forbidden' };
@@ -764,11 +715,7 @@ export function DeveloperPortal({
       if (statusFailure) return statusFailure;
       if (isSessionExpiredError(error)) {
         await handleLogout();
-        notifications.show({
-          title: t('error_title'),
-          message: t('session_expired'),
-          color: 'red',
-        });
+        toast.error(t('error_title'), { description: t('session_expired'), duration: 5000 });
         return { ok: false, error: 'unauthorized' };
       }
       return {

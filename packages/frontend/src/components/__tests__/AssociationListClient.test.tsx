@@ -78,7 +78,7 @@ describe('AssociationListClient', () => {
     // Open menu for first item
     const menuBtns = screen.getAllByRole('button');
     await act(async () => {
-      fireEvent.click(menuBtns[0]);
+      fireEvent.keyDown(menuBtns[0], { key: 'Enter' });
     });
     
     const deleteBtn = await screen.findByText('Delete');
@@ -98,11 +98,51 @@ describe('AssociationListClient', () => {
     });
   });
 
+  it('moves focus to the empty-state handle input after deleting the last item', async () => {
+    function ListOrEmpty({ items }: { items: typeof mockItems }) {
+      return items.length === 0 ? (
+        <input name="handle" aria-label="Handle" />
+      ) : (
+        <AssociationListClient initialItems={items} />
+      );
+    }
+
+    const { rerender } = render(<ListOrEmpty items={[mockItems[0]]} />);
+
+    const menuBtn = screen.getByRole('button', {
+      name: 'Manage Handle @user1.bsky.social',
+    });
+    await act(async () => {
+      fireEvent.keyDown(menuBtn, { key: 'Enter' });
+    });
+
+    const deleteItem = await screen.findByRole('menuitem', { name: 'Delete' });
+    await act(async () => {
+      fireEvent.click(deleteItem);
+    });
+
+    const confirmBtn = await screen.findByRole('button', { name: /^Delete$/ });
+    await act(async () => {
+      fireEvent.click(confirmBtn);
+    });
+
+    await waitFor(() => {
+      expect(actions.removeAssociation).toHaveBeenCalledWith('did:1');
+    });
+
+    // Simulate server revalidation replacing the list with the empty-state form.
+    rerender(<ListOrEmpty items={[]} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('textbox', { name: 'Handle' })).toHaveFocus();
+    });
+  });
+
   it('handles item move up', async () => {
     render(<AssociationListClient initialItems={mockItems} />);
     const menuBtns = screen.getAllByRole('button');
     await act(async () => {
-      fireEvent.click(menuBtns[1]);
+      fireEvent.keyDown(menuBtns[1], { key: 'Enter' });
     });
     const moveUpBtn = await screen.findByText('Move Up');
     await act(async () => {
@@ -118,7 +158,7 @@ describe('AssociationListClient', () => {
     render(<AssociationListClient initialItems={mockItems} />);
     const menuBtns = screen.getAllByRole('button');
     await act(async () => {
-      fireEvent.click(menuBtns[0]);
+      fireEvent.keyDown(menuBtns[0], { key: 'Enter' });
     });
     const moveDownBtn = await screen.findByText('Move Down');
     await act(async () => {
@@ -134,7 +174,7 @@ describe('AssociationListClient', () => {
     render(<AssociationListClient initialItems={mockItems} />);
     const menuBtns = screen.getAllByRole('button');
     await act(async () => {
-      fireEvent.click(menuBtns[0]);
+      fireEvent.keyDown(menuBtns[0], { key: 'Enter' });
     });
     const refreshBtn = await screen.findByText('Refresh Metadata');
     await act(async () => {

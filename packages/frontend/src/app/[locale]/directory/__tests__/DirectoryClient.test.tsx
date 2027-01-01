@@ -969,7 +969,7 @@ describe('DirectoryClient', () => {
     view.unmount();
   });
 
-  it('renders blue category trail badges and neutral tag badges, toggles cards, and keeps details non-interactive', () => {
+  it('renders secondary category badges and neutral outline tag badges, toggles cards, and keeps details non-interactive', () => {
     const moderationDomain = facetDomains[1];
     const view = renderDirectory('en', [moderationDomain], false, {
       initialCategories: ['apps/bluesky'],
@@ -978,22 +978,30 @@ describe('DirectoryClient', () => {
     const categoryButton = within(card).getByRole('button', { name: 'Bluesky / Moderation' });
     expect(categoryButton).toHaveAttribute('aria-pressed', 'false');
     const categoryBadge = within(categoryButton).getByText('Bluesky / Moderation');
-    expect(categoryBadge.getAttribute('style')).toContain('--mantine-color-blue-light');
+    expect(categoryBadge).toHaveAttribute('data-slot', 'badge');
+    expect(categoryBadge).toHaveAttribute('data-variant', 'secondary');
     const tagButton = within(card).getByRole('button', { name: 'social' });
     const tagBadge = within(tagButton).getByText('social');
-    expect(tagBadge.getAttribute('style')).toContain('transparent');
-    expect(tagBadge.getAttribute('style')).toContain('--mantine-color-gray-3');
+    expect(tagBadge).toHaveAttribute('data-slot', 'badge');
+    expect(tagBadge).toHaveAttribute('data-variant', 'outline');
+    const tagDot = tagBadge.querySelector('span[aria-hidden="true"]');
+    expect(tagDot).not.toBeNull();
+    expect(tagDot).toHaveClass('bg-muted-foreground');
 
     fireEvent.click(categoryButton);
-    expect(within(card).getByRole('button', { name: 'Bluesky / Moderation' })).toHaveAttribute('aria-pressed', 'true');
+    const selectedCategoryButton = within(card).getByRole('button', { name: 'Bluesky / Moderation' });
+    expect(selectedCategoryButton).toHaveAttribute('aria-pressed', 'true');
+    expect(within(selectedCategoryButton).getByText('Bluesky / Moderation')).toHaveAttribute('data-variant', 'info');
     expect(screen.queryByRole('button', { name: 'Remove category: Bluesky' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Remove category: Bluesky / Moderation' })).toBeInTheDocument();
     expect(new URL(window.location.href).searchParams.getAll('category')).toEqual(['apps/bluesky/moderation']);
 
     fireEvent.click(tagButton);
-    expect(within(card).getByRole('button', { name: 'social' })).toHaveAttribute('aria-pressed', 'true');
+    const selectedTagButton = within(card).getByRole('button', { name: 'social' });
+    expect(selectedTagButton).toHaveAttribute('aria-pressed', 'true');
+    expect(within(selectedTagButton).getByText('social')).toHaveAttribute('data-variant', 'info');
     expect(screen.getByRole('button', { name: 'Remove tag: social' })).toBeInTheDocument();
-    fireEvent.click(within(card).getByRole('button', { name: 'social' }));
+    fireEvent.click(selectedTagButton);
     expect(within(card).getByRole('button', { name: 'social' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByRole('button', { name: 'Remove tag: social' })).toBeNull();
     view.unmount();
@@ -1009,8 +1017,13 @@ describe('DirectoryClient', () => {
     const detailCard = screen.getByRole('heading', { level: 1, name: 'Moderation App' }).closest('article')!;
     const detailCategoryBadge = within(detailCard).getByText('Bluesky / Moderation');
     const detailTagBadge = within(detailCard).getByText('social');
-    expect(detailCategoryBadge.getAttribute('style')).toContain('--mantine-color-blue-light');
-    expect(detailTagBadge.getAttribute('style')).toContain('transparent');
+    expect(detailCategoryBadge).toHaveAttribute('data-slot', 'badge');
+    expect(detailCategoryBadge).toHaveAttribute('data-variant', 'secondary');
+    expect(detailTagBadge).toHaveAttribute('data-slot', 'badge');
+    expect(detailTagBadge).toHaveAttribute('data-variant', 'outline');
+    const detailTagDot = detailTagBadge.querySelector('span[aria-hidden="true"]');
+    expect(detailTagDot).not.toBeNull();
+    expect(detailTagDot).toHaveClass('bg-muted-foreground');
     expect(within(detailCard).queryByRole('button', { name: 'Bluesky / Moderation' })).toBeNull();
     expect(within(detailCard).queryByRole('button', { name: 'social' })).toBeNull();
     expect(within(detailCard).getByText('Category')).toBeInTheDocument();

@@ -1,14 +1,14 @@
 import React from 'react';
-import { Container, Title, Text, Stack, Paper, Divider, Table, Alert } from '@mantine/core';
 import { getMarkdownContent } from '@/lib/markdown';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Link } from '@/i18n/routing';
-import { IconInfoCircle } from '@tabler/icons-react';
 import Script from 'next/script';
 import { BlueskyEmbedManager } from '@/components/BlueskyEmbedManager';
 import { setRequestLocale } from 'next-intl/server';
 import { contentLocales, createPageMetadata, serializeJsonLd } from '@/lib/seo';
+import { StaticArticle } from '@/components/StaticArticle';
+import { createMarkdownComponents } from '@/components/markdown/MarkdownProse';
+import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 
 const descriptions: Record<string, string> = {
   en: 'atpassport removes repeated atproto handle entry by letting users register handles once and reuse them across supported apps and browser extensions.',
@@ -51,19 +51,7 @@ function BlueskyEmbed({ raw }: { raw: string }) {
 
   if (!uri) {
     return (
-      <pre
-        style={{
-          whiteSpace: 'pre-wrap',
-          overflowWrap: 'break-word',
-          backgroundColor: 'light-dark(rgba(0, 0, 0, 0.03), rgba(255, 255, 255, 0.05))',
-          padding: '12px',
-          borderRadius: '8px',
-          fontSize: 'var(--mantine-font-size-sm)',
-          border: '1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4))',
-          marginBottom: '16px',
-          marginTop: '8px',
-        }}
-      >
+      <pre className="mb-4 mt-2 whitespace-pre-wrap break-words rounded-lg border border-border bg-muted p-4 font-mono text-sm leading-[1.6]">
         {raw}
       </pre>
     );
@@ -92,7 +80,7 @@ function BlueskyEmbed({ raw }: { raw: string }) {
       : undefined);
 
   return (
-    <div style={{ marginBottom: '16px' }}>
+    <div className="mb-4">
       <blockquote
         className="bluesky-embed"
         data-bluesky-uri={uri}
@@ -100,14 +88,19 @@ function BlueskyEmbed({ raw }: { raw: string }) {
         data-bluesky-embed-color-mode={colorMode}
       >
         {fallbackText && (
-          <p style={{ whiteSpace: 'pre-line', margin: '0 0 8px 0' }}>
+          <p className="mb-2 whitespace-pre-line last:mb-0">
             {fallbackText}
           </p>
         )}
-        <p style={{ margin: 0 }}>
+        <p className="mb-2 whitespace-pre-line last:mb-0">
           &mdash; atpassport{' '}
           {postUrl && (
-            <a href={postUrl} target="_blank" rel="noopener noreferrer">
+            <a
+              href={postUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary underline underline-offset-4"
+            >
               (Bluesky)
             </a>
           )}
@@ -116,6 +109,87 @@ function BlueskyEmbed({ raw }: { raw: string }) {
     </div>
   );
 }
+
+const H2_CLASS =
+  'mt-8 mb-3 scroll-mt-24 font-heading text-xl leading-[1.4] font-bold first:mt-0';
+const H3_CLASS = 'mt-6 mb-2 text-lg leading-normal font-semibold first:mt-0';
+const TABLE_CELL_CLASS =
+  'whitespace-normal px-3 py-2 align-top text-sm [overflow-wrap:anywhere]';
+
+function isHeaderRow(node: unknown): boolean {
+  if (!node || typeof node !== 'object' || !('children' in node)) {
+    return false;
+  }
+  const children = (node as { children?: unknown }).children;
+  if (!Array.isArray(children)) {
+    return false;
+  }
+  return children.some((child) => {
+    if (!child || typeof child !== 'object') {
+      return false;
+    }
+    const candidate = child as { type?: unknown; tagName?: unknown };
+    return candidate.type === 'element' && candidate.tagName === 'th';
+  });
+}
+
+const markdownComponents = createMarkdownComponents(
+  {
+    h1: ({ children }) => <h2 className={H2_CLASS}>{children}</h2>,
+    h2: ({ children }) => <h3 className={H3_CLASS}>{children}</h3>,
+    h3: ({ children }) => <h3 className={H3_CLASS}>{children}</h3>,
+    table: ({ children }) => (
+      <Table
+        containerClassName="mb-4 rounded-lg border border-border focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        containerProps={{ tabIndex: 0 }}
+        className="min-w-lg"
+      >
+        {children}
+      </Table>
+    ),
+    tr: ({ children, node }) => {
+      if (isHeaderRow(node)) {
+        return <TableRow>{children}</TableRow>;
+      }
+
+      const cells = React.Children.toArray(children);
+      return (
+        <TableRow>
+          {cells.map((cell, index) => {
+            if (index !== 0 || !React.isValidElement(cell)) {
+              return cell;
+            }
+            const cellChildren = (cell.props as { children?: React.ReactNode }).children;
+            return (
+              <th key={index} scope="row" className={TABLE_CELL_CLASS}>
+                {cellChildren}
+              </th>
+            );
+          })}
+        </TableRow>
+      );
+    },
+    th: ({ children }) => (
+      <TableHead
+        scope="col"
+        className="h-auto whitespace-normal px-3 py-2 align-top text-xs font-medium text-muted-foreground"
+      >
+        {children}
+      </TableHead>
+    ),
+    td: ({ children }) => (
+      <TableCell className={TABLE_CELL_CLASS}>{children}</TableCell>
+    ),
+    blockquote: ({ children }) => (
+      <blockquote className="mb-4 rounded-lg border border-primary/20 bg-primary/5 p-4 text-base leading-[1.8] [&_p]:mb-2 [&_p:last-child]:mb-0">
+        {children}
+      </blockquote>
+    ),
+  },
+  {
+    renderBlueskyEmbed: (raw) => <BlueskyEmbed raw={raw} />,
+  }
+);
 
 export default async function AboutPage({
   params,
@@ -127,162 +201,22 @@ export default async function AboutPage({
   const { data, content } = await getMarkdownContent('about', locale);
 
   return (
-    <div className="lp-hero">
-      <Container size="sm" py={{ base: 'md', sm: 'xl' }}>
-      <Stack gap="xl">
-        <Paper 
-          p={{ base: 'md', sm: 'xl' }} 
-          radius="md" 
-          shadow="sm"
-          className="responsive-content-paper"
+    <>
+      <StaticArticle
+        title={data.title || 'Untitled'}
+        lastUpdated={data.last_updated}
+        locale={locale}
+      >
+        <BlueskyEmbedManager />
+        <Script src="https://embed.bsky.app/static/embed.js" strategy="lazyOnload" />
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm]}
+          components={markdownComponents}
         >
-          <BlueskyEmbedManager />
-          <Script src="https://embed.bsky.app/static/embed.js" strategy="lazyOnload" />
-          <Stack gap="lg">
-            <div>
-              <Title order={2}>{data.title || 'Untitled'}</Title>
-              <Text size="sm" c="dimmed" mt="xs">
-                {locale === 'ja' ? `最終更新日: ${data.last_updated}` : `Last updated: ${data.last_updated}`}
-              </Text>
-            </div>
-
-            <div style={{ lineHeight: 1.6 }}>
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                components={{
-                  table: ({ children }) => (
-                    <div style={{ overflowX: 'auto' }}>
-                      <Table withTableBorder withColumnBorders mb="md" verticalSpacing="xs">
-                        {children}
-                      </Table>
-                    </div>
-                  ),
-                  thead: ({ children }) => <thead>{children}</thead>,
-                  tbody: ({ children }) => <tbody>{children}</tbody>,
-                  tr: ({ children }) => <tr>{children}</tr>,
-                  th: ({ children }) => (
-                    <th style={{ 
-                      padding: '10px 12px', 
-                      borderBottom: '2px solid var(--mantine-color-gray-3)', 
-                      textAlign: 'left', 
-                      backgroundColor: 'rgba(0, 0, 0, 0.03)', 
-                      fontWeight: 600, 
-                      fontSize: 'var(--mantine-font-size-sm)' 
-                    }}>
-                      {children}
-                    </th>
-                  ),
-                  td: ({ children }) => (
-                    <td style={{ 
-                      padding: '10px 12px', 
-                      borderBottom: '1px solid var(--mantine-color-gray-2)', 
-                      fontSize: 'var(--mantine-font-size-sm)' 
-                    }}>
-                      {children}
-                    </td>
-                  ),
-                  code: ({ className, children }) => {
-                    if (className === 'language-bluesky-embed' && typeof children === 'string') {
-                      return <BlueskyEmbed raw={children} />;
-                    }
-
-                    const isBlock = className?.includes('language-') || (typeof children === 'string' && children.includes('\n'));
-                    
-                    if (isBlock) {
-                      return (
-                        <pre style={{ 
-                          whiteSpace: 'pre-wrap',
-                          overflowWrap: 'break-word', 
-                          backgroundColor: 'light-dark(rgba(0, 0, 0, 0.03), rgba(255, 255, 255, 0.05))',
-                          padding: '12px',
-                          borderRadius: '8px',
-                          fontSize: 'var(--mantine-font-size-sm)',
-                          border: '1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4))',
-                          marginBottom: '16px',
-                          marginTop: '8px'
-                        }}>{children}</pre>
-                      );
-                    }
-                    
-                    return (
-                      <code style={{ 
-                        whiteSpace: 'pre-wrap',
-                        overflowWrap: 'break-word', 
-                        backgroundColor: 'light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.1))',
-                        padding: '2px 4px',
-                        borderRadius: '4px',
-                        fontSize: '0.9em'
-                      }}>{children}</code>
-                    );
-                  },
-                  pre: ({ children }) => <>{children}</>,
-                  h2: ({ children }) => <Title order={3} size="h4" mb="xs" mt="lg">{children}</Title>,
-                  h3: ({ children }) => <Title order={4} size="h5" mb="xs" mt="md">{children}</Title>,
-                  p: ({ children }) => (
-                    <Text 
-                      size="sm" 
-                      style={{ 
-                        marginBottom: 'var(--markdown-p-margin, var(--mantine-spacing-sm))',
-                        overflowWrap: 'break-word' 
-                      }}
-                    >
-                      {children}
-                    </Text>
-                  ),
-                  ul: ({ children }) => <ul style={{ paddingLeft: '20px', marginBottom: '16px', listStyleType: 'disc' }}>{children}</ul>,
-                  ol: ({ children }) => <ol style={{ paddingLeft: '20px', marginBottom: '16px', listStyleType: 'decimal' }}>{children}</ol>,
-                  li: ({ children }) => (
-                    <li style={{ 
-                      fontSize: 'var(--mantine-font-size-sm)', 
-                      overflowWrap: 'break-word',
-                      marginBottom: '4px'
-                    }}>
-                      {children}
-                    </li>
-                  ),
-                  hr: () => <Divider my="xl" />,
-                  a: ({ href, children }) => {
-                    const isInternal = !!href && (
-                      href.startsWith('/') || 
-                      href === 'https://atpassport.net' || 
-                      href.startsWith('https://atpassport.net/') || 
-                      href === 'https://dev.atpassport.net' || 
-                      href.startsWith('https://dev.atpassport.net/')
-                    );
-                    const finalHref = href?.replace(/^https:\/\/(dev\.)?atpassport\.net(\/[a-z]{2})?/, '') || '';
-                    
-                    if (isInternal && href) {
-                      return <Link href={finalHref as "/"} style={{ color: 'var(--mantine-color-anchor)' }}>{children}</Link>;
-                    }
-                    return <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-anchor)' }}>{children}</a>;
-                  },
-                  blockquote: ({ children }) => (
-                    <div style={{ '--markdown-p-margin': '0px' } as React.CSSProperties}>
-                      <Alert 
-                        icon={<IconInfoCircle size={18} />} 
-                        color="blue" 
-                        radius="md" 
-                        mb="md"
-                        py="xs"
-                        styles={{
-                          message: { 
-                            fontSize: 'var(--mantine-font-size-sm)', 
-                            lineHeight: 1.6,
-                          },
-                        }}
-                      >
-                        {children}
-                      </Alert>
-                    </div>
-                  ),
-                }}
-              >
-                {content}
-              </ReactMarkdown>
-            </div>
-          </Stack>
-        </Paper>
-        <script type="application/ld+json">
+          {content}
+        </ReactMarkdown>
+      </StaticArticle>
+      <script type="application/ld+json">
           {serializeJsonLd({
             "@context": "https://schema.org",
             "@type": "FAQPage",
@@ -369,9 +303,7 @@ export default async function AboutPage({
               }
             ]
           })}
-        </script>
-      </Stack>
-      </Container>
-    </div>
+      </script>
+    </>
   );
 }

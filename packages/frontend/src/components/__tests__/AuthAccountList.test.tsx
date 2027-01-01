@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor, act, within } from '../../test/util
 import { AuthAccountList } from '../AuthAccountList';
 import { type AssociationWithProfile } from '@/lib/models';
 import * as actions from '@/lib/actions';
+import { toast } from 'sonner';
 
 // Mock routing
 vi.mock('@/i18n/routing', () => ({
@@ -24,14 +25,13 @@ vi.mock('nextjs-toploader', () => ({
   }),
 }));
 
-// Mock mantine core components to avoid transition issues
-vi.mock('@mantine/core', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@mantine/core')>();
-  return {
-    ...actual,
-    Transition: ({ children, mounted }: any) => mounted ? children({ transition: {} }) : null,
-  };
-});
+vi.mock('sonner', () => ({
+  toast: {
+    error: vi.fn(),
+    success: vi.fn(),
+    loading: vi.fn(),
+  },
+}));
 
 // Mock next-intl (partial mock for Auth messages)
 vi.mock('next-intl', async (importOriginal) => {
@@ -111,6 +111,13 @@ describe('AuthAccountList', () => {
     }
   ];
 
+  const openMenu = (button: HTMLElement) => {
+    fireEvent.keyDown(button, { key: 'Enter' });
+  };
+
+  const getMenuButtons = () =>
+    screen.getAllByRole('button', { name: /Manage Account/i });
+
   beforeEach(() => {
     vi.clearAllMocks();
     // Mock window.location.replace and assign
@@ -168,6 +175,7 @@ describe('AuthAccountList', () => {
     expect(screen.getByText(/^\d{4}\.\d{2}\.\d{2}$/)).toBeVisible();
     expect(screen.queryByTestId('auth-account-select')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Choose manually' })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Authenticating example.com via pds1.com');
     expect(screen.getByText('Authenticating example.com via pds1.com')).toBeInTheDocument();
     
     // Should have called window.location.replace with combined search params
@@ -193,24 +201,19 @@ describe('AuthAccountList', () => {
 
   it('calls removeAssociation when deleting an item', async () => {
     render(<AuthAccountList initialItems={mockItems} domain="example.com" callback="https://callback.com" />);
-    
-    // Open menu for the first item
-    const menuButtons = screen.getAllByRole('button').filter(btn => btn.querySelector('svg.tabler-icon-dots-vertical'));
+
+    const menuButtons = getMenuButtons();
+    openMenu(menuButtons[0]);
+
+    const deleteItem = await screen.findByRole('menuitem', { name: 'Delete' });
     await act(async () => {
-      fireEvent.click(menuButtons[0]);
+      fireEvent.click(deleteItem);
     });
 
-    // Click delete in menu (it might be in a portal, so use findByText)
-    const deleteButton = await screen.findByText('Delete');
-    await act(async () => {
-      fireEvent.click(deleteButton);
-    });
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Confirm Delete')).toBeInTheDocument();
 
-    // Confirm modal should appear
-    expect(await screen.findByText('Confirm Delete')).toBeInTheDocument();
-    
-    // Click confirm delete
-    const confirmButton = screen.getByRole('button', { name: 'Delete' });
+    const confirmButton = within(dialog).getByRole('button', { name: 'Delete' });
     await act(async () => {
       fireEvent.click(confirmButton);
     });
@@ -222,69 +225,61 @@ describe('AuthAccountList', () => {
 
   it('cancels deletion when cancel button is clicked', async () => {
     render(<AuthAccountList initialItems={mockItems} domain="example.com" callback="https://callback.com" />);
-    
-    const menuButtons = screen.getAllByRole('button').filter(btn => btn.querySelector('svg.tabler-icon-dots-vertical'));
+
+    const menuButtons = getMenuButtons();
+    openMenu(menuButtons[0]);
+
+    const deleteItem = await screen.findByRole('menuitem', { name: 'Delete' });
     await act(async () => {
-      fireEvent.click(menuButtons[0]);
+      fireEvent.click(deleteItem);
     });
 
-    const deleteButton = await screen.findByText('Delete');
+    const dialog = await screen.findByRole('dialog');
     await act(async () => {
-      fireEvent.click(deleteButton);
-    });
-
-    const cancelButtons = await screen.findAllByText('Cancel');
-    await act(async () => {
-      fireEvent.click(cancelButtons[0]);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     });
 
     await waitFor(() => {
-      expect(screen.queryByText('Confirm Delete')).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
     expect(actions.removeAssociation).not.toHaveBeenCalled();
   });
 
   it('calls moveAssociation up when move up is clicked', async () => {
     render(<AuthAccountList initialItems={mockItems} domain="example.com" callback="https://callback.com" />);
-    
-    const menuButtons = screen.getAllByRole('button').filter(btn => btn.querySelector('svg.tabler-icon-dots-vertical'));
-    
+
+    const menuButtons = getMenuButtons();
+    openMenu(menuButtons[1]);
+
+    const moveUpItem = await screen.findByRole('menuitem', { name: /Move Up/i });
     await act(async () => {
-      fireEvent.click(menuButtons[1]); // Second item
-    });
-    const moveUpButton = await screen.findByText(/Move Up/i);
-    await act(async () => {
-      fireEvent.click(moveUpButton);
+      fireEvent.click(moveUpItem);
     });
     expect(actions.moveAssociation).toHaveBeenCalledWith('did:plc:2', 'up');
   });
 
   it('calls moveAssociation down when move down is clicked', async () => {
     render(<AuthAccountList initialItems={mockItems} domain="example.com" callback="https://callback.com" />);
-    
-    const menuButtons = screen.getAllByRole('button').filter(btn => btn.querySelector('svg.tabler-icon-dots-vertical'));
-    
+
+    const menuButtons = getMenuButtons();
+    openMenu(menuButtons[0]);
+
+    const moveDownItem = await screen.findByRole('menuitem', { name: /Move Down/i });
     await act(async () => {
-      fireEvent.click(menuButtons[0]); // First item
-    });
-    const moveDownButton = await screen.findByText(/Move Down/i);
-    await act(async () => {
-      fireEvent.click(moveDownButton);
+      fireEvent.click(moveDownItem);
     });
     expect(actions.moveAssociation).toHaveBeenCalledWith('did:plc:1', 'down');
   });
 
   it('calls refreshAssociation when refresh metadata is clicked', async () => {
     render(<AuthAccountList initialItems={mockItems} domain="example.com" callback="https://callback.com" />);
-    
-    const menuButtons = screen.getAllByRole('button').filter(btn => btn.querySelector('svg.tabler-icon-dots-vertical'));
-    await act(async () => {
-      fireEvent.click(menuButtons[0]);
-    });
 
-    const refreshButton = await screen.findByText('Refresh Metadata');
+    const menuButtons = getMenuButtons();
+    openMenu(menuButtons[0]);
+
+    const refreshItem = await screen.findByRole('menuitem', { name: 'Refresh Metadata' });
     await act(async () => {
-      fireEvent.click(refreshButton);
+      fireEvent.click(refreshItem);
     });
     expect(actions.refreshAssociation).toHaveBeenCalledWith('did:plc:1');
   });
@@ -1214,6 +1209,182 @@ describe('AuthAccountList', () => {
         headerButton.remove();
         vi.useRealTimers();
       }
+    });
+  });
+
+  describe('legal link sharing and validation', () => {
+    it('renders safe HTTPS legal links and excludes unsafe URLs in the first-use notice footer', () => {
+      render(
+        <AuthAccountList
+          initialItems={[mockItems[0]]}
+          domain="app.example"
+          callback="https://app.example/callback"
+          appOrigin="https://app.example"
+          isVerified
+          requiresConfirmation
+          termsOfServiceUrl="https://app.example/terms"
+          privacyPolicyUrl="https://user:pass@app.example/privacy"
+        />,
+      );
+
+      const notice = screen.getByTestId('first-use-notice');
+      const terms = within(notice).getByRole('link', { name: 'terms_of_service' });
+      expect(terms).toHaveAttribute('href', 'https://app.example/terms');
+      expect(terms).toHaveAttribute('target', '_blank');
+      expect(terms).toHaveAttribute('rel', 'noopener noreferrer');
+      expect(within(notice).queryByRole('link', { name: 'privacy_policy' })).not.toBeInTheDocument();
+    });
+
+    it('renders safe HTTPS legal links and excludes unsafe URLs in the normal legal bar', () => {
+      render(
+        <AuthAccountList
+          initialItems={[mockItems[0]]}
+          domain="app.example"
+          callback="https://app.example/callback"
+          isVerified
+          termsOfServiceUrl="http://app.example/terms"
+          privacyPolicyUrl="https://app.example/privacy"
+        />,
+      );
+
+      expect(screen.queryByRole('link', { name: 'terms_of_service' })).not.toBeInTheDocument();
+      const privacy = screen.getByRole('link', { name: 'privacy_policy' });
+      expect(privacy).toHaveAttribute('href', 'https://app.example/privacy');
+      expect(privacy).toHaveAttribute('target', '_blank');
+      expect(privacy).toHaveAttribute('rel', 'noopener noreferrer');
+    });
+  });
+
+  describe('notification errors', () => {
+    it('calls toast.error when boarding start fails', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        Response.json({ error: 'failed' }, { status: 500 }),
+      );
+      try {
+        render(
+          <AuthAccountList
+            initialItems={[mockItems[0]]}
+            domain="app.example"
+            callback="https://app.example/callback"
+            isVerified
+            boarding={{
+              domain: 'app.example',
+              boardingUrl: 'https://app.example/auth/atpassport',
+            }}
+          />,
+        );
+
+        fireEvent.click(screen.getByTestId('auth-account-select'));
+
+        await waitFor(() => {
+          expect(toast.error).toHaveBeenCalledWith('boarding_error_title', {
+            description: 'boarding_failed',
+            duration: 5000,
+          });
+        });
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('calls toast.error when server completion fails', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        Response.json({ error: 'verification_required' }, { status: 403 }),
+      );
+      try {
+        render(
+          <AuthAccountList
+            initialItems={[mockItems[0]]}
+            domain="app.example"
+            callback="https://app.example/callback"
+            appOrigin="https://app.example"
+            isVerified
+            secureCompletion
+          />,
+        );
+
+        fireEvent.click(screen.getByTestId('auth-account-select'));
+
+        await waitFor(() => {
+          expect(toast.error).toHaveBeenCalledWith('boarding_error_title', {
+            description: 'boarding_failed',
+            duration: 5000,
+          });
+        });
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+  });
+
+  describe('focus restoration after deletion', () => {
+    const openDeleteDialog = async (index: number) => {
+      const menuButtons = getMenuButtons();
+      openMenu(menuButtons[index]);
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+      return screen.findByRole('dialog');
+    };
+
+    it('moves focus to the next row menu button after deleting a middle row', async () => {
+      const deferred = Promise.withResolvers<boolean>();
+      vi.mocked(actions.removeAssociation).mockReturnValueOnce(deferred.promise);
+
+      const { rerender } = render(
+        <AuthAccountList initialItems={mockItems} domain="example.com" callback="https://callback.com" />,
+      );
+
+      const dialog = await openDeleteDialog(0);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+      deferred.resolve(true);
+      rerender(
+        <AuthAccountList initialItems={[mockItems[1]]} domain="example.com" callback="https://callback.com" />,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /Manage Account @user2\.test/i })).toHaveFocus();
+      });
+    });
+
+    it('moves focus to the previous row menu button after deleting the last row', async () => {
+      const deferred = Promise.withResolvers<boolean>();
+      vi.mocked(actions.removeAssociation).mockReturnValueOnce(deferred.promise);
+
+      const { rerender } = render(
+        <AuthAccountList initialItems={mockItems} domain="example.com" callback="https://callback.com" />,
+      );
+
+      const dialog = await openDeleteDialog(1);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+      deferred.resolve(true);
+      rerender(
+        <AuthAccountList initialItems={[mockItems[0]]} domain="example.com" callback="https://callback.com" />,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /Manage Account @user1\.test/i })).toHaveFocus();
+      });
+    });
+
+    it('moves focus to the empty-state handle input after deleting the final row', async () => {
+      const deferred = Promise.withResolvers<boolean>();
+      vi.mocked(actions.removeAssociation).mockReturnValueOnce(deferred.promise);
+
+      const { rerender } = render(
+        <AuthAccountList initialItems={[mockItems[0]]} domain="example.com" callback="https://callback.com" />,
+      );
+
+      const dialog = await openDeleteDialog(0);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+      deferred.resolve(true);
+      rerender(
+        <AuthAccountList initialItems={[]} domain="example.com" callback="https://callback.com" />,
+      );
+
+      await waitFor(() => {
+        const handleInput = document.querySelector<HTMLInputElement>('input[name="handle"]');
+        expect(handleInput).not.toBeNull();
+        expect(handleInput).toHaveFocus();
+      });
     });
   });
 });

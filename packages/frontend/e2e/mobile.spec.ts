@@ -46,7 +46,7 @@ test.describe('Mobile', () => {
     test.setTimeout(60000);
     await open(page, '/ja');
     const picker = page.getByRole('button', { name: '言語を切り替える' }).filter({ visible: true });
-    const english = page.getByRole('menuitem', { name: 'English' });
+    const english = page.getByRole('menuitemradio', { name: 'English' });
     // On a slow dev server the header can re-render while the menu opens,
     // closing it again; reopen until the item is shown.
     await expect(async () => {

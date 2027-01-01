@@ -22,7 +22,7 @@ test.describe('Token Replay Attack Protection Flow', () => {
     // 3. Submit the form
     await page.getByRole('button', { name: 'ハンドルを登録して始める' }).click();
 
-    const listElement = page.locator('.picker-item').getByText('@e2e-sync.bsky.social', { exact: true }).first();
+    const listElement = page.locator('[data-association-row]').getByText('@e2e-sync.bsky.social', { exact: true }).first();
     await expect(listElement).toBeVisible({ timeout: 20000 });
     await page.reload();
     await expect(listElement).toBeVisible({ timeout: 20000 });
@@ -72,7 +72,7 @@ test.describe('Token Replay Attack Protection Flow', () => {
     await page.waitForTimeout(2000);
 
     // Verify we are on the handle list and the handle is present (meaning sync was successful)
-    await expect(page.locator('.picker-item').getByText('@e2e-sync.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('[data-association-row]').getByText('@e2e-sync.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
 
     // 9. REPLAY ATTACK PREVENTION CHECK: Try to access the same share URL again
     await page.goto(urlObj.pathname);
@@ -97,9 +97,9 @@ test.describe('Token Replay Attack Protection Flow', () => {
     await page.getByRole('checkbox').check();
 
     await page.getByRole('button', { name: 'ハンドルを登録して始める' }).click();
-    await expect(page.locator('.picker-item').getByText('@e2e-sync.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('[data-association-row]').getByText('@e2e-sync.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
     await page.reload();
-    await expect(page.locator('.picker-item').getByText('@e2e-sync.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('[data-association-row]').getByText('@e2e-sync.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
 
     const shareBtn = page.getByRole('button', { name: 'デバイス間で共有' }).first();
     await expect(shareBtn).toBeVisible();
@@ -134,7 +134,7 @@ test.describe('Token Replay Attack Protection Flow', () => {
 
     await page.waitForURL(/\/en\/handles$/, { timeout: 15000 });
     await page.waitForTimeout(2000);
-    await expect(page.locator('.picker-item').getByText('@e2e-sync.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('[data-association-row]').getByText('@e2e-sync.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
 
     await page.goto(`/en/share/${token}`);
     await page.waitForTimeout(2000);

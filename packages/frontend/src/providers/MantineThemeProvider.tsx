@@ -1,8 +1,25 @@
 'use client';
 
-import { Button, MantineProvider, createTheme, type CSSVariablesResolver } from '@mantine/core';
+import {
+  Button,
+  MantineProvider,
+  createTheme,
+  type CSSVariablesResolver,
+  type MantineColorSchemeManager,
+} from '@mantine/core';
 import { passportNavy } from '@/brand';
 import { setNonce } from 'get-nonce';
+
+// Keep Mantine's color scheme in memory only. The persisted theme lives in
+// the app ThemeProvider (`theme`); the legacy Mantine localStorage key must
+// never be read or written during coexistence.
+const noopColorSchemeManager: MantineColorSchemeManager = {
+  get: (defaultValue) => defaultValue,
+  set: () => {},
+  subscribe: () => {},
+  unsubscribe: () => {},
+  clear: () => {},
+};
 
 export const theme = createTheme({
   primaryColor: 'blue',
@@ -114,8 +131,8 @@ export function MantineThemeProvider({
   const styleNonce = (typeof document !== 'undefined' ? document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce : undefined) || nonce || '';
   if (typeof document !== 'undefined') setNonce(styleNonce);
   return (
-    <MantineProvider theme={theme} defaultColorScheme={defaultColorScheme} cssVariablesResolver={cssVariablesResolver}
-      getStyleNonce={() => styleNonce}>
+    <MantineProvider theme={theme} defaultColorScheme={defaultColorScheme} colorSchemeManager={noopColorSchemeManager}
+      cssVariablesResolver={cssVariablesResolver} getStyleNonce={() => styleNonce}>
       {children}
     </MantineProvider>
   );

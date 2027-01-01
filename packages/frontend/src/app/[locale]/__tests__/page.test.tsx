@@ -10,7 +10,20 @@ vi.mock('next-intl/server', () => ({
 }));
 
 vi.mock('@/i18n/routing', () => ({
-  Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
+  Link: ({
+    children,
+    href,
+    locale,
+    ...rest
+  }: {
+    children: React.ReactNode;
+    href: string;
+    locale?: string;
+    [key: string]: unknown;
+  }) => {
+    void rest;
+    return <a href={`/${locale ?? 'en'}${href}`}>{children}</a>;
+  },
   routing: { locales: ['en', 'ja', 'pt', 'de', 'fr', 'es'], defaultLocale: 'en' },
 }));
 

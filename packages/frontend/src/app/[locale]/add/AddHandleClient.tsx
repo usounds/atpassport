@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { initializeSession, registerHandle } from '@/lib/actions';
 import { Link, useRouter } from '@/i18n/routing';
-import { notifications } from '@mantine/notifications';
+import { toast } from 'sonner';
 import { isAllowedCallbackUrl } from '@/lib/callback-url';
 import { CancelReturnLink } from '@/components/CancelReturnLink';
 import { FirstUseNotice } from '@/components/FirstUseNotice';
@@ -115,18 +115,14 @@ export function AddHandleClient({
           throw new Error('Invalid redirect URL');
         }
 
-        notifications.show({
-          message: tAuth('departure', { domain: callbackHost }),
-          loading: true,
-          autoClose: false,
-          withCloseButton: false,
+        toast.loading(tAuth('departure', { domain: callbackHost }), {
+          duration: Infinity,
+          dismissible: false,
+          closeButton: false,
         });
         window.location.replace(data.redirectUrl);
       } else {
-        notifications.show({
-          message: t('success', { handle }),
-          color: 'green',
-        });
+        toast.success(t('success', { handle }));
         router.replace('/handles');
       }
     } catch (e) {
@@ -147,10 +143,7 @@ export function AddHandleClient({
         return;
       }
       console.error('Registration failed:', e);
-      notifications.show({
-        message: e instanceof Error ? e.message : 'Registration failed',
-        color: 'red',
-      });
+      toast.error(e instanceof Error ? e.message : 'Registration failed');
       setLoading(false);
     }
   };

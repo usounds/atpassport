@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { notifications } from '@mantine/notifications';
+import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { moveAssociation, refreshAssociation, removeAssociation } from '@/lib/actions';
 
@@ -16,7 +16,7 @@ export function useHandleActions() {
     try {
       if (!await action()) throw new Error('Handle update rejected');
     } catch {
-      notifications.show({ color: 'red', message: t('update_failed') });
+      toast.error(t('update_failed'));
     } finally {
       lock.current = false;
       setPending(false);

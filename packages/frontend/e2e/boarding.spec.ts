@@ -36,7 +36,7 @@ async function registerHandleViaUi(
     }).toPass({ timeout: 10000 });
     await page.getByRole('button', { name: '追加する', exact: true }).click();
   }
-  await expect(page.locator('.picker-item').getByText(`@${handle}`, { exact: true }).first()).toBeVisible({
+  await expect(page.locator('[data-association-row]').getByText(`@${handle}`, { exact: true }).first()).toBeVisible({
     timeout: 20000,
   });
 }
@@ -600,21 +600,21 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await page.getByRole('button', { name: 'ハンドルを追加', exact: true }).click();
     await page.getByPlaceholder('example.bsky.social').fill('jay.bsky.social');
     await page.getByRole('button', { name: '追加する', exact: true }).click();
-    await expect(page.locator('.picker-item').getByText('@jay.bsky.social', { exact: true })).toBeVisible();
+    await expect(page.locator('[data-association-row]').getByText('@jay.bsky.social', { exact: true })).toBeVisible();
     const express = page.getByRole('switch', { name: 'エクスプレスパス' });
     const expressSetting = page.getByTestId('express-login-setting');
     await page.getByText('エクスプレスパス', { exact: true }).click();
     await expect(express).toBeChecked();
     await expect(expressSetting).toHaveAttribute('aria-busy', 'false');
-    const target = page.getByLabel('対象ハンドル');
+    const target = page.getByRole('combobox', { name: '対象ハンドル' });
     await expect(target).toBeVisible();
     await target.click();
     await page.getByRole('option', { name: '@jay.bsky.social' }).click();
-    await expect(target).toHaveValue('@jay.bsky.social');
+    await expect(target).toContainText('@jay.bsky.social');
     await expect(expressSetting).toHaveAttribute('aria-busy', 'false');
     await page.reload();
     await expect(express).toBeChecked();
-    await expect(target).toHaveValue('@jay.bsky.social');
+    await expect(target).toContainText('@jay.bsky.social');
     await page.route('https://express-rp.example/callback?**', route => route.fulfill({ body: 'Direct login started' }));
 
     await page.goto('/ja/authentication?boarding=express-rp.example');

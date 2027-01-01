@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { notifications } from '@mantine/notifications';
+import { toast } from 'sonner';
 import { moveAssociation, refreshAssociation, removeAssociation } from '@/lib/actions';
 import { useHandleActions } from '../useHandleActions';
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
-vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 vi.mock('@/lib/actions', () => ({
   moveAssociation: vi.fn(),
   removeAssociation: vi.fn(),
@@ -23,13 +23,13 @@ it('blocks overlapping changes and allows retry after a rejected move', async ()
     ]);
   });
   expect(removeAssociation).not.toHaveBeenCalled();
-  expect(notifications.show).toHaveBeenCalledWith({ color: 'red', message: 'update_failed' });
+  expect(toast.error).toHaveBeenCalledWith('update_failed');
   expect(result.current.pending).toBe(false);
 
   vi.mocked(moveAssociation).mockResolvedValueOnce(true);
   await act(() => result.current.handleMove('did:plc:a', 'down'));
   expect(moveAssociation).toHaveBeenCalledTimes(2);
-  expect(notifications.show).toHaveBeenCalledTimes(1);
+  expect(toast.error).toHaveBeenCalledTimes(1);
 });
 
 it('handles refresh and last-handle deletion with navigator.login status update', async () => {
@@ -46,5 +46,5 @@ it('handles refresh and last-handle deletion with navigator.login status update'
   expect(setStatus).toHaveBeenCalledWith('logged-out');
 
   await act(() => result.current.handleDelete('did:plc:a', true));
-  expect(notifications.show).toHaveBeenCalledWith({ color: 'red', message: 'update_failed' });
+  expect(toast.error).toHaveBeenCalledWith('update_failed');
 });

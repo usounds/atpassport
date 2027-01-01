@@ -22,9 +22,12 @@ const PAGES = [
 test.describe('Accessibility (WCAG 2.1 A/AA, axe-core)', () => {
   for (const { name, path } of PAGES) {
     for (const scheme of ['light', 'dark'] as const) {
-      test(`${name} has no violations (${scheme})`, async ({ page }) => {
-        // Mantine keeps the chosen scheme in localStorage
-        await page.addInitScript(s => localStorage.setItem('mantine-color-scheme-value', s), scheme);
+      test(`${name} has no violations (${scheme})`, async ({ page, context }) => {
+        // The app theme persists under `theme`; the cookie seeds Mantine's SSR scheme.
+        await context.addCookies([
+          { name: 'mantine-color-scheme', value: scheme, url: 'http://localhost:3111' },
+        ]);
+        await page.addInitScript(s => localStorage.setItem('theme', s), scheme);
         await page.goto(path);
         await page.waitForLoadState('load');
 

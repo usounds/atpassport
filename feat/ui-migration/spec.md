@@ -2,8 +2,8 @@
 
 - 管理場所: `feat/ui-migration/spec.md`
 - 作成日: 2026-12-31
-- 最終更新: 2026-12-31
-- 状態: Phase 0（進行中）
+- 最終更新: 2027-01-01
+- 状態: Phase 4（ページ移行 進行中：home / handles 完了、静的コンテンツ系グループ UI確認待ち、guide 2ペイン目次 実装済み・レビュー待ち）
 
 > このファイルでフェーズとタスクを管理する。タスク完了時はチェックボックスを更新する。
 
@@ -49,6 +49,7 @@
 - Tailwind は未導入。`lucide-react` は既存依存、`@tabler/icons-react` は多数使用
 - テスト: vitest + jsdom、`src/test/utils.tsx` が `MantineProvider`、Mantine のモックが多数
 - E2E: `theme.spec.ts`, `mobile.spec.ts`, `basic.spec.ts`, `developers.spec.ts`, `a11y.spec.ts` が Mantine の属性・localStorage に依存
+- デザインの現状課題: ボタンの質感（色・枠線・影・角丸・高さ）が画面ごとにバラバラ。フォントサイズ階層と bold の使用箇所も画面間で統一感がない
 
 ## 4. 技術方針
 
@@ -111,53 +112,72 @@
 - Mantine モック依存をやめ、ロール/テキスト中心のアサーションへ書き換え
 - E2E は承認後に `.dark` / next-themes の localStorage キーへ更新（旧キーからの移行処理は不要）
 
+### 4.8 デザインガードレール（Phase 0 で ui-designer が確定）
+
+現状の課題: ボタンの質感が画面ごとにバラバラ。フォントサイズ階層と bold の使い方も統一感がない。
+
+- ボタン: variant（primary / secondary / outline / ghost / destructive）と size を定義し、全画面で同じコンポーネント・同じ質感に統一する。画面固有のボタン上書き（`Directory.module.css` 等）は廃止する
+- タイポグラフィ: 見出し・本文・ラベル・補足のサイズ階層を定義し（page title / section title / body / small / caption 等）、全画面で同じ階層を使う
+- bold の使用ルール: 見出し・ラベル・限定された強調のみに限定し、本文では原則使わない。どの階層で semibold/bold を使うかをトークンとして決める
+- アクセント色: neutral + ブランド（passportNavy 系 primary）+ セマンティック（success / error / warning）に絞る。スタンプやバッジの多色使いは必要最小限に整理する
+- 影: 基本はボーダーで表現し、影は overlay・浮遊要素に限定する。`premium-card` 等の強い影は再設計する
+- radius / spacing: radius は単一トークン、spacing は 4px グリッドで統一する
+- アイコン: Tabler を継続し、カテゴリごとに size と strokeWidth を統一する
+- フォーカス: すべてのインタラクティブ要素で同一のフォーカスリングを使う
+
 ## 5. フェーズ・タスクリスト
 
 ### Phase 0: 準備（着手条件）
 - [x] 本計画ファイル `feat/ui-migration/spec.md` 作成
-- [ ] 既存未コミット変更の確定（ユーザー側でコミット。重複ファイル: directory 系、developers/verify 系、messages/*.json）
-- [ ] ベースライン確認: `pnpm --filter frontend test`, `pnpm --filter frontend lint`, `pnpm --filter frontend build`（E2E は承認まで実施しない）
-- [ ] ui-designer: テーマ仕様（カラートークン、dark、タイポ、radius、spacing、ブランドカラー引き継ぎ）確定
-- [ ] パイロット移行とトークン確定: 代表ページ（例: Header + about）を先行移行し、ビフォーアフターを確認してトークン（primary、radius、dark 配色、フォント）を確定する（ui-designer → ui-implementer → ui-designer レビュー → ユーザー確認）
+- [x] 既存未コミット変更の確定（ユーザー側でコミット。重複ファイル: directory 系、developers/verify 系、messages/*.json）
+- [x] ベースライン確認: Phase 1 実装後に `pnpm --filter frontend exec tsc --noEmit` / `lint` / 単体テスト（95 files / 826 tests）で green を確認（E2E は承認まで実施しない）
+- [x] ui-designer: テーマ仕様（カラートークン、dark、タイポ、radius、spacing、ブランドカラー引き継ぎ）確定
+- [x] ui-designer: デザインガードレール策定（4.8 を参照。ボタン質感の統一、フォントサイズ階層、bold 使用ルール、アクセント色・影・radius/spacing・アイコン stroke・フォーカスリングの統一）
+- [x] ui-designer: デザインシステム仕様を `feat/ui-migration/design-system.md` に保存
+- [x] パイロット移行とトークン確定: トップページ（`/[locale]/page.tsx` / `home.module.css`、確認は https://dev.atpassport.net/ja 相当。Header・Footer を含む表示全体）を先行移行し、ビフォーアフターを確認してトークン（primary、radius、dark 配色、フォント）を確定する（ui-designer → ui-implementer → ui-designer レビュー → ユーザー確認） — 実装・残箇所（ExtensionSection / PassportVisual トークン）移行・ui-designer レビューPASS・ユーザー確認済み（トップページ完了）
 - [ ] ui-designer: Phase 1・2 の移行デザイン仕様確定
 - [ ] 残課題・ユーザー判断が必要な点の確認
 
 ### Phase 1: 基盤導入（共存開始・画面変化なし）
-- [ ] 依存追加: `tailwindcss`, `@tailwindcss/postcss`, `next-themes`, `sonner`
-- [ ] `postcss.config.mjs` に Tailwind を併記（Mantine preset は維持、preflight は無効）
-- [ ] `npx shadcn@latest init`（`components.json`, `src/lib/utils.ts`, `src/components/ui`）
-- [ ] `globals.css` に Tailwind 読み込み、`@custom-variant dark`、テーマ変数、`:root.dark { color-scheme: dark; }` を追加
-- [ ] `ThemeProvider`（next-themes, `attribute="class"`）導入。共存中は Mantine の `data-mantine-color-scheme` を同期
-- [ ] `Toaster`（sonner）を配置（Mantine `Notifications` は Phase 5 まで残す）
-- [ ] `src/test/utils.tsx` の Provider 更新（共存中は MantineProvider と ThemeProvider の両方）
-- [ ] provider 変更のロジックレビュー（reviewer）
-- [ ] ui-designer レビュー、test / lint green、チェックリスト更新
+- [x] 依存追加: `tailwindcss`, `@tailwindcss/postcss`, `next-themes`, `sonner`
+- [x] `postcss.config.mjs` に Tailwind を併記（Mantine preset は維持、preflight は無効）
+- [x] `npx shadcn@latest init`（`components.json`, `src/lib/utils.ts`, `src/components/ui`）
+- [x] `globals.css` に Tailwind 読み込み、`@custom-variant dark`、テーマ変数、`:root.dark { color-scheme: dark; }` を追加
+- [x] `ThemeProvider`（next-themes, `attribute="class"`）導入。共存中は Mantine の `data-mantine-color-scheme` を同期
+- [x] `Toaster`（sonner）を配置（Mantine `Notifications` は Phase 5 まで残す）
+- [x] `src/test/utils.tsx` の Provider 更新（共存中は MantineProvider と ThemeProvider の両方）
+- [x] provider 変更のロジックレビュー（reviewer PASS、指摘修正後に再レビュー PASS）
+- [x] ui-designer レビュー（パイロットで実施・PASS）、test / lint green は確認済み、チェックリスト更新
+- 注: Phase 1 の基盤差分（globals.css / package.json / ThemeProvider / layout / test utils）は reviewer 2分割レビューで PASS（2026-12-31、指摘修正後再レビュー済み）。
+- パイロット実装済み（未コミット）: トップページ（page.tsx / home.module.css）、Header、Footer、sonner Toaster。ui-designer デザインレビュー初回 REVISE → 修正後 PASS（コード確認範囲、画面未確認）。単体テスト 96 files / 835 tests pass、tsc / lint pass。E2E はユーザー画面承認後のみ。
+- トップページ追加対応（2026-12-31）: ダークモードのリロード時フラッシュ修正（layout で `mantine-color-scheme` cookie を読んで SSR 時の Mantine 初期テーマを一致、ThemeSync で cookie 更新）、Header テーマ切替アイコンの初期非表示修正（Sun/Moon 両方を SSR 描画し `dark:` で出し分け）、ExtensionSection の shadcn/Tailwind 化、PassportVisual の `--mantine-*` / `--passport-*` → `--brand-*` 置換。ブラウザ計測でダーク初回フレームから dark を確認、単体テスト 96 files / 838 tests pass、ui-designer レビュー PASS（コード確認範囲）。
 
 ### Phase 2: 共通コンポーネント・hooks・通知
 
 #### 2-1 hooks
-- [ ] `useDisclosure` → ローカル hook。対象: AuthAccountItem, ShareSection, AssociationItem
-- [ ] `useDebouncedCallback` → ローカル hook。対象: RegisterForm
-- [ ] hooks のロジックレビュー（reviewer）
+- [ ] `useDisclosure` → ローカル hook。対象: AuthAccountItem, ShareSection, AssociationItem（ShareSection / AssociationItem は handles 移行で完了、AuthAccountItem は未）
+- [x] `useDebouncedCallback` → ローカル hook。対象: RegisterForm（handles 移行で完了）
+- [ ] hooks のロジックレビュー（reviewer）（handles 分の hook 置換は reviewer Round 2 PASS）
 
 #### 2-2 通知（直接 sonner へ置換）
 - [ ] `notifications.show/update` を sonner へ置換（57 呼び出し）
-  - 対象: `useHandleActions.ts`, `AuthSuggestedAccountItem.tsx`, `ExpressLoginSetting.tsx`, `AuthAccountList.tsx`, `AddHandleClient.tsx`, `DeveloperPortal.tsx`
+  - 対象: `useHandleActions.ts`, `AuthSuggestedAccountItem.tsx`, `ExpressLoginSetting.tsx`, `AuthAccountList.tsx`, `AddHandleClient.tsx`, `DeveloperPortal.tsx`（`useHandleActions.ts` / `ExpressLoginSetting.tsx` は handles 移行で完了）
   - loading → success/error の遷移は `toast.loading` + id で表現、色分けは variant/className で表現
-- [ ] 通知関連テスト更新: `ExpressLoginSetting.test.tsx`, `AuthSuggestedAccountItem.test.tsx`, `useHandleActions.test.tsx`, `AddHandleClient.test.tsx`, `DeveloperPortal.test.tsx`
+- [ ] 通知関連テスト更新: `ExpressLoginSetting.test.tsx`, `AuthSuggestedAccountItem.test.tsx`, `useHandleActions.test.tsx`, `AddHandleClient.test.tsx`, `DeveloperPortal.test.tsx`（`ExpressLoginSetting.test.tsx` / `useHandleActions.test.tsx` は handles 移行で更新済み）
 - [ ] 通知変更のロジックレビュー（reviewer）
 
 #### 2-3 共通コンポーネント
-- [ ] `CustomBadge`, `FirstUseNotice`, `CancelReturnLink`, `PassportBook`, `ExtensionSection`, `AssociationList`, `AssociationListClient`, `AssociationItem`（`AssociationList.module.css` 含む）
-- [ ] `AuthAccountItem`, `AuthAccountList`, `AuthSuggestedAccountItem`, `RegisterForm`, `ExpressLoginSetting`
-- [ ] `ShareModal`, `ShareSection`
-- [ ] 対応テスト更新: `AssociationListClient.test.tsx`, `AssociationItem.test.tsx`, `AuthAccountItem.test.tsx`, `AuthAccountList.test.tsx`, `AuthSuggestedAccountItem.test.tsx`, `RegisterForm.test.tsx`, `ExpressLoginSetting.test.tsx`
-- [ ] ui-designer レビュー（バッチごと）
+- [ ] `CustomBadge`, `FirstUseNotice`, `CancelReturnLink`, `PassportBook`, `ExtensionSection`, `AssociationList`, `AssociationListClient`, `AssociationItem`（`AssociationList.module.css` 含む）（`PassportBook`, `ExtensionSection`, `AssociationList` 系, `AssociationItem` は handles / パイロットで完了）
+- [ ] `AuthAccountItem`, `AuthAccountList`, `AuthSuggestedAccountItem`, `RegisterForm`, `ExpressLoginSetting`（`RegisterForm`, `ExpressLoginSetting` は handles 移行で完了）
+- [ ] `ShareModal`, `ShareSection`（handles 移行で完了）
+- [ ] 対応テスト更新: `AssociationListClient.test.tsx`, `AssociationItem.test.tsx`, `AuthAccountItem.test.tsx`, `AuthAccountList.test.tsx`, `AuthSuggestedAccountItem.test.tsx`, `RegisterForm.test.tsx`, `ExpressLoginSetting.test.tsx`（`AssociationListClient` / `AssociationItem` / `RegisterForm` / `ExpressLoginSetting` は handles 移行で更新済み）
+- [ ] ui-designer レビュー（バッチごと）（handles 対象分は実画面レビュー PASS）
+- 注: 静的コンテンツ系グループで `StaticArticle` / `MarkdownProse` / `TableOfContents`（ガイド目次）を新規追加（shadcn/Tailwind 実装）
 
 ### Phase 3: シェル
 - [ ] `Header.tsx` / `Header.module.css`: Burger→Sheet, Menu→DropdownMenu, テーマ切替→next-themes、useDisclosure 置換
 - [ ] `Footer.tsx`
-- [ ] `error.tsx`, `not-found.tsx`, `global-error.tsx`（コメント整理含む）
+- [ ] `error.tsx`, `not-found.tsx`, `global-error.tsx`（コメント整理含む） — 静的コンテンツ系グループで移行済み（実装・レビュー完了、UI確認待ち・E2E未実施）
 - [ ] `layout.tsx` 周辺の Stack 等を Tailwind 化（MantineProvider・Mantine CSS・MantineScript は Phase 5 まで残す）
 - [ ] `Header.test.tsx` 更新（テーマ切替テストを next-themes ベースへ）
 - [ ] ui-designer レビュー、reviewer レビュー（テーマ切替）
@@ -165,11 +185,55 @@
 
 ### Phase 4: ページ移行
 
+#### ページ別進捗
+
+| ページ / 領域 | 主な対象 | 状態 |
+| --- | --- | --- |
+| トップページ（home） | `app/[locale]/page.tsx`, `home.module.css`, `ExtensionSection`, `PassportVisual` | 完了（パイロット） |
+| 共通シェル | `Header`, `Footer`, `layout.tsx`（ThemeProvider / ThemeSync / Toaster）, `globals.css`, `components/ui/*` | 完了（パイロット） |
+| about | `app/[locale]/about/page.tsx` | 実装・レビュー完了、UI確認待ち・E2E未実施 |
+| terms | `app/[locale]/terms/page.tsx` | 実装・レビュー完了、UI確認待ち・E2E未実施 |
+| privacy | `app/[locale]/privacy/page.tsx` | 実装・レビュー完了、UI確認待ち・E2E未実施 |
+| developers/guide | `app/[locale]/developers/guide/page.tsx` | 実装・レビュー完了、UI確認待ち・E2E未実施（2ペイン目次 TOC 実装済み・レビュー待ち） |
+| example | `app/[locale]/example/ExampleAppClient.tsx` | 未着手 |
+| developers/verify/mock-pds | `app/[locale]/developers/verify/mock-pds/page.tsx` | 未着手 |
+| authentication | `app/[locale]/authentication/page.tsx` | 未着手 |
+| share/[token] | `app/[locale]/share/[token]/page.tsx` | 未着手 |
+| add | `app/[locale]/add/page.tsx`, `AddHandleClient.tsx` | 未着手 |
+| directory | `app/[locale]/directory/page.tsx`, `DirectoryClient.tsx`, `Directory.module.css`, `CategoryFilterPopover.tsx`, `TagFilterPopover.tsx`, `ScreenshotGallery.tsx` | 未着手 |
+| directory/[domain] | `app/[locale]/directory/[domain]/page.tsx` | 未着手 |
+| handles | `app/[locale]/handles/page.tsx`, `AssociationList`, `AssociationListClient`, `AssociationItem`, `PassportBook`, `RegisterForm`, `ExpressLoginSetting`, `ShareSection`, `ShareModal`, `useHandleActions` | 完了（E2E 全5プロジェクト pass） |
+| developers/verify | `DeveloperPortal.tsx`, `DomainList.tsx`, `VerifyDomainStepper.tsx`, `PortalShell.tsx`, `PortalLoading.tsx`, `AppInfoSourceSelector.tsx`, `DeveloperLoginClient.tsx`, callbacks / `Portal.module.css` | 未着手 |
+| エラーページ | `error.tsx`, `not-found.tsx`, `global-error.tsx` | 実装・レビュー完了、UI確認待ち・E2E未実施 |
+
+- 共有コンポーネント（Auth系 / Association系 / Share系 / RegisterForm / ExpressLoginSetting / CustomBadge / PassportBook / useHandleActions / hooks / notifications）は **Phase 2** で管理する（この表はページ単位）。
+- 進捗更新ルール: 各ページの移行完了時にこの表の「状態」と該当タスクのチェックボックスを更新し、`## 7. 変更履歴` に追記する。
+
 #### 4-0 静的コンテンツページ
-- [ ] home（`page.tsx`, `home.module.css`）
-- [ ] about, terms, privacy, developers/guide
+- [x] home（`page.tsx`, `home.module.css`, ExtensionSection, PassportVisual） — パイロットで移行完了
+- [ ] about, terms, privacy, developers/guide — 実装・レビュー完了、UI確認待ち・E2E未実施
+- [ ] エラーページ（error.tsx, not-found.tsx, global-error.tsx） — 実装・レビュー完了、UI確認待ち・E2E未実施
 - [ ] example, developers/verify/mock-pds, authentication, share/[token]
 - [ ] ui-designer レビュー、test / lint
+- 注: 静的コンテンツ系グループ（about / terms / privacy / developers/guide / error / not-found / global-error）は ui-designer 一時レビュー（修正3点→再確認 OK）、expert 実装レビュー2往復（指摘修正）、通常 reviewer PASS。単体 98 files / 910 tests pass（実装完了時点）。移行対象11ファイルに Mantine / lp-* 残留なし。
+
+#### 静的コンテンツ系グループ（UI確認待ち・E2E未実施）
+- 対象: `about`, `terms`, `privacy`, `developers/guide`, `error`, `not-found`, `global-error`
+- 共通基盤: 新規 `components/StaticArticle.tsx`, `components/markdown/MarkdownProse.tsx`、`components/ui/table.tsx` 拡張、`components/ui/alert.tsx` の `info` variant、`components/PassportBook.tsx` の `PassportPage variant`（既定 classic 維持 / refreshed 追加）、`globals.css` の `.bluesky-embed a`
+- 実装: about（見出し正規化 H1 1 / H2 4 / H3 15、表 `scope`・`th[scope="row"]`・`min-w-lg`、Bluesky 埋め込みの `pre` 分岐）、terms / privacy（`StaticArticle` + 共通 prose、実リスト）、developers/guide（`section[aria-labelledby]` + plain `<a>` CTA、`role="alert"` 不使用）、error / not-found（`PassportPage variant="refreshed"`、404 gold スタンプ）、global-error（固定ライト、`<style>` なし・UA フォーカス維持）
+- レビュー: ui-designer 実画面レビュー（修正3点: dark 背景帯・guide 余白・about 表 → 再確認 OK）、expert 実装レビュー2往復（Bluesky 判定の完全一致・forced-colors フォーカス・Button の `focus-visible:outline-hidden` 等 → 修正）、通常 reviewer PASS
+- 検証: `tsc` / `lint` error 0、単体 98 files / 910 tests pass（グループ実装時点）、移行対象11ファイルに `@mantine/` / `lp-*` 残留なし
+- 状態: **UI確認待ち・E2E未実施**（画面承認後に全プロジェクト E2E を実行し完了反映）
+
+#### guide 2ペイン目次（TOC）（実装済み・ui-designer レビュー待ち）
+- 要件: デスクトップで 2 ペイン + 右 sticky 目次（Zenn 記事風）、対象は guide のみ、H2 + H3 を階層表示（H4 省略）、モバイル非表示、スクロール連動ハイライト
+- 設計: ui-designer → expert 設計レビュー2往復 → ui-designer 反映 → 通常 reviewer 最終確認 PASS
+- 実装 Batch 1〜3 完了:
+  - Batch 1: `packages/frontend/package.json` / `pnpm-lock.yaml`（`unified@^11.0.5` / `remark-parse@^11.0.0` を direct 依存に追加）、新規 `src/lib/markdown-toc.ts`（AST から H2/H3 抽出・GitHub 互換 slug・NFC・発行済み ID の Set で衝突回避）、`MarkdownProse.tsx` に `headingIds`（h3 は id があるときのみ `scroll-mt-24`、h2 は不変）
+  - Batch 2: `MarkdownProse.tsx` の `#` 同一タブリンク分岐、新規 `components/TableOfContents.tsx`（`nav aria-labelledby`、入れ子 `<ol>`、SSR 安全な初期 active、`isHeadingPinnable` / token 付き `finalizeLanding`、rAF×2 + scrollend、`(min-width: 64rem)`、hash の安全デコード）、`StaticArticle.tsx` に `toc` prop（未指定時は従来どおり、指定時は aside DOM 先行 + `lg:order-1/2` の 2 ペイン、本文に `data-slot="static-article-body"`）、`guide/page.tsx` 統合（TOC タイトル `目次` / `On this page`、新規 i18n キーなし）、`StaticPages.test.tsx` の本文スコープ化
+  - Batch 3: 新規 `src/lib/__tests__/markdown-toc.test.ts`（13 tests）、新規 `src/components/__tests__/TableOfContents.test.tsx`（48 tests）、`StaticContentStructure.test.tsx` / `StaticPages.test.tsx` 追記（計 9 tests）
+- 検証: Batch 2 完了時点 99 files / 923 tests pass（`tsc` / `lint` error 0、`pnpm install --frozen-lockfile` 成功）。TOC 追加後の全件再検証はユーザー指示により中断（各テストファイルの pass 報告あり）
+- 状態: **ui-designer 一時レビュー待ち・E2E未実施**（実画面スクリーンショット撮影・全件検証は中断、再開時に実施）
 
 #### 4-1 add / directory（既存未コミット変更の確定後に着手）
 - [ ] add（`add/page.tsx`, `AddHandleClient.tsx`）
@@ -187,6 +251,16 @@
 - [ ] テスト更新: `DeveloperPortal.test.tsx`
 - [ ] ui-designer レビュー、reviewer レビュー（状態遷移・通知の回帰確認）
 - [ ] ユーザーUI確認
+
+#### handles（完了）
+- [x] `PassportBook` / `AssociationList` / `AssociationList.module.css` の shadcn/Tailwind 化
+- [x] `AssociationItem`（Card/Avatar/Menu/Modal/Dialog 等）の移行
+- [x] `ShareSection` / `ShareModal`（Modal→Dialog、Tooltip 等）の移行
+- [x] `RegisterForm`（TextInput→Input、Checkbox、debounce hook 等）の移行
+- [x] `ExpressLoginSetting`（Switch/Select/SegmentedControl→ToggleGroup、通知）の移行
+- [x] `useHandleActions` の通知を sonner 化、`useDisclosure`/`useDebouncedCallback` 置換
+- [x] 関連テスト更新・ui-designer 実画面レビュー PASS・E2E 全5プロジェクト pass
+- 注: reviewer Round 2 PASS、ui-designer 実画面レビュー OK、expert 最終レビュー後に最終2点修正。単体 97 files / 894 tests pass。
 
 ### Phase 5: Mantine 撤去・検証
 - [ ] `--mantine-*` 残存参照の置換（`globals.css` / CSS Modules 8 ファイル / TSX インライン）
@@ -220,3 +294,13 @@
 
 - 2026-12-31: 初版作成（feat/ui-migration/spec.md、Phase 0 開始）
 - 2026-12-31: Phase 0 に「パイロット移行とトークン確定」を追記
+- 2026-12-31: 現状課題と 4.8 デザインガードレール、Phase 0 の策定タスクを追記
+- 2026-12-31: パイロット対象をトップページ（`/[locale]/page.tsx` + Header / Footer）に変更
+- 2026-12-31: Phase 0/1 の進捗更新（Phase 1 基盤完了・reviewer PASS、パイロット実装開始）
+- 2026-12-31: パイロット実装・ui-designer 再レビュー PASS を記録（ユーザー画面確認待ち、E2E 未実施）
+- 2026-12-31: トップページ残箇所の移行・ヘッダー初期表示修正・ダークフラッシュ修正を記録（ユーザー最終画面確認待ち、E2E未実施）
+- 2026-12-31: ページ別進捗表を追加し、トップページ（home / 共通シェル）を完了に更新
+- 2026-12-31: handles ページの移行着手を記録（ページ別進捗に追加、進行中）
+- 2026-12-31: handles ページ移行完了（reviewer Round 2 PASS、ui-designer 実画面レビュー OK、expert 最終レビュー後に最終2点修正、単体 97 files / 894 tests pass、E2E 全5プロジェクト pass）
+- 2027-01-01: 静的コンテンツ系グループ（about / terms / privacy / developers/guide / error / not-found / global-error）移行: 実装・レビュー完了（ui-designer 実画面レビュー修正後 OK、expert 実装レビュー2往復、通常 reviewer PASS）、単体 98 files / 910 tests pass。UI確認待ち・E2E未実施
+- 2027-01-01: guide 2ペイン目次（TOC）追加: 設計（expert 2往復＋reviewer PASS）、実装 Batch 1〜3 完了（`unified` / `remark-parse` 直接依存追加、`markdown-toc.ts`、`TableOfContents.tsx`、`StaticArticle` toc、guide 統合、テスト追加）。ui-designer 一時レビュー待ち・E2E未実施。全件再検証とスクリーンショット撮影は一旦中断
