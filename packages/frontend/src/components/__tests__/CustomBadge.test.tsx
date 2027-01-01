@@ -10,7 +10,7 @@ function getBadge(text: string) {
 }
 
 describe('CustomBadge', () => {
-  it('maps light blue and gray to the secondary badge variant', () => {
+  it('maps light blue and gray to a readable secondary badge variant', () => {
     render(
       <>
         <CustomBadge variant="light" color="blue">Category</CustomBadge>
@@ -18,8 +18,15 @@ describe('CustomBadge', () => {
       </>,
     );
 
-    expect(getBadge('Category')).toHaveAttribute('data-variant', 'secondary');
-    expect(getBadge('Unset')).toHaveAttribute('data-variant', 'secondary');
+    for (const text of ['Category', 'Unset']) {
+      const badge = getBadge(text);
+      expect(badge).toHaveAttribute('data-variant', 'secondary');
+      expect(badge).toHaveClass(
+        'border-foreground/15',
+        'bg-secondary',
+        'text-foreground/80',
+      );
+    }
   });
 
   it('maps light teal, orange, and red to semantic variants', () => {
@@ -42,7 +49,7 @@ describe('CustomBadge', () => {
     );
   });
 
-  it('maps filled blue and gray to the primary tint info variant', () => {
+  it('maps filled blue and gray to the subtle primary tint info variant', () => {
     render(
       <>
         <CustomBadge variant="filled" color="blue">Selected category</CustomBadge>
@@ -50,13 +57,16 @@ describe('CustomBadge', () => {
       </>,
     );
 
-    expect(getBadge('Selected category')).toHaveAttribute('data-variant', 'info');
-    expect(getBadge('Selected category')).toHaveClass(
-      'border-primary/20',
-      'bg-primary/10',
-      'text-primary',
-    );
-    expect(getBadge('Selected tag')).toHaveAttribute('data-variant', 'info');
+    for (const text of ['Selected category', 'Selected tag']) {
+      const badge = getBadge(text);
+      expect(badge).toHaveAttribute('data-variant', 'info');
+      expect(badge).toHaveClass(
+        'border-primary/40',
+        'bg-primary/10',
+        'text-primary',
+      );
+      expect(badge).not.toHaveClass('bg-primary/5');
+    }
   });
 
   it('renders dot badges as outline variants with an aria-hidden colored dot', () => {
@@ -81,7 +91,15 @@ describe('CustomBadge', () => {
     for (const [text, dotClass] of cases) {
       const badge = getBadge(text);
       expect(badge).toHaveAttribute('data-variant', 'outline');
-      expect(badge).toHaveClass('gap-1.5');
+      expect(badge).toHaveClass(
+        'gap-1.5',
+        'border-foreground/15',
+        'bg-transparent',
+        'text-foreground/80',
+      );
+      if (text === 'Private') {
+        expect(badge).not.toHaveClass('bg-secondary/60', 'border-foreground/30');
+      }
       const dot = badge.querySelector('span[aria-hidden="true"]');
       expect(dot).not.toBeNull();
       expect(dot).toHaveClass(dotClass, 'size-2', 'rounded-full');

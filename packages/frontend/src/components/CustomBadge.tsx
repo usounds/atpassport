@@ -29,7 +29,15 @@ export function CustomBadge({
 }: CustomBadgeProps) {
   if (variant === 'dot') {
     return (
-      <Badge variant="outline" className={cn('gap-1.5', className)} style={style} {...others}>
+      <Badge
+        variant="outline"
+        className={cn(
+          'gap-1.5 border-foreground/15 bg-transparent text-foreground/80',
+          className
+        )}
+        style={style}
+        {...others}
+      >
         <span
           aria-hidden="true"
           className={cn(
@@ -72,9 +80,15 @@ export function CustomBadge({
         </Badge>
       );
     }
-    // blue / gray (and default) map to the primary tint in Phase 2
+    // blue / gray (and default) map to the primary tint in Phase 2.
+    // Selected chips must read stronger than unselected chips.
     return (
-      <Badge variant="info" className={className} style={style} {...others}>
+      <Badge
+        variant="info"
+        className={cn('border-primary/40 bg-primary/10 text-primary', className)}
+        style={style}
+        {...others}
+      >
         {children}
       </Badge>
     );
@@ -110,9 +124,15 @@ export function CustomBadge({
       </Badge>
     );
   }
-  // blue / gray (and default) map to secondary in Phase 2
+  // blue / gray (and default) map to secondary in Phase 2.
+  // Keep unselected chips readable but calmer than selected chips.
   return (
-    <Badge variant="secondary" className={className} style={style} {...others}>
+    <Badge
+      variant="secondary"
+      className={cn('border-foreground/15 bg-secondary text-foreground/80', className)}
+      style={style}
+      {...others}
+    >
       {children}
     </Badge>
   );
