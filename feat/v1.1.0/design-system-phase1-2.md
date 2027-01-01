@@ -1,9 +1,9 @@
 # Mantine → shadcn/ui 移行デザイン仕様（Phase 1 整合・Phase 2 共通コンポーネント／通知／hooks）
 
-- 管理場所: `feat/ui-migration/design-system-phase1-2.md`
+- 管理場所: `feat/v1.1.0/design-system-phase1-2.md`
 - 作成日: 2027-01-01
 - 工程: Phase 0 残課題「Phase 1・2 の移行デザイン仕様確定」（**ユーザー確定事項 D1〜D7 案A 確定・設計レビュー最終指摘反映済み**）
-- 参照元（読取専用）: `feat/design-system.md`（パイロット確定仕様）、`feat/ui-migration/spec.md`（移行計画）、既移行実装（`Header`, `AssociationItem`, `AssociationList`, `AssociationListClient`, `PassportBook`, `RegisterForm`, `ExpressLoginSetting`, `ShareSection`, `ShareModal`, `useHandleActions`）
+- 参照元（読取専用）: `feat/design-system.md`（パイロット確定仕様）、`feat/v1.1.0/spec.md`（移行計画）、既移行実装（`Header`, `AssociationItem`, `AssociationList`, `AssociationListClient`, `PassportBook`, `RegisterForm`, `ExpressLoginSetting`, `ShareSection`, `ShareModal`, `useHandleActions`）
 - 方針: `feat/design-system.md` のトーン・トークン・ガードレール（zinc ベース + `brand-navy` primary、単一 radius、4px グリッド、ボーダー主体・影は浮遊要素のみ、フォーカスリング統一、Tabler 16/18px・strokeWidth 1.75、gold はパスポートモチーフ面限定）を Phase 1 基盤および Phase 2 残存対象へ一貫適用する。機能・情報構造・a11y・i18n キー・リンク先・ビジネスロジックは維持する。
 
 ---
@@ -269,7 +269,7 @@ Phase 1 基盤（Tailwind CSS v4 / shadcn CLI v4 / 自前 `ThemeProvider` / `Toa
 
 ## 4. 通知（`@mantine/notifications` → Sonner 直接置換）デザイン仕様
 
-`feat/ui-migration/spec.md` §1 の決定に従い互換ラッパーは作らず、`sonner` の `toast` API へ直接置換する。
+`feat/v1.1.0/spec.md` §1 の決定に従い互換ラッパーは作らず、`sonner` の `toast` API へ直接置換する。
 
 ### 4.1 `<Toaster>` 基盤仕様（`packages/frontend/src/components/ui/sonner.tsx` + `globals.css` + `app/[locale]/layout.tsx`）
 
@@ -430,7 +430,7 @@ Phase 1 基盤（Tailwind CSS v4 / shadcn CLI v4 / 自前 `ThemeProvider` / `Toa
 | `useHandleActions`（`src/components/useHandleActions.ts`） | Sonner 化・テスト済み（完了） | 維持（`AuthAccountList` でもそのまま利用） | `pending=true` の間は全兄弟行へ `disabled` を伝播して同時操作を防止。操作対象行はローカル `isUpdating` でメニューボタンを `IconLoader2` 18px + `aria-busy="true"` + `disabled`、行に `opacity-60`（`!selected` 時）を適用。失敗時は `toast.error(t('update_failed'))` で通知しロック解除 |
 
 > [!NOTE]
-> **Phase 2 と Phase 5 の撤去境界（`feat/ui-migration/spec.md` Phase 5 との整合）**: Phase 2 の完了条件は、コンポーネント・ページ・hooks・テストにおける `@mantine/hooks` および `@mantine/notifications`（`notifications.show/update` 等）の **直接利用ゼロ** である。段階共存方針に従い、`app/[locale]/layout.tsx` の `<Notifications />`・`@mantine/notifications/styles.css` および `packages/frontend/package.json` の `@mantine/hooks`・`@mantine/notifications` パッケージ撤去は **Phase 5（Mantine 一括撤去）** で実施する。
+> **Phase 2 と Phase 5 の撤去境界（`feat/v1.1.0/spec.md` Phase 5 との整合）**: Phase 2 の完了条件は、コンポーネント・ページ・hooks・テストにおける `@mantine/hooks` および `@mantine/notifications`（`notifications.show/update` 等）の **直接利用ゼロ** である。段階共存方針に従い、`app/[locale]/layout.tsx` の `<Notifications />`・`@mantine/notifications/styles.css` および `packages/frontend/package.json` の `@mantine/hooks`・`@mantine/notifications` パッケージ撤去は **Phase 5（Mantine 一括撤去）** で実施する。
 
 ---
 
@@ -507,8 +507,8 @@ Phase 0 設計レビューにおいて、以下の **D1〜D7 はすべて案 A�
    - **`sonner@2.0.8` `__insertCSS()` の本番 CSP 残課題**: `app/[locale]/layout.tsx` での `sonner/dist/styles.css` 静的 import により、本番 CSP（`style-src 'self' 'nonce-...'`）下でも Sonner の描画・レイアウト適用自体は担保される一方、`sonner/dist/index.mjs` はクライアント読み込み時に毎回 `__insertCSS()` で `nonce` なしの `<style>` 要素を `<head>` へ動的挿入するため、本番 CSP 下ではブロックに伴う **CSP 違反コンソールエラー（および CSP レポート設定時の違反送信）** が残課題として残る。Phase 5 の CSP 整理までに上流 `sonner` の CSS 注入分離／`nonce` 対応状況を確認し、必要に応じてバージョン更新・パッチ適用・代替手段を検討する。
    - Phase 5 で `src/lib/csp.ts` の `style-src-attr 'unsafe-inline'` を見直す際は、Sonner が `<ol>` / `<li>` へ設定するインライン CSS 変数（`style` 属性）がそれに依存している点を考慮する。
 7. **計画ドキュメント間の表記ズレ・改訂方針（2027-01-01 に `spec.md` 側の表記ズレは整合済み）**:
-   - `feat/ui-migration/spec.md` のパイロット仕様の保存先参照は `feat/ui-migration/design-system.md` → 実ファイル `feat/design-system.md` へ修正済み（2027-01-01）。
-   - `feat/ui-migration/spec.md` の `next-themes` 記載は、実装済みの Phase 1 テーマ記述（自前 `ThemeProvider`・`ThemeScript`・localStorage キー `theme`、`next-themes` 依存なし）へ整合済み（2027-01-01）。未着手工程（Phase 3/5）の将来計画は変更していない。
+   - `feat/v1.1.0/spec.md` のパイロット仕様の保存先参照は誤った旧パス → 実ファイル `feat/design-system.md` へ修正済み（2027-01-01）。
+   - `feat/v1.1.0/spec.md` の `next-themes` 記載は、実装済みの Phase 1 テーマ記述（自前 `ThemeProvider`・`ThemeScript`・localStorage キー `theme`、`next-themes` 依存なし）へ整合済み（2027-01-01）。未着手工程（Phase 3/5）の将来計画は変更していない。
    - `feat/design-system.md` §5.1 の `a` リセット記載は、実コードでは `a[class]` へ洗練済み。
    - `feat/design-system.md` §1.3 のエラー Alert 記載 `border-destructive/40 bg-destructive/10 text-destructive` は light 薄赤地上で AA 4.5:1 未満（4.13:1）となるため、本書 §1.2 の `--destructive-subtle` / `--destructive-subtle-foreground` / `--destructive-border`（5.91:1）で上書き確定する。
    - **`feat/design-system.md` §4 DropdownMenu `destructive` の AA 対応差分**: `feat/design-system.md` §4 では `destructive item` を `text-destructive focus:bg-destructive/10 focus:text-destructive` としているが、light 時の赤文字 `#dc2626` on `bg-destructive/10` は約 4.13:1 で AA 4.5:1 未満のため、本書 §1.2 では `AssociationItem.tsx` と同一の `data-[variant=destructive]:focus:bg-destructive data-[variant=destructive]:focus:text-destructive-foreground`（light 4.8:1 / dark 6.1:1、アイコン `text-current` 追従）へ上書き確定する。

@@ -1,6 +1,6 @@
 # Mantine → shadcn/ui 移行計画
 
-- 管理場所: `feat/ui-migration/spec.md`
+- 管理場所: `feat/v1.1.0/spec.md`
 - 作成日: 2026-12-31
 - 最終更新: 2027-01-01
 - 状態: Phase 4（ページ移行 進行中：home / handles 完了、静的コンテンツ系グループ UI確認待ち、guide 2ペイン目次 実装済み・レビュー待ち）
@@ -129,15 +129,15 @@
 ## 5. フェーズ・タスクリスト
 
 ### Phase 0: 準備（着手条件）
-- [x] 本計画ファイル `feat/ui-migration/spec.md` 作成
+- [x] 本計画ファイル `feat/v1.1.0/spec.md` 作成
 - [x] 既存未コミット変更の確定（ユーザー側でコミット。重複ファイル: directory 系、developers/verify 系、messages/*.json）
 - [x] ベースライン確認: Phase 1 実装後に `pnpm --filter frontend exec tsc --noEmit` / `lint` / 単体テスト（95 files / 826 tests）で green を確認（E2E は承認まで実施しない）
 - [x] ui-designer: テーマ仕様（カラートークン、dark、タイポ、radius、spacing、ブランドカラー引き継ぎ）確定
 - [x] ui-designer: デザインガードレール策定（4.8 を参照。ボタン質感の統一、フォントサイズ階層、bold 使用ルール、アクセント色・影・radius/spacing・アイコン stroke・フォーカスリングの統一）
 - [x] ui-designer: デザインシステム仕様を `feat/design-system.md` に保存
 - [x] パイロット移行とトークン確定: トップページ（`/[locale]/page.tsx` / `home.module.css`、確認は https://dev.atpassport.net/ja 相当。Header・Footer を含む表示全体）を先行移行し、ビフォーアフターを確認してトークン（primary、radius、dark 配色、フォント）を確定する（ui-designer → ui-implementer → ui-designer レビュー → ユーザー確認） — 実装・残箇所（ExtensionSection / PassportVisual トークン）移行・ui-designer レビューPASS・ユーザー確認済み（トップページ完了）
-- [x] ui-designer: Phase 1・2 の移行デザイン仕様確定 — `feat/ui-migration/design-system-phase1-2.md` に確定（D1〜D7 案 A 確定・設計レビュー最終指摘反映済み）
-- [x] 残課題・ユーザー判断が必要な点の確認 — D1〜D7 案 A 確定・残課題確認済み（`feat/ui-migration/design-system-phase1-2.md` §8）
+- [x] ui-designer: Phase 1・2 の移行デザイン仕様確定 — `feat/v1.1.0/design-system-phase1-2.md` に確定（D1〜D7 案 A 確定・設計レビュー最終指摘反映済み）
+- [x] 残課題・ユーザー判断が必要な点の確認 — D1〜D7 案 A 確定・残課題確認済み（`feat/v1.1.0/design-system-phase1-2.md` §8）
 
 ### Phase 1: 基盤導入（共存開始・画面変化なし）
 - [x] 依存追加: `tailwindcss`, `@tailwindcss/postcss`, `sonner`（`next-themes` は Phase 1 中に自前 `ThemeProvider` へ移行し依存削除済み）
@@ -294,7 +294,7 @@
 
 ## 7. 変更履歴
 
-- 2026-12-31: 初版作成（feat/ui-migration/spec.md、Phase 0 開始）
+- 2026-12-31: 初版作成（feat/v1.1.0/spec.md、Phase 0 開始）
 - 2026-12-31: Phase 0 に「パイロット移行とトークン確定」を追記
 - 2026-12-31: 現状課題と 4.8 デザインガードレール、Phase 0 の策定タスクを追記
 - 2026-12-31: パイロット対象をトップページ（`/[locale]/page.tsx` + Header / Footer）に変更
