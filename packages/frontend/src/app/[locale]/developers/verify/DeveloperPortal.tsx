@@ -1,10 +1,14 @@
 'use client';
 
 import { PortalLoading } from './PortalLoading';
-import { Stack, Title, Text, Button, Group, Box, Paper, Avatar, Loader, TextInput, Center } from '@mantine/core';
-import { IconLogin, IconLogout, IconShieldCheck, IconArrowLeft } from '@tabler/icons-react';
-import styles from './Portal.module.css';
-import { useState, useEffect, useLayoutEffect, useCallback, ChangeEvent, useRef } from 'react';
+import { PortalAuthStatus } from './PortalAuthStatus';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { IconLogin, IconLogout, IconShieldCheck, IconArrowLeft, IconLoader2 } from '@tabler/icons-react';
+import { portalAccountBar, portalDetailHeader } from './portal-layout';
+import { useState, useEffect, useLayoutEffect, useCallback, useId, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { initOAuth } from '@/lib/oauth';
 import { createAuthorizationUrl, listStoredSessions, deleteStoredSession, OAuthUserAgent, Session } from '@atcute/oauth-browser-client';
@@ -53,6 +57,13 @@ function stripLoginInitiationParams(): void {
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
+type PendingFocusTarget =
+  | 'manualInput'
+  | 'manualToggle'
+  | 'passportLogin'
+  | 'manualLogin'
+  | 'logout';
+
 export function DeveloperPortal({ 
   locale, categories = []
 }: { 
@@ -75,7 +86,50 @@ export function DeveloperPortal({
   const [isAdding, setIsAdding] = useState(false);
   const [selectedDomainName, setSelectedDomainName] = useState<string | null>(null);
   const [showManualInput, setShowManualInput] = useState(false);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const handleInputId = useId();
+  const handleInputRef = useRef<HTMLInputElement>(null);
+  const passportLoginButtonRef = useRef<HTMLButtonElement>(null);
+  const manualToggleButtonRef = useRef<HTMLButtonElement>(null);
+  const manualLoginButtonRef = useRef<HTMLButtonElement>(null);
+  const pendingFocusRef = useRef<PendingFocusTarget | null>(null);
   const listLoading = domainsStatus === 'loading' || (Boolean(session) && domainsStatus === 'idle');
+
+  const requestFocus = useCallback((target: PendingFocusTarget) => {
+    pendingFocusRef.current = target;
+    setFocusRequest((count) => count + 1);
+  }, []);
+
+  useEffect(() => {
+    const target = pendingFocusRef.current;
+    if (!target) return;
+    if (session || authStatus === 'idle' || authenticating) return;
+
+    if (target === 'manualInput') {
+      if (!showManualInput) return;
+      pendingFocusRef.current = null;
+      handleInputRef.current?.focus({ preventScroll: true });
+    } else if (target === 'manualToggle') {
+      if (showManualInput) return;
+      pendingFocusRef.current = null;
+      manualToggleButtonRef.current?.focus({ preventScroll: true });
+    } else if (target === 'passportLogin') {
+      if (showManualInput || actionLoading) return;
+      pendingFocusRef.current = null;
+      passportLoginButtonRef.current?.focus({ preventScroll: true });
+    } else if (target === 'manualLogin') {
+      if (!showManualInput) return;
+      pendingFocusRef.current = null;
+      manualLoginButtonRef.current?.focus({ preventScroll: true });
+    } else if (target === 'logout') {
+      pendingFocusRef.current = null;
+      if (showManualInput) {
+        handleInputRef.current?.focus({ preventScroll: true });
+      } else {
+        passportLoginButtonRef.current?.focus({ preventScroll: true });
+      }
+    }
+  }, [session, authStatus, authenticating, actionLoading, showManualInput, focusRequest]);
 
   // Proxy client setup
   const getProxyClient = useCallback((s?: Session) => {
@@ -112,10 +166,13 @@ export function DeveloperPortal({
     } catch (err) {
       console.warn('Failed to delete stored sessions:', err);
     }
+    if (session) {
+      requestFocus('logout');
+    }
     markUnauthenticated();
     setSelectedDomainName(null);
     setIsAdding(false);
-  }, [session, markUnauthenticated]);
+  }, [session, markUnauthenticated, requestFocus]);
 
   const fetchData = useCallback(async (s: Session, options: { silentList?: boolean } = {}) => {
     const silentList = options.silentList ?? false;
@@ -190,6 +247,7 @@ export function DeveloperPortal({
     } catch (error: unknown) {
       console.error('OAuth start failed:', error);
       setAuthenticating(false);
+      requestFocus(showManualInput ? 'manualLogin' : 'passportLogin');
       
       const isFetchError = error instanceof Error && 
         (error.message.includes('fetch') || error.message.includes('NetworkError') || error.message.includes('DID'));
@@ -199,7 +257,7 @@ export function DeveloperPortal({
         duration: 5000,
       });
     }
-  }, [handleInput, t]);
+  }, [handleInput, showManualInput, requestFocus, t]);
 
   const handleMockLogin = useCallback(() => {
     // Simulate a successful login with mock data
@@ -336,6 +394,7 @@ export function DeveloperPortal({
       return null;
     };
 
+    let attemptedLogin = false;
     try {
       const result = await atp.requestHandleAssist({
         fallback: redirectToPassport,
@@ -343,14 +402,18 @@ export function DeveloperPortal({
       });
 
       if (result) {
+        attemptedLogin = true;
         await handleLogin(result.username);
       }
     } finally {
       if (!redirecting) {
         setActionLoading(false);
+        if (!attemptedLogin) {
+          requestFocus('passportLogin');
+        }
       }
     }
-  }, [handleLogin, locale]);
+  }, [handleLogin, locale, requestFocus]);
 
   const handleVerifyOAuth = useCallback(async (domain: string, isPublic: boolean, appInfoSources: AppInfoSource[], boardingUrl?: `https://${string}`, manualInfo?: { appName?: string; description?: string }) => {
     if (!session) return;
@@ -725,24 +788,13 @@ export function DeveloperPortal({
     }
   }, [getProxyClient, handleLogout, t]);
 
-  // Only show the full-screen authenticating overlay during active OAuth/direct sign-in redirects
+  // 認証中はモーダルで待機表示（Portal 先の準備後、同じ寸法のまま Dialog へ切り替わる）
   if (authenticating) {
     return (
-      <Center style={{
-        position: 'fixed',
-        top: 0, left: 0, right: 0, bottom: 0,
-        backgroundColor: 'var(--mantine-color-body)',
-        zIndex: 1000,
-        textAlign: 'center'
-      }}>
-        <Stack align="center" gap="md">
-          <Loader size={50} variant="bars" color="blue" />
-          <Text fw={600} size="xl">{t('authenticating_title')}</Text>
-          <Text size="sm" c="dimmed">
-            {t('authenticating_message', { domain: 'atproto', pds: 'PDS' })}
-          </Text>
-        </Stack>
-      </Center>
+      <PortalAuthStatus
+        title={t('authenticating_title')}
+        description={t('authenticating_message', { domain: 'atproto', pds: 'PDS' })}
+      />
     );
   }
 
@@ -750,128 +802,178 @@ export function DeveloperPortal({
     return <PortalLoading />;
   }
 
+  const showMockLoginButtons =
+    typeof window !== 'undefined' &&
+    (window.location.port === '3001' || window.location.hostname === 'localhost');
+
   if (!session) {
     return (
-      <Paper className={styles.login} radius="lg" withBorder shadow="sm">
-        <Stack gap="lg">
-          <Text size="sm" ta="center" className={styles.muted}>{t('description')}</Text>
+      <section className="mx-auto my-[3vh] box-border w-full max-w-[420px] rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-6">
+        <div className="flex flex-col gap-5">
+          <p className="m-0 text-center text-sm leading-[1.8] text-balance text-muted-foreground">
+            {t('description')}
+          </p>
           {!showManualInput ? (
-            <Stack gap="sm">
+            <div className="flex flex-col gap-3">
               <Button
+                ref={passportLoginButtonRef}
+                type="button"
+                size="lg"
+                className="w-full"
                 onClick={handlePassportLogin}
-                loading={actionLoading}
                 disabled={actionLoading}
-                leftSection={<AtPassportIcon size={24} />}
-                size="md"
-                radius="xl"
-                fullWidth
+                aria-busy={actionLoading || undefined}
               >
+                {actionLoading ? (
+                  <IconLoader2
+                    aria-hidden="true"
+                    size={20}
+                    strokeWidth={1.75}
+                    className="animate-spin motion-reduce:animate-none"
+                  />
+                ) : (
+                  <AtPassportIcon size={24} aria-hidden="true" className="size-6 shrink-0" />
+                )}
                 {t('passport_login')}
               </Button>
 
               <Button
-                variant="default"
-                radius="xl"
+                ref={manualToggleButtonRef}
+                type="button"
+                variant="outline"
                 size="sm"
-                fullWidth
-                onClick={() => setShowManualInput(true)}
+                className="w-full"
+                onClick={() => {
+                  requestFocus('manualInput');
+                  setShowManualInput(true);
+                }}
               >
                 {t('manual_handle_input')}
               </Button>
-            </Stack>
+            </div>
           ) : (
-            <Stack gap="sm">
-              <TextInput
-                label={t('login_handle')}
-                placeholder="example.bsky.social"
-                value={handleInput}
-                onChange={(e: ChangeEvent<HTMLInputElement>) => setHandleInput(e.currentTarget.value)}
-                size="md"
-                radius="xl"
-                autoFocus
-              />
+            <div className="flex flex-col gap-3">
+              <div className="flex min-w-0 flex-col gap-2">
+                <Label htmlFor={handleInputId}>{t('login_handle')}</Label>
+                <Input
+                  ref={handleInputRef}
+                  id={handleInputId}
+                  type="text"
+                  placeholder="example.bsky.social"
+                  value={handleInput}
+                  onChange={(e) => setHandleInput(e.currentTarget.value)}
+                />
+              </div>
               <Button
-                onClick={() => handleLogin()}
-                loading={authenticating}
-                leftSection={<IconLogin size={20} />}
-                size="md"
-                radius="xl"
-                fullWidth
+                ref={manualLoginButtonRef}
+                type="button"
+                size="lg"
+                className="w-full"
+                onClick={() => {
+                  void handleLogin();
+                }}
+                disabled={authenticating}
+                aria-busy={authenticating || undefined}
               >
+                {authenticating ? (
+                  <IconLoader2
+                    aria-hidden="true"
+                    size={20}
+                    strokeWidth={1.75}
+                    className="animate-spin motion-reduce:animate-none"
+                  />
+                ) : (
+                  <IconLogin aria-hidden="true" size={18} strokeWidth={1.75} />
+                )}
                 {t('login_button')}
               </Button>
 
               {/* E2E / Development only button */}
-              {(typeof window !== 'undefined' && (window.location.port === '3001' || window.location.hostname === 'localhost')) && (
+              {showMockLoginButtons && (
                 <Button
+                  type="button"
                   variant="outline"
-                  color="orange"
                   size="sm"
-                  onClick={() => handleLogin('test.bsky.social')}
-                  leftSection={<IconShieldCheck size={18} />}
+                  className="w-full"
+                  onClick={() => {
+                    void handleLogin('test.bsky.social');
+                  }}
                 >
+                  <IconShieldCheck aria-hidden="true" size={18} strokeWidth={1.75} />
                   Mock Login (E2E)
                 </Button>
               )}
 
               {/* Even simpler mock for UI testing */}
-              {(typeof window !== 'undefined' && (window.location.port === '3001' || window.location.hostname === 'localhost')) && (
+              {showMockLoginButtons && (
                 <Button
-                  variant="light"
-                  color="violet"
+                  type="button"
+                  variant="outline"
                   size="sm"
+                  className="w-full"
                   onClick={handleMockLogin}
-                  leftSection={<IconShieldCheck size={18} />}
                 >
+                  <IconShieldCheck aria-hidden="true" size={18} strokeWidth={1.75} />
                   Skip Login (E2E Mock)
                 </Button>
               )}
 
               <Button
-                variant="default"
-                radius="xl"
+                ref={manualToggleButtonRef}
+                type="button"
+                variant="ghost"
                 size="sm"
-                fullWidth
-                leftSection={<IconArrowLeft size={15} aria-hidden />}
-                onClick={() => setShowManualInput(false)}
+                className="w-full"
+                onClick={() => {
+                  requestFocus('manualToggle');
+                  setShowManualInput(false);
+                }}
               >
+                <IconArrowLeft aria-hidden="true" size={16} strokeWidth={1.75} />
                 {t('go_back')}
               </Button>
-            </Stack>
+            </div>
           )}
-        </Stack>
-      </Paper>
+        </div>
+      </section>
     );
   }
 
+  const displayName = profile?.displayName || profile?.handle || session.info.sub;
+  const handleLabel = profile?.handle || session.info.sub;
+  const avatarFallback = displayName.trim().slice(0, 1).toUpperCase() || '?';
+
   return (
-    <Stack gap="lg">
-      <Box className={styles.accountBar}>
-        <Group justify="space-between" align="center" wrap="nowrap" gap="md">
-          <Group wrap="nowrap" gap="sm" align="center" style={{ flex: 1, minWidth: 0 }}>
-            <Avatar src={profile?.avatar} radius="xl" size={34} />
-            <Group gap="xs" wrap="wrap" align="baseline" style={{ flex: 1, minWidth: 0 }}>
-              <Text fw={600} size="sm" truncate>
-                {profile?.displayName || profile?.handle || session.info.sub}
-              </Text>
-              <Text size="xs" c="dimmed" truncate>
-                @{profile?.handle || session.info.sub}
-              </Text>
-            </Group>
-          </Group>
+    <div className="flex min-w-0 flex-col gap-6">
+      <div className={portalAccountBar}>
+        <div className="flex items-center justify-between gap-2 min-[417px]:gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Avatar className="size-[34px] shrink-0">
+              {profile?.avatar ? <AvatarImage src={profile.avatar} alt="" /> : null}
+              <AvatarFallback aria-hidden="true">{avatarFallback}</AvatarFallback>
+            </Avatar>
+            <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="min-w-0 truncate text-sm font-semibold text-foreground">
+                {displayName}
+              </span>
+              <span className="min-w-0 truncate text-xs text-muted-foreground">
+                @{handleLabel}
+              </span>
+            </div>
+          </div>
           <Button
-            variant="default"
-            size="xs"
+            type="button"
+            variant="outline"
+            size="sm"
             aria-label={t('logout')}
-            className={styles.logout}
+            className="shrink-0"
             onClick={handleLogout}
-            leftSection={<IconLogout size={14} />}
-            style={{ flexShrink: 0 }}
           >
-            {t('logout')}
+            <IconLogout aria-hidden="true" size={16} strokeWidth={1.75} />
+            <span className="max-[416px]:sr-only">{t('logout')}</span>
           </Button>
-        </Group>
-      </Box>
+        </div>
+      </div>
 
       <DomainList
         domains={domains}
@@ -886,9 +988,15 @@ export function DeveloperPortal({
         isAdding={isAdding}
         onAddNewChange={setIsAdding}
         addNewView={
-          <Stack gap="lg">
-            <div className={styles.detailHeader}>
-              <Title order={2} size="h3">{t('new_app_registration')}</Title>
+          <div className="flex min-w-0 flex-col gap-6">
+            <div className={portalDetailHeader}>
+              <h2
+                id="new-app-registration-heading"
+                tabIndex={-1}
+                className="m-0 min-w-0 font-heading text-xl leading-[1.3] font-bold [overflow-wrap:anywhere]"
+              >
+                {t('new_app_registration')}
+              </h2>
             </div>
             <VerifyDomainStepper
               key={isAdding ? 'active-add' : 'inactive-add'}
@@ -899,9 +1007,9 @@ export function DeveloperPortal({
               onVerifyFile={handleVerifyFile}
               loading={actionLoading}
             />
-          </Stack>
+          </div>
         }
       />
-    </Stack>
+    </div>
   );
 }

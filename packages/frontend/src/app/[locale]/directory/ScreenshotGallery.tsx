@@ -1,16 +1,24 @@
-import { ActionIcon, Button, Group, Modal, Text } from '@mantine/core';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import Image from 'next/image';
 import { IconChevronLeft, IconChevronRight, IconX } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import styles from './Directory.module.css';
 
 export function ScreenshotGallery({ urls }: { urls: string[] }) {
   const t = useTranslations('Directory');
   const track = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLButtonElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const [edges, setEdges] = useState({ canGoBack: false, canGoForward: false });
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const selectedUrl = selectedIndex === null ? null : urls[selectedIndex] ?? null;
+  const selectedNumber = (selectedIndex ?? 0) + 1;
 
   const updateEdges = useCallback(() => {
     const element = track.current;
@@ -45,55 +53,77 @@ export function ScreenshotGallery({ urls }: { urls: string[] }) {
   };
 
   return (
-    <section className={styles.screenshotGallery} aria-label={t('screenshots')}>
-      <Group justify="space-between" mb="xs">
-        <Text size="sm" fw={600}>{t('screenshots')}</Text>
+    <section className="mt-5 min-w-0" aria-label={t('screenshots')}>
+      <div className="mb-2.5 flex items-center justify-between gap-3">
+        <p className="m-0 text-sm font-semibold text-foreground">{t('screenshots')}</p>
         {(edges.canGoBack || edges.canGoForward) && (
-          <Group gap={6}>
-            <ActionIcon variant="default" radius="xl" size="lg" aria-label={t('screenshots_previous')}
+          <div className="flex items-center gap-1.5">
+            <Button type="button" variant="outline" size="icon" aria-label={t('screenshots_previous')}
               disabled={!edges.canGoBack} onClick={() => scroll(-1)}>
-              <IconChevronLeft size={18} aria-hidden />
-            </ActionIcon>
-            <ActionIcon variant="default" radius="xl" size="lg" aria-label={t('screenshots_next')}
+              <IconChevronLeft size={18} strokeWidth={1.75} className="size-[18px]" aria-hidden="true" />
+            </Button>
+            <Button type="button" variant="outline" size="icon" aria-label={t('screenshots_next')}
               disabled={!edges.canGoForward} onClick={() => scroll(1)}>
-              <IconChevronRight size={18} aria-hidden />
-            </ActionIcon>
-          </Group>
+              <IconChevronRight size={18} strokeWidth={1.75} className="size-[18px]" aria-hidden="true" />
+            </Button>
+          </div>
         )}
-      </Group>
-      <div ref={track} className={styles.screenshotTrack} onScroll={updateEdges}
-        role="group" aria-label={t('screenshots')}>
+      </div>
+      <div ref={track} tabIndex={-1} className="flex min-w-0 snap-x snap-mandatory gap-3 overflow-x-auto pb-2 focus-visible:outline-hidden"
+        role="group" aria-label={t('screenshots')} onScroll={updateEdges}>
         {urls.map((url, index) => (
-          <button key={url} type="button" className={styles.screenshotSlide}
-            aria-label={t('screenshot_open', { number: index + 1 })} onClick={() => setSelectedIndex(index)}>
-            <span className={styles.screenshotFrame}>
-              <Image src={url} alt={t('screenshot_number', { number: index + 1 })} fill
-                sizes="(max-width: 640px) 84vw, 340px" className={styles.screenshotImage} />
-            </span>
+          <button key={url} type="button"
+            className="relative box-border block h-[220px] w-[clamp(220px,35%,340px)] min-w-0 shrink-0 cursor-zoom-in snap-start appearance-none overflow-hidden rounded-[10px] border border-border bg-muted p-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [@media(max-width:40em)]:h-[200px] [@media(max-width:40em)]:w-[min(84%,320px)]"
+            aria-label={t('screenshot_open', { number: index + 1 })}
+            onClick={(event) => {
+              openerRef.current = event.currentTarget;
+              setSelectedIndex(index);
+            }}>
+            <Image src={url} alt={t('screenshot_number', { number: index + 1 })} fill
+              sizes="(max-width: 640px) 84vw, 340px" className="object-contain" />
           </button>
         ))}
       </div>
-      <Modal.Root opened={selectedUrl !== null} onClose={() => setSelectedIndex(null)} centered
-        size="min(1100px, calc(100vw - 24px))" padding="md">
-        <Modal.Overlay />
-        <Modal.Content>
-          <Modal.Header>
-            <Modal.Title>{t('screenshot_number', { number: (selectedIndex ?? 0) + 1 })}</Modal.Title>
-            <Button variant="default" size="sm" leftSection={<IconX size={16} />}
-              onClick={() => setSelectedIndex(null)}>
-              {t('screenshot_close')}
-            </Button>
-          </Modal.Header>
-          <Modal.Body>
+      <Dialog open={selectedUrl !== null} onOpenChange={(open) => { if (!open) setSelectedIndex(null); }}>
+        <DialogContent
+          showCloseButton={false}
+          aria-describedby={undefined}
+          className="flex max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-[1100px] flex-col gap-3 overflow-hidden p-4 text-foreground motion-reduce:animate-none sm:max-h-[calc(100dvh-2rem)] sm:w-[calc(100vw-2rem)] sm:max-w-[1100px] sm:gap-4 sm:p-6"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            closeButtonRef.current?.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const opener = openerRef.current;
+            if (opener?.isConnected) {
+              opener.focus({ preventScroll: true });
+            } else {
+              track.current?.focus({ preventScroll: true });
+            }
+          }}
+        >
+          <div className="flex shrink-0 items-center justify-between gap-3">
+            <DialogTitle className="min-w-0 text-sm leading-snug font-semibold [overflow-wrap:anywhere]">
+              {t('screenshot_number', { number: selectedNumber })}
+            </DialogTitle>
+            <DialogClose asChild>
+              <Button ref={closeButtonRef} type="button" variant="outline" size="sm">
+                <IconX size={16} strokeWidth={1.75} className="size-4" aria-hidden="true" />
+                {t('screenshot_close')}
+              </Button>
+            </DialogClose>
+          </div>
+          <div className="min-h-0 overflow-y-auto">
             {selectedUrl && (
-              <div className={styles.screenshotPreview}>
-                <Image src={selectedUrl} alt={t('screenshot_number', { number: (selectedIndex ?? 0) + 1 })} fill
-                  sizes="(max-width: 1100px) 100vw, 1100px" className={styles.screenshotImage} />
+              <div className="relative h-[min(74dvh,760px)] max-h-[calc(100dvh-7rem)] w-full overflow-hidden rounded-lg bg-muted sm:max-h-[calc(100dvh-9rem)]">
+                <Image src={selectedUrl} alt={t('screenshot_number', { number: selectedNumber })} fill
+                  sizes="(max-width: 1100px) 100vw, 1100px" className="object-contain" />
               </div>
             )}
-          </Modal.Body>
-        </Modal.Content>
-      </Modal.Root>
+          </div>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

@@ -1,11 +1,30 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { renderToString } from 'react-dom/server';
 import { render, screen } from '@/test/utils';
 import PassportCallbackPage from '../page';
 import { headers } from 'next/headers';
 
 vi.mock('next/headers', () => ({
   headers: vi.fn(),
+}));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
+}));
+
+vi.mock('next-intl', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next-intl')>()),
+  useTranslations: () => (key: string, values?: Record<string, string>) =>
+    values && values.domain ? `${key}:${values.domain}:${values.pds}` : key,
+}));
+
+vi.mock('@/lib/oauth', () => ({
+  initOAuth: vi.fn(),
+}));
+
+vi.mock('@atcute/oauth-browser-client', () => ({
+  createAuthorizationUrl: vi.fn(),
 }));
 
 vi.mock('../PassportCallbackHandler', () => ({
@@ -67,5 +86,20 @@ describe('Verify PassportCallbackPage', () => {
     });
     render(ui);
     expect(screen.getByTestId('passport-callback-handler')).toHaveTextContent('ja:alice.bsky.social');
+  });
+
+  it('renders the waiting status from the real handler during SSR', async () => {
+    vi.doUnmock('../PassportCallbackHandler');
+    vi.resetModules();
+    const { default: RealPassportCallbackPage } = await import('../page');
+
+    const ui = await RealPassportCallbackPage({
+      params: Promise.resolve({ locale: 'ja' }),
+      searchParams: Promise.resolve({}),
+    });
+    const html = renderToString(ui);
+
+    expect(html.match(/authenticating_title/g) ?? []).toHaveLength(1);
+    expect(html.match(/authenticating_message:atproto:PDS/g) ?? []).toHaveLength(1);
   });
 });

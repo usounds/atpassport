@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@/test/utils';
+import { render, screen, within } from '@testing-library/react';
 import { redirect } from 'next/navigation';
 import AuthPage from '../page';
 import { getSessionUuid } from '@/lib/session';
 import { getSessionAssociationsAndSettings } from '@/lib/models';
-import { getVerifiedDomainFromDb, verifyDomain, findVerifiedDomainForHostname } from '@/lib/security';
+import { getVerifiedDomainFromDb, verifyDomain, findVerifiedDomainForHostname, type VerifiedDomain } from '@/lib/security';
 import { consumeBoardingToken, isAppAccessConfirmed } from '@/lib/app-access';
 
 vi.mock('next/navigation', () => ({
@@ -103,21 +103,33 @@ describe('AuthPage', () => {
       searchParams: Promise.resolve({}),
     });
     const { rerender } = render(ui1);
-    expect(screen.getByText('missing_callback')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('alert')).getByRole('heading', { level: 1, name: 'missing_callback' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('auth-account-list')).not.toBeInTheDocument();
 
     const ui2 = await AuthPage({
       params: Promise.resolve({ locale: 'en' }),
       searchParams: Promise.resolve({ callback: 'http://insecure.example/cb' }),
     });
     rerender(ui2);
-    expect(screen.getByText(/HTTPS is required/i)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('alert')).getByRole('heading', {
+        level: 1,
+        name: 'Invalid callback URL: HTTPS is required',
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('auth-account-list')).not.toBeInTheDocument();
 
     const ui3 = await AuthPage({
       params: Promise.resolve({ locale: 'en' }),
       searchParams: Promise.resolve({ callback: 'https://user:pass@app.example/cb' }),
     });
     rerender(ui3);
-    expect(screen.getByText('Invalid callback URL')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('alert')).getByRole('heading', { level: 1, name: 'Invalid callback URL' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('auth-account-list')).not.toBeInTheDocument();
   });
 
   it('blocks banned domains and renders AuthAccountList for verified or loopback domains', async () => {
@@ -136,7 +148,13 @@ describe('AuthPage', () => {
       searchParams: Promise.resolve({ callback: 'https://banned.example/cb' }),
     });
     const { rerender } = render(bannedUi);
-    expect(screen.getByText(/Access denied/i)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('alert')).getByRole('heading', {
+        level: 1,
+        name: 'Access denied: This domain is banned.',
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('auth-account-list')).not.toBeInTheDocument();
 
     vi.mocked(getVerifiedDomainFromDb).mockResolvedValueOnce({
       domain: 'app.example',
@@ -150,7 +168,62 @@ describe('AuthPage', () => {
       searchParams: Promise.resolve({ callback: 'https://sub.app.example/cb', return_errors: '1', atpstate: 'st' }),
     });
     rerender(okUi);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByTestId('auth-account-list')).toHaveTextContent('sub.app.example:true:false');
+  });
+
+  it.each<{ label: string; boarding: string; verifiedEntry?: VerifiedDomain }>([
+    { label: 'an invalid boarding domain', boarding: 'not a domain' },
+    {
+      label: 'a registered domain without a boardingUrl',
+      boarding: 'app.example',
+      verifiedEntry: {
+        domain: 'app.example',
+        verifiedByDid: 'did:plc:1',
+        status: 'approved',
+        verifiedAt: '2026-01-01',
+        method: 'oauth',
+      },
+    },
+    {
+      label: 'a registered domain with an unparseable boardingUrl',
+      boarding: 'app.example',
+      verifiedEntry: {
+        domain: 'app.example',
+        verifiedByDid: 'did:plc:1',
+        status: 'approved',
+        verifiedAt: '2026-01-01',
+        method: 'oauth',
+        boardingUrl: 'not-a-url',
+      },
+    },
+    {
+      label: 'a registered domain with a non-http boardingUrl origin',
+      boarding: 'app.example',
+      verifiedEntry: {
+        domain: 'app.example',
+        verifiedByDid: 'did:plc:1',
+        status: 'approved',
+        verifiedAt: '2026-01-01',
+        method: 'oauth',
+        boardingUrl: 'ftp://app.example/cb',
+      },
+    },
+  ])('shows missing_callback for $label', async ({ boarding, verifiedEntry }) => {
+    if (verifiedEntry) {
+      vi.mocked(getVerifiedDomainFromDb).mockResolvedValue(verifiedEntry);
+    }
+
+    const ui = await AuthPage({
+      params: Promise.resolve({ locale: 'en' }),
+      searchParams: Promise.resolve({ boarding }),
+    });
+    render(ui);
+
+    expect(
+      within(screen.getByRole('alert')).getByRole('heading', { level: 1, name: 'missing_callback' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('auth-account-list')).not.toBeInTheDocument();
   });
 
   it('supports ?boarding=<domain> and forwards legal links to AuthAccountList', async () => {

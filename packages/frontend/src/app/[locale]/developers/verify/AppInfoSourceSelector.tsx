@@ -1,6 +1,11 @@
-import { Checkbox, Group, Loader, Stack, Switch, Text } from '@mantine/core';
+'use client';
+
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { IconLoader2 } from '@tabler/icons-react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import {
   EXTERNAL_APP_INFO_SOURCES,
   type ExternalAppInfoSource,
@@ -24,6 +29,9 @@ type SourceErrorState = {
   source?: string;
 };
 
+const FIELD_ERROR_CLASS =
+  'm-0 text-sm leading-relaxed text-destructive-subtle-foreground [overflow-wrap:anywhere]';
+
 export function AppInfoSourceSelector({
   domain,
   method,
@@ -37,6 +45,11 @@ export function AppInfoSourceSelector({
   onChecking,
 }: Props) {
   const t = useTranslations('Developers');
+  const baseId = useId();
+  const switchId = `${baseId}-external`;
+  const switchLabelId = `${baseId}-external-label`;
+  const validationErrorId = `${baseId}-validation-error`;
+  const hasDomain = domain.trim().length > 0;
   const sourceLabel = (source: ExternalAppInfoSource) => source === 'tokimeki' ? t('source_tokimeki') : 'at-store';
   const [checkingMap, setCheckingMap] = useState<Partial<Record<ExternalAppInfoSource, boolean>>>({});
   const [errors, setErrors] = useState<Partial<Record<ExternalAppInfoSource, SourceErrorState>>>({});
@@ -142,17 +155,36 @@ export function AppInfoSourceSelector({
     }
   };
 
+  const switchDisabled = Boolean(disabled) || anyChecking || !hasDomain;
+
   return (
-    <Stack gap="xs">
-      <Switch
-        role="switch"
-        label={t('app_info_external_toggle')}
-        checked={externalEnabled}
-        disabled={disabled || anyChecking || !domain.trim()}
-        onChange={(event) => handleToggleExternal(event.currentTarget.checked)}
-      />
+    <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-w-0 items-start gap-2">
+        <Switch
+          id={switchId}
+          checked={externalEnabled}
+          disabled={switchDisabled}
+          aria-labelledby={switchLabelId}
+          className="mt-0.5 shrink-0 focus-visible:outline-hidden"
+          onCheckedChange={(checked) => {
+            handleToggleExternal(checked === true);
+          }}
+        />
+        <Label
+          id={switchLabelId}
+          htmlFor={switchId}
+          className="min-w-0 cursor-pointer leading-[1.5] [overflow-wrap:anywhere]"
+        >
+          {t('app_info_external_toggle')}
+        </Label>
+      </div>
       {externalEnabled && (
-        <Stack gap="xs" pl="md">
+        <div
+          role="group"
+          aria-labelledby={switchLabelId}
+          aria-describedby={validationError ? validationErrorId : undefined}
+          className="flex min-w-0 flex-col gap-2 ps-4"
+        >
           {EXTERNAL_APP_INFO_SOURCES.map((source) => {
             const checking = Boolean(checkingMap[source]);
             const errorState = errors[source];
@@ -161,27 +193,66 @@ export function AppInfoSourceSelector({
                 ? t(errorState.key, { source: errorState.source })
                 : t(errorState.key)
               : undefined;
+            const checkboxId = `${baseId}-${source}`;
+            const errorId = `${baseId}-${source}-error`;
+            const describedBy = [
+              errorMessage ? errorId : undefined,
+              validationError ? validationErrorId : undefined,
+            ]
+              .filter(Boolean)
+              .join(' ');
             return (
-              <Group key={source} gap="xs" align="flex-start" wrap="nowrap">
-                <Checkbox
-                  label={sourceLabel(source)}
-                  checked={selectedSources.includes(source)}
-                  aria-busy={checking}
-                  disabled={disabled || checking || !domain.trim()}
-                  error={errorMessage}
-                  onChange={(event) => void handleToggleSource(source, event.currentTarget.checked)}
-                />
-                {checking && <Loader size={14} mt={2} />}
-              </Group>
+              <div key={source} className="flex min-w-0 flex-col gap-1">
+                <div className="flex min-w-0 items-start gap-2">
+                  <Checkbox
+                    id={checkboxId}
+                    checked={selectedSources.includes(source)}
+                    disabled={Boolean(disabled) || checking || !hasDomain}
+                    aria-busy={checking || undefined}
+                    aria-invalid={errorMessage ? true : undefined}
+                    aria-describedby={describedBy || undefined}
+                    className="mt-0.5"
+                    onCheckedChange={(checked) => {
+                      void handleToggleSource(source, checked === true);
+                    }}
+                  />
+                  <Label
+                    htmlFor={checkboxId}
+                    className="min-w-0 cursor-pointer font-normal leading-[1.5] [overflow-wrap:anywhere]"
+                  >
+                    {sourceLabel(source)}
+                  </Label>
+                  {checking ? (
+                    <span
+                      role="status"
+                      aria-live="polite"
+                      className="mt-0.5 inline-flex shrink-0 items-center"
+                    >
+                      <IconLoader2
+                        size={16}
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                        className="animate-spin text-primary motion-reduce:animate-none"
+                      />
+                      <span className="sr-only">{t('fetching')}</span>
+                    </span>
+                  ) : null}
+                </div>
+                {errorMessage ? (
+                  <p id={errorId} role="alert" className={FIELD_ERROR_CLASS}>
+                    {errorMessage}
+                  </p>
+                ) : null}
+              </div>
             );
           })}
-          {validationError && (
-            <Text size="xs" c="red" role="alert">
+          {validationError ? (
+            <p id={validationErrorId} role="alert" className={FIELD_ERROR_CLASS}>
               {validationError}
-            </Text>
-          )}
-        </Stack>
+            </p>
+          ) : null}
+        </div>
       )}
-    </Stack>
+    </div>
   );
 }

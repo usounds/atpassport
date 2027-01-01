@@ -1,4 +1,3 @@
-import { Container } from '@mantine/core';
 import { PassportCallbackHandler } from './PassportCallbackHandler';
 import { AtPassport, readAtpstateCookie } from '@atpassport/client/core';
 import { headers } from 'next/headers';
@@ -43,11 +42,9 @@ export default async function PassportCallbackPage({
   }
 
   return (
-    <Container size="sm" py="xl">
-      <PassportCallbackHandler
-        locale={locale}
-        parsedHandle={parsedHandle}
-      />
-    </Container>
+    <PassportCallbackHandler
+      locale={locale}
+      parsedHandle={parsedHandle}
+    />
   );
 }

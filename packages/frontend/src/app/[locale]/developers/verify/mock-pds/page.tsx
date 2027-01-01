@@ -1,9 +1,21 @@
 'use client';
 
-import { Container, Paper, Title, Text, Button, Stack, Group, Box, Code, Divider, Alert } from '@mantine/core';
 import { useSearchParams, useRouter, notFound } from 'next/navigation';
 import { IconShieldCheck, IconArrowRight, IconAlertTriangle } from '@tabler/icons-react';
-import { Suspense, useMemo } from 'react';
+import { Suspense, useMemo, useSyncExternalStore } from 'react';
+import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+
+const PAGE_CONTAINER_CLASS =
+  'mx-auto box-border w-full max-w-3xl px-4 py-12 sm:px-6 md:py-20';
+
+// Subscribe never changes; this only distinguishes the server/hydration render
+// (false) from the post-mount client render (true).
+const emptySubscribe = () => () => {};
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
 
 // Only allow redirects back to this app's own origin.
 // The mock PDS is used by E2E tests against our own callback page,
@@ -34,7 +46,17 @@ function MockPDSContent() {
   const scope = searchParams.get('scope');
   const loginHint = searchParams.get('login_hint');
 
+  // The same-origin check depends on window.location.origin, which is unavailable
+  // during SSR. Keep the server and the hydration render in the same
+  // undetermined state, then resolve validity after mount.
+  const isMounted = useSyncExternalStore(
+    emptySubscribe,
+    getClientSnapshot,
+    getServerSnapshot
+  );
+
   const isValidRedirect = useMemo(() => toSameOriginUrl(redirectUri) !== null, [redirectUri]);
+  const showInvalidRedirect = isMounted && Boolean(redirectUri) && !isValidRedirect;
 
   const handleApprove = () => {
     const callbackUrl = toSameOriginUrl(redirectUri);
@@ -48,70 +70,118 @@ function MockPDSContent() {
   };
 
   return (
-    <Container size="xs" py="xl">
-      <Paper withBorder p="xl" radius="md" shadow="sm">
-        <Stack gap="md">
-          <Group justify="center" gap="xs">
-            <IconShieldCheck size={32} color="var(--passport-ink)" />
-            <Title order={3}>Mock PDS (E2E Test)</Title>
-          </Group>
-          
-          <Text size="sm" ta="center" c="dimmed">
+    <div className={PAGE_CONTAINER_CLASS}>
+      <Card className="mx-auto w-full max-w-lg gap-4">
+        <CardHeader className="items-center gap-2 px-4 text-center sm:px-6">
+          <div className="flex items-center justify-center gap-2">
+            <IconShieldCheck
+              size={18}
+              strokeWidth={1.75}
+              aria-hidden="true"
+              className="size-[18px] shrink-0 text-brand-ink"
+            />
+            <h1 className="min-w-0 font-heading text-[clamp(1.75rem,4.6vw,3rem)] leading-[1.3] font-bold">
+              Mock PDS (E2E Test)
+            </h1>
+          </div>
+          <p className="text-sm leading-relaxed text-muted-foreground">
             This is a mock OAuth provider for testing purposes.
-          </Text>
+          </p>
+        </CardHeader>
 
-          <Divider />
+        <Separator />
 
-          <Box>
-            <Text fw={700} size="sm">Client ID:</Text>
-            <Code block>{clientId}</Code>
-          </Box>
+        <CardContent className="px-4 sm:px-6">
+          <dl className="grid gap-4">
+            <div className="grid min-w-0 gap-1">
+              <dt className="text-sm font-semibold">Client ID:</dt>
+              <dd className="min-w-0">
+                <pre
+                  dir="ltr"
+                  className="m-0 min-w-0 min-h-9 whitespace-pre-wrap [overflow-wrap:anywhere] rounded-md bg-muted px-3 py-2 text-sm leading-relaxed text-card-foreground"
+                >
+                  <code className="font-mono">{clientId ?? ''}</code>
+                </pre>
+              </dd>
+            </div>
 
-          <Box>
-            <Text fw={700} size="sm">Redirect URI:</Text>
-            <Code block>{redirectUri}</Code>
-          </Box>
+            <div className="grid min-w-0 gap-1">
+              <dt className="text-sm font-semibold">Redirect URI:</dt>
+              <dd className="min-w-0">
+                <pre
+                  dir="ltr"
+                  className="m-0 min-w-0 min-h-9 whitespace-pre-wrap [overflow-wrap:anywhere] rounded-md bg-muted px-3 py-2 text-sm leading-relaxed text-card-foreground"
+                >
+                  <code className="font-mono">{redirectUri ?? ''}</code>
+                </pre>
+                {showInvalidRedirect && (
+                  <Alert variant="destructive" className="mt-2">
+                    <IconAlertTriangle strokeWidth={1.75} aria-hidden="true" />
+                    <AlertTitle className="line-clamp-none">Security Warning</AlertTitle>
+                    <AlertDescription>
+                      The provided redirect URI is invalid. Only URLs on the same origin as this page are permitted.
+                    </AlertDescription>
+                  </Alert>
+                )}
+              </dd>
+            </div>
 
-          {redirectUri && !isValidRedirect && (
-            <Alert icon={<IconAlertTriangle size={16} />} title="Security Warning" color="red">
-              The provided redirect URI is invalid. Only URLs on the same origin as this page are permitted.
-            </Alert>
-          )}
+            <div className="grid min-w-0 gap-1">
+              <dt className="text-sm font-semibold">Requested Scopes:</dt>
+              <dd className="text-sm [overflow-wrap:anywhere]">{scope ?? ''}</dd>
+            </div>
 
-          <Box>
-            <Text fw={700} size="sm">Requested Scopes:</Text>
-            <Text size="xs">{scope}</Text>
-          </Box>
+            {loginHint && (
+              <div className="grid min-w-0 gap-1">
+                <dt className="text-sm font-semibold">Login Hint (Handle):</dt>
+                <dd className="text-sm [overflow-wrap:anywhere]">{loginHint}</dd>
+              </div>
+            )}
+          </dl>
+        </CardContent>
 
-          {loginHint && (
-            <Box>
-              <Text fw={700} size="sm">Login Hint (Handle):</Text>
-              <Text size="sm">{loginHint}</Text>
-            </Box>
-          )}
-
-          <Group grow mt="xl">
-            <Button variant="outline" color="gray" onClick={() => router.back()}>
-              Cancel
-            </Button>
-            <Button 
-              color="blue" 
-              rightSection={<IconArrowRight size={18} />}
-              onClick={handleApprove}
-              disabled={!isValidRedirect}
-            >
-              Approve
-            </Button>
-          </Group>
-        </Stack>
-      </Paper>
-    </Container>
+        <CardFooter className="grid grid-cols-1 gap-3 px-4 sm:grid-cols-2 sm:px-6">
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            className="w-full"
+            onClick={() => router.back()}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            size="lg"
+            className="w-full"
+            onClick={handleApprove}
+            disabled={!isMounted || !isValidRedirect}
+          >
+            Approve
+            <IconArrowRight
+              size={18}
+              strokeWidth={1.75}
+              aria-hidden="true"
+              className="size-[18px]"
+            />
+          </Button>
+        </CardFooter>
+      </Card>
+    </div>
   );
 }
 
 export default function MockPDSPage() {
   return (
-    <Suspense fallback={<div>Loading Mock PDS...</div>}>
+    <Suspense
+      fallback={
+        <div className={PAGE_CONTAINER_CLASS}>
+          <div role="status" className="text-sm text-muted-foreground">
+            Loading Mock PDS...
+          </div>
+        </div>
+      }
+    >
       <MockPDSContent />
     </Suspense>
   );

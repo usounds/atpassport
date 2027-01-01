@@ -146,7 +146,7 @@ describe('DomainList', () => {
     expect(screen.getByRole('checkbox', { name: 'at-store' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'source_tokimeki' })).toBeInTheDocument();
     expect(screen.queryByLabelText('description_label')).not.toBeInTheDocument();
-    expect(screen.queryByPlaceholderText('category_placeholder')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'category_label' })).not.toBeInTheDocument();
 
     // Option B: block save when external toggle is ON with 0 checkboxes checked
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
@@ -301,7 +301,7 @@ describe('DomainList', () => {
     };
     render(<DomainList domains={[domain]} onWithdraw={onWithdraw} onUpdateSettings={onUpdateSettings} />);
     expect(screen.queryByLabelText('description_label')).not.toBeInTheDocument();
-    expect(screen.queryByPlaceholderText('category_placeholder')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'category_label' })).not.toBeInTheDocument();
   });
 
   it('shows saved OAuth client_id directly without manual_entry toggle and strips https:// prefix', async () => {
@@ -489,7 +489,7 @@ describe('DomainList', () => {
     expect(screen.getByRole('switch', { name: 'list_in_directory' })).toBeDisabled();
     expect(screen.getByRole('switch', { name: 'app_info_external_toggle' })).toBeDisabled();
     expect(screen.getByLabelText('description_label')).toBeDisabled();
-    expect(screen.getByPlaceholderText('category_placeholder')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'category_label' })).toBeDisabled();
     expect(screen.getByLabelText('oauth_client_id_label')).toBeDisabled();
     expect(screen.getByLabelText('privacy_policy_url')).toBeDisabled();
     expect(screen.getByLabelText('terms_of_service_url')).toBeDisabled();
@@ -567,6 +567,15 @@ describe('DomainList', () => {
     const fetchButton = screen.getByRole('button', { name: 'oauth_fetch' });
     expect(fetchButton).toBeDisabled();
     const clientInput = screen.getByLabelText('oauth_client_id_label');
+    // The fetch button shares the row with the input, while the description sits below the row.
+    const description = screen.getByText('oauth_client_id_description');
+    const controlRow = fetchButton.parentElement;
+    expect(controlRow).not.toBeNull();
+    expect(controlRow).toContainElement(clientInput);
+    expect(controlRow?.contains(description)).toBe(false);
+    expect(description.previousElementSibling).toBe(controlRow);
+    expect(description.parentElement?.contains(description)).toBe(true);
+    expect(clientInput).toHaveAttribute('aria-describedby', description.id);
     fireEvent.change(clientInput, { target: { value: 'alice.bsky.social/client.json' } });
     expect(fetchButton).toBeEnabled();
 
@@ -653,7 +662,12 @@ describe('DomainList', () => {
       target: { value: 'alice.bsky.social/client.json' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
-    expect(await screen.findByText('invalid_oauth_metadata')).toBeInTheDocument();
+    const firstError = await screen.findByText('invalid_oauth_metadata');
+    expect(firstError).toHaveAttribute('role', 'alert');
+    const errorInput = screen.getByLabelText('oauth_client_id_label');
+    expect(errorInput).toHaveAttribute('aria-invalid', 'true');
+    expect(errorInput.getAttribute('aria-describedby')).toContain(firstError.id);
+    expect(screen.getByRole('button', { name: 'oauth_fetch' }).parentElement).not.toContainElement(firstError);
     expect(screen.queryByText('oauth_fetch_result')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'oauth_fetch' }));
@@ -1393,5 +1407,654 @@ describe('DomainList', () => {
     expect(screen.getByLabelText('oauth_client_id_label')).toBeInTheDocument();
     expect(screen.getByLabelText('privacy_policy_url')).toBeInTheDocument();
     expect(screen.getByLabelText('terms_of_service_url')).toBeInTheDocument();
+  });
+
+  describe('navigation, loading and settings focus', () => {
+    it('moves focus to the detail heading only after an explicit row or add action', () => {
+      const { rerender } = render(
+        <DomainList
+          domains={sampleDomains}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+          addNewView={<div><h2>add-new-heading</h2></div>}
+        />,
+      );
+      const initialHeading = screen.getByRole('heading', { name: 'alice.bsky.social' });
+      expect(initialHeading).not.toHaveFocus();
+
+      const nav = within(screen.getByRole('navigation', { name: 'dashboard_tab' }));
+      fireEvent.click(nav.getByRole('button', { name: /app\.example\.com/ }));
+      expect(screen.getByRole('heading', { name: 'app.example.com' })).toHaveFocus();
+
+      fireEvent.click(nav.getByRole('button', { name: 'new_app_registration' }));
+      expect(screen.getByRole('heading', { name: 'add-new-heading' })).toHaveFocus();
+
+      fireEvent.click(nav.getByRole('button', { name: /alice\.bsky\.social/ }));
+      const detailHeading = screen.getByRole('heading', { name: 'alice.bsky.social' });
+      expect(detailHeading).toHaveFocus();
+
+      const appNameInput = screen.getByLabelText('app_name_label');
+      appNameInput.focus();
+      expect(appNameInput).toHaveFocus();
+      rerender(
+        <DomainList
+          domains={[
+            {
+              ...sampleDomains[0],
+              verifiedAt: '2026-12-20T00:00:00Z',
+              description: 'Updated description',
+            },
+            sampleDomains[1],
+          ]}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+          addNewView={<div><h2>add-new-heading</h2></div>}
+        />,
+      );
+      expect(appNameInput).toHaveFocus();
+      expect(screen.getByRole('heading', { name: 'alice.bsky.social' })).not.toHaveFocus();
+    });
+
+    it('shows a status overlay with inert panes during explicit list loading and restores focus', async () => {
+      const domain = { ...sampleDomains[1], isPublic: true };
+      const { rerender } = render(
+        <DomainList
+          domains={[domain]}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+      const appNameInput = screen.getByLabelText('app_name_label');
+      appNameInput.focus();
+      expect(appNameInput).toHaveFocus();
+
+      rerender(
+        <DomainList
+          domains={[domain]}
+          listLoading
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+      const status = screen.getByRole('status');
+      expect(status).toHaveTextContent('fetching');
+      expect(status).toHaveFocus();
+      const nav = screen.getByRole('navigation', { name: 'dashboard_tab' });
+      expect(nav.closest('[inert]')).not.toBeNull();
+      expect(screen.queryByText('empty_domains')).not.toBeInTheDocument();
+
+      rerender(
+        <DomainList
+          domains={[domain]}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+      await waitFor(() => expect(appNameInput).toHaveFocus());
+      expect(nav.closest('[inert]')).toBeNull();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+
+    it('falls back to the selected detail heading when the loading focus origin disappears', async () => {
+      const domainA = { ...sampleDomains[1], isPublic: true };
+      const domainB = { ...sampleDomains[0], privacyPolicyUrl: undefined, termsOfServiceUrl: undefined };
+      const { rerender } = render(
+        <DomainList
+          domains={[domainA]}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+      screen.getByLabelText('app_name_label').focus();
+
+      rerender(
+        <DomainList
+          domains={[domainA, domainB]}
+          listLoading
+          selectedDomainName={domainA.domain}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+      expect(screen.getByRole('status')).toHaveFocus();
+
+      rerender(
+        <DomainList
+          domains={[domainA, domainB]}
+          listLoading={false}
+          selectedDomainName={domainB.domain}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: domainB.domain })).toHaveFocus();
+      });
+    });
+
+    it('restores focus to the new detail heading when a successful save remounts the panel', async () => {
+      const baseDomain: NetAtpassportVerifyList.Domain = {
+        ...sampleDomains[1],
+        isPublic: true,
+        manualAppName: '',
+      };
+      function Harness() {
+        const [domain, setDomain] = useState(baseDomain);
+        return (
+          <DomainList
+            domains={[domain]}
+            onWithdraw={onWithdraw}
+            onUpdateSettings={async (_domain, patch) => {
+              setDomain((previous) => ({
+                ...previous,
+                appName: patch.appName ?? previous.appName,
+                manualAppName: patch.appName ?? previous.manualAppName,
+                verifiedAt: '2026-12-20T00:00:00Z',
+              }));
+              return true;
+            }}
+          />
+        );
+      }
+      render(<Harness />);
+      fireEvent.change(screen.getByLabelText('app_name_label'), {
+        target: { value: 'Renamed App' },
+      });
+      const saveButton = screen.getByRole('button', { name: 'save' });
+      saveButton.focus();
+      fireEvent.click(saveButton);
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: baseDomain.domain })).toHaveFocus();
+      });
+      expect(screen.getByLabelText('app_name_label')).toHaveValue('Renamed App');
+    });
+
+    it('focuses the invalid boarding and policy fields when save validation fails', async () => {
+      onUpdateSettings.mockResolvedValue(true);
+      const domain: NetAtpassportVerifyList.Domain = {
+        ...sampleDomains[1],
+        isPublic: true,
+        privacyPolicyUrl: undefined,
+        termsOfServiceUrl: undefined,
+      };
+      render(
+        <DomainList
+          domains={[domain]}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+      fireEvent.click(screen.getByRole('switch', { name: 'boarding_enable_toggle' }));
+      const boardingInput = screen.getByLabelText('boarding_url_label');
+      fireEvent.click(screen.getByRole('button', { name: 'save' }));
+      expect(screen.getByText('boarding_url_required')).toBeInTheDocument();
+      expect(boardingInput).toHaveFocus();
+
+      fireEvent.change(boardingInput, { target: { value: 'http://app.example.com/callback' } });
+      fireEvent.click(screen.getByRole('button', { name: 'save' }));
+      expect(screen.getByText('invalid_boarding_url')).toBeInTheDocument();
+      expect(boardingInput).toHaveFocus();
+
+      fireEvent.change(boardingInput, { target: { value: 'app.example.com/callback' } });
+      const privacyInput = screen.getByLabelText('privacy_policy_url');
+      const termsInput = screen.getByLabelText('terms_of_service_url');
+      fireEvent.click(screen.getByRole('button', { name: 'save' }));
+      expect(await screen.findByText('policy_required')).toBeInTheDocument();
+      expect(privacyInput).toHaveFocus();
+
+      fireEvent.change(privacyInput, { target: { value: 'https://app.example.com/privacy' } });
+      fireEvent.click(screen.getByRole('button', { name: 'save' }));
+      expect(termsInput).toHaveFocus();
+    });
+  });
+
+  describe('withdraw dialog', () => {
+    it('focuses cancel first, returns focus to the origin on cancel or Escape, and closes on outside interaction', async () => {
+      render(
+        <DomainList
+          domains={sampleDomains}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+      const withdrawButton = screen.getByLabelText('cancel_verification · alice.bsky.social');
+      withdrawButton.focus();
+      fireEvent.click(withdrawButton);
+      const dialog = await screen.findByRole('dialog', { name: 'cancel_verification' });
+      expect(within(dialog).getByRole('button', { name: 'cancel' })).toHaveFocus();
+      expect(within(dialog).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(withdrawButton).toHaveFocus());
+
+      fireEvent.click(withdrawButton);
+      const reopened = await screen.findByRole('dialog', { name: 'cancel_verification' });
+      fireEvent.keyDown(reopened, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(withdrawButton).toHaveFocus());
+
+      fireEvent.click(withdrawButton);
+      await screen.findByRole('dialog', { name: 'cancel_verification' });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      fireEvent.pointerDown(document.body, { button: 0 });
+      fireEvent.click(document.body);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(withdrawButton).toHaveFocus());
+      expect(onWithdraw).not.toHaveBeenCalled();
+    });
+
+    it('moves focus to the next selected detail heading after confirming a withdrawal', async () => {
+      function Harness() {
+        const [domains, setDomains] = useState(sampleDomains);
+        return (
+          <DomainList
+            domains={domains}
+            onWithdraw={(domain) => {
+              setDomains((prev) => prev.filter((item) => item.domain !== domain));
+            }}
+            onUpdateSettings={onUpdateSettings}
+          />
+        );
+      }
+      render(<Harness />);
+      fireEvent.click(screen.getByLabelText('cancel_verification · alice.bsky.social'));
+      const dialog = await screen.findByRole('dialog', { name: 'cancel_verification' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'cancel_verification' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: 'app.example.com' })).toHaveFocus();
+      });
+    });
+
+    it('moves focus to the add-new button when the last domain is withdrawn', async () => {
+      function Harness() {
+        const [domains, setDomains] = useState([sampleDomains[0]]);
+        return (
+          <DomainList
+            domains={domains}
+            addNewView={<div>add-new-view</div>}
+            onWithdraw={(domain) => {
+              setDomains((prev) => prev.filter((item) => item.domain !== domain));
+            }}
+            onUpdateSettings={onUpdateSettings}
+          />
+        );
+      }
+      render(<Harness />);
+      fireEvent.click(screen.getByLabelText('cancel_verification · alice.bsky.social'));
+      const dialog = await screen.findByRole('dialog', { name: 'cancel_verification' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'cancel_verification' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'new_app_registration' })).toHaveFocus();
+      });
+    });
+
+    it('focuses the detail heading when the origin is disabled while confirming', async () => {
+      function Harness() {
+        const [loading, setLoading] = useState(false);
+        return (
+          <DomainList
+            domains={sampleDomains}
+            loading={loading}
+            onWithdraw={() => setLoading(true)}
+            onUpdateSettings={onUpdateSettings}
+          />
+        );
+      }
+      render(<Harness />);
+      fireEvent.click(screen.getByLabelText('cancel_verification · alice.bsky.social'));
+      const dialog = await screen.findByRole('dialog', { name: 'cancel_verification' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'cancel_verification' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: 'alice.bsky.social' })).toHaveFocus();
+      });
+    });
+
+    it('does not steal focus moved elsewhere while the withdrawn domain disappears later', async () => {
+      const { rerender } = render(
+        <DomainList
+          domains={sampleDomains}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+      fireEvent.click(screen.getByLabelText('cancel_verification · alice.bsky.social'));
+      const dialog = await screen.findByRole('dialog', { name: 'cancel_verification' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'cancel_verification' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+      const nav = within(screen.getByRole('navigation', { name: 'dashboard_tab' }));
+      const otherNavButton = nav.getByRole('button', { name: /app\.example\.com/ });
+      otherNavButton.focus();
+      expect(otherNavButton).toHaveFocus();
+
+      rerender(
+        <DomainList
+          domains={[sampleDomains[1]]}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(otherNavButton).toHaveFocus();
+    });
+  });
+
+  describe('category multiselect combobox', () => {
+    const categoryDomain: NetAtpassportVerifyList.Domain = {
+      ...sampleDomains[1],
+      isPublic: true,
+      method: 'file',
+      categorySlugs: [],
+    };
+
+    it('opens with search focus, exposes listbox semantics, filters, selects with Enter and keeps the popover open', async () => {
+      render(
+        <DomainList
+          domains={[categoryDomain]}
+          categories={['social', 'apps/bluesky/moderation']}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+      const trigger = screen.getByRole('button', { name: 'category_label' });
+      expect(trigger).toHaveTextContent('category_placeholder');
+      fireEvent.click(trigger);
+      const combo = await screen.findByRole('combobox', { name: 'category_search_placeholder' });
+      expect(combo).toHaveFocus();
+      const listbox = screen.getByRole('listbox', { name: 'category_label' });
+      expect(listbox).toHaveAttribute('aria-multiselectable', 'true');
+      expect(combo).toHaveAttribute('aria-controls', listbox.id);
+      expect(combo).toHaveAttribute('aria-expanded', 'true');
+      const options = within(listbox).getAllByRole('option');
+      expect(options.map((option) => option.textContent)).toEqual([
+        'Apps / Bluesky / Moderation',
+        'Social',
+      ]);
+      expect(options[0]).toHaveAttribute('aria-selected', 'false');
+      expect(options[1]).toHaveAttribute('aria-selected', 'false');
+      expect(combo).toHaveAttribute('aria-activedescendant', options[0].id);
+
+      fireEvent.keyDown(combo, { key: 'ArrowDown' });
+      expect(combo).toHaveAttribute('aria-activedescendant', options[1].id);
+      fireEvent.keyDown(combo, { key: 'ArrowUp' });
+      expect(combo).toHaveAttribute('aria-activedescendant', options[0].id);
+
+      fireEvent.change(combo, { target: { value: 'blue' } });
+      const filtered = within(listbox).getAllByRole('option');
+      expect(filtered).toHaveLength(1);
+      expect(filtered[0]).toHaveTextContent('Apps / Bluesky / Moderation');
+      expect(combo).toHaveValue('blue');
+
+      fireEvent.keyDown(combo, { key: 'Enter' });
+      expect(screen.getByRole('combobox', { name: 'category_search_placeholder' })).toBeInTheDocument();
+      expect(combo).toHaveValue('');
+      expect(within(listbox).getAllByRole('option')).toHaveLength(2);
+      expect(within(listbox).getByRole('option', { name: 'Apps / Bluesky / Moderation' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('button', { name: 'remove_category_filter' })).toBeInTheDocument();
+
+      fireEvent.keyDown(combo, { key: 'Enter' });
+      expect(within(listbox).getByRole('option', { name: 'Apps / Bluesky / Moderation' })).toHaveAttribute('aria-selected', 'false');
+
+      fireEvent.change(combo, { target: { value: 'nothing-matches' } });
+      expect(within(listbox).queryAllByRole('option')).toHaveLength(0);
+      expect(screen.getByText('filter_no_results')).toBeInTheDocument();
+      expect(combo).not.toHaveAttribute('aria-activedescendant');
+    });
+
+    it('integrates categories from domains and current values in slug order', async () => {
+      const domain: NetAtpassportVerifyList.Domain = {
+        ...categoryDomain,
+        categorySlugs: ['zeta/current'],
+      };
+      const otherDomain: NetAtpassportVerifyList.Domain = {
+        ...sampleDomains[0],
+        categorySlugs: ['alpha/from-domain'],
+      };
+      render(
+        <DomainList
+          domains={[domain, otherDomain]}
+          categories={['middle/catalog']}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'category_label' }));
+      const listbox = await screen.findByRole('listbox', { name: 'category_label' });
+      expect(within(listbox).getAllByRole('option').map((option) => option.textContent)).toEqual([
+        'Alpha / From Domain',
+        'Middle / Catalog',
+        'Zeta / Current',
+      ]);
+      expect(within(listbox).getByRole('option', { name: 'Zeta / Current' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('ignores checkbox selection while the Japanese IME is composing', async () => {
+      render(
+        <DomainList
+          domains={[categoryDomain]}
+          categories={['social']}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'category_label' }));
+      const combo = await screen.findByRole('combobox', { name: 'category_search_placeholder' });
+      fireEvent.change(combo, { target: { value: 'soc' } });
+      fireEvent.compositionStart(combo);
+      fireEvent.keyDown(combo, { key: 'Enter' });
+      expect(screen.getByRole('option', { name: 'Social' })).toHaveAttribute('aria-selected', 'false');
+      expect(screen.getByRole('combobox', { name: 'category_search_placeholder' })).toHaveValue('soc');
+
+      fireEvent.compositionEnd(combo);
+      fireEvent.keyDown(combo, { key: 'Enter' });
+      expect(screen.getByRole('option', { name: 'Social' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('focuses the next/previous remove button after removal and the trigger after clearing', async () => {
+      const domain: NetAtpassportVerifyList.Domain = {
+        ...categoryDomain,
+        categorySlugs: ['apps/bluesky/moderation', 'social', 'tools'],
+      };
+      render(
+        <DomainList
+          domains={[domain]}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+      const trigger = screen.getByRole('button', { name: 'category_label' });
+      const removeButtons = () => screen.getAllByRole('button', { name: 'remove_category_filter' });
+      expect(removeButtons()).toHaveLength(3);
+      expect(screen.getByText('Tools')).toBeInTheDocument();
+
+      fireEvent.click(removeButtons()[1]);
+      await waitFor(() => expect(removeButtons()).toHaveLength(2));
+      expect(removeButtons()[1]).toHaveFocus();
+      expect(screen.queryByText('Social')).not.toBeInTheDocument();
+
+      fireEvent.click(removeButtons()[1]);
+      await waitFor(() => expect(removeButtons()).toHaveLength(1));
+      expect(removeButtons()[0]).toHaveFocus();
+
+      fireEvent.click(removeButtons()[0]);
+      await waitFor(() => expect(screen.queryAllByRole('button', { name: 'remove_category_filter' })).toHaveLength(0));
+      expect(trigger).toHaveFocus();
+
+      fireEvent.click(trigger);
+      const combo = await screen.findByRole('combobox', { name: 'category_search_placeholder' });
+      fireEvent.keyDown(combo, { key: 'Enter' });
+      await waitFor(() => expect(removeButtons()).toHaveLength(1));
+      fireEvent.click(screen.getByRole('button', { name: 'clear' }));
+      await waitFor(() => expect(screen.queryAllByRole('button', { name: 'remove_category_filter' })).toHaveLength(0));
+      expect(trigger).toHaveFocus();
+    });
+
+    it('applies the 20-item limit to additions while keeping existing values removable', async () => {
+      const twenty = Array.from({ length: 20 }, (_, index) => `cat-${String(index + 1).padStart(2, '0')}`);
+      const allCategories = [...twenty, 'cat-21'];
+      const domain: NetAtpassportVerifyList.Domain = {
+        ...categoryDomain,
+        categorySlugs: twenty,
+      };
+      render(
+        <DomainList
+          domains={[domain]}
+          categories={allCategories}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+      expect(screen.getAllByRole('button', { name: 'remove_category_filter' })).toHaveLength(20);
+      fireEvent.click(screen.getByRole('button', { name: 'category_label' }));
+      const combo = await screen.findByRole('combobox', { name: 'category_search_placeholder' });
+      fireEvent.change(combo, { target: { value: 'cat-21' } });
+      const limitedOption = screen.getByRole('option', { name: 'Cat 21' });
+      expect(limitedOption).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(limitedOption);
+      expect(limitedOption).toHaveAttribute('aria-selected', 'false');
+      fireEvent.keyDown(combo, { key: 'Enter' });
+      expect(limitedOption).toHaveAttribute('aria-selected', 'false');
+      expect(screen.getAllByRole('button', { name: 'remove_category_filter' })).toHaveLength(20);
+
+      fireEvent.keyDown(combo, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+      fireEvent.click(screen.getAllByRole('button', { name: 'remove_category_filter' })[0]);
+      await waitFor(() => expect(screen.getAllByRole('button', { name: 'remove_category_filter' })).toHaveLength(19));
+      fireEvent.click(screen.getByRole('button', { name: 'category_label' }));
+      const reopened = await screen.findByRole('combobox', { name: 'category_search_placeholder' });
+      fireEvent.change(reopened, { target: { value: 'cat-21' } });
+      expect(screen.getByRole('option', { name: 'Cat 21' })).not.toHaveAttribute('aria-disabled');
+    });
+
+    it('keeps existing values displayed and removable beyond 20 items', () => {
+      const twentyOne = Array.from({ length: 21 }, (_, index) => `cat-${String(index + 1).padStart(2, '0')}`);
+      const domain: NetAtpassportVerifyList.Domain = {
+        ...categoryDomain,
+        categorySlugs: twentyOne,
+      };
+      render(
+        <DomainList
+          domains={[domain]}
+          categories={twentyOne}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+      expect(screen.getAllByRole('button', { name: 'remove_category_filter' })).toHaveLength(21);
+    });
+
+    it('keeps values visible but prevents every write path while disabled', () => {
+      const domain: NetAtpassportVerifyList.Domain = {
+        ...categoryDomain,
+        categorySlugs: ['social'],
+      };
+      render(
+        <DomainList
+          domains={[domain]}
+          categories={['social']}
+          loading
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+      expect(screen.getByRole('button', { name: 'category_label' })).toBeDisabled();
+      expect(screen.getByText('Social')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'remove_category_filter' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'clear' })).toBeDisabled();
+    });
+
+    it('uses Tab boundaries to close from the search-only panel and lets default Tab continue from the trigger', async () => {
+      const { rerender } = render(
+        <DomainList
+          domains={[categoryDomain]}
+          categories={['social']}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+      const trigger = screen.getByRole('button', { name: 'category_label' });
+      fireEvent.click(trigger);
+      const combo = await screen.findByRole('combobox', { name: 'category_search_placeholder' });
+      expect(combo).toHaveFocus();
+
+      const notPrevented = fireEvent.keyDown(combo, { key: 'Tab' });
+      expect(notPrevented).toBe(true);
+      expect(trigger).toHaveFocus();
+      await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+      const nextInput = screen.getByLabelText('oauth_client_id_label');
+      nextInput.focus();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(nextInput).toHaveFocus();
+
+      fireEvent.click(trigger);
+      const reopened = await screen.findByRole('combobox', { name: 'category_search_placeholder' });
+      expect(reopened).toHaveFocus();
+      const shiftNotPrevented = fireEvent.keyDown(reopened, { key: 'Tab', shiftKey: true });
+      expect(shiftNotPrevented).toBe(true);
+      expect(trigger).toHaveFocus();
+      await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+      rerender(
+        <DomainList
+          domains={[categoryDomain]}
+          categories={['social']}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+    });
+
+    it('returns focus to the trigger on Escape and restores focus by outside interaction target', async () => {
+      render(
+        <DomainList
+          domains={[categoryDomain]}
+          categories={['social']}
+          onWithdraw={onWithdraw}
+          onUpdateSettings={onUpdateSettings}
+        />,
+      );
+      const trigger = screen.getByRole('button', { name: 'category_label' });
+      fireEvent.click(trigger);
+      const combo = await screen.findByRole('combobox', { name: 'category_search_placeholder' });
+      fireEvent.keyDown(combo, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+      await waitFor(() => expect(trigger).toHaveFocus());
+
+      fireEvent.click(trigger);
+      await screen.findByRole('combobox', { name: 'category_search_placeholder' });
+      fireEvent.click(trigger);
+      await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+      await waitFor(() => expect(trigger).toHaveFocus());
+
+      fireEvent.click(trigger);
+      await screen.findByRole('combobox', { name: 'category_search_placeholder' });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      const outsideInput = screen.getByLabelText('app_name_label');
+      fireEvent.pointerDown(outsideInput, { button: 0 });
+      fireEvent.click(outsideInput);
+      await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+      await waitFor(() => expect(outsideInput).toHaveFocus());
+
+      fireEvent.click(trigger);
+      await screen.findByRole('combobox', { name: 'category_search_placeholder' });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      fireEvent.pointerDown(document.body, { button: 0 });
+      fireEvent.click(document.body);
+      await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+      await waitFor(() => expect(trigger).toHaveFocus());
+    });
   });
 });

@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
-import { Container, Text, Center } from '@mantine/core';
 import { getTranslations } from 'next-intl/server';
-import styles from '@/components/AssociationList.module.css';
+import { IconAlertCircle } from '@tabler/icons-react';
+import { Alert } from '@/components/ui/alert';
 import { AuthAccountList, type AuthBoardingConfig } from '@/components/AuthAccountList';
 import { getSessionAssociationsAndSettings, type AssociationWithProfile, type ExpressDelay } from '@/lib/models';
 import { getSessionUuid } from '@/lib/session';
@@ -18,6 +18,21 @@ import {
 
 export const dynamic = 'force-dynamic';
 export const metadata = noIndexMetadata;
+
+function AuthErrorView({ message }: { message: string }) {
+  return (
+    <div className="flex min-h-[60svh] flex-1 items-center justify-center bg-background text-foreground">
+      <div className="box-border w-full max-w-[568px] px-4 py-8 sm:py-12">
+        <Alert variant="destructive">
+          <IconAlertCircle size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />
+          <h1 className="col-start-2 m-0 min-w-0 text-start font-sans text-sm leading-relaxed font-semibold [overflow-wrap:anywhere]">
+            {message}
+          </h1>
+        </Alert>
+      </div>
+    </div>
+  );
+}
 
 export default async function AuthPage({
   params,
@@ -44,24 +59,12 @@ export default async function AuthPage({
   if (!rawCallback && rawBoarding) {
     const boardingDomain = rawBoarding.trim().toLowerCase();
     if (!domainSchema.safeParse(boardingDomain).success) {
-      return (
-        <Container size="sm" py="xl">
-          <Center style={{ minHeight: '60vh' }}>
-            <Text c="red" size="lg">{t('missing_callback')}</Text>
-          </Center>
-        </Container>
-      );
+      return <AuthErrorView message={t('missing_callback')} />;
     }
 
     const verifiedEntry = await getVerifiedDomainFromDb(boardingDomain, true);
     if (!verifiedEntry || !verifiedEntry.boardingUrl) {
-      return (
-        <Container size="sm" py="xl">
-          <Center style={{ minHeight: '60vh' }}>
-            <Text c="red" size="lg">{t('missing_callback')}</Text>
-          </Center>
-        </Container>
-      );
+      return <AuthErrorView message={t('missing_callback')} />;
     }
 
     callback = verifiedEntry.boardingUrl;
@@ -82,23 +85,11 @@ export default async function AuthPage({
       const lowerHostname = new URL(callback).hostname.toLowerCase();
       isLoopback = lowerHostname === 'localhost' || lowerHostname === '127.0.0.1' || lowerHostname.endsWith('.localhost');
     } catch {
-      return (
-        <Container size="sm" py="xl">
-          <Center style={{ minHeight: '60vh' }}>
-            <Text c="red" size="lg">{t('missing_callback')}</Text>
-          </Center>
-        </Container>
-      );
+      return <AuthErrorView message={t('missing_callback')} />;
     }
   } else {
     if (!callback) {
-      return (
-        <Container size="sm" py="xl">
-          <Center style={{ minHeight: '60vh' }}>
-            <Text c="red" size="lg">{t('missing_callback')}</Text>
-          </Center>
-        </Container>
-      );
+      return <AuthErrorView message={t('missing_callback')} />;
     }
 
     const urlError = getCallbackUrlError(callback);
@@ -112,13 +103,7 @@ export default async function AuthPage({
     }
 
     if (urlError) {
-      return (
-        <Container size="sm" py="xl">
-          <Center style={{ minHeight: '60vh' }}>
-            <Text c="red" size="lg">{urlError}</Text>
-          </Center>
-        </Container>
-      );
+      return <AuthErrorView message={urlError} />;
     }
 
     // Check exact host and any parent domains covered by OAuth/handle verification.
@@ -168,24 +153,12 @@ export default async function AuthPage({
 
   // If banned, block immediately
   if (reason === 'banned') {
-    return (
-      <Container size="sm" py="xl">
-        <Center style={{ minHeight: '60vh' }}>
-          <Text c="red" size="lg">Access denied: This domain is banned.</Text>
-        </Center>
-      </Container>
-    );
+    return <AuthErrorView message="Access denied: This domain is banned." />;
   }
 
   const appOrigin = normalizeAppOrigin(callback) ?? '';
   if (!appOrigin) {
-    return (
-      <Container size="sm" py="xl">
-        <Center style={{ minHeight: '60vh' }}>
-          <Text c="red" size="lg">{t('missing_callback')}</Text>
-        </Center>
-      </Container>
-    );
+    return <AuthErrorView message={t('missing_callback')} />;
   }
   const appAccessConfirmed = Boolean(
     uuid && await isAppAccessConfirmed(uuid, appOrigin),
@@ -226,8 +199,8 @@ export default async function AuthPage({
   const secureCompletion = Boolean(appOrigin && (requiresAppConfirmation || (verified && appAccessConfirmed)));
 
   return (
-    <div className="lp-hero">
-      <Container size={568} className={styles.container}>
+    <div className="flex flex-1 flex-col bg-background text-foreground">
+      <div className="mx-auto box-border w-full max-w-[568px] px-4 py-[clamp(2rem,6vw,4.5rem)]">
         <AuthAccountList
           key={`${domain}|${callback}|${atpstate ?? ''}|${boardingConfig?.domain ?? ''}`}
           initialItems={items}
@@ -247,7 +220,7 @@ export default async function AuthPage({
           termsOfServiceUrl={termsOfServiceUrl}
           privacyPolicyUrl={privacyPolicyUrl}
         />
-      </Container>
+      </div>
     </div>
   );
 }

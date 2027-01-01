@@ -1,5 +1,18 @@
+'use client';
+
 import { PortalLoading } from './PortalLoading';
 import { AppInfoSourceSelector } from './AppInfoSourceSelector';
+import { PortalHttpsField } from './PortalHttpsField';
+import { PortalCategoryPicker } from './PortalCategoryPicker';
+import {
+  portalAddNavItem,
+  portalDetailFooter,
+  portalDetailHeader,
+  portalDomainDetail,
+  portalDomainNavItem,
+  portalDomainSidebar,
+  portalMasterDetail,
+} from './portal-layout';
 import {
   getAppInfoSources,
   getExternalAppInfoSources,
@@ -8,27 +21,36 @@ import {
   type AppInfoSource,
   type ExternalAppInfoSource,
 } from '@/lib/app-info-source';
-import styles from './Portal.module.css';
 import { isValidBoardingInput, stripHttpsPrefix, toHttpsUrl } from '@/lib/boarding-url';
-import { useEffect, useRef, useState } from 'react';
 import {
-  Title,
-  Switch,
-  Group,
-  Text,
-  Stack,
-  Center,
-  Loader,
-  Box,
-  LoadingOverlay,
-  Modal,
-  TextInput,
-  Textarea,
-  MultiSelect,
-  Button,
-  Skeleton,
-} from '@mantine/core';
+  forwardRef,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
+import { cn } from 'cn';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import {
+  IconLoader2,
   IconPlus,
   IconRefresh,
   IconShieldCheck,
@@ -36,9 +58,8 @@ import {
   IconWorld,
 } from '@tabler/icons-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { CustomBadge } from '@/components/CustomBadge';
 import { NetAtpassportVerifyList } from '@/lexicons/index';
-import { categoryPathLabel, getCategorySlugs, normalizeCategorySlugs } from '@/lib/atstore-category-types';
+import { normalizeCategorySlugs } from '@/lib/atstore-category-types';
 import { MAX_APP_NAME_LENGTH, MAX_DESCRIPTION_LENGTH } from '@/lib/domain-metadata-limits';
 
 type AtStoreManagedDomain = NetAtpassportVerifyList.Domain & {
@@ -73,6 +94,32 @@ export type FetchOAuthMetadata = (
   domain: string,
   clientId: string,
 ) => Promise<OAuthMetadataFetchResult>;
+
+const REVEAL_CLASS =
+  'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-[420ms] motion-safe:ease-out motion-reduce:animate-none';
+
+const HTTPS_INPUT_PROPS = {
+  type: 'text' as const,
+  inputMode: 'url' as const,
+  autoCapitalize: 'none',
+  autoCorrect: 'off',
+  spellCheck: false,
+};
+
+function isUsableElement(element: HTMLElement | null): element is HTMLElement {
+  if (!element || !element.isConnected) return false;
+  if (element.closest('[inert]')) return false;
+  if (element.hidden || element.closest('[hidden]')) return false;
+  if (element.getAttribute('aria-hidden') === 'true') return false;
+  if (element.hasAttribute('disabled')) return false;
+  if ((element as HTMLButtonElement).disabled === true) return false;
+  if (element.getAttribute('aria-disabled') === 'true') return false;
+  if (typeof window !== 'undefined') {
+    const style = window.getComputedStyle(element);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+  }
+  return true;
+}
 
 function formatSyncedAt(value: string, locale: string): string {
   const date = new Date(value);
@@ -142,12 +189,126 @@ interface DomainListProps {
   onSelectDomain?: (domain: string) => void;
 }
 
-function SettingsSection({ title, children }: { title: string; children: React.ReactNode }) {
+function SettingsSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section aria-label={title} className={styles.settingsSection}>
-      <Title order={3} size="sm" fw={700}>{title}</Title>
+    <section
+      aria-label={title}
+      className="flex min-w-0 flex-col gap-3 border-t border-border pt-6 first:border-t-0 first:pt-0"
+    >
+      <h3 className="m-0 text-base leading-snug font-semibold">{title}</h3>
       {children}
     </section>
+  );
+}
+
+interface TextFieldProps extends ComponentProps<typeof Input> {
+  label: ReactNode;
+  description?: ReactNode;
+  error?: ReactNode;
+}
+
+const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField(
+  {
+    label,
+    description,
+    error,
+    id,
+    className,
+    'aria-describedby': ariaDescribedBy,
+    'aria-invalid': ariaInvalid,
+    ...inputProps
+  },
+  ref,
+) {
+  const generatedId = useId();
+  const inputId = id ?? generatedId;
+  const descriptionId = `${inputId}-description`;
+  const errorId = `${inputId}-error`;
+  const describedBy = [
+    ariaDescribedBy,
+    description ? descriptionId : undefined,
+    error ? errorId : undefined,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <Label htmlFor={inputId}>{label}</Label>
+      <Input
+        ref={ref}
+        id={inputId}
+        aria-describedby={describedBy || undefined}
+        aria-invalid={error ? true : ariaInvalid}
+        className={cn(
+          'read-only:cursor-default read-only:bg-muted read-only:text-muted-foreground',
+          className,
+        )}
+        {...inputProps}
+      />
+      {description ? (
+        <p id={descriptionId} className="m-0 text-sm leading-relaxed text-muted-foreground">
+          {description}
+        </p>
+      ) : null}
+      {error ? (
+        <p id={errorId} role="alert" className="m-0 text-sm leading-relaxed text-destructive-subtle-foreground">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+});
+
+interface TextareaFieldProps extends ComponentProps<typeof Textarea> {
+  label: ReactNode;
+  description?: ReactNode;
+  error?: ReactNode;
+}
+
+function TextareaField({
+  label,
+  description,
+  error,
+  id,
+  className,
+  'aria-describedby': ariaDescribedBy,
+  'aria-invalid': ariaInvalid,
+  ...textareaProps
+}: TextareaFieldProps) {
+  const generatedId = useId();
+  const textareaId = id ?? generatedId;
+  const descriptionId = `${textareaId}-description`;
+  const errorId = `${textareaId}-error`;
+  const describedBy = [
+    ariaDescribedBy,
+    description ? descriptionId : undefined,
+    error ? errorId : undefined,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <Label htmlFor={textareaId}>{label}</Label>
+      <Textarea
+        id={textareaId}
+        aria-describedby={describedBy || undefined}
+        aria-invalid={error ? true : ariaInvalid}
+        className={className}
+        {...textareaProps}
+      />
+      {description ? (
+        <p id={descriptionId} className="m-0 text-sm leading-relaxed text-muted-foreground">
+          {description}
+        </p>
+      ) : null}
+      {error ? (
+        <p id={errorId} role="alert" className="m-0 text-sm leading-relaxed text-destructive-subtle-foreground">
+          {error}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -165,7 +326,7 @@ interface DomainSettingsPanelProps {
   loading?: boolean;
   onUpdateSettings: (domain: string, patch: DomainSettingsPatch) => Promise<boolean>;
   onFetchOAuthMetadata?: FetchOAuthMetadata;
-  onRequestWithdraw: (domain: string) => void;
+  onRequestWithdraw: (domain: string, trigger: HTMLButtonElement) => void;
 }
 
 function DomainSettingsPanel({
@@ -179,6 +340,10 @@ function DomainSettingsPanel({
 }: DomainSettingsPanelProps) {
   const t = useTranslations('Developers');
   const locale = useLocale();
+  const listInDirectoryId = useId();
+  const boardingToggleId = useId();
+  const oauthClientDescriptionId = useId();
+  const oauthClientErrorId = useId();
   const savedExternal = getExternalAppInfoSources(domain);
   const savedSources = getAppInfoSources(domain);
   const savedManualCategorySlugs = Array.isArray(domain.categorySlugs)
@@ -408,25 +573,6 @@ function DomainSettingsPanel({
     await onUpdateSettings(domain.domain, patch);
   };
 
-  const httpsPrefixProps = {
-    leftSection: 'https://',
-    leftSectionWidth: 72,
-    leftSectionPointerEvents: 'none' as const,
-    classNames: { section: styles.httpsPrefix, input: styles.httpsInput },
-    type: 'text' as const,
-    inputMode: 'url' as const,
-    autoCapitalize: 'none',
-    autoCorrect: 'off',
-    spellCheck: false,
-  };
-  const readOnlyHttpsPrefixProps = {
-    ...httpsPrefixProps,
-    classNames: {
-      section: styles.httpsPrefix,
-      input: `${styles.httpsInput} ${styles.readonlyInput}`,
-    },
-  };
-
   const oauthFetchErrorMessage = (code?: string) => {
     switch (code) {
       case 'invalid_oauth_client_id':
@@ -522,39 +668,50 @@ function DomainSettingsPanel({
   };
 
   return (
-    <div className={styles.domainDetail}>
-      <div className={styles.detailHeader}>
-        <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
-          <Title order={2} size="h3" style={{ overflowWrap: 'anywhere' }}>{domain.domain}</Title>
-          {domain.appName && <Text size="sm" c="dimmed">{domain.appName}</Text>}
-        </Group>
+    <>
+      <div className={portalDetailHeader}>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h2
+            className="m-0 min-w-0 text-xl leading-snug font-semibold [overflow-wrap:anywhere]"
+            tabIndex={-1}
+          >
+            {domain.domain}
+          </h2>
+          {domain.appName && (
+            <span className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+              {domain.appName}
+            </span>
+          )}
+        </div>
         <Button
-          variant="subtle"
-          color="gray"
-          size="compact-xs"
-          leftSection={<IconTrash size={14} />}
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="shrink-0"
           aria-label={`${t('cancel_verification')} · ${domain.domain}`}
           disabled={loading}
-          onClick={() => onRequestWithdraw(domain.domain)}
+          onClick={(event) => onRequestWithdraw(domain.domain, event.currentTarget)}
         >
+          <IconTrash size={16} strokeWidth={1.75} aria-hidden="true" />
           {t('cancel_verification')}
         </Button>
       </div>
 
-      <Stack gap={0}>
+      <div className="flex flex-col gap-6">
         <SettingsSection title={t('directory_listing_section')}>
-          <Switch
-            role="switch"
-            label={t('list_in_directory')}
-            checked={effectiveIsPublic}
-            disabled={loading}
-            onChange={(event) => {
-              const checked = event.currentTarget.checked;
-              markDirty('isPublic');
-              setIsPublic(checked);
-              if (!checked) setSourceValidationError(null);
-            }}
-          />
+          <div className="flex items-center gap-2">
+            <Switch
+              id={listInDirectoryId}
+              checked={effectiveIsPublic}
+              disabled={loading}
+              onCheckedChange={(checked) => {
+                markDirty('isPublic');
+                setIsPublic(checked);
+                if (!checked) setSourceValidationError(null);
+              }}
+            />
+            <Label htmlFor={listInDirectoryId}>{t('list_in_directory')}</Label>
+          </div>
           {effectiveIsPublic && (
             <AppInfoSourceSelector
               key={domain.domain}
@@ -578,7 +735,7 @@ function DomainSettingsPanel({
             />
           )}
           {showManualDirectoryFields && (
-            <TextInput
+            <TextField
               label={t('app_name_label')}
               description={`${effectiveAppName.length} / ${MAX_APP_NAME_LENGTH}`}
               placeholder={t('app_name_placeholder')}
@@ -592,7 +749,7 @@ function DomainSettingsPanel({
             />
           )}
           {showManualDirectoryFields && (
-            <Textarea
+            <TextareaField
               label={t('description_label')}
               description={`${effectiveDescription.length} / ${MAX_DESCRIPTION_LENGTH}`}
               placeholder={t('description_placeholder')}
@@ -603,81 +760,86 @@ function DomainSettingsPanel({
                 setDescription(event.currentTarget.value.slice(0, MAX_DESCRIPTION_LENGTH));
               }}
               maxLength={MAX_DESCRIPTION_LENGTH}
-              autosize
-              minRows={3}
-              maxRows={8}
+              rows={3}
+              className="max-h-60"
             />
           )}
           {showManualDirectoryFields && (
-            <MultiSelect
-              label={t('category_label')}
-              placeholder={t('category_placeholder')}
-              clearable
-              searchable
-              disabled={loading}
-              maxValues={20}
+            <PortalCategoryPicker
+              categories={categories}
+              allDomains={allDomains}
               value={normalizeCategorySlugs(effectiveCategorySlugs)}
+              disabled={loading}
               onChange={(value) => {
                 markDirty('categorySlugs');
                 setCategorySlugs(normalizeCategorySlugs(value));
               }}
-              data={normalizeCategorySlugs([...normalizeCategorySlugs(categories), ...allDomains.flatMap(getCategorySlugs), ...normalizeCategorySlugs(effectiveCategorySlugs)]).sort((a, b) => a.localeCompare(b)).map((value) => ({
-                value,
-                label: categoryPathLabel(value),
-              }))}
             />
           )}
         </SettingsSection>
 
         <SettingsSection title={t('oauth_metadata_section')}>
           {atStoreOAuthLoading ? (
-            <div className={styles.oauthLoading} role="status" aria-live="polite" aria-busy="true">
-              <div className={styles.oauthManagedBanner}>
-                <Skeleton height={18} width={18} circle animate={false} className={styles.skeleton} />
-                <Stack gap={4} style={{ flex: 1 }}>
-                  <Text size="sm" fw={600}>{t('oauth_metadata_loading')}</Text>
-                  <Skeleton height={11} width="48%" radius="sm" animate={false} className={styles.skeleton} />
-                </Stack>
+            <div className="flex flex-col gap-3" role="status" aria-live="polite" aria-busy="true">
+              <div className="flex items-start gap-2.5">
+                <Skeleton
+                  className="size-[18px] shrink-0 rounded-full motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <p className="m-0 text-sm leading-snug font-semibold">{t('oauth_metadata_loading')}</p>
+                  <Skeleton
+                    className="h-[11px] w-[48%] max-w-full rounded-md motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
+                </div>
               </div>
-              <div className={styles.oauthSkeletonFields} aria-hidden="true">
+              <div className="flex flex-col gap-3" aria-hidden="true">
                 {[0, 1, 2].map((index) => (
-                  <div key={index} className={styles.oauthSkeletonField}>
-                    <Skeleton height={10} width={index === 0 ? 132 : 112} radius="sm" animate={false} className={styles.skeleton} />
-                    <Skeleton height={36} radius="sm" animate={false} className={styles.skeleton} />
+                  <div key={index} className="flex flex-col gap-1.5">
+                    <Skeleton
+                      className={cn(
+                        'h-[10px] rounded-md motion-reduce:animate-none',
+                        index === 0 ? 'w-[132px]' : 'w-[112px]',
+                      )}
+                    />
+                    <Skeleton className="h-9 rounded-md motion-reduce:animate-none" />
                   </div>
                 ))}
               </div>
             </div>
           ) : useAtStoreOAuthView ? (
             <>
-              <div className={styles.oauthManagedBanner}>
-                <IconShieldCheck size={18} aria-hidden />
-                <Stack gap={2}>
-                  <Text size="sm" fw={600}>{t('oauth_managed_by_atstore')}</Text>
-                  <Text size="xs" c="dimmed">{t('oauth_synced_preview')}</Text>
-                </Stack>
-              </div>
-              <Stack gap="sm">
-                <TextInput
-                  {...readOnlyHttpsPrefixProps}
+              <Alert variant="info" role="note" className="items-start">
+                <IconShieldCheck size={18} strokeWidth={1.75} aria-hidden="true" />
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <p className="m-0 text-sm leading-snug font-semibold">{t('oauth_managed_by_atstore')}</p>
+                  <p className="m-0 text-xs leading-relaxed text-muted-foreground">
+                    {t('oauth_synced_preview')}
+                  </p>
+                </div>
+              </Alert>
+              <div className="flex min-w-0 flex-col gap-4">
+                <PortalHttpsField
+                  {...HTTPS_INPUT_PROPS}
                   label={t('oauth_client_id_label')}
                   value={atStoreClientId}
                   placeholder="—"
                   readOnly
                   disabled={loading}
+                  className="read-only:bg-muted read-only:text-muted-foreground"
                 />
                 {atStorePrivacySynced ? (
-                  <TextInput
+                  <TextField
                     label={t('privacy_policy_url')}
                     description={t('oauth_synced_from_atstore')}
                     value={atStoreSyncedPrivacyPolicyUrl}
                     placeholder="—"
                     readOnly
                     disabled={loading}
-                    classNames={{ input: styles.readonlyInput }}
                   />
                 ) : (
-                  <TextInput
+                  <TextField
                     ref={privacyPolicyRef}
                     label={t('privacy_policy_url')}
                     description={t('oauth_atstore_policy_missing')}
@@ -695,17 +857,16 @@ function DomainSettingsPanel({
                   />
                 )}
                 {atStoreTermsSynced ? (
-                  <TextInput
+                  <TextField
                     label={t('terms_of_service_url')}
                     description={t('oauth_synced_from_atstore')}
                     value={atStoreSyncedTermsOfServiceUrl}
                     placeholder="—"
                     readOnly
                     disabled={loading}
-                    classNames={{ input: styles.readonlyInput }}
                   />
                 ) : (
-                  <TextInput
+                  <TextField
                     ref={termsOfServiceRef}
                     label={t('terms_of_service_url')}
                     description={t('oauth_atstore_policy_missing')}
@@ -722,97 +883,145 @@ function DomainSettingsPanel({
                     aria-describedby={policyError ? 'policy-required-error' : undefined}
                   />
                 )}
-              </Stack>
+              </div>
               {atStoreOAuthSyncedAt && (
-                <Text size="xs" c="dimmed">
+                <p className="m-0 text-xs text-muted-foreground">
                   {t('oauth_synced_at')}: {formatSyncedAt(atStoreOAuthSyncedAt, locale)}
-                </Text>
+                </p>
               )}
             </>
           ) : (
             <>
-              <Group align="flex-end" gap="xs" wrap="wrap" aria-busy={oauthFetchingActive || undefined}>
-                <TextInput
-                  {...httpsPrefixProps}
-                  style={{ flex: '1 1 220px', minWidth: 0 }}
-                  label={t('oauth_client_id_label')}
-                  description={t('oauth_client_id_description')}
-                  placeholder="example.com/client-metadata.json"
-                  value={oauthClientInputValue}
-                  disabled={loading}
-                  error={activeOauthFetchError ?? undefined}
-                  onChange={(event) => handleOAuthClientChange(event.currentTarget.value)}
-                />
-                <Button
-                  variant="default"
-                  leftSection={<IconRefresh size={15} aria-hidden />}
-                  loading={oauthFetchingActive}
-                  disabled={loading || oauthFetchingActive || !oauthClientInputValue.trim() || !onFetchOAuthMetadata}
-                  onClick={() => void fetchOAuthMetadata()}
-                  className={styles.oauthFetchButton}
+              <div className="flex min-w-0 flex-col gap-2" aria-busy={oauthFetchingActive || undefined}>
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="min-w-0 flex-1 basis-[16rem]">
+                    <PortalHttpsField
+                      {...HTTPS_INPUT_PROPS}
+                      label={t('oauth_client_id_label')}
+                      aria-describedby={[
+                        oauthClientDescriptionId,
+                        activeOauthFetchError ? oauthClientErrorId : undefined,
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                      aria-invalid={activeOauthFetchError ? true : undefined}
+                      placeholder="example.com/client-metadata.json"
+                      value={oauthClientInputValue}
+                      disabled={loading}
+                      onChange={(event) => handleOAuthClientChange(event.currentTarget.value)}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="default"
+                    className="w-full shrink-0 min-[30.0625rem]:w-auto"
+                    disabled={
+                      loading
+                      || oauthFetchingActive
+                      || !oauthClientInputValue.trim()
+                      || !onFetchOAuthMetadata
+                    }
+                    aria-busy={oauthFetchingActive || undefined}
+                    onClick={() => void fetchOAuthMetadata()}
+                  >
+                    {oauthFetchingActive ? (
+                      <IconLoader2
+                        size={16}
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                        className="animate-spin motion-reduce:animate-none"
+                      />
+                    ) : (
+                      <IconRefresh size={16} strokeWidth={1.75} aria-hidden="true" />
+                    )}
+                    {t('oauth_fetch')}
+                  </Button>
+                </div>
+                <p
+                  id={oauthClientDescriptionId}
+                  className="m-0 text-sm leading-relaxed text-muted-foreground"
                 >
-                  {t('oauth_fetch')}
-                </Button>
-              </Group>
+                  {t('oauth_client_id_description')}
+                </p>
+                {activeOauthFetchError ? (
+                  <p
+                    id={oauthClientErrorId}
+                    role="alert"
+                    className="m-0 text-sm leading-relaxed text-destructive-subtle-foreground"
+                  >
+                    {activeOauthFetchError}
+                  </p>
+                ) : null}
+              </div>
               {oauthClientInputValue && (
                 <Button
-                  variant="subtle"
-                  color="gray"
-                  size="compact-xs"
+                  type="button"
+                  variant="ghost"
+                  size="sm"
                   disabled={loading || oauthFetchingActive}
                   onClick={clearOAuthClientId}
-                  className={styles.oauthClearButton}
+                  className="-mt-1 self-end"
                 >
                   {t('clear')}
                 </Button>
               )}
               {activeOauthMetadata && (
-                <div className={styles.oauthPreview} aria-live="polite">
-                  <Group justify="space-between" gap="xs" wrap="wrap">
-                    <Text size="xs" fw={700}>{t('oauth_fetch_result')}</Text>
-                    <CustomBadge variant="light" color={metadataPoliciesReady ? 'teal' : 'orange'}>
+                <div
+                  className="flex flex-col gap-2.5 rounded-lg border border-border bg-muted/40 p-3"
+                  aria-live="polite"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="m-0 text-xs font-semibold">{t('oauth_fetch_result')}</p>
+                    <Badge variant={metadataPoliciesReady ? 'success' : 'warning'}>
                       {t(metadataPoliciesReady ? 'oauth_policies_ready' : 'oauth_policies_missing')}
-                    </CustomBadge>
-                  </Group>
-                  <dl className={styles.oauthPreviewList}>
-                    <div>
-                      <dt>{t('app_name_label')}</dt>
-                      <dd>{activeOauthMetadata.appName || '—'}</dd>
+                    </Badge>
+                  </div>
+                  <dl className="m-0 grid gap-2">
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <dt className="text-[11px] leading-[1.4] font-semibold text-muted-foreground">
+                        {t('app_name_label')}
+                      </dt>
+                      <dd className="m-0 text-xs leading-normal [overflow-wrap:anywhere]">
+                        {activeOauthMetadata.appName || '—'}
+                      </dd>
                     </div>
-                    <div>
-                      <dt>{t('terms_of_service_url')}</dt>
-                      <dd className={styles.oauthPreviewUrl}>
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <dt className="text-[11px] leading-[1.4] font-semibold text-muted-foreground">
+                        {t('terms_of_service_url')}
+                      </dt>
+                      <dd className="m-0 font-mono text-[11.5px] leading-normal [overflow-wrap:anywhere]">
                         <bdi dir="ltr">{activeOauthMetadata.termsOfServiceUrl || '—'}</bdi>
                       </dd>
                     </div>
-                    <div>
-                      <dt>{t('privacy_policy_url')}</dt>
-                      <dd className={styles.oauthPreviewUrl}>
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <dt className="text-[11px] leading-[1.4] font-semibold text-muted-foreground">
+                        {t('privacy_policy_url')}
+                      </dt>
+                      <dd className="m-0 font-mono text-[11.5px] leading-normal [overflow-wrap:anywhere]">
                         <bdi dir="ltr">{activeOauthMetadata.privacyPolicyUrl || '—'}</bdi>
                       </dd>
                     </div>
                   </dl>
-                  <Text size="xs" c="dimmed">
+                  <p className="m-0 text-xs text-muted-foreground">
                     {metadataPoliciesReady ? t('policy_managed_by_oauth') : t('oauth_policy_fallback_hint')}
-                  </Text>
+                  </p>
                 </div>
               )}
               {!activeOauthMetadata && isOauthManaged && (
-                <Text size="xs" c="dimmed">{t('oauth_policy_fallback_hint')}</Text>
+                <p className="m-0 text-xs text-muted-foreground">{t('oauth_policy_fallback_hint')}</p>
               )}
-              <Stack gap="sm">
+              <div className="flex min-w-0 flex-col gap-4">
                 {metadataPrivacyReadOnly ? (
-                  <TextInput
+                  <TextField
                     label={t('privacy_policy_url')}
                     description={t('oauth_synced_from_metadata')}
                     value={metadataPrivacyPolicyUrl}
                     placeholder="—"
                     readOnly
                     disabled={loading}
-                    classNames={{ input: styles.readonlyInput }}
                   />
                 ) : (
-                  <TextInput
+                  <TextField
                     ref={privacyPolicyRef}
                     label={t('privacy_policy_url')}
                     description={t('policy_url_description')}
@@ -830,17 +1039,16 @@ function DomainSettingsPanel({
                   />
                 )}
                 {metadataTermsReadOnly ? (
-                  <TextInput
+                  <TextField
                     label={t('terms_of_service_url')}
                     description={t('oauth_synced_from_metadata')}
                     value={metadataTermsOfServiceUrl}
                     placeholder="—"
                     readOnly
                     disabled={loading}
-                    classNames={{ input: styles.readonlyInput }}
                   />
                 ) : (
-                  <TextInput
+                  <TextField
                     ref={termsOfServiceRef}
                     label={t('terms_of_service_url')}
                     description={t('policy_url_description')}
@@ -857,41 +1065,46 @@ function DomainSettingsPanel({
                     aria-describedby={policyError ? 'policy-required-error' : undefined}
                   />
                 )}
-              </Stack>
+              </div>
             </>
           )}
           {policyError && (
-            <Text id="policy-required-error" role="alert" size="xs" c="red" className={styles.policyError}>
+            <p
+              id="policy-required-error"
+              role="alert"
+              className="m-0 text-sm leading-relaxed text-destructive-subtle-foreground"
+            >
               {policyError}
-            </Text>
+            </p>
           )}
         </SettingsSection>
 
         <SettingsSection title={t('boarding_section')}>
-          <Switch
-            role="switch"
-            label={t('boarding_enable_toggle')}
-            checked={effectiveBoardingEnabled}
-            disabled={loading}
-            onChange={(event) => {
-              markDirty('boardingEnabled');
-              setBoardingEnabled(event.currentTarget.checked);
-              setBoardingUrlError(null);
-              setPolicyError(null);
-            }}
-          />
+          <div className="flex items-center gap-2">
+            <Switch
+              id={boardingToggleId}
+              checked={effectiveBoardingEnabled}
+              disabled={loading}
+              onCheckedChange={(checked) => {
+                markDirty('boardingEnabled');
+                setBoardingEnabled(checked);
+                setBoardingUrlError(null);
+                setPolicyError(null);
+              }}
+            />
+            <Label htmlFor={boardingToggleId}>{t('boarding_enable_toggle')}</Label>
+          </div>
 
           {effectiveBoardingEnabled && (
-            <TextInput
-              {...httpsPrefixProps}
+            <PortalHttpsField
+              {...HTTPS_INPUT_PROPS}
+              ref={boardingUrlRef}
               label={t('boarding_url_label')}
-              aria-label={t('boarding_url_label')}
               description={t('boarding_url_description')}
               placeholder="example.com/callback"
-              ref={boardingUrlRef}
               disabled={loading}
               required
-              error={boardingUrlError}
+              error={boardingUrlError ?? undefined}
               value={effectiveBoardingUrl}
               onChange={(event) => {
                 markDirty('boardingUrl');
@@ -901,21 +1114,35 @@ function DomainSettingsPanel({
             />
           )}
         </SettingsSection>
-      </Stack>
+      </div>
 
-      <div className={styles.detailFooter}>
-        <Button variant="default" onClick={resetForm} disabled={!hasChanges || loading}>
+      <div className={portalDetailFooter}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={resetForm}
+          disabled={!hasChanges || loading}
+        >
           {t('cancel')}
         </Button>
         <Button
+          type="button"
           onClick={() => void saveSettings()}
-          loading={loading}
-          disabled={!hasChanges || checkingSource || oauthFetchingActive || atStoreOAuthLoading}
+          disabled={loading || !hasChanges || checkingSource || oauthFetchingActive || atStoreOAuthLoading}
+          aria-busy={loading ? true : undefined}
         >
+          {loading ? (
+            <IconLoader2
+              size={16}
+              strokeWidth={1.75}
+              aria-hidden="true"
+              className="animate-spin motion-reduce:animate-none"
+            />
+          ) : null}
           {t('save')}
         </Button>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -939,9 +1166,131 @@ export function DomainList({
   const [withdrawDomain, setWithdrawDomain] = useState<string | null>(null);
   const [panelRevision, setPanelRevision] = useState(0);
   const [animateReveal] = useState(() => domains.length === 0);
+  const [focusTick, setFocusTick] = useState(0);
 
   const adding = isAdding ?? internalAdding;
   const activeDomainName = selectedDomainName !== undefined ? selectedDomainName : internalSelectedDomain;
+  const selectedDomain = domains.find((d) => d.domain === activeDomainName) ?? domains[0];
+  const selectedDomainNameValue = selectedDomain?.domain;
+  const showListOverlay = Boolean(listLoading) && domains.length > 0;
+
+  const contentRef = useRef<HTMLDivElement>(null);
+  const detailPaneRef = useRef<HTMLDivElement>(null);
+  const loadingStatusRef = useRef<HTMLDivElement>(null);
+  const loadingReturnFocusRef = useRef<HTMLElement | null>(null);
+  const lastFocusedInContentRef = useRef<HTMLElement | null>(null);
+  const pendingDetailFocusRef = useRef<
+    { kind: 'add' } | { kind: 'select'; domain: string } | null
+  >(null);
+  const restoreFocusAfterSaveRef = useRef(false);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const withdrawOriginRef = useRef<HTMLElement | null>(null);
+  const withdrawFocusAnchorRef = useRef<HTMLElement | null>(null);
+  const withdrawCloseReasonRef = useRef<'cancel' | 'confirm' | null>(null);
+  const pendingWithdrawTargetRef = useRef<string | null>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement>(null);
+
+  const focusDetailHeading = useCallback((): HTMLElement | null => {
+    const heading = detailPaneRef.current?.querySelector<HTMLElement>('h2');
+    if (!heading) return null;
+    if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    return heading;
+  }, []);
+
+  const focusAfterWithdrawRemoval = useCallback(() => {
+    const heading = focusDetailHeading();
+    if (heading) {
+      withdrawFocusAnchorRef.current = heading;
+      return;
+    }
+    const addButton = addButtonRef.current;
+    if (isUsableElement(addButton)) {
+      addButton.focus({ preventScroll: true });
+      withdrawFocusAnchorRef.current = addButton;
+      return;
+    }
+    withdrawFocusAnchorRef.current = null;
+  }, [focusDetailHeading]);
+
+  useEffect(() => {
+    const handleFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && contentRef.current?.contains(target)) {
+        lastFocusedInContentRef.current = target;
+      }
+    };
+    document.addEventListener('focusin', handleFocusIn);
+    return () => document.removeEventListener('focusin', handleFocusIn);
+  }, []);
+
+  useEffect(() => {
+    const pending = pendingDetailFocusRef.current;
+    if (!pending) return;
+    if (pending.kind === 'add') {
+      if (!adding || !addNewView) return;
+    } else {
+      if (adding) return;
+      if (selectedDomainNameValue !== pending.domain) return;
+    }
+    pendingDetailFocusRef.current = null;
+    focusDetailHeading();
+  }, [focusTick, adding, addNewView, selectedDomainNameValue, focusDetailHeading]);
+
+  useEffect(() => {
+    if (!restoreFocusAfterSaveRef.current) return;
+    restoreFocusAfterSaveRef.current = false;
+    const active = document.activeElement as HTMLElement | null;
+    if (!active || active === document.body) {
+      focusDetailHeading();
+    }
+  }, [panelRevision, focusDetailHeading]);
+
+  useEffect(() => {
+    if (showListOverlay) {
+      const active = document.activeElement as HTMLElement | null;
+      let candidate: HTMLElement | null = null;
+      if (active && contentRef.current?.contains(active)) {
+        candidate = active;
+      } else if (!active || active === document.body) {
+        const last = lastFocusedInContentRef.current;
+        if (last && contentRef.current?.contains(last)) candidate = last;
+      }
+      if (candidate) {
+        loadingReturnFocusRef.current = candidate;
+        loadingStatusRef.current?.focus({ preventScroll: true });
+      }
+      return;
+    }
+    const saved = loadingReturnFocusRef.current;
+    if (!saved) return;
+    loadingReturnFocusRef.current = null;
+    const active = document.activeElement as HTMLElement | null;
+    const status = loadingStatusRef.current;
+    const stillOnStatus =
+      !active
+      || active === document.body
+      || active === status
+      || Boolean(status?.contains(active));
+    if (!stillOnStatus) return;
+    if (isUsableElement(saved)) {
+      saved.focus({ preventScroll: true });
+    } else {
+      focusDetailHeading();
+    }
+  }, [showListOverlay, focusDetailHeading]);
+
+  useEffect(() => {
+    const target = pendingWithdrawTargetRef.current;
+    if (!target) return;
+    if (domains.some((domain) => domain.domain === target)) return;
+    pendingWithdrawTargetRef.current = null;
+    const active = document.activeElement as HTMLElement | null;
+    const anchor = withdrawFocusAnchorRef.current;
+    const focusMoved = Boolean(active && active !== document.body && active !== anchor);
+    if (focusMoved) return;
+    focusAfterWithdrawRemoval();
+  }, [domains, focusAfterWithdrawRemoval]);
 
   const handleAddNewChange = (next: boolean) => {
     if (onAddNewChange) onAddNewChange(next);
@@ -953,10 +1302,69 @@ export function DomainList({
     else setInternalSelectedDomain(name);
   };
 
+  const handleNavSelect = (name: string) => {
+    pendingDetailFocusRef.current = { kind: 'select', domain: name };
+    setFocusTick((tick) => tick + 1);
+    handleAddNewChange(false);
+    handleSelectDomain(name);
+  };
+
+  const handleAddNewClick = () => {
+    pendingDetailFocusRef.current = { kind: 'add' };
+    setFocusTick((tick) => tick + 1);
+    handleAddNewChange(true);
+  };
+
   const handleUpdateSettings = async (domain: string, patch: DomainSettingsPatch) => {
     const success = await onUpdateSettings(domain, patch);
-    if (success) setPanelRevision((revision) => revision + 1);
+    if (success) {
+      restoreFocusAfterSaveRef.current = true;
+      setPanelRevision((revision) => revision + 1);
+    }
     return success;
+  };
+
+  const handleRequestWithdraw = (domain: string, trigger: HTMLButtonElement) => {
+    withdrawOriginRef.current = trigger;
+    withdrawFocusAnchorRef.current = trigger;
+    withdrawCloseReasonRef.current = null;
+    setWithdrawDomain(domain);
+  };
+
+  const handleWithdrawCancel = () => {
+    withdrawCloseReasonRef.current = 'cancel';
+    setWithdrawDomain(null);
+  };
+
+  const handleWithdrawConfirm = () => {
+    if (!withdrawDomain) return;
+    withdrawCloseReasonRef.current = 'confirm';
+    pendingWithdrawTargetRef.current = withdrawDomain;
+    onWithdraw(withdrawDomain);
+    setWithdrawDomain(null);
+  };
+
+  const handleWithdrawCloseAutoFocus = (event: Event) => {
+    event.preventDefault();
+    const reason = withdrawCloseReasonRef.current;
+    withdrawCloseReasonRef.current = null;
+    const origin = withdrawOriginRef.current;
+    if (reason === 'confirm') {
+      const target = pendingWithdrawTargetRef.current;
+      if (target && domains.some((domain) => domain.domain === target) && isUsableElement(origin)) {
+        origin.focus({ preventScroll: true });
+        withdrawFocusAnchorRef.current = origin;
+      } else {
+        focusAfterWithdrawRemoval();
+      }
+      return;
+    }
+    if (isUsableElement(origin)) {
+      origin.focus({ preventScroll: true });
+      withdrawFocusAnchorRef.current = origin;
+    } else {
+      focusAfterWithdrawRemoval();
+    }
   };
 
   if (domains.length === 0 && listLoading) {
@@ -965,124 +1373,193 @@ export function DomainList({
 
   if (domains.length === 0 && !addNewView) {
     return (
-      <Center py="xl" className={animateReveal ? styles.listReveal : undefined}>
-        <Stack align="center" gap="xs">
-          <IconWorld size={32} />
-          <Text size="sm">{t('empty_domains')}</Text>
-        </Stack>
-      </Center>
+      <div className={cn(animateReveal && REVEAL_CLASS)}>
+        <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border px-4 py-10 text-center">
+          <IconWorld
+            size={32}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="text-muted-foreground"
+          />
+          <p className="m-0 text-sm text-muted-foreground">{t('empty_domains')}</p>
+        </div>
+      </div>
     );
   }
 
-  const selectedDomain = domains.find((d) => d.domain === activeDomainName) ?? domains[0];
-
   return (
-    <Box className={animateReveal ? styles.listReveal : undefined} style={{ position: 'relative' }}>
-      <LoadingOverlay
-        visible={!!listLoading && domains.length > 0}
-        overlayProps={{ radius: 'sm', blur: 1 }}
-        loaderProps={{ color: 'blue', type: 'dots', size: 'sm' }}
-        zIndex={10}
-      />
-      <div className={styles.masterDetail}>
-        <nav aria-label={t('dashboard_tab')} className={styles.domainSidebar}>
-          {domains.map((d) => {
-            const active = !adding && d.domain === selectedDomain?.domain;
-            return (
-              <button
-                key={d.domain}
-                type="button"
-                className={styles.domainNavItem}
-                data-active={active || undefined}
-                aria-current={active ? 'true' : undefined}
-                disabled={Boolean(loading)}
-                onClick={() => {
-                  handleAddNewChange(false);
-                  handleSelectDomain(d.domain);
-                }}
-              >
-                <Group gap={8} wrap="nowrap">
-                  <span className={styles.domainIcon} aria-hidden>
-                    <IconWorld size={16} />
+    <div className={cn(animateReveal && REVEAL_CLASS)}>
+      <div className="relative">
+        <div
+          ref={contentRef}
+          className={portalMasterDetail}
+          inert={showListOverlay ? true : undefined}
+        >
+          <nav aria-label={t('dashboard_tab')} className={portalDomainSidebar}>
+            {domains.map((d) => {
+              const active = !adding && d.domain === selectedDomain?.domain;
+              return (
+                <button
+                  key={d.domain}
+                  type="button"
+                  className={portalDomainNavItem}
+                  data-active={active || undefined}
+                  aria-current={active ? 'true' : undefined}
+                  disabled={Boolean(loading)}
+                  onClick={() => handleNavSelect(d.domain)}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span
+                      className="inline-flex size-5 shrink-0 items-center justify-center"
+                      aria-hidden="true"
+                    >
+                      <IconWorld size={16} strokeWidth={1.75} />
+                    </span>
+                    <span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">
+                      {d.domain}
+                    </span>
                   </span>
-                  <Text fw={600} size="sm" truncate style={{ flex: 1, minWidth: 0 }}>
-                    {d.domain}
-                  </Text>
-                </Group>
-                {d.appName && (
-                  <Text size="xs" c="dimmed" truncate mt={2} pl={24}>
-                    {d.appName}
-                  </Text>
-                )}
-                <Group gap={6} mt={8} wrap="wrap">
-                  <CustomBadge variant="dot" color={d.isPublic ? 'teal' : 'gray'}>
-                    {t(d.isPublic ? 'public' : 'private')}
-                  </CustomBadge>
-                  <CustomBadge variant="light" color={d.boardingUrl ? 'teal' : 'gray'}>
-                    {t(d.boardingUrl ? 'boarding_enabled_badge' : 'boarding_not_configured_badge')}
-                  </CustomBadge>
-                </Group>
+                  {d.appName && (
+                    <span className="mt-0.5 block min-w-0 ps-6 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                      {d.appName}
+                    </span>
+                  )}
+                  <span className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <Badge
+                      variant="outline"
+                      className="gap-1.5 border-foreground/15 bg-transparent text-foreground/80"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'size-2 shrink-0 rounded-full',
+                          d.isPublic ? 'bg-success' : 'bg-muted-foreground',
+                        )}
+                      />
+                      {t(d.isPublic ? 'public' : 'private')}
+                    </Badge>
+                    <Badge
+                      variant={d.boardingUrl ? 'success' : 'secondary'}
+                      className={
+                        d.boardingUrl
+                          ? undefined
+                          : 'border-foreground/15 bg-secondary text-foreground/80'
+                      }
+                    >
+                      {t(d.boardingUrl ? 'boarding_enabled_badge' : 'boarding_not_configured_badge')}
+                    </Badge>
+                  </span>
+                </button>
+              );
+            })}
+            {addNewView && (
+              <button
+                ref={addButtonRef}
+                type="button"
+                className={portalAddNavItem}
+                data-active={adding || undefined}
+                aria-current={adding ? 'page' : undefined}
+                disabled={Boolean(loading)}
+                onClick={handleAddNewClick}
+              >
+                <IconPlus size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span className="min-w-0 [overflow-wrap:anywhere]">{t('new_app_registration')}</span>
               </button>
-            );
-          })}
-          {addNewView && (
-            <button
-              type="button"
-              className={styles.addNavItem}
-              data-active={adding || undefined}
-              aria-current={adding ? 'page' : undefined}
-              disabled={Boolean(loading)}
-              onClick={() => handleAddNewChange(true)}
-            >
-              <IconPlus size={16} aria-hidden />
-              <span>{t('new_app_registration')}</span>
-            </button>
-          )}
-        </nav>
-
-        {adding && addNewView ? (
-          <div className={`${styles.domainDetail} ${styles.stepperArea}`}>{addNewView}</div>
-        ) : domains.length === 0 ? (
-          <Center py="xl">
-            {listLoading ? (
-              <Stack align="center" gap="md">
-                <Loader size="sm" variant="bars" color="blue" />
-                <Text size="xs" c="dimmed">{t('fetching')}</Text>
-              </Stack>
-            ) : (
-              <Stack align="center" gap="xs">
-                <IconWorld size={32} />
-                <Text size="sm">{t('empty_domains')}</Text>
-              </Stack>
             )}
-          </Center>
-        ) : (
-          <DomainSettingsPanel
-            key={`${selectedDomain.domain}:${panelRevision}`}
-            domain={selectedDomain}
-            allDomains={domains}
-            categories={categories}
-            loading={loading}
-            onUpdateSettings={handleUpdateSettings}
-            onFetchOAuthMetadata={onFetchOAuthMetadata}
-            onRequestWithdraw={setWithdrawDomain}
-          />
+          </nav>
+
+          <div ref={detailPaneRef} className={portalDomainDetail}>
+            {adding && addNewView ? (
+              addNewView
+            ) : domains.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border px-4 py-10 text-center">
+                <IconWorld
+                  size={32}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="text-muted-foreground"
+                />
+                <p className="m-0 text-sm text-muted-foreground">{t('empty_domains')}</p>
+              </div>
+            ) : (
+              <DomainSettingsPanel
+                key={`${selectedDomain.domain}:${panelRevision}`}
+                domain={selectedDomain}
+                allDomains={domains}
+                categories={categories}
+                loading={loading}
+                onUpdateSettings={handleUpdateSettings}
+                onFetchOAuthMetadata={onFetchOAuthMetadata}
+                onRequestWithdraw={handleRequestWithdraw}
+              />
+            )}
+          </div>
+        </div>
+
+        {showListOverlay && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center rounded-md bg-background/70 backdrop-blur-[1px]">
+            <div
+              ref={loadingStatusRef}
+              role="status"
+              tabIndex={-1}
+              className="flex items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm outline-hidden"
+            >
+              <IconLoader2
+                size={18}
+                strokeWidth={1.75}
+                aria-hidden="true"
+                className="animate-spin text-primary motion-reduce:animate-none"
+              />
+              <span className="sr-only">{t('fetching')}</span>
+            </div>
+          </div>
         )}
       </div>
 
-      <Modal opened={withdrawDomain !== null} onClose={() => setWithdrawDomain(null)}
-        title={t('cancel_verification')} centered>
-        <Stack>
-          {withdrawDomain && <Text>{t('withdraw_confirm', { domain: withdrawDomain })}</Text>}
-          <Group justify="flex-end">
-            <Button variant="default" data-autofocus onClick={() => setWithdrawDomain(null)}>{t('cancel')}</Button>
-            <Button color="red" disabled={loading || !domains.some(d => d.domain === withdrawDomain)} onClick={() => {
-              if (withdrawDomain) onWithdraw(withdrawDomain);
-              setWithdrawDomain(null);
-            }}>{t('cancel_verification')}</Button>
-          </Group>
-        </Stack>
-      </Modal>
-    </Box>
+      <Dialog
+        open={withdrawDomain !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setWithdrawDomain(null);
+        }}
+      >
+        <DialogContent
+          showCloseButton={false}
+          className="motion-reduce:animate-none"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            cancelButtonRef.current?.focus({ preventScroll: true });
+          }}
+          onCloseAutoFocus={handleWithdrawCloseAutoFocus}
+        >
+          <DialogHeader>
+            <DialogTitle>{t('cancel_verification')}</DialogTitle>
+            <DialogDescription>
+              {withdrawDomain ? t('withdraw_confirm', { domain: withdrawDomain }) : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              ref={cancelButtonRef}
+              type="button"
+              variant="outline"
+              onClick={handleWithdrawCancel}
+            >
+              {t('cancel')}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={
+                Boolean(loading)
+                || !domains.some((domain) => domain.domain === withdrawDomain)
+              }
+              onClick={handleWithdrawConfirm}
+            >
+              {t('cancel_verification')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

@@ -1,6 +1,5 @@
 'use client';
 
-import { Stack, Text, Loader, Center } from '@mantine/core';
 import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
@@ -9,6 +8,7 @@ import { AtPassport } from '@atpassport/client/core';
 import { atpstateCookieOptions } from '@/lib/atpstate-cookie';
 import { createAuthorizationUrl } from '@atcute/oauth-browser-client';
 import { isActorIdentifier } from '@atcute/lexicons/syntax';
+import { PortalAuthStatus } from '../../PortalAuthStatus';
 
 export function PassportCallbackHandler({
   locale,
@@ -81,20 +81,10 @@ export function PassportCallbackHandler({
   }, [locale, parsedHandle, router, t]);
 
   return (
-    <Center style={{
-      position: 'fixed',
-      top: 0, left: 0, right: 0, bottom: 0,
-      backgroundColor: 'var(--mantine-color-body)',
-      zIndex: 1000,
-      textAlign: 'center',
-    }}>
-      <Stack align="center" gap="md">
-        <Loader size={50} variant="bars" color="blue" />
-        <Text fw={600} size="xl">{t('authenticating_title')}</Text>
-        <Text size="sm" c="dimmed">
-          {t('authenticating_message', { domain: 'atproto', pds: 'PDS' })}
-        </Text>
-      </Stack>
-    </Center>
+    <PortalAuthStatus
+      renderBeforeHydration
+      title={t('authenticating_title')}
+      description={t('authenticating_message', { domain: 'atproto', pds: 'PDS' })}
+    />
   );
 }

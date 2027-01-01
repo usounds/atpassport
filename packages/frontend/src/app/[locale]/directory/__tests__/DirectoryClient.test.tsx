@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { MantineProvider } from '@mantine/core';
 import { NextIntlClientProvider } from 'next-intl';
 import DirectoryClient from '../DirectoryClient';
 import enMessages from '../../../../../messages/en.json';
@@ -89,18 +88,16 @@ function renderDirectory(
   filters: { initialQuery?: string; initialCategories?: string[]; initialTags?: string[] } = {},
 ) {
   return render(
-    <MantineProvider env="test">
-      <NextIntlClientProvider locale={locale} messages={enMessages}>
-        <DirectoryClient
-          locale={locale}
-          initialDomains={domains}
-          detail={detail}
-          initialQuery={filters.initialQuery}
-          initialCategories={filters.initialCategories}
-          initialTags={filters.initialTags}
-        />
-      </NextIntlClientProvider>
-    </MantineProvider>,
+    <NextIntlClientProvider locale={locale} messages={enMessages}>
+      <DirectoryClient
+        locale={locale}
+        initialDomains={domains}
+        detail={detail}
+        initialQuery={filters.initialQuery}
+        initialCategories={filters.initialCategories}
+        initialTags={filters.initialTags}
+      />
+    </NextIntlClientProvider>,
   );
 }
 
@@ -181,8 +178,8 @@ describe('DirectoryClient', () => {
     expect(openLinks).toHaveLength(1);
     expect(openLinks[0]).toHaveAttribute('href', 'https://legacy.example');
     expect(openLinks[0]).toHaveTextContent(enMessages.Directory.open_short);
-    expect(openLinks[0]).toHaveAttribute('data-variant', 'default');
-    expect(openLinks[0]).toHaveAttribute('data-size', 'md');
+    expect(openLinks[0]).toHaveAttribute('data-variant', 'outline');
+    expect(openLinks[0]).toHaveAttribute('data-size', 'default');
     expect(screen.getByTestId('directory-header-action')).toContainElement(openLinks[0]);
     expect(legacyView.container.querySelector('article')).toContainElement(openLinks[0]);
     expect(screen.getByTestId('directory-sticky-action')).toHaveAttribute('aria-hidden', 'true');
@@ -191,8 +188,8 @@ describe('DirectoryClient', () => {
     renderDirectory('en', [sampleDomains[0]], true);
     const detailLogin = screen.getByRole('link', { name: enMessages.Directory.login_with_passport });
     expect(detailLogin).toHaveTextContent(enMessages.Directory.login_with_passport);
-    expect(detailLogin).toHaveAttribute('data-variant', 'filled');
-    expect(detailLogin).toHaveAttribute('data-size', 'md');
+    expect(detailLogin).toHaveAttribute('data-variant', 'default');
+    expect(detailLogin).toHaveAttribute('data-size', 'default');
     expect(screen.getByTestId('directory-header-action')).toContainElement(detailLogin);
   });
 
@@ -205,17 +202,24 @@ describe('DirectoryClient', () => {
     const sticky = screen.getByTestId('directory-sticky-action');
     expect(io.observed).toEqual([headerAction]);
     expect(sticky).toHaveAttribute('aria-hidden', 'true');
+    expect(sticky).toHaveAttribute('inert');
 
     // Header action visible → hidden
     io.notify(headerAction, true);
     expect(sticky).toHaveAttribute('aria-hidden', 'true');
+    expect(sticky).toHaveAttribute('inert');
     expect(screen.getAllByRole('link', { name: enMessages.Directory.login_with_passport })).toHaveLength(1);
+    expect(within(sticky).queryByRole('link', { name: enMessages.Directory.login_with_passport })).toBeNull();
 
     // Header scrolled away → shown
     io.notify(headerAction, false);
     expect(sticky).toHaveAttribute('aria-hidden', 'false');
-    expect(sticky).toHaveClass(/stickyActionBarVisible/);
+    expect(sticky).not.toHaveAttribute('inert');
     expect(screen.getAllByRole('link', { name: enMessages.Directory.login_with_passport })).toHaveLength(2);
+    expect(within(sticky).getByRole('link', { name: enMessages.Directory.login_with_passport })).toHaveAttribute(
+      'href',
+      '/en/authentication?boarding=alpha.example',
+    );
 
     // No footer observer is registered; the floating action never hides at the footer
     expect(io.observed).not.toContain(footer);
@@ -224,7 +228,7 @@ describe('DirectoryClient', () => {
     // Header action comes back → hidden
     io.notify(headerAction, true);
     expect(sticky).toHaveAttribute('aria-hidden', 'true');
-    expect(sticky).not.toHaveClass(/stickyActionBarVisible/);
+    expect(sticky).toHaveAttribute('inert');
 
     detailView.unmount();
     footer.remove();
@@ -250,12 +254,13 @@ describe('DirectoryClient', () => {
     scrollY.mockReturnValue(1400);
     fireEvent.scroll(window);
     expect(sticky).toHaveAttribute('aria-hidden', 'false');
-    expect(sticky).toHaveClass(/stickyActionBarVisible/);
+    expect(sticky).not.toHaveAttribute('inert');
 
     // Leaving the bottom hides it again while the header action is visible.
     scrollY.mockReturnValue(1300);
     fireEvent.scroll(window);
     expect(sticky).toHaveAttribute('aria-hidden', 'true');
+    expect(sticky).toHaveAttribute('inert');
 
     detailView.unmount();
     scrollHeight.mockRestore();
@@ -275,10 +280,12 @@ describe('DirectoryClient', () => {
     const intersect = (isIntersecting: boolean) => io.notify(headerAction, isIntersecting);
     intersect(true);
     expect(sticky).toHaveAttribute('aria-hidden', 'true');
+    expect(sticky).toHaveAttribute('inert');
     expect(screen.getAllByRole('link', { name: enMessages.Directory.login_with_passport })).toHaveLength(1);
 
     intersect(false);
     expect(sticky).toHaveAttribute('aria-hidden', 'false');
+    expect(sticky).not.toHaveAttribute('inert');
     expect(screen.getAllByRole('link', { name: enMessages.Directory.login_with_passport })).toHaveLength(2);
 
     detailView.unmount();
@@ -312,7 +319,7 @@ describe('DirectoryClient', () => {
     detailView.unmount();
   });
 
-  it('omits the passport badge and marks the floating bar as default-variant when the app has no boarding URL', () => {
+  it('omits the passport badge for Open actions and shows it only for direct login with an app icon', () => {
     const io = stubIntersectionObserver();
     const iconUrl = 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:legacy/icon@jpeg';
 
@@ -324,10 +331,11 @@ describe('DirectoryClient', () => {
     io.notify(screen.getByTestId('directory-header-action'), false);
     const sticky = screen.getByTestId('directory-sticky-action');
     expect(sticky).toHaveAttribute('aria-hidden', 'false');
-    expect(sticky).toHaveClass(/stickyActionBarDefault/);
-    expect(sticky.querySelector('[class*="stickyPassportBadge"]')).toBeNull();
+    expect(within(sticky).queryByTestId('floating-passport-badge')).toBeNull();
     expect(sticky.querySelectorAll('img')).toHaveLength(1);
-    expect(within(sticky).getByRole('link', { name: enMessages.Directory.open_app })).toBeInTheDocument();
+    const openStickyLink = within(sticky).getByRole('link', { name: enMessages.Directory.open_app });
+    expect(openStickyLink).toHaveAttribute('data-variant', 'outline');
+    expect(openStickyLink).toHaveAttribute('href', 'https://legacy.example');
     legacyDetail.unmount();
 
     const loginDetail = renderDirectory(
@@ -337,10 +345,37 @@ describe('DirectoryClient', () => {
     );
     io.notify(screen.getByTestId('directory-header-action'), false);
     const loginSticky = screen.getByTestId('directory-sticky-action');
-    expect(loginSticky).not.toHaveClass(/stickyActionBarDefault/);
-    expect(loginSticky.querySelector('[class*="stickyPassportBadge"]')).not.toBeNull();
-    expect(within(loginSticky).getByRole('link', { name: enMessages.Directory.login_with_passport })).toBeInTheDocument();
+    expect(within(loginSticky).getByTestId('floating-passport-badge')).toBeInTheDocument();
+    const loginStickyLink = within(loginSticky).getByRole('link', { name: enMessages.Directory.login_with_passport });
+    expect(loginStickyLink).toHaveAttribute('data-variant', 'default');
     loginDetail.unmount();
+
+    const iconlessDetail = renderDirectory('en', [sampleDomains[0]], true);
+    io.notify(screen.getByTestId('directory-header-action'), false);
+    const iconlessSticky = screen.getByTestId('directory-sticky-action');
+    expect(within(iconlessSticky).queryByTestId('floating-passport-badge')).toBeNull();
+    expect(iconlessSticky.querySelectorAll('img')).toHaveLength(0);
+    iconlessDetail.unmount();
+  });
+
+  it('moves focus to the header CTA when the floating action hides while focused and does not steal focus on show', () => {
+    const io = stubIntersectionObserver();
+    const detailView = renderDirectory('en', [sampleDomains[0]], true);
+    const headerAction = screen.getByTestId('directory-header-action');
+    const headerLink = within(headerAction).getByRole('link', { name: enMessages.Directory.login_with_passport });
+    const sticky = screen.getByTestId('directory-sticky-action');
+
+    io.notify(headerAction, true);
+    expect(document.activeElement).not.toBe(sticky.querySelector('a'));
+    io.notify(headerAction, false);
+    const floatingLink = within(sticky).getByRole('link', { name: enMessages.Directory.login_with_passport });
+    floatingLink.focus();
+    expect(floatingLink).toHaveFocus();
+
+    io.notify(headerAction, true);
+    expect(sticky).toHaveAttribute('aria-hidden', 'true');
+    expect(headerLink).toHaveFocus();
+    detailView.unmount();
   });
 
   it('hides legal links on list cards and shows only valid HTTPS links above the detail attribution section', () => {
@@ -698,23 +733,27 @@ describe('DirectoryClient', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Category' });
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Collapse Bluesky' }));
-    expect(within(dialog).queryByRole('button', { name: 'Client' })).toBeNull();
+    const collapse = within(dialog).getByRole('button', { name: 'Collapse Bluesky' });
+    expect(collapse).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(collapse);
+    expect(within(dialog).getByRole('button', { name: 'Expand Bluesky' }))
+      .toHaveAttribute('aria-expanded', 'false');
+    expect(within(dialog).queryByRole('checkbox', { name: 'Client' })).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Expand Bluesky' }));
-    expect(within(dialog).getByRole('button', { name: 'Client' })).toBeVisible();
+    expect(within(dialog).getByRole('button', { name: 'Collapse Bluesky' }))
+      .toHaveAttribute('aria-expanded', 'true');
+    expect(within(dialog).getByRole('checkbox', { name: 'Client' })).toBeVisible();
 
     const search = within(dialog).getByRole('textbox', { name: 'Search categories' });
     fireEvent.change(search, { target: { value: 'moder' } });
-    const filteredTree = within(dialog).getByRole('tree');
-    expect(within(filteredTree).getAllByRole('treeitem')).toHaveLength(1);
-    expect(within(dialog).getByRole('button', { name: 'Bluesky / Moderation' })).toBeVisible();
-    expect(within(dialog).queryByRole('button', { name: 'Client' })).toBeNull();
+    expect(within(dialog).getByRole('checkbox', { name: 'Bluesky / Moderation' })).toBeVisible();
+    expect(within(dialog).queryByRole('checkbox', { name: 'Client' })).toBeNull();
 
     fireEvent.change(search, { target: { value: 'zzzz' } });
     expect(within(dialog).getByText('No matches')).toBeInTheDocument();
 
     fireEvent.change(search, { target: { value: 'Blue' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Bluesky' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Bluesky' }));
 
     expect(screen.getByRole('button', { name: 'Remove category: Bluesky' })).toBeInTheDocument();
     expect(screen.getByText('Client App')).toBeInTheDocument();
@@ -733,16 +772,35 @@ describe('DirectoryClient', () => {
     view.unmount();
   });
 
+  it('marks an ancestor category as mixed when only a descendant is selected', async () => {
+    const view = renderDirectory('en', facetDomains, false, {
+      initialCategories: ['apps/bluesky/client'],
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Filter by category/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Category' });
+    const parent = within(dialog).getByRole('checkbox', { name: 'Bluesky' });
+    expect(parent).toHaveAttribute('aria-checked', 'mixed');
+    expect(within(dialog).getByRole('checkbox', { name: 'Client' })).toBeChecked();
+
+    fireEvent.click(parent);
+    expect(within(dialog).getByRole('checkbox', { name: 'Bluesky' })).toBeChecked();
+    const coveredChild = within(dialog).getByRole('checkbox', { name: 'Client' });
+    expect(coveredChild).toBeChecked();
+    expect(coveredChild).toBeDisabled();
+    expect(new URL(window.location.href).searchParams.getAll('category')).toEqual(['apps/bluesky']);
+    view.unmount();
+  });
+
   it('combines multiple categories and tags with OR and intersects category and tag filters', async () => {
     const view = renderDirectory('en', facetDomains);
 
     fireEvent.click(screen.getByRole('button', { name: 'Filter by category' }));
     let dialog = await screen.findByRole('dialog', { name: 'Category' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Bluesky' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Bluesky' }));
     expect(screen.getByText('Client App')).toBeInTheDocument();
     expect(screen.getByText('Moderation App')).toBeInTheDocument();
     expect(screen.queryByText('PDS Tool')).toBeNull();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'PDS' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'PDS' }));
     expect(screen.getByText('Client App')).toBeInTheDocument();
     expect(screen.getByText('Moderation App')).toBeInTheDocument();
     expect(screen.getByText('PDS Tool')).toBeInTheDocument();
@@ -754,11 +812,11 @@ describe('DirectoryClient', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Filter by tags' }));
     dialog = await screen.findByRole('dialog', { name: 'Tag' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'social' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'social' }));
     expect(screen.getByText('Client App')).toBeInTheDocument();
     expect(screen.getByText('Moderation App')).toBeInTheDocument();
     expect(screen.queryByText('PDS Tool')).toBeNull();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'developer' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'developer' }));
     expect(screen.getByText('Client App')).toBeInTheDocument();
     expect(screen.getByText('Moderation App')).toBeInTheDocument();
     expect(screen.getByText('PDS Tool')).toBeInTheDocument();
@@ -768,7 +826,7 @@ describe('DirectoryClient', () => {
     const andView = renderDirectory('en', facetDomains);
     fireEvent.click(screen.getByRole('button', { name: 'Filter by category' }));
     dialog = await screen.findByRole('dialog', { name: 'Category' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Bluesky' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Bluesky' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Category' })).not.toBeInTheDocument();
@@ -776,7 +834,7 @@ describe('DirectoryClient', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Filter by tags' }));
     dialog = await screen.findByRole('dialog', { name: 'Tag' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'developer' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'developer' }));
     expect(screen.getByText('Moderation App')).toBeInTheDocument();
     expect(screen.queryByText('Client App')).toBeNull();
     expect(screen.queryByText('PDS Tool')).toBeNull();
@@ -806,6 +864,7 @@ describe('DirectoryClient', () => {
     expect(within(activeFilters).queryByRole('button', { name: 'Remove tag: social' })).toBeNull();
     expect(within(activeFilters).getByRole('button', { name: 'Remove category: Bluesky' })).toBeInTheDocument();
     expect(screen.getByLabelText(enMessages.Directory.search_placeholder)).toHaveValue('App');
+    expect(screen.getByRole('button', { name: 'Filter by tags' })).toHaveFocus();
     let params = new URL(window.location.href).searchParams;
     expect(params.get('q')).toBe('App');
     expect(params.getAll('category')).toEqual(['apps/bluesky']);
@@ -813,7 +872,9 @@ describe('DirectoryClient', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear selections' }));
     expect(screen.queryByRole('group', { name: 'Active filters' })).toBeNull();
-    expect(screen.getByLabelText(enMessages.Directory.search_placeholder)).toHaveValue('App');
+    const searchAfterClear = screen.getByLabelText(enMessages.Directory.search_placeholder);
+    expect(searchAfterClear).toHaveValue('App');
+    expect(searchAfterClear).toHaveFocus();
     params = new URL(window.location.href).searchParams;
     expect(params.get('q')).toBe('App');
     expect(params.getAll('category')).toEqual([]);
@@ -826,6 +887,9 @@ describe('DirectoryClient', () => {
       initialTags: ['social'],
     });
     expect(screen.getByText(enMessages.Directory.no_matching_domains)).toBeInTheDocument();
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent(enMessages.Directory.no_matching_domains);
+    expect(within(status).queryByRole('button')).toBeNull();
     const clearButtons = screen.getAllByRole('button', { name: 'Clear selections' });
     expect(clearButtons).toHaveLength(2);
     fireEvent.click(clearButtons[1]);
@@ -833,10 +897,11 @@ describe('DirectoryClient', () => {
     expect(screen.getByText('Moderation App')).toBeInTheDocument();
     expect(screen.getByText('PDS Tool')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Active filters' })).toBeNull();
+    expect(screen.getByLabelText(enMessages.Directory.search_placeholder)).toHaveFocus();
     emptyView.unmount();
   });
 
-  it('normalizes selected tags from the URL and props consistently with app tags', () => {
+  it('normalizes selected tags from the URL and props consistently with app tags', async () => {
     const longTag = 'a'.repeat(51);
     const manyTags = Array.from({ length: 31 }, (_, index) => `tag-${String(index + 1).padStart(2, '0')}`);
     const params = new URLSearchParams();
@@ -862,7 +927,7 @@ describe('DirectoryClient', () => {
     expect(within(moderationCard).getByRole('button', { name: 'developer' })).toHaveAttribute('aria-pressed', 'false');
 
     fireEvent.click(screen.getByRole('button', { name: /^Filter by tags/ }));
-    const dialog = screen.getByRole('dialog', { name: 'Tag' });
+    const dialog = await screen.findByRole('dialog', { name: 'Tag' });
     expect(within(dialog).getByRole('checkbox', { name: 'social' })).toBeChecked();
     expect(within(dialog).queryByRole('checkbox', { name: 'Social' })).toBeNull();
     view.unmount();
@@ -923,8 +988,8 @@ describe('DirectoryClient', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Filter by category' }));
     let dialog = await screen.findByRole('dialog', { name: 'Category' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'PDS' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Bluesky' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'PDS' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Bluesky' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Category' })).not.toBeInTheDocument();
@@ -932,8 +997,8 @@ describe('DirectoryClient', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Filter by tags' }));
     dialog = await screen.findByRole('dialog', { name: 'Tag' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'social' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'developer' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'social' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'developer' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Tag' })).not.toBeInTheDocument();
@@ -1028,5 +1093,244 @@ describe('DirectoryClient', () => {
     expect(within(detailCard).queryByRole('button', { name: 'social' })).toBeNull();
     expect(within(detailCard).getByText('Category')).toBeInTheDocument();
     expect(within(detailCard).getByText('Tag')).toBeInTheDocument();
+  });
+
+  it('restores the saved list scroll position only when the current URL matches', () => {
+    window.history.replaceState(null, '', '/?q=other');
+    sessionStorage.setItem(
+      'atpassport.directory.return',
+      JSON.stringify({ listUrl: '/?q=Client', scrollY: 320 }),
+    );
+    const scrollTo = vi.fn();
+    vi.stubGlobal('scrollTo', scrollTo);
+    const raf = vi.fn((callback: FrameRequestCallback) => {
+      callback(0);
+      return 1;
+    });
+    vi.stubGlobal('requestAnimationFrame', raf);
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+
+    const mismatchView = renderDirectory();
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('atpassport.directory.return')).not.toBeNull();
+    mismatchView.unmount();
+
+    window.history.replaceState(null, '', '/?q=Client');
+    const matchedView = renderDirectory();
+    expect(raf).toHaveBeenCalled();
+    expect(scrollTo).toHaveBeenCalledWith({ top: 320, behavior: 'instant' });
+    expect(sessionStorage.getItem('atpassport.directory.return')).toBeNull();
+    matchedView.unmount();
+  });
+
+  it('shows a no domains empty state when nothing is published', () => {
+    renderDirectory('en', []);
+    expect(screen.getByText(enMessages.Directory.no_domains)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Filter by category/ })).toBeNull();
+  });
+
+  it('falls back to the search input when removing a filter whose trigger is not rendered', () => {
+    window.history.replaceState(null, '', '/?category=unknown%2Fpath');
+    const view = renderDirectory('en', sampleDomains);
+    expect(screen.queryByRole('button', { name: /^Filter by category/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove category: Unknown / Path' }));
+    expect(screen.getByLabelText(enMessages.Directory.search_placeholder)).toHaveFocus();
+    view.unmount();
+  });
+
+  it('shows app information source tooltips on focus and touch and closes them on dismissal', async () => {
+    const view = renderDirectory('en', [{ ...sampleDomains[0], appInfoSources: ['manual'] }]);
+    const trigger = screen.getByRole('button', {
+      name: `App information source: ${enMessages.Directory.app_info_source_manual}`,
+    });
+
+    act(() => { trigger.focus(); });
+    const focusedTooltip = await screen.findByRole('tooltip');
+    expect(focusedTooltip).toHaveTextContent(enMessages.Directory.app_info_source_title);
+    expect(focusedTooltip).toHaveTextContent(enMessages.Directory.app_info_source_manual);
+
+    act(() => { screen.getByRole('link', { name: 'Alpha App' }).focus(); });
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+
+    const touchTap = () => {
+      fireEvent.pointerDown(trigger, { pointerType: 'touch' });
+      fireEvent.pointerUp(trigger, { pointerType: 'touch' });
+      fireEvent.click(trigger);
+    };
+
+    touchTap();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      enMessages.Directory.app_info_source_manual,
+    );
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+
+    touchTap();
+    await screen.findByRole('tooltip');
+    touchTap();
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+
+    touchTap();
+    await screen.findByRole('tooltip');
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+
+    touchTap();
+    await screen.findByRole('tooltip');
+    act(() => { screen.getByRole('link', { name: 'did:plc:alpha' }).focus(); });
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+    view.unmount();
+  });
+
+  it('opens screenshot dialog with the pressed image number and returns focus to its opener', async () => {
+    const shot1 = 'https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alpha/shot1@jpeg';
+    const shot2 = 'https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alpha/shot2@jpeg';
+    const galleryDomain: VerifiedDomain = {
+      ...sampleDomains[0],
+      domain: 'gallery.example',
+      appName: 'Gallery App',
+      appInfoSources: ['atstore'],
+      externalAppInfoName: 'Gallery App',
+      externalAppInfoScreenshotUrls: [shot1, shot2],
+    };
+    const view = renderDirectory('en', [galleryDomain], true);
+    expect(screen.getByRole('button', { name: 'Open screenshot 1' })).toBeInTheDocument();
+    const opener = screen.getByRole('button', { name: 'Open screenshot 2' });
+    opener.focus();
+    fireEvent.click(opener);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Screenshot 2' });
+    expect(within(dialog).getByText('Screenshot 2')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: enMessages.Directory.screenshot_close }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Screenshot 2' })).not.toBeInTheDocument();
+    });
+    expect(opener).toHaveFocus();
+
+    fireEvent.click(opener);
+    const secondDialog = await screen.findByRole('dialog', { name: 'Screenshot 2' });
+    fireEvent.keyDown(secondDialog, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Screenshot 2' })).not.toBeInTheDocument();
+    });
+    expect(opener).toHaveFocus();
+    view.unmount();
+  });
+
+  it('keeps the category popover open on Clear and moves focus to search when Clear becomes disabled', async () => {
+    const view = renderDirectory('en', facetDomains, false, {
+      initialCategories: ['apps/bluesky'],
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Filter by category/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Category' });
+    const clear = within(dialog).getByRole('button', { name: 'Clear' });
+    expect(clear).toBeEnabled();
+    fireEvent.click(clear);
+    expect(screen.getByRole('dialog', { name: 'Category' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove category: Bluesky' })).toBeNull();
+    const search = within(dialog).getByRole('textbox', { name: 'Search categories' });
+    await waitFor(() => {
+      expect(search).toHaveFocus();
+    });
+    view.unmount();
+  });
+
+  it('closes popovers at the Tab boundaries with default behavior preserved and restores focus', async () => {
+    const view = renderDirectory('en', facetDomains);
+    const trigger = screen.getByRole('button', { name: 'Filter by category' });
+    fireEvent.click(trigger);
+    let dialog = await screen.findByRole('dialog', { name: 'Category' });
+    const tabbables = Array.from(
+      dialog.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+    );
+    const lastTabbable = tabbables[tabbables.length - 1];
+    lastTabbable.focus();
+    const tabNotCanceled = fireEvent.keyDown(lastTabbable, { key: 'Tab' });
+    expect(tabNotCanceled).toBe(true);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Category' })).not.toBeInTheDocument();
+    });
+    expect(trigger).toHaveFocus();
+
+    fireEvent.click(trigger);
+    dialog = await screen.findByRole('dialog', { name: 'Category' });
+    const search = within(dialog).getByRole('textbox', { name: 'Search categories' });
+    expect(search).toHaveFocus();
+    const shiftTabNotCanceled = fireEvent.keyDown(search, { key: 'Tab', shiftKey: true });
+    expect(shiftTabNotCanceled).toBe(true);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Category' })).not.toBeInTheDocument();
+    });
+    expect(trigger).toHaveFocus();
+
+    fireEvent.click(trigger);
+    dialog = await screen.findByRole('dialog', { name: 'Category' });
+    const activeSearch = within(dialog).getByRole('textbox', { name: 'Search categories' });
+    fireEvent.keyDown(activeSearch, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Category' })).not.toBeInTheDocument();
+    });
+    expect(trigger).toHaveFocus();
+    view.unmount();
+  });
+
+  it('retains focus on an outside click target, restores the trigger on whitespace, and keeps another trigger search focused', async () => {
+    const view = renderDirectory('en', facetDomains);
+    const categoryTrigger = screen.getByRole('button', { name: 'Filter by category' });
+    const tagTrigger = screen.getByRole('button', { name: 'Filter by tags' });
+    const settle = () => act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    fireEvent.click(categoryTrigger);
+    await screen.findByRole('dialog', { name: 'Category' });
+    await settle();
+    const outside = document.createElement('button');
+    outside.type = 'button';
+    outside.textContent = 'Outside action';
+    document.body.appendChild(outside);
+    outside.focus();
+    fireEvent.pointerDown(outside);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Category' })).not.toBeInTheDocument();
+    });
+    expect(outside).toHaveFocus();
+    outside.remove();
+
+    fireEvent.click(categoryTrigger);
+    await screen.findByRole('dialog', { name: 'Category' });
+    await settle();
+    fireEvent.pointerDown(document.body);
+    fireEvent.click(document.body);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Category' })).not.toBeInTheDocument();
+    });
+    expect(categoryTrigger).toHaveFocus();
+
+    fireEvent.pointerDown(categoryTrigger);
+    fireEvent.click(categoryTrigger);
+    await screen.findByRole('dialog', { name: 'Category' });
+    await settle();
+    fireEvent.pointerDown(tagTrigger);
+    fireEvent.click(tagTrigger);
+    const tagDialog = await screen.findByRole('dialog', { name: 'Tag' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Category' })).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(within(tagDialog).getByRole('textbox', { name: 'Search tags' })).toHaveFocus();
+    });
+    view.unmount();
   });
 });

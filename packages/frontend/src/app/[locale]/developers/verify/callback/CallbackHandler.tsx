@@ -1,6 +1,5 @@
 'use client';
 
-import { Stack, Text, Loader, Center } from '@mantine/core';
 import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
@@ -15,6 +14,7 @@ import {
   finalizeAuthorization,
   listStoredSessions,
 } from '@atcute/oauth-browser-client';
+import { PortalAuthStatus } from '../PortalAuthStatus';
 
 export function CallbackHandler({ locale }: { locale: string }) {
   const t = useTranslations('Developers');
@@ -68,18 +68,5 @@ export function CallbackHandler({ locale }: { locale: string }) {
     void processCallback();
   }, [locale, router, t]);
 
-  return (
-    <Center style={{
-      position: 'fixed',
-      top: 0, left: 0, right: 0, bottom: 0,
-      backgroundColor: 'var(--mantine-color-body)',
-      zIndex: 1000,
-      textAlign: 'center',
-    }}>
-      <Stack align="center" gap="md">
-        <Loader size={50} variant="bars" color="blue" />
-        <Text fw={600} size="xl">{t('authenticating_title')}</Text>
-      </Stack>
-    </Center>
-  );
+  return <PortalAuthStatus title={t('authenticating_title')} renderBeforeHydration />;
 }

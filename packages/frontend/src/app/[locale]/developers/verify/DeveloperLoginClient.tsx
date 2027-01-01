@@ -1,8 +1,11 @@
 'use client';
 
-import { TextInput, Button, Stack, Alert } from '@mantine/core';
-import { IconInfoCircle, IconLogin } from '@tabler/icons-react';
-import { useState, useEffect } from 'react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { IconInfoCircle, IconLoader2, IconLogin } from '@tabler/icons-react';
+import { useState, useEffect, useId } from 'react';
 import { useTranslations } from 'next-intl';
 import { initOAuth } from '@/lib/oauth';
 import { AuthorizationError, createAuthorizationUrl, finalizeAuthorization } from '@atcute/oauth-browser-client';
@@ -14,10 +17,11 @@ export function DeveloperLoginClient() {
   const [handle, setHandle] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const handleInputId = useId();
 
   useEffect(() => {
     initOAuth();
-    
+
     const checkCallback = async () => {
       if (typeof window !== 'undefined' && window.location.hash) {
         const params = new URLSearchParams(window.location.hash.slice(1));
@@ -26,13 +30,13 @@ export function DeveloperLoginClient() {
           try {
             const { session } = await finalizeAuthorization(params);
             window.history.replaceState(null, '', window.location.pathname + window.location.search);
-            
+
             // @atpassport のセッションを初期化し、ハンドルを登録する
             await initializeSession();
-            
+
             // session.info.sub (DID) を直接使用し、resolveIdentity 経由で登録
-            const res = await registerHandle(session.info.sub); 
-            
+            const res = await registerHandle(session.info.sub);
+
             if (res.success) {
               router.refresh();
             }
@@ -51,7 +55,7 @@ export function DeveloperLoginClient() {
         }
       }
     };
-    
+
     void checkCallback();
   }, [router]);
 
@@ -72,23 +76,43 @@ export function DeveloperLoginClient() {
   };
 
   return (
-    <Stack gap="md">
-      <Alert icon={<IconInfoCircle size={16} />} title={t('auth_required')} color="blue">
-        {t('auth_required_description')}
+    <div className="flex min-w-0 flex-col gap-4">
+      <Alert variant="info" role="note" className="items-start">
+        <IconInfoCircle size={16} strokeWidth={1.75} aria-hidden="true" />
+        <AlertTitle className="line-clamp-none min-w-0 [overflow-wrap:anywhere]">
+          {t('auth_required')}
+        </AlertTitle>
+        <AlertDescription className="min-w-0 text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]">
+          {t('auth_required_description')}
+        </AlertDescription>
       </Alert>
-      <TextInput
-        placeholder="example.bsky.social"
-        label={t('login_handle')}
-        value={handle}
-        onChange={(e) => setHandle(e.currentTarget.value)}
-      />
-      <Button 
-        onClick={handleLogin} 
-        loading={loading}
-        leftSection={<IconLogin size={16} />}
+      <div className="flex min-w-0 flex-col gap-2">
+        <Label htmlFor={handleInputId}>{t('login_handle')}</Label>
+        <Input
+          id={handleInputId}
+          placeholder="example.bsky.social"
+          value={handle}
+          onChange={(e) => setHandle(e.currentTarget.value)}
+        />
+      </div>
+      <Button
+        type="button"
+        onClick={handleLogin}
+        disabled={loading}
+        aria-busy={loading || undefined}
       >
+        {loading ? (
+          <IconLoader2
+            aria-hidden="true"
+            size={16}
+            strokeWidth={1.75}
+            className="animate-spin motion-reduce:animate-none"
+          />
+        ) : (
+          <IconLogin aria-hidden="true" size={16} strokeWidth={1.75} />
+        )}
         {t('login_with_oauth')}
       </Button>
-    </Stack>
+    </div>
   );
 }

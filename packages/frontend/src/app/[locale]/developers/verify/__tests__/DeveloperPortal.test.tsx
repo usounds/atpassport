@@ -247,7 +247,85 @@ describe('DeveloperPortal', () => {
     // Logout (manual input view remains open since showManualInput was toggled)
     fireEvent.click(screen.getByRole('button', { name: 'logout' }));
     expect(await screen.findByRole('button', { name: /login_button/i })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('login_handle')).toHaveFocus());
     expect(deleteStoredSession).toHaveBeenCalledWith('did:plc:mock');
+  });
+
+  it('shows the description inside the login card, orders the primary action first, and moves focus when toggling manual input', async () => {
+    render(<DeveloperPortal locale="en" />);
+
+    const passportBtn = await screen.findByRole('button', { name: /passport_login/i });
+    const description = screen.getByText('description');
+    expect(description).toBeInTheDocument();
+    const card = passportBtn.closest('section');
+    expect(card).not.toBeNull();
+    expect(card).toContainElement(description);
+
+    const manualToggle = screen.getByRole('button', { name: 'manual_handle_input' });
+    expect(
+      passportBtn.compareDocumentPosition(manualToggle) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.click(manualToggle);
+    await waitFor(() => expect(screen.getByLabelText('login_handle')).toHaveFocus());
+
+    fireEvent.click(screen.getByRole('button', { name: 'go_back' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'manual_handle_input' })).toHaveFocus(),
+    );
+  });
+
+  it('preserves manual input and restores focus to the login action after an async login failure', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(createAuthorizationUrl).mockRejectedValueOnce(new Error('unexpected failure'));
+
+    render(<DeveloperPortal locale="en" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'manual_handle_input' }));
+    const handleInput = await screen.findByLabelText('login_handle');
+    fireEvent.change(handleInput, { target: { value: 'alice.example' } });
+    fireEvent.click(screen.getByRole('button', { name: /login_button/i }));
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith('error_title', {
+        description: 'login_failed',
+        duration: 5000,
+      });
+    });
+    expect(screen.getByLabelText('login_handle')).toHaveValue('alice.example');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /login_button/i })).toHaveFocus(),
+    );
+    errSpy.mockRestore();
+  });
+
+  it('restores focus to the passport login action after logout when manual input was not open', async () => {
+    const warmSession = { info: { sub: 'did:plc:warm', aud: 'https://pds.example' } } as any;
+    useDeveloperPortalStore.setState({
+      authStatus: 'authenticated',
+      session: warmSession,
+      profile: {
+        did: 'did:plc:warm',
+        handle: 'warm.example',
+        displayName: 'Warm User',
+        pdsUrl: 'https://pds.example',
+      },
+      domains: [],
+      domainsForDid: 'did:plc:warm',
+      domainsStatus: 'loaded',
+    });
+    vi.mocked(listStoredSessions).mockReturnValue(['did:plc:warm']);
+    vi.mocked(getStoredSession).mockReturnValue(warmSession);
+    clientGetMock.mockResolvedValue({ data: { domains: [] } });
+
+    render(<DeveloperPortal locale="en" />);
+    const logoutBtn = await screen.findByRole('button', { name: 'logout' });
+    expect(screen.getAllByText('Warm User')).toHaveLength(1);
+    expect(screen.getAllByText('@warm.example')).toHaveLength(1);
+    expect(screen.queryByRole('img', { name: /Warm User/i })).not.toBeInTheDocument();
+
+    fireEvent.click(logoutBtn);
+    const passportBtn = await screen.findByRole('button', { name: /passport_login/i });
+    await waitFor(() => expect(passportBtn).toHaveFocus());
   });
 
   it('restores stored session, executes OAuth verify, and handles 401 session expiration', async () => {
