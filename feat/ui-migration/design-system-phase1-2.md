@@ -245,22 +245,23 @@ Phase 1 基盤（Tailwind CSS v4 / shadcn CLI v4 / 自前 `ThemeProvider` / `Toa
 #### Props・スタイル仕様
 - Props: `children: React.ReactNode`, `color?: string`（既定 `'blue'`）, `variant?: 'light' | 'filled' | 'dot'`（既定 `'light'`）, `className?: string`, `style?: React.CSSProperties`, および `React.ComponentProps<'span'>`（`BoxProps` を廃止）。
 - 形状の刷新（`design-system.md` §4 準拠）: 旧 `borderRadius: 100`（ピル）および `fontWeight: 700` を廃止し、`Badge` 標準の `rounded-md px-2 py-0.5 text-xs font-medium`（高さ 20–24px 目安）に統一する。
-- **既存呼び出し元 8 箇所の variant / color マッピング**（`feat/design-system.md` §1.3「カテゴリチップは `secondary` / `outline`、選択状態は `bg-primary/10 text-primary` の単色系に統一」と完全整合させる）:
+- **既存呼び出し元 8 箇所の variant / color マッピング**（`feat/design-system.md` §1.3「カテゴリチップは `secondary` / `outline`、選択状態は `bg-primary/10 text-primary` の単色系に統一」と整合。実装で確定した border / 文字コントラスト調整を含む）:
 
 | `variant` | `color` | 主な呼び出し元 | 移行先 `Badge` / クラス | ドット表示（`dot` 時） |
 | --- | --- | --- | --- | --- |
-| `light`（既定） | `blue` | `DirectoryClient`（**未選択**・展開時カテゴリ）、`ExampleAppClient`（コールバック受信） | **`variant="secondary"`** へ一本化（`DirectoryClient` の未選択カテゴリを neutral の `secondary` へ統一。※`ExampleAppClient` のみ Phase 4 の直接 `Badge` 置換時に `variant="info"` へ昇格） | — |
+| `light`（既定） | `blue` | `DirectoryClient`（**未選択**・展開時カテゴリ）、`ExampleAppClient`（コールバック受信） | **`variant="secondary"` + `border-foreground/15 bg-secondary text-foreground/80`** へ一本化（`DirectoryClient` の未選択カテゴリを neutral の `secondary` へ統一。※`ExampleAppClient` のみ Phase 4 の直接 `Badge` 置換時に `variant="info"` へ昇格） | — |
 | `light` | `teal` | `DomainList`（OAuth ポリシー準備完了、搭乗設定済み） | `variant="success"`（`border-success-border bg-success-subtle text-success-subtle-foreground`） | — |
 | `light` | `orange` | `DomainList`（OAuth ポリシー未設定） | `variant="warning"`（`border-warning-border bg-warning-subtle text-warning-subtle-foreground`） | — |
-| `light` | `gray` | `DomainList`（搭乗未設定） | `variant="secondary"`（`bg-secondary text-secondary-foreground`） | — |
+| `light` | `gray` | `DomainList`（搭乗未設定） | `variant="secondary"` + `border-foreground/15 bg-secondary text-foreground/80` | — |
 | `light` | `red` | （予備） | `variant="outline"` + `border-destructive-border bg-destructive-subtle text-destructive-subtle-foreground`（§1.2 AA 配色準拠） | — |
-| `filled` | `blue` / `gray` | `DirectoryClient`（**選択中**カテゴリ / **選択中**タグ — コードベース内で `filled` の唯一の呼び出し元） | **`variant="info"`（`border-primary/20 bg-primary/10 text-primary`）** — `design-system.md` §1.3 に従い選択状態を primary tint へ統一（旧濃いベタ塗り `bg-primary` は不使用） | — |
+| `filled` | `blue` / `gray` | `DirectoryClient`（**選択中**カテゴリ / **選択中**タグ — コードベース内で `filled` の唯一の呼び出し元） | **`variant="info"` + ディレクトリ選択用上書き `border-primary/40 bg-primary/10 text-primary`** — `design-system.md` §1.3 に従い選択状態を primary tint へ統一（旧濃いベタ塗り `bg-primary` は不使用）。§1.2 の `info` 基本定義 `border-primary/20 bg-primary/10 text-primary` は維持し、選択中チップは未選択チップより明確に識別するため枠線を `border-primary/40` へ強める | — |
 | `filled` | `teal` / `orange` / `red` | （予備） | `bg-success text-success-foreground` / `bg-warning text-warning-foreground` / `variant="destructive"` | — |
-| `dot` | `teal` | `DomainList`（公開中） | `variant="outline"` + `gap-1.5` | `<span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-success" />` |
-| `dot` | `gray` | `DirectoryClient`（**未選択**・展開時タグ）、`DomainList`（非公開） | `variant="outline"` + `gap-1.5`（未選択タグを `outline` + muted dot へ統一） | `<span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-muted-foreground" />` |
-| `dot` | `blue` / `orange` / `red` | （予備） | `variant="outline"` + `gap-1.5` | `bg-primary` / `bg-warning` / `bg-destructive` |
+| `dot` | `teal` | `DomainList`（公開中） | `variant="outline"` + `gap-1.5 border-foreground/15 bg-transparent text-foreground/80` | `<span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-success" />` |
+| `dot` | `gray` | `DirectoryClient`（**未選択**・展開時タグ）、`DomainList`（非公開） | `variant="outline"` + `gap-1.5 border-foreground/15 bg-transparent text-foreground/80`（未選択タグを `outline` + muted dot へ統一） | `<span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-muted-foreground" />` |
+| `dot` | `blue` / `orange` / `red` | （予備） | `variant="outline"` + `gap-1.5 border-foreground/15 bg-transparent text-foreground/80` | `bg-primary` / `bg-warning` / `bg-destructive` |
 
-- **視覚差の確認（ディレクトリ）**: 未選択カテゴリ（`secondary`）・未選択タグ（`outline` + muted dot）と、選択中カテゴリ／タグ（`info` = `border-primary/20 bg-primary/10 text-primary`）が明確に識別でき、`feat/design-system.md` §1.3 の単色系規約と Phase 2 時点から一貫する。
+- `dot` は全色共通で `border-foreground/15 bg-transparent text-foreground/80` を適用する（ドット色のみ `color` に応じて `bg-success` / `bg-muted-foreground` / `bg-primary` / `bg-warning` / `bg-destructive` を切り替える）。
+- **視覚差の確認（ディレクトリ）**: 未選択カテゴリ（`variant="secondary"` + `border-foreground/15 bg-secondary text-foreground/80`）・未選択タグ（`variant="outline"` + `border-foreground/15 bg-transparent text-foreground/80` + muted dot）と、選択中カテゴリ／タグ（`variant="info"` + ディレクトリ選択用上書き `border-primary/40 bg-primary/10 text-primary`）が明確に識別でき、`feat/design-system.md` §1.3 の単色系規約と Phase 2 時点から一貫する。§1.2 の `info` 基本定義（`border-primary/20 bg-primary/10 text-primary`、AA: light 9.72:1 / dark 6.29–7.37:1）は維持する。
 
 - **a11y**: 装飾ドットには必ず `aria-hidden="true"` を付与し、テキスト意味だけで状態が伝わる構造を維持する。`DirectoryClient` のように `<button aria-pressed={...}>` 内に配置される場合、フォーカスリングは親 `<button>` 側で制御する（`Badge` 自体は非インタラクティブ `<span>`）。
 
@@ -454,7 +455,7 @@ Mantine 固有モックや DOM クラス依存（`svg.tabler-icon-*` 等）を�
 
 - `FirstUseNotice.test.tsx`: `data-testid="first-use-notice"`、`aria-labelledby="first-use-title"`、`<bdi dir="ltr">` の origin 表示、`embedded` prop 切替、任意 `footer` スロット（規約・プライバシーリンク描画含む）。
 - `CancelReturnLink.test.tsx`: `role="link"` + `href` 維持、クリック時の `window.location.replace` 呼び出し、`disabled` 時の `aria-disabled="true"`・遷移抑止。
-- `CustomBadge.test.tsx`: `light` / `filled` / `dot` × `blue` / `teal` / `orange` / `gray` のマッピング（特に `DirectoryClient` の未選択カテゴリ `light`/`blue` が `variant="secondary"`、未選択タグ `dot`/`gray` が `variant="outline"` + muted dot、選択中 `filled`/`blue`・`gray` が primary tint `variant="info"` にマップされること）、`dot` 時の `aria-hidden="true"` ドット描画、Mantine 非依存の確認。
+- `CustomBadge.test.tsx`: `light` / `filled` / `dot` × `blue` / `teal` / `orange` / `gray` のマッピング（特に `DirectoryClient` の未選択カテゴリ `light`/`blue` が `variant="secondary"` + `border-foreground/15 bg-secondary text-foreground/80`、未選択タグ `dot`/`gray` が `variant="outline"` + `border-foreground/15 bg-transparent text-foreground/80` + muted dot、選択中 `filled`/`blue`・`gray` が `variant="info"` + ディレクトリ選択用上書き `border-primary/40 bg-primary/10 text-primary` にマップされること）、`dot` 時の `aria-hidden="true"` ドット描画、Mantine 非依存の確認。
 - `alert.tsx` / `sonner.tsx` 検証: `Alert` の `warning` / `success` / `destructive`（subtle トークンクラス適用・`text-destructive/90` 非使用）、および `Toaster` のテーマ連動・`position="top-right"`・拡張ラッパー prop `closeButtonAriaLabel`（`ToasterProps & { closeButtonAriaLabel?: string }`）が `<Sonner>` のトップレベルへ漏れず `toastOptions.closeButtonAriaLabel` へ橋渡しされること（未指定時フォールバック `'Close'` / `toastOptions.closeButtonAriaLabel` 優先順位含む）・`richColors={false}`・`closeButton` 既定有効・`Escape` 押下時に非先頭トースト配下から先頭トーストへフォーカス退避することの確認。
 
 ### 6.3 検証方針・実ブラウザ確認・E2E ルール
@@ -462,7 +463,8 @@ Mantine 固有モックや DOM クラス依存（`svg.tabler-icon-*` 等）を�
 - **静的検証・単体テスト（Phase 2 バッチ完了時必須）**:
   - `pnpm --filter frontend exec tsc --noEmit`、`pnpm --filter frontend lint`、`pnpm --filter frontend test` をすべて green にする。
   - 残存利用チェック（Phase 2 範囲＝直接利用ゼロ）: 移行対象ファイル・通知対象ファイル（**3 ファイル 31 呼び出し**：`AuthAccountList` / `AddHandleClient` / `DeveloperPortal`）・hooks 利用箇所および対応テストに、`@mantine/notifications`（`notifications.show/update` 等）および `@mantine/hooks` の直接利用が残っていないこと、および `AuthSuggestedAccountItem.tsx`・同テストが削除されていることを確認する（`app/[locale]/layout.tsx` の `<Notifications />` / `@mantine/notifications/styles.css` および `packages/frontend/package.json` からのパッケージ撤去は Phase 5 で実施）。
-- **実ブラウザ確認（light / dark × 375 / 768 / 1280px、実装後デザインレビュー必須）**:
+- **実ブラウザ確認（light / dark × 375 / 768 / 1280px、実装後デザインレビュー必須。成果物はリポジトリ直下の `ui-review/{task-id}/` に保存）**:
+  - **UI Review 成果物の保存先（必須・例外なし）**: visual / visual_after_review_fix および実画面確認のスクリーンショット・計測結果・レビュー結果は必ずリポジトリ直下の `ui-review/{task-id}/` に保存する。`/tmp`・`/private/tmp`・`$HOME` 配下などタスク固有でない共有一時ディレクトリは保存先・参照元を全面禁止。違反成果物はレビュー対象外・PASSにしない。`ui-review/` は `.gitignore` に登録済みで Git 管理外。次工程のレビュー・修正・再確認も同じ `ui-review/{task-id}/` の成果物を参照する。
   - preflight 無効下の UA 既定スタイル漏れ（ボタン背景、リンク下線、フォーカスリングのクリップ、`PassportBook` 紙面とのコントラスト）。
   - **destructive Alert の light / dark コントラスト**: light 薄赤地 `#fef2f2` 上の文字 `#b91c1c`（5.91:1 ≥ 4.5:1）と dark `#2c0b0e` 上の `#fca5a5`（9.53:1）を computed style で実測確認。
   - **Sonner の本番 CSP 対応・unlayered CSS 上書き・キーボード／タイマー挙動**:
@@ -504,9 +506,9 @@ Phase 0 設計レビューにおいて、以下の **D1〜D7 はすべて案 A�
    - `toastOptions.closeButtonAriaLabel` は `sonner.tsx` の拡張ラッパー prop `closeButtonAriaLabel`（`ToasterProps & { closeButtonAriaLabel?: string }`）経由で既存 6 言語訳 `Directory.filter_close` を橋渡しして Phase 2 内に多言語化できるが、`containerAriaLabel`（既定 `"Notifications"`）に対応する既存 i18n キーは 6 言語辞書に未定義のため、Phase 2 では既定値を維持し、必要時に新規 i18n キー追加のユーザー承認を得て別タスクで対応する。
    - **`sonner@2.0.8` `__insertCSS()` の本番 CSP 残課題**: `app/[locale]/layout.tsx` での `sonner/dist/styles.css` 静的 import により、本番 CSP（`style-src 'self' 'nonce-...'`）下でも Sonner の描画・レイアウト適用自体は担保される一方、`sonner/dist/index.mjs` はクライアント読み込み時に毎回 `__insertCSS()` で `nonce` なしの `<style>` 要素を `<head>` へ動的挿入するため、本番 CSP 下ではブロックに伴う **CSP 違反コンソールエラー（および CSP レポート設定時の違反送信）** が残課題として残る。Phase 5 の CSP 整理までに上流 `sonner` の CSS 注入分離／`nonce` 対応状況を確認し、必要に応じてバージョン更新・パッチ適用・代替手段を検討する。
    - Phase 5 で `src/lib/csp.ts` の `style-src-attr 'unsafe-inline'` を見直す際は、Sonner が `<ol>` / `<li>` へ設定するインライン CSS 変数（`style` 属性）がそれに依存している点を考慮する。
-7. **計画ドキュメント間の表記ズレ・改訂方針（記録のみ・本工程では未編集）**:
-   - `feat/ui-migration/spec.md` §5 ではパイロット仕様の保存先を `feat/ui-migration/design-system.md` と記載しているが、実ファイルは `feat/design-system.md`（未追跡）。
-   - `feat/ui-migration/spec.md` §1・§4.1・§4.2 に `next-themes` 記載が残っているが、実装は自前 `ThemeProvider` へ移行済み（`next-themes` 依存削除済み）。
+7. **計画ドキュメント間の表記ズレ・改訂方針（2027-01-01 に `spec.md` 側の表記ズレは整合済み）**:
+   - `feat/ui-migration/spec.md` のパイロット仕様の保存先参照は `feat/ui-migration/design-system.md` → 実ファイル `feat/design-system.md` へ修正済み（2027-01-01）。
+   - `feat/ui-migration/spec.md` の `next-themes` 記載は、実装済みの Phase 1 テーマ記述（自前 `ThemeProvider`・`ThemeScript`・localStorage キー `theme`、`next-themes` 依存なし）へ整合済み（2027-01-01）。未着手工程（Phase 3/5）の将来計画は変更していない。
    - `feat/design-system.md` §5.1 の `a` リセット記載は、実コードでは `a[class]` へ洗練済み。
    - `feat/design-system.md` §1.3 のエラー Alert 記載 `border-destructive/40 bg-destructive/10 text-destructive` は light 薄赤地上で AA 4.5:1 未満（4.13:1）となるため、本書 §1.2 の `--destructive-subtle` / `--destructive-subtle-foreground` / `--destructive-border`（5.91:1）で上書き確定する。
    - **`feat/design-system.md` §4 DropdownMenu `destructive` の AA 対応差分**: `feat/design-system.md` §4 では `destructive item` を `text-destructive focus:bg-destructive/10 focus:text-destructive` としているが、light 時の赤文字 `#dc2626` on `bg-destructive/10` は約 4.13:1 で AA 4.5:1 未満のため、本書 §1.2 では `AssociationItem.tsx` と同一の `data-[variant=destructive]:focus:bg-destructive data-[variant=destructive]:focus:text-destructive-foreground`（light 4.8:1 / dark 6.1:1、アイコン `text-current` 追従）へ上書き確定する。
@@ -531,7 +533,7 @@ Phase 0 設計レビューにおいて、以下の **D1〜D7 はすべて案 A�
 - [ ] `AuthAccountList` が `PassportBook variant="refreshed"`、shadcn `Alert variant="warning"`、shadcn `Button variant="outline" size="sm"` の手動切替ボタンを使用し、**初回確認（`FirstUseNotice` の `footer`）と通常表示（法的リンクバー）で同一の安全な `https:` 規約・プライバシーリンクを描画する**。Express Pass のカウントダウン・一時停止・bfcache 解除ロジックに回帰がない。
 - [ ] `FirstUseNotice` が primary tint 情報パネル（D3 確定、`#b58a32`・グロー・グラデタイル廃止）と Geist `text-base font-semibold` の `<h2>`（H2 規約の明示的例外）で構成され、`data-testid="first-use-notice"`・`aria-labelledby="first-use-title"`・`<bdi dir="ltr">`・`embedded` 切替・`footer` スロット描画を維持している。
 - [ ] `CancelReturnLink` が実 `<a href>` を維持し、`disabled` 時に `aria-disabled="true"` と遷移抑止が機能する。
-- [ ] `CustomBadge` が Mantine 非依存アダプタ（D2 確定）として 8 箇所の既存呼び出し（`light`/`filled`/`dot`）を正しく表示し、**`DirectoryClient` の未選択カテゴリ（`light`/`blue`）が `variant="secondary"`、未選択タグ（`dot`/`gray`）が `variant="outline"` + muted dot、選択中（`filled`）が primary tint（`variant="info"`）** で `design-system.md` §1.3 と整合し、`dot` に `aria-hidden="true"` がある。
+- [ ] `CustomBadge` が Mantine 非依存アダプタ（D2 確定）として 8 箇所の既存呼び出し（`light`/`filled`/`dot`）を正しく表示し、**`DirectoryClient` の未選択カテゴリ（`light`/`blue`）が `variant="secondary"` + `border-foreground/15 bg-secondary text-foreground/80`、未選択タグ（`dot`/`gray`）が `variant="outline"` + `border-foreground/15 bg-transparent text-foreground/80` + muted dot（`dot` は全色共通でこの border・bg-transparent・text-foreground/80 を適用）、選択中（`filled` の `blue`/`gray`）が `variant="info"` + ディレクトリ選択用上書き `border-primary/40 bg-primary/10 text-primary`** で `design-system.md` §1.3 と整合し（§1.2 の `info` 基本定義 `border-primary/20 bg-primary/10 text-primary` は維持）、`dot` に `aria-hidden="true"` がある。
 - [ ] 残存通知 **3 ファイル 31 呼び出し**（`AuthAccountList` 1 / `AddHandleClient` 3 / `DeveloperPortal` 27；取下げ成功は D5 確定の `toast.success`）がすべて Sonner へ直接置換され、**Phase 2 範囲の直接利用（コンポーネント・ページ・hooks・テスト）において `@mantine/notifications` および `@mantine/hooks` がゼロ** であること（`app/[locale]/layout.tsx` の `<Notifications />`・`@mantine/notifications/styles.css` および `packages/frontend/package.json` からの `@mantine/notifications`・`@mantine/hooks` パッケージ撤去は Phase 5 で実施）。また loading → success / error 遷移で ID 更新・`dismissible` / `closeButton` 切替・コントラスト・キーボード／タイマー挙動（`Alt+T` 展開 → `Tab` 巡回、`Escape` は折り畳みのみ＋非先頭トースト配下からのフォーカス退避＋折り畳み中非先頭閉じるボタンの不可視フォーカス防止、閉じるボタンで個別解除、自動消去タイマー停止は hover・`Alt+T` 展開中・ポインタ操作中・タブ非表示中のみでフォーカス単独では停止しない）が正しく機能する。
 - [ ] 全インタラクティブ要素で同一の 2px フォーカスリング（forced-colors 対応）がクリップされずに表示され、全アイコンが Tabler 16/18px・`strokeWidth={1.75}`（極小 `text-xs` 内外部リンク 14px、およびモチーフ固有 SVG である `AuthAccountList` の `lucide-react` `Plane` / `Globe`・`PassportCard` の `Pause` / `Plane` / `UserRound` のみ例外）に統一されている。
 - [ ] `tsc --noEmit` / `lint` / ユニットテスト（§6.1〜6.2 更新・追加分含む）がすべて green であり、実ブラウザ（light / dark × 375 / 768 / 1280px）で §6.3 の全項目（UA 既定スタイル漏れ、destructive Alert AA 実測、**本番 CSP 下および開発環境下での Sonner 静的 CSS 読み込み・高詳細度 unlayered 完全セレクタ上書き〔dark・close button `:hover`/`:focus-visible` 含む〕・キーボード／フォーカス遷移・タイマー挙動**、初回／通常法的リンク、削除後フォーカス復帰、ディレクトリ選択色、`prefers-reduced-motion: reduce`）を確認済みである（E2E はユーザー UI 承認後のみ実施）。

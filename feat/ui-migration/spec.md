@@ -14,7 +14,7 @@
 | 移行先 | shadcn/ui（Tailwind CSS v4 + shadcn CLI v4） |
 | 見た目 | shadcn/ui 標準ルックへ刷新（Mantine の 1:1 再現はしない）。機能・情報構造・a11y・i18n は維持し、ブランドカラー（passportNavy 等）とコントラスト要件はトークンで引き継ぐ |
 | 移行方式 | 段階共存。Mantine と Tailwind/shadcn を一時共存させ、Phase 5 で Mantine を撤去 |
-| ダークモード設定 | 旧 localStorage キー `mantine-color-scheme-value` は引き継がずリセット。next-themes 既定の `theme` キーで再保存 |
+| ダークモード設定 | 旧 localStorage キー `mantine-color-scheme-value` は引き継がずリセット。自前 `ThemeProvider` の localStorage キー `theme` で再保存（`next-themes` 依存なし） |
 | 通知 | `@mantine/notifications` を直接 sonner へ置換（互換ラッパーは作らない） |
 | アイコン | `@tabler/icons-react` を継続。shadcn 内部の `lucide-react` は併用 |
 | スコープ外 | ビジネスロジック、API、DB、認証、i18n メッセージ内容の変更 |
@@ -27,6 +27,7 @@
 4. 既存の未コミット変更を消去・stash・commit・reset しない。移行着手前に既存変更を確定させ、同一ファイルの競合を避ける。
 5. フェーズ完了時: 対象ユニットテスト（`pnpm --filter frontend test`）と lint（`pnpm --filter frontend lint`）を green にし、このファイルのチェックボックスと変更履歴を更新して報告する。build は最終フェーズと必要時に実行。
 6. ビジネスロジック・API・DB・認証・i18n 文言は変更しない。UI の移行に必要なラッパー/hooks 変更は最小限に留め、独立レビュー対象とする。
+7. UI Review 成果物の保存先（必須・例外なし）: visual / visual_after_review_fix および実画面確認のスクリーンショット・計測結果・レビュー結果は必ずリポジトリ直下の `ui-review/{task-id}/` に保存する。`/tmp`・`/private/tmp`・`$HOME` 配下などタスク固有でない共有一時ディレクトリは保存先・参照元を全面禁止。違反成果物はレビュー対象外・PASSにしない。`ui-review/` は `.gitignore` に登録し Git 管理外（登録済み）。
 
 ## 3. 現状調査サマリ（2026-12-31 / HEAD 54ad899 / branch preview）
 
@@ -54,14 +55,14 @@
 ## 4. 技術方針
 
 ### 4.1 依存・設定
-- 追加: `tailwindcss` v4, `@tailwindcss/postcss`, `shadcn`（CLI v4）, `next-themes`, `sonner`（Radix 等は `shadcn add` 経由）
+- 追加: `tailwindcss` v4, `@tailwindcss/postcss`, `shadcn`（CLI v4）, `sonner`（Radix 等は `shadcn add` 経由）。テーマは自前 `ThemeProvider`（`next-themes` は Phase 1 中に置換・依存削除済み）
 - `components.json`: `@/components/ui` に配置、`src/lib/utils.ts`（`cn`）
 - `postcss.config.mjs`: 共存中は Mantine preset と Tailwind を併記
 - 共存中は Tailwind preflight を無効化（`tailwindcss/theme.css` + `tailwindcss/utilities.css` のみ読み込み）し、Mantine への影響を回避。Mantine 撤去後に preflight を有効化
 - Tailwind utilities は cascade layer に入るため、unlayered の既存 CSS（globals.css / CSS Modules）より優先度が低い。既存 CSS と重なる箇所は移行時に整理する
 
 ### 4.2 テーマ・ダークモード
-- `next-themes` の `attribute="class"` で `<html class="dark">` を付与
+- 自前 `ThemeProvider`（`src/providers/ThemeProvider.tsx`、Context + `useSyncExternalStore`）で `<html class="dark">` を付与し、`ThemeScript`（`src/components/ThemeScript.tsx` / `src/lib/theme-script.ts`）で初回描画前に適用。`localStorage` キーは `theme`（`light` / `dark` / `system`、既定 `system`）（`next-themes` 依存なし）
 - `globals.css` に `@custom-variant dark (&:is(.dark *));` と `:root.dark { color-scheme: dark; }` を追加（既存 `light-dark()` を維持）
 - `[data-mantine-color-scheme='dark']` セレクタは `.dark` に置換
 - ブランドトークン（`passportNavy` #193963、blue/orange のコントラスト調整値、dimmed 値、`--passport-ink` / `--passport-gold`）を shadcn の CSS 変数・`@theme inline` へ移植。詳細は ui-designer が確定
@@ -100,17 +101,17 @@
 | Code / CopyButton | `code` / 独自 CopyButton |
 | VisuallyHidden | `sr-only` / Radix VisuallyHidden |
 | notifications | sonner `toast` + `Toaster` |
-| useMantineColorScheme | `useTheme`（next-themes） |
+| useMantineColorScheme | `useTheme`（自前 `ThemeProvider`） |
 | useDisclosure / useDebouncedCallback | ローカル hooks |
 
 ### 4.6 CSP
-- next-themes の inline script に nonce を渡す
+- 自前 `ThemeScript`（`useServerInsertedHTML`）の inline script に nonce を渡す
 - Mantine 撤去後、`MantineScript` / `get-nonce` / Mantine 向け `style-src` nonce 記述を整理（`style-src-attr 'unsafe-inline'` はインラインスタイル残存に応じ見直し）
 
 ### 4.7 テスト
 - `src/test/utils.tsx` の Provider を更新（共存中は Mantine + ThemeProvider）
 - Mantine モック依存をやめ、ロール/テキスト中心のアサーションへ書き換え
-- E2E は承認後に `.dark` / next-themes の localStorage キーへ更新（旧キーからの移行処理は不要）
+- E2E は承認後に `.dark` / `theme` localStorage キーへ更新（旧キーからの移行処理は不要）
 
 ### 4.8 デザインガードレール（Phase 0 で ui-designer が確定）
 
@@ -133,17 +134,17 @@
 - [x] ベースライン確認: Phase 1 実装後に `pnpm --filter frontend exec tsc --noEmit` / `lint` / 単体テスト（95 files / 826 tests）で green を確認（E2E は承認まで実施しない）
 - [x] ui-designer: テーマ仕様（カラートークン、dark、タイポ、radius、spacing、ブランドカラー引き継ぎ）確定
 - [x] ui-designer: デザインガードレール策定（4.8 を参照。ボタン質感の統一、フォントサイズ階層、bold 使用ルール、アクセント色・影・radius/spacing・アイコン stroke・フォーカスリングの統一）
-- [x] ui-designer: デザインシステム仕様を `feat/ui-migration/design-system.md` に保存
+- [x] ui-designer: デザインシステム仕様を `feat/design-system.md` に保存
 - [x] パイロット移行とトークン確定: トップページ（`/[locale]/page.tsx` / `home.module.css`、確認は https://dev.atpassport.net/ja 相当。Header・Footer を含む表示全体）を先行移行し、ビフォーアフターを確認してトークン（primary、radius、dark 配色、フォント）を確定する（ui-designer → ui-implementer → ui-designer レビュー → ユーザー確認） — 実装・残箇所（ExtensionSection / PassportVisual トークン）移行・ui-designer レビューPASS・ユーザー確認済み（トップページ完了）
-- [ ] ui-designer: Phase 1・2 の移行デザイン仕様確定
-- [ ] 残課題・ユーザー判断が必要な点の確認
+- [x] ui-designer: Phase 1・2 の移行デザイン仕様確定 — `feat/ui-migration/design-system-phase1-2.md` に確定（D1〜D7 案 A 確定・設計レビュー最終指摘反映済み）
+- [x] 残課題・ユーザー判断が必要な点の確認 — D1〜D7 案 A 確定・残課題確認済み（`feat/ui-migration/design-system-phase1-2.md` §8）
 
 ### Phase 1: 基盤導入（共存開始・画面変化なし）
-- [x] 依存追加: `tailwindcss`, `@tailwindcss/postcss`, `next-themes`, `sonner`
+- [x] 依存追加: `tailwindcss`, `@tailwindcss/postcss`, `sonner`（`next-themes` は Phase 1 中に自前 `ThemeProvider` へ移行し依存削除済み）
 - [x] `postcss.config.mjs` に Tailwind を併記（Mantine preset は維持、preflight は無効）
 - [x] `npx shadcn@latest init`（`components.json`, `src/lib/utils.ts`, `src/components/ui`）
 - [x] `globals.css` に Tailwind 読み込み、`@custom-variant dark`、テーマ変数、`:root.dark { color-scheme: dark; }` を追加
-- [x] `ThemeProvider`（next-themes, `attribute="class"`）導入。共存中は Mantine の `data-mantine-color-scheme` を同期
+- [x] 自前 `ThemeProvider`（`ThemeScript` による初回描画前適用、`localStorage` キー `theme`、`<html class="dark">`）導入。共存中は Mantine の `data-mantine-color-scheme` を同期
 - [x] `Toaster`（sonner）を配置（Mantine `Notifications` は Phase 5 まで残す）
 - [x] `src/test/utils.tsx` の Provider 更新（共存中は MantineProvider と ThemeProvider の両方）
 - [x] provider 変更のロジックレビュー（reviewer PASS、指摘修正後に再レビュー PASS）
@@ -155,23 +156,24 @@
 ### Phase 2: 共通コンポーネント・hooks・通知
 
 #### 2-1 hooks
-- [ ] `useDisclosure` → ローカル hook。対象: AuthAccountItem, ShareSection, AssociationItem（ShareSection / AssociationItem は handles 移行で完了、AuthAccountItem は未）
+- [x] `useDisclosure` → ローカル hook。対象: AuthAccountItem, ShareSection, AssociationItem（ShareSection / AssociationItem は handles 移行で完了、AuthAccountItem は D7 案 A 確定に従い `useState(false)` へ置換済み・ラッパー hook は新設しない）
 - [x] `useDebouncedCallback` → ローカル hook。対象: RegisterForm（handles 移行で完了）
-- [ ] hooks のロジックレビュー（reviewer）（handles 分の hook 置換は reviewer Round 2 PASS）
+- [x] hooks のロジックレビュー（reviewer）（handles 分の hook 置換は reviewer Round 2 PASS、Phase 2 残課題分は expert-reviewer 実装レビュー PASS）
 
 #### 2-2 通知（直接 sonner へ置換）
-- [ ] `notifications.show/update` を sonner へ置換（57 呼び出し）
-  - 対象: `useHandleActions.ts`, `AuthSuggestedAccountItem.tsx`, `ExpressLoginSetting.tsx`, `AuthAccountList.tsx`, `AddHandleClient.tsx`, `DeveloperPortal.tsx`（`useHandleActions.ts` / `ExpressLoginSetting.tsx` は handles 移行で完了）
+- [x] `notifications.show/update` を sonner へ置換（D1 案 A 確定により AuthSuggestedAccountItem 削除で 2 呼び出し減少し、残存 3 ファイル 31 呼び出しを置換済み）
+  - 対象: `useHandleActions.ts`, `AuthSuggestedAccountItem.tsx`, `ExpressLoginSetting.tsx`, `AuthAccountList.tsx`, `AddHandleClient.tsx`, `DeveloperPortal.tsx`（`useHandleActions.ts` / `ExpressLoginSetting.tsx` は handles 移行で完了、`AuthSuggestedAccountItem.tsx` は D1 案 A 確定により削除、Phase 2 残存 `AuthAccountList.tsx` 1 / `AddHandleClient.tsx` 3 / `DeveloperPortal.tsx` 27 を置換済み）
   - loading → success/error の遷移は `toast.loading` + id で表現、色分けは variant/className で表現
-- [ ] 通知関連テスト更新: `ExpressLoginSetting.test.tsx`, `AuthSuggestedAccountItem.test.tsx`, `useHandleActions.test.tsx`, `AddHandleClient.test.tsx`, `DeveloperPortal.test.tsx`（`ExpressLoginSetting.test.tsx` / `useHandleActions.test.tsx` は handles 移行で更新済み）
-- [ ] 通知変更のロジックレビュー（reviewer）
+- [x] 通知関連テスト更新: `ExpressLoginSetting.test.tsx`, `AuthSuggestedAccountItem.test.tsx`, `useHandleActions.test.tsx`, `AddHandleClient.test.tsx`, `DeveloperPortal.test.tsx`（`ExpressLoginSetting.test.tsx` / `useHandleActions.test.tsx` は handles 移行で更新済み、`AuthSuggestedAccountItem.test.tsx` は D1 案 A 確定により削除、`AddHandleClient.test.tsx` / `DeveloperPortal.test.tsx` は更新済み）
+- [x] 通知変更のロジックレビュー（reviewer）（expert-reviewer 実装レビュー PASS）
 
 #### 2-3 共通コンポーネント
-- [ ] `CustomBadge`, `FirstUseNotice`, `CancelReturnLink`, `PassportBook`, `ExtensionSection`, `AssociationList`, `AssociationListClient`, `AssociationItem`（`AssociationList.module.css` 含む）（`PassportBook`, `ExtensionSection`, `AssociationList` 系, `AssociationItem` は handles / パイロットで完了）
-- [ ] `AuthAccountItem`, `AuthAccountList`, `AuthSuggestedAccountItem`, `RegisterForm`, `ExpressLoginSetting`（`RegisterForm`, `ExpressLoginSetting` は handles 移行で完了）
-- [ ] `ShareModal`, `ShareSection`（handles 移行で完了）
-- [ ] 対応テスト更新: `AssociationListClient.test.tsx`, `AssociationItem.test.tsx`, `AuthAccountItem.test.tsx`, `AuthAccountList.test.tsx`, `AuthSuggestedAccountItem.test.tsx`, `RegisterForm.test.tsx`, `ExpressLoginSetting.test.tsx`（`AssociationListClient` / `AssociationItem` / `RegisterForm` / `ExpressLoginSetting` は handles 移行で更新済み）
-- [ ] ui-designer レビュー（バッチごと）（handles 対象分は実画面レビュー PASS）
+- [x] `CustomBadge`, `FirstUseNotice`, `CancelReturnLink`, `PassportBook`, `ExtensionSection`, `AssociationList`, `AssociationListClient`, `AssociationItem`（`AssociationList.module.css` 含む）（`PassportBook`, `ExtensionSection`, `AssociationList` 系, `AssociationItem` は handles / パイロットで完了、`CustomBadge` は Mantine 非依存アダプタへ移行〔D2 案 A〕、`FirstUseNotice` / `CancelReturnLink` は新規実装済み）
+- [x] `AuthAccountItem`, `AuthAccountList`, `AuthSuggestedAccountItem`, `RegisterForm`, `ExpressLoginSetting`（`RegisterForm`, `ExpressLoginSetting` は handles 移行で完了、`AuthSuggestedAccountItem` は D1 案 A 確定により削除、`AuthAccountItem` / `AuthAccountList` は移行済み）
+- [x] `ShareModal`, `ShareSection`（handles 移行で完了）
+- [x] 対応テスト更新: `AssociationListClient.test.tsx`, `AssociationItem.test.tsx`, `AuthAccountItem.test.tsx`, `AuthAccountList.test.tsx`, `AuthSuggestedAccountItem.test.tsx`, `RegisterForm.test.tsx`, `ExpressLoginSetting.test.tsx`（`AssociationListClient` / `AssociationItem` / `RegisterForm` / `ExpressLoginSetting` は handles 移行で更新済み、`AuthSuggestedAccountItem.test.tsx` は削除、`AuthAccountItem.test.tsx` / `AuthAccountList.test.tsx` は更新済み。`FirstUseNotice.test.tsx` / `CancelReturnLink.test.tsx` / `CustomBadge.test.tsx` を追加）
+- [x] ui-designer レビュー（バッチごと）（handles 対象分は実画面レビュー PASS、Phase 2 残課題分も visual 実画面レビュー PASS）
+- [x] expert-reviewer 実装レビュー PASS（Phase 1/2 実装・visual PASS 完了。単体 104 files / 1004 tests pass、`tsc` 成功、`lint` エラー 0）
 - 注: 静的コンテンツ系グループで `StaticArticle` / `MarkdownProse` / `TableOfContents`（ガイド目次）を新規追加（shadcn/Tailwind 実装）
 
 ### Phase 3: シェル
@@ -285,7 +287,7 @@
 | Tailwind preflight と Mantine の共存崩れ | 共存中は preflight 無効。Phase 5 で有効化して全ページ確認 |
 | unlayered 既存 CSS が Tailwind utilities より優先される | 移行時に既存 CSS との重複を整理。必要ならレイヤー設計を ui-designer が判断 |
 | `light-dark()` と `color-scheme`、E2E の属性/localStorage 依存 | `:root.dark { color-scheme: dark; }` を維持。E2E は承認後更新 |
-| CSP nonce とテーマスクリプト | next-themes に nonce を渡す。Mantine 撤去後に style-src を見直し |
+| CSP nonce とテーマスクリプト | 自前 `ThemeScript` に nonce を渡す。Mantine 撤去後に style-src を見直し |
 | 通知 57 箇所の loading/update 意味論 | sonner の id + loading/success/error へ直接置換し、テストで回帰確認 |
 | テスト 14 ファイルの Mantine モック | ロール/テキスト中心のアサーションへ書き換え |
 | アクセシビリティ・コントラストの回帰 | 調整済みの値（gray.6, orange.9, dimmed 等）をトークンへ移植し、既存 a11y テストで確認 |
@@ -304,3 +306,4 @@
 - 2026-12-31: handles ページ移行完了（reviewer Round 2 PASS、ui-designer 実画面レビュー OK、expert 最終レビュー後に最終2点修正、単体 97 files / 894 tests pass、E2E 全5プロジェクト pass）
 - 2027-01-01: 静的コンテンツ系グループ（about / terms / privacy / developers/guide / error / not-found / global-error）移行: 実装・レビュー完了（ui-designer 実画面レビュー修正後 OK、expert 実装レビュー2往復、通常 reviewer PASS）、単体 98 files / 910 tests pass。UI確認待ち・E2E未実施
 - 2027-01-01: guide 2ペイン目次（TOC）追加: 設計（expert 2往復＋reviewer PASS）、実装 Batch 1〜3 完了（`unified` / `remark-parse` 直接依存追加、`markdown-toc.ts`、`TableOfContents.tsx`、`StaticArticle` toc、guide 統合、テスト追加）。ui-designer 一時レビュー待ち・E2E未実施。全件再検証とスクリーンショット撮影は一旦中断
+- 2027-01-01: Phase 2 完了・spec 整合追記: D1〜D7 案 A 確定（D1 `AuthSuggestedAccountItem` 削除、D7 `useDisclosure` → `useState(false)` 等）、通知 3 ファイル 31 呼び出しの sonner 置換、共通コンポーネント 5 件移行、関連テスト更新、ui-designer visual 実画面レビュー PASS、expert-reviewer 実装レビュー PASS（単体 104 files / 1004 tests pass、`tsc` 成功、`lint` エラー 0）。あわせて Phase 0 完了（デザイン仕様確定・残課題確認済み）、`feat/design-system.md` 参照修正、Phase 1 テーマ記述を自前 `ThemeProvider` / `ThemeScript` / localStorage キー `theme`（next-themes 依存なし）へ整合、§2 に UI Review 成果物の保存先ルール（`ui-review/{task-id}/`）を追記
