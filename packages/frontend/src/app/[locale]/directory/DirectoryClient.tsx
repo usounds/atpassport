@@ -957,7 +957,7 @@ export default function DirectoryClient({
               const domainSubtitle = showDomainSubtitle ? (
                 <p
                   dir="ltr"
-                  className="m-0 min-w-0 self-center text-xs text-muted-foreground [overflow-wrap:anywhere]"
+                  className="m-0 min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]"
                 >
                   {domain.domain}
                 </p>

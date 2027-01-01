@@ -3,7 +3,7 @@
 - 管理場所: `feat/v1.1.0/spec.md`
 - 作成日: 2026-12-31
 - 最終更新: 2027-01-01
-- 状態: Phase 4（ページ移行 進行中：home / handles 完了、静的コンテンツ系グループ UI確認待ち、guide 2ペイン目次 実装済み・レビュー待ち）
+- 状態: Phase 4（ページ移行 進行中：home / handles 完了、静的コンテンツ系グループ / example / developers/verify/mock-pds / authentication / share/[token] / add / directory / directory/[domain] / developers/verify は実装・レビュー完了・UI確認待ち・E2E未実施、guide 2ペイン目次 実装済み・レビュー待ち）
 
 > このファイルでフェーズとタスクを管理する。タスク完了時はチェックボックスを更新する。
 
@@ -197,15 +197,15 @@
 | terms | `app/[locale]/terms/page.tsx` | 実装・レビュー完了、UI確認待ち・E2E未実施 |
 | privacy | `app/[locale]/privacy/page.tsx` | 実装・レビュー完了、UI確認待ち・E2E未実施 |
 | developers/guide | `app/[locale]/developers/guide/page.tsx` | 実装・レビュー完了、UI確認待ち・E2E未実施（2ペイン目次 TOC 実装済み・レビュー待ち） |
-| example | `app/[locale]/example/ExampleAppClient.tsx` | 未着手 |
-| developers/verify/mock-pds | `app/[locale]/developers/verify/mock-pds/page.tsx` | 未着手 |
-| authentication | `app/[locale]/authentication/page.tsx` | 未着手 |
-| share/[token] | `app/[locale]/share/[token]/page.tsx` | 未着手 |
-| add | `app/[locale]/add/page.tsx`, `AddHandleClient.tsx` | 未着手 |
-| directory | `app/[locale]/directory/page.tsx`, `DirectoryClient.tsx`, `Directory.module.css`, `CategoryFilterPopover.tsx`, `TagFilterPopover.tsx`, `ScreenshotGallery.tsx` | 未着手 |
-| directory/[domain] | `app/[locale]/directory/[domain]/page.tsx` | 未着手 |
+| example | `app/[locale]/example/ExampleAppClient.tsx` | 実装・レビュー完了、UI確認待ち・E2E未実施 |
+| developers/verify/mock-pds | `app/[locale]/developers/verify/mock-pds/page.tsx` | 実装・レビュー完了、UI確認待ち・E2E未実施 |
+| authentication | `app/[locale]/authentication/page.tsx` | 実装・レビュー完了、UI確認待ち・E2E未実施 |
+| share/[token] | `app/[locale]/share/[token]/page.tsx` | 実装・レビュー完了、UI確認待ち・E2E未実施 |
+| add | `app/[locale]/add/page.tsx`, `AddHandleClient.tsx` | 実装・レビュー完了、UI確認待ち・E2E未実施 |
+| directory | `app/[locale]/directory/page.tsx`, `DirectoryClient.tsx`, `Directory.module.css`, `CategoryFilterPopover.tsx`, `TagFilterPopover.tsx`, `ScreenshotGallery.tsx` | 実装・レビュー完了、UI確認待ち・E2E未実施 |
+| directory/[domain] | `app/[locale]/directory/[domain]/page.tsx` | 実装・レビュー完了、UI確認待ち・E2E未実施 |
 | handles | `app/[locale]/handles/page.tsx`, `AssociationList`, `AssociationListClient`, `AssociationItem`, `PassportBook`, `RegisterForm`, `ExpressLoginSetting`, `ShareSection`, `ShareModal`, `useHandleActions` | 完了（E2E 全5プロジェクト pass） |
-| developers/verify | `DeveloperPortal.tsx`, `DomainList.tsx`, `VerifyDomainStepper.tsx`, `PortalShell.tsx`, `PortalLoading.tsx`, `AppInfoSourceSelector.tsx`, `DeveloperLoginClient.tsx`, callbacks / `Portal.module.css` | 未着手 |
+| developers/verify | `DeveloperPortal.tsx`, `DomainList.tsx`, `VerifyDomainStepper.tsx`, `PortalShell.tsx`, `PortalLoading.tsx`, `AppInfoSourceSelector.tsx`, `DeveloperLoginClient.tsx`, callbacks / `Portal.module.css` | 実装・レビュー完了、UI確認待ち・E2E未実施 |
 | エラーページ | `error.tsx`, `not-found.tsx`, `global-error.tsx` | 実装・レビュー完了、UI確認待ち・E2E未実施 |
 
 - 共有コンポーネント（Auth系 / Association系 / Share系 / RegisterForm / ExpressLoginSetting / CustomBadge / PassportBook / useHandleActions / hooks / notifications）は **Phase 2** で管理する（この表はページ単位）。
@@ -215,8 +215,8 @@
 - [x] home（`page.tsx`, `home.module.css`, ExtensionSection, PassportVisual） — パイロットで移行完了
 - [ ] about, terms, privacy, developers/guide — 実装・レビュー完了、UI確認待ち・E2E未実施
 - [ ] エラーページ（error.tsx, not-found.tsx, global-error.tsx） — 実装・レビュー完了、UI確認待ち・E2E未実施
-- [ ] example, developers/verify/mock-pds, authentication, share/[token]
-- [ ] ui-designer レビュー、test / lint
+- [x] example, developers/verify/mock-pds, authentication, share/[token] — 実装・レビュー完了、UI確認待ち・E2E未実施
+- [x] ui-designer レビュー、test / lint — 対象ページすべてで完了扱い（ui-designer 実画面レビュー・expert 実装レビュー・reviewer ui_logic レビュー PASS、各実装・修正時の対象範囲で Vitest / tsc / eslint pass）
 - 注: 静的コンテンツ系グループ（about / terms / privacy / developers/guide / error / not-found / global-error）は ui-designer 一時レビュー（修正3点→再確認 OK）、expert 実装レビュー2往復（指摘修正）、通常 reviewer PASS。単体 98 files / 910 tests pass（実装完了時点）。移行対象11ファイルに Mantine / lp-* 残留なし。
 
 #### 静的コンテンツ系グループ（UI確認待ち・E2E未実施）
@@ -238,21 +238,33 @@
 - 状態: **ui-designer 一時レビュー待ち・E2E未実施**（実画面スクリーンショット撮影・全件検証は中断、再開時に実施）
 
 #### 4-1 add / directory（既存未コミット変更の確定後に着手）
-- [ ] add（`add/page.tsx`, `AddHandleClient.tsx`）
-- [ ] directory（`page.tsx`, `DirectoryClient.tsx`, `Directory.module.css`, `CategoryFilterPopover.tsx`, `TagFilterPopover.tsx`, `ScreenshotGallery.tsx`, `[domain]/page.tsx`）
-- [ ] テスト更新: `AddHandleClient.test.tsx`, `DirectoryClient.test.tsx`
-- [ ] ui-designer レビュー、reviewer レビュー（フィルタ・通知の回帰確認）
+- [x] add（`add/page.tsx`, `AddHandleClient.tsx`） — 実装・レビュー完了、UI確認待ち・E2E未実施
+- [x] directory（`page.tsx`, `DirectoryClient.tsx`, `Directory.module.css`, `CategoryFilterPopover.tsx`, `TagFilterPopover.tsx`, `ScreenshotGallery.tsx`, `[domain]/page.tsx`） — 実装・レビュー完了、UI確認待ち・E2E未実施
+- [x] テスト更新: `AddHandleClient.test.tsx`, `DirectoryClient.test.tsx` — 更新済み（各実装・修正時の対象範囲で pass）
+- [x] ui-designer レビュー、reviewer レビュー（フィルタ・通知の回帰確認） — 完了扱い（ui-designer 実画面レビュー・impl_review（expert-reviewer）・ui_logic_review（reviewer）PASS）
 - [ ] ユーザーUI確認
 
 #### 4-2 developers/verify
-- [ ] `DeveloperPortal.tsx`
-- [ ] `DomainList.tsx`（MultiSelect→Command+Popover, LoadingOverlay 等）
-- [ ] `VerifyDomainStepper.tsx`（Stepper→独自、CopyButton→独自）
-- [ ] `PortalShell.tsx`, `PortalLoading.tsx`, `AppInfoSourceSelector.tsx`, `DeveloperLoginClient.tsx`, `Portal.module.css`
-- [ ] `callback/page.tsx`, `callback/CallbackHandler.tsx`, `atpassport/callback/page.tsx`, `atpassport/callback/PassportCallbackHandler.tsx`
-- [ ] テスト更新: `DeveloperPortal.test.tsx`
-- [ ] ui-designer レビュー、reviewer レビュー（状態遷移・通知の回帰確認）
+- [x] `DeveloperPortal.tsx` — 実装・レビュー完了、UI確認待ち・E2E未実施
+- [x] `DomainList.tsx`（MultiSelect→Command+Popover, LoadingOverlay 等） — 実装・レビュー完了、UI確認待ち・E2E未実施
+- [x] `VerifyDomainStepper.tsx`（Stepper→独自、CopyButton→独自） — 実装・レビュー完了、UI確認待ち・E2E未実施
+- [x] `PortalShell.tsx`, `PortalLoading.tsx`, `AppInfoSourceSelector.tsx`, `DeveloperLoginClient.tsx`, `Portal.module.css` — 実装・レビュー完了、UI確認待ち・E2E未実施
+- [x] `callback/page.tsx`, `callback/CallbackHandler.tsx`, `atpassport/callback/page.tsx`, `atpassport/callback/PassportCallbackHandler.tsx` — 実装・レビュー完了、UI確認待ち・E2E未実施
+- [x] テスト更新: `DeveloperPortal.test.tsx` — 更新済み（各実装・修正時の対象範囲で pass）
+- [x] ui-designer レビュー、reviewer レビュー（状態遷移・通知の回帰確認） — 完了扱い（ui-designer 実画面レビュー・impl_review（expert-reviewer）・ui_logic_review（reviewer）PASS）
 - [ ] ユーザーUI確認
+
+#### example / mock-pds / authentication / share/[token] / add / directory / developers/verify グループ（UI確認待ち・E2E未実施）
+- 対象: `example`, `developers/verify/mock-pds`, `authentication`, `share/[token]`, `add`, `directory`, `directory/[domain]`, `developers/verify`
+- 設計書（7件）: `ui-review/task_bee3f0c5ec96/example-migration-design.md`, `ui-review/task_dd5b403e73f7/mock-pds-design.md`, `ui-review/task_d74d0813dfff/authentication-design.md`, `ui-review/task_2cafd1aba304/share-token-design.md`, `ui-review/task_8a1cba12d2f4/add-design.md`, `ui-review/task_aeeef0d04efe/directory-design.md`, `ui-review/task_f9506ab7fb23/design.md`
+- 実装: ui_impl 19タスク＋ui_fix 8タスク＋review_fix 1タスク
+- visual: ui-designer 実画面レビュー（指摘→修正→限定再レビューを含む）
+- visual 指摘修正: mock-pds-valid-hydration-mismatch / add-loading-label-shift / verify-dark-background-gap / verify-oauth-fetch-button-alignment / verify-stepper-switch-alignment / directory-card-footer-dashed-box / directory-dark-background-band / directory-card-title-320-break / directory-40em-boundary
+- impl_review 指摘修正: directory-list-domain-subtitle-centered（一覧カードのドメイン中央寄せ→`self-center` 削除）
+- レビュー: impl_review（expert-reviewer）PASS、ui_logic_review（reviewer）PASS。注記: 一部テストファイルは調査予算上限で逐条未読（実装担当の検証と visual / impl / ui_logic の主要確認は完了）
+- Mantine: 対象ページ内の Mantine 残存なし（共通 layout 等の Mantine は Phase 5 まで残す）
+- 検証: 各実装・修正時の対象 Vitest / `tsc --noEmit` / eslint pass（フル E2E・フルテストスイートは未実行、E2E はユーザー UI 承認後のみ）
+- 状態: **UI確認待ち・E2E未実施**（画面承認後に全プロジェクト E2E を実行し完了反映）
 
 #### handles（完了）
 - [x] `PassportBook` / `AssociationList` / `AssociationList.module.css` の shadcn/Tailwind 化
@@ -307,3 +319,4 @@
 - 2027-01-01: 静的コンテンツ系グループ（about / terms / privacy / developers/guide / error / not-found / global-error）移行: 実装・レビュー完了（ui-designer 実画面レビュー修正後 OK、expert 実装レビュー2往復、通常 reviewer PASS）、単体 98 files / 910 tests pass。UI確認待ち・E2E未実施
 - 2027-01-01: guide 2ペイン目次（TOC）追加: 設計（expert 2往復＋reviewer PASS）、実装 Batch 1〜3 完了（`unified` / `remark-parse` 直接依存追加、`markdown-toc.ts`、`TableOfContents.tsx`、`StaticArticle` toc、guide 統合、テスト追加）。ui-designer 一時レビュー待ち・E2E未実施。全件再検証とスクリーンショット撮影は一旦中断
 - 2027-01-01: Phase 2 完了・spec 整合追記: D1〜D7 案 A 確定（D1 `AuthSuggestedAccountItem` 削除、D7 `useDisclosure` → `useState(false)` 等）、通知 3 ファイル 31 呼び出しの sonner 置換、共通コンポーネント 5 件移行、関連テスト更新、ui-designer visual 実画面レビュー PASS、expert-reviewer 実装レビュー PASS（単体 104 files / 1004 tests pass、`tsc` 成功、`lint` エラー 0）。あわせて Phase 0 完了（デザイン仕様確定・残課題確認済み）、`feat/design-system.md` 参照修正、Phase 1 テーマ記述を自前 `ThemeProvider` / `ThemeScript` / localStorage キー `theme`（next-themes 依存なし）へ整合、§2 に UI Review 成果物の保存先ルール（`ui-review/{task-id}/`）を追記
+- 2027-01-01: Phase 4 残り画面グループ（example / developers/verify/mock-pds / authentication / share/[token] / add / directory / directory/[domain] / developers/verify）移行: 設計書7件、ui_impl 19タスク＋ui_fix 8タスク＋review_fix 1タスク、ui-designer 実画面レビュー（visual 指摘修正 9件）、impl_review（expert-reviewer）PASS、ui_logic_review（reviewer）PASS。対象ページ内の Mantine 残存なし。検証は各実装・修正時の対象 Vitest / tsc / eslint pass（フル E2E・フルテストスイートは未実行）。ページ別進捗表・4-0 / 4-1 / 4-2・状態行を更新。UI確認待ち・E2E未実施

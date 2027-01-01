@@ -52,11 +52,11 @@ test.describe('Directory category and tag filters', () => {
     const dialog = await openFilterPopover(page, 'カテゴリ');
     const search = dialog.getByRole('textbox', { name: 'カテゴリを検索' });
     await search.fill('Bluesky');
-    await expect(dialog.getByRole('button', { name: 'Bluesky', exact: true })).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Bluesky / Client', exact: true })).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Bluesky / Moderation', exact: true })).toBeVisible();
+    await expect(dialog.getByRole('checkbox', { name: 'Bluesky', exact: true })).toBeVisible();
+    await expect(dialog.getByRole('checkbox', { name: 'Bluesky / Client', exact: true })).toBeVisible();
+    await expect(dialog.getByRole('checkbox', { name: 'Bluesky / Moderation', exact: true })).toBeVisible();
 
-    await dialog.getByRole('button', { name: 'Bluesky', exact: true }).click();
+    await dialog.getByRole('checkbox', { name: 'Bluesky', exact: true }).click();
     await expect(appCard(page, 'Bluesky Client App')).toBeVisible();
     await expect(appCard(page, 'Bluesky Moderation App')).toBeVisible();
     await expect(appCard(page, 'PDS Developer Tool')).toHaveCount(0);
@@ -85,8 +85,8 @@ test.describe('Directory category and tag filters', () => {
     await expect(page.getByRole('textbox', { name: SEARCH_LABEL })).toBeVisible();
 
     let dialog = await openFilterPopover(page, 'カテゴリ');
-    await dialog.getByRole('button', { name: 'Bluesky', exact: true }).click();
-    await dialog.getByRole('button', { name: 'PDS', exact: true }).click();
+    await dialog.getByRole('checkbox', { name: 'Bluesky', exact: true }).click();
+    await dialog.getByRole('checkbox', { name: 'PDS', exact: true }).click();
     await expect(appCard(page, 'Bluesky Client App')).toBeVisible();
     await expect(appCard(page, 'Bluesky Moderation App')).toBeVisible();
     await expect(appCard(page, 'PDS Developer Tool')).toBeVisible();
@@ -95,12 +95,12 @@ test.describe('Directory category and tag filters', () => {
     await closeFilterPopover(dialog);
 
     dialog = await openFilterPopover(page, 'タグ');
-    await dialog.getByRole('button', { name: 'developer', exact: true }).click();
+    await dialog.getByRole('checkbox', { name: 'developer', exact: true }).click();
     await expect(appCard(page, 'Bluesky Moderation App')).toBeVisible();
     await expect(appCard(page, 'PDS Developer Tool')).toBeVisible();
     await expect(appCard(page, 'Bluesky Client App')).toHaveCount(0);
     await expect(appCard(page, 'Rich Catalog App')).toHaveCount(0);
-    await dialog.getByRole('button', { name: 'social', exact: true }).click();
+    await dialog.getByRole('checkbox', { name: 'social', exact: true }).click();
     await expect(appCard(page, 'Bluesky Client App')).toBeVisible();
     await expect(appCard(page, 'Bluesky Moderation App')).toBeVisible();
     await expect(appCard(page, 'PDS Developer Tool')).toBeVisible();

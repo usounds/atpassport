@@ -256,7 +256,7 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(page.locator('article')).toHaveCount(1);
     await expect(loginLinks).toHaveCount(1);
     await expect(loginLinks).toHaveText('atpassportでログイン');
-    await expect(loginLinks).toHaveAttribute('data-size', 'md');
+    await expect(loginLinks).toHaveAttribute('data-size', 'default');
     await expect(loginLinks).toHaveAttribute('href', '/ja/authentication?boarding=ssr-rp.example');
     expect(await loginLinks.evaluate(link => link.closest('article')!.getBoundingClientRect().right - link.getBoundingClientRect().right)).toBeLessThan(32);
     await expect.poll(() => card.evaluate(element => element.getBoundingClientRect().width)).toBeCloseTo(gridWidth, 0);
@@ -334,8 +334,8 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(gallery).toBeVisible();
     await expect(openLinks).toHaveCount(1);
     await expect(openLinks.last()).toHaveAttribute('href', 'https://rich-catalog.example');
-    await expect(openLinks.last()).toHaveAttribute('data-variant', 'default');
-    await expect(openLinks.last()).toHaveAttribute('data-size', 'md');
+    await expect(openLinks.last()).toHaveAttribute('data-variant', 'outline');
+    await expect(openLinks.last()).toHaveAttribute('data-size', 'default');
     const openBox = await openLinks.last().boundingBox();
     const headingBox = await heading.boundingBox();
     const cardBox = await card.boundingBox();
@@ -384,15 +384,17 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(headerAction).toBeVisible();
     await expect(headerAction).toBeInViewport();
     await expect(stickyAction).toHaveCount(0);
-    await expect(sticky).toHaveCSS('visibility', 'hidden');
+    await expect(sticky).toHaveAttribute('aria-hidden', 'true');
+    await expect(sticky).toHaveAttribute('inert', /.*/);
     await expect(sticky).toHaveCSS('opacity', '0');
+    await expect(sticky).toHaveCSS('pointer-events', 'none');
     await expect(sticky).toHaveCSS('transition-property', /opacity/);
     if (isMobile) {
       await expect(page.locator('meta[name="viewport"]')).toHaveAttribute('content', /viewport-fit=cover/);
     }
 
     // Scroll to just above the footer: the header action is offscreen while the
-    // footer has not entered the viewport yet, so the bar shows.
+    // footer has not entered the viewport yet, so the floating action shows.
     await page.evaluate(() => {
       const footer = document.querySelector('footer');
       const target = footer
@@ -402,9 +404,10 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     });
     await expect(headerAction).not.toBeInViewport();
     await expect(stickyAction).toBeVisible();
-    await expect(sticky).toHaveCSS('visibility', 'visible');
+    await expect(sticky).toHaveAttribute('aria-hidden', 'false');
+    await expect(sticky).not.toHaveAttribute('inert', /.*/);
     await expect(sticky).toHaveCSS('opacity', '1');
-    // The bar is a floating capsule pinned to the viewport, not a full-width band.
+    // The floating action is pinned to the viewport, not a full-width band.
     await expect(sticky).toHaveCSS('position', 'fixed');
     const viewport = page.viewportSize()!;
     const stickyBox = await sticky.boundingBox();
@@ -427,21 +430,23 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
       expect(viewport.width - (stickyBox!.x + stickyBox!.width)).toBeGreaterThanOrEqual(16);
       expect(stickyBox!.width).toBeLessThan(viewport.width * 0.6);
     }
-    // Capsule styling: fully rounded corners.
-    const cornerRadius = await sticky.evaluate((el) => parseFloat(getComputedStyle(el).borderRadius));
-    expect(cornerRadius).toBeGreaterThanOrEqual(stickyBox!.height / 2);
+    // The floating action reuses the shared button contract.
+    await expect(stickyAction).toHaveAttribute('data-variant', 'outline');
+    await expect(stickyAction).toHaveAttribute('data-size', 'default');
 
-    // Reaching the page end brings the footer into the viewport and keeps the bar visible.
+    // Reaching the page end brings the footer into the viewport and keeps the action visible.
     await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
     await expect(page.getByText('Developed by usounds.work')).toBeInViewport();
     await expect(stickyAction).toBeVisible();
-    await expect(sticky).toHaveCSS('visibility', 'visible');
+    await expect(sticky).toHaveAttribute('aria-hidden', 'false');
+    await expect(sticky).not.toHaveAttribute('inert', /.*/);
     await expect(sticky).toHaveCSS('opacity', '1');
 
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await expect(headerAction).toBeInViewport();
     await expect(stickyAction).toHaveCount(0);
-    await expect(sticky).toHaveCSS('visibility', 'hidden');
+    await expect(sticky).toHaveAttribute('aria-hidden', 'true');
+    await expect(sticky).toHaveAttribute('inert', /.*/);
     await expect(sticky).toHaveCSS('opacity', '0');
 
     await page.goto('/ja/directory');
@@ -465,12 +470,13 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await expect(headerAction).not.toBeInViewport();
     await expect(stickyAction).toBeVisible();
 
-    // At the page end the footer is visible and the bar remains visible.
+    // At the page end the footer is visible and the action remains visible.
     await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
     const footerText = page.getByText('Developed by usounds.work');
     await expect(footerText).toBeInViewport();
     await expect(stickyAction).toBeVisible();
-    await expect(sticky).toHaveCSS('visibility', 'visible');
+    await expect(sticky).toHaveAttribute('aria-hidden', 'false');
+    await expect(sticky).not.toHaveAttribute('inert', /.*/);
     await expect(sticky).toHaveCSS('opacity', '1');
   });
 

@@ -230,7 +230,7 @@ test.describe('Developer Portal E2E', () => {
     await page.getByRole('button', { name: 'Skip Login (E2E Mock)' }).click();
     await page.getByRole('button', { name: '新規アプリ登録' }).click();
     await page.getByRole('button', { name: /ハンドルで検証/ }).click();
-    const input = page.getByLabel('ホスト');
+    const input = page.getByRole('textbox', { name: 'ホスト' });
     const verify = page.getByRole('button', { name: '次へ', exact: true });
     await expect(verify).toBeDisabled();
     await input.fill('eviltest.bsky.social');
