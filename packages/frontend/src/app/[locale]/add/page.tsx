@@ -18,7 +18,7 @@ export const metadata = noIndexMetadata;
 
 function AddErrorPage({ title, message }: { title: string; message: string }) {
   return (
-    <PassportPage variant="refreshed" title={title}>
+    <PassportPage title={title}>
       <Alert variant="destructive">
         <IconAlertCircle size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />
         <AlertDescription>{message}</AlertDescription>
@@ -123,7 +123,7 @@ export default async function AddPage({
   const profile: AppBskyActorDefs.ProfileViewDetailed | null = await getProfile(resolved.did);
 
   return (
-    <PassportPage variant="refreshed" title={t('title')}>
+    <PassportPage title={t('title')}>
       <div className="flex min-w-0 flex-col gap-6">
         <p className="text-sm leading-[1.6] text-foreground [overflow-wrap:anywhere]">
           {t('description', { handle: resolved.handle ?? handle })}

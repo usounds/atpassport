@@ -357,7 +357,7 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
                             id={id}
                             value={value}
                             readOnly
-                            className="min-w-0 flex-1 rounded-r-none bg-muted/50 font-mono text-xs"
+                            className="min-w-0 flex-1 rounded-r-none bg-muted/50 font-mono text-xs sm:text-xs"
                           />
                           <VerificationCopyButton value={value} label={label} className="rounded-l-none" />
                         </div>

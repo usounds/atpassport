@@ -56,11 +56,8 @@ test.describe('Developer Portal E2E', () => {
   });
 
   for (const theme of ['light', 'dark'] as const) {
-    test(`uses the portal's ${theme} theme for verification cards when the OS differs`, async ({ page, context }) => {
+    test(`uses the portal's ${theme} theme for verification cards when the OS differs`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: theme === 'light' ? 'dark' : 'light' });
-      await context.addCookies([
-        { name: 'mantine-color-scheme', value: theme, url: 'http://localhost:3111' },
-      ]);
       await page.addInitScript(value => localStorage.setItem('theme', value), theme);
       await page.goto('/ja/developers/verify');
       await page.getByRole('button', { name: 'ハンドルを直接入力する' }).click();

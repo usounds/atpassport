@@ -36,7 +36,7 @@ describe('Error and NotFound pages', () => {
     expect(screen.getByText('error_message')).toBeInTheDocument();
     expect(screen.getByText('ID: err-123')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'back_home' })).toHaveAttribute('href', '/');
-    // Refreshed shell (Tailwind-based PassportPage/PassportBook) is used
+    // Tailwind-based PassportPage/PassportBook shell is used
     expect(container.querySelector('.bg-brand-paper')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'retry' }));
     expect(retry).toHaveBeenCalledTimes(1);
@@ -65,7 +65,7 @@ describe('Error and NotFound pages', () => {
     const link = screen.getByRole('link', { name: 'back_home' });
     expect(link.tagName).toBe('A');
     expect(link).toHaveAttribute('href', '/en');
-    // Refreshed shell (Tailwind-based PassportPage/PassportBook) is used
+    // Tailwind-based PassportPage/PassportBook shell is used
     expect(container.querySelector('.bg-brand-paper')).not.toBeNull();
   });
 
@@ -107,7 +107,7 @@ describe('Error and NotFound pages', () => {
     const retry = vi.fn();
     const error = new Error('fatal');
 
-    // GlobalError is rendered outside the app providers (Mantine/Emotion inject styles).
+    // GlobalError is rendered outside the app providers when the root layout fails.
     const { container } = rawRender(<GlobalError error={error} retry={retry} />);
 
     expect(container.querySelectorAll('style')).toHaveLength(0);

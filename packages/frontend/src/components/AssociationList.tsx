@@ -20,7 +20,7 @@ export async function AssociationList() {
       <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 md:py-20">
         <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
           {count === 0 ? (
-            <PassportBook variant="refreshed" title={t('handles_title')} count={0}>
+            <PassportBook title={t('handles_title')} count={0}>
               <div className="relative z-10 flex flex-col gap-4 bg-brand-paper px-5 py-6 [overflow-wrap:anywhere] dark:bg-card">
                 <p className="text-base font-semibold">{t('first_handle')}</p>
                 <RegisterForm handleCount={0} ledger />
@@ -28,7 +28,7 @@ export async function AssociationList() {
             </PassportBook>
           ) : (
             <>
-              <PassportBook variant="refreshed" title={t('handles_title')} count={count}>
+              <PassportBook title={t('handles_title')} count={count}>
                 <AssociationListClient initialItems={associations.map(item => ({ ...item, profile: null }))} />
                 <div aria-hidden="true" className="relative z-10 mx-4 h-px bg-border" />
                 <div className="relative z-10 bg-brand-paper dark:bg-card">

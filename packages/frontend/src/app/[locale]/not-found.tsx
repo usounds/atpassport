@@ -8,7 +8,7 @@ export default async function NotFound() {
   const home = `/${await getLocale()}`;
 
   return (
-    <PassportPage variant="refreshed" title={t('not_found_title')}>
+    <PassportPage title={t('not_found_title')}>
       <div className="flex flex-col items-center gap-4 text-center">
         <span className="inline-block rounded-md border-2 border-current px-3 py-1 font-mono text-2xl leading-none font-bold tracking-[0.12em] text-brand-gold-ink dark:text-brand-gold">
           404

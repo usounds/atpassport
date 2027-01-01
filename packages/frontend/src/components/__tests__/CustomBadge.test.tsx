@@ -116,7 +116,6 @@ describe('CustomBadge', () => {
     const badge = getBadge('Styled');
     expect(badge).toHaveClass('custom-class');
     expect(badge).toHaveStyle({ marginTop: '4px' });
-    expect(badge.outerHTML).not.toContain('mantine');
     expect(container.querySelector('[data-slot="badge"]')).toBe(badge);
   });
 });

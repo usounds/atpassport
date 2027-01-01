@@ -6,11 +6,9 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
-import { useMantineColorScheme } from '@mantine/core';
 
 export type Theme = 'light' | 'dark' | 'system';
 export type ResolvedTheme = 'light' | 'dark';
@@ -203,25 +201,4 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
 export function useTheme(): ThemeContextValue {
   return useContext(ThemeContext);
-}
-
-export function ThemeSync() {
-  const { resolvedTheme } = useTheme();
-  const { setColorScheme } = useMantineColorScheme();
-  // Mantine's setColorScheme is recreated on each render; keep the latest
-  // reference so the sync only runs when the resolved theme changes.
-  const setColorSchemeRef = useRef(setColorScheme);
-
-  useEffect(() => {
-    setColorSchemeRef.current = setColorScheme;
-  });
-
-  useEffect(() => {
-    if (resolvedTheme === 'light' || resolvedTheme === 'dark') {
-      setColorSchemeRef.current(resolvedTheme);
-      document.cookie = `mantine-color-scheme=${resolvedTheme}; path=/; max-age=31536000`;
-    }
-  }, [resolvedTheme]);
-
-  return null;
 }

@@ -20,7 +20,7 @@ export default function ErrorPage({
   }, [error]);
 
   return (
-    <PassportPage variant="refreshed" title={t('error_title')}>
+    <PassportPage title={t('error_title')}>
       <div className="flex flex-col items-center gap-4 text-center">
         <p className="text-base leading-[1.8] [overflow-wrap:anywhere] text-pretty text-foreground">{t('error_message')}</p>
         {error.digest && (

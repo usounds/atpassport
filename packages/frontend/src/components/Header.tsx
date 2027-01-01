@@ -102,7 +102,6 @@ export function Header() {
           : 'light';
     const nextScheme = currentScheme === 'dark' ? 'light' : 'dark';
     setTheme(nextScheme);
-    document.cookie = `mantine-color-scheme=${nextScheme}; path=/; max-age=31536000`;
   };
 
   const colorSchemeToggle = (

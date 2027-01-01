@@ -40,3 +40,4 @@ overrides:
   yaml: 2.8.3
 patchedDependencies:
   '@atcute/oauth-browser-client@7.0.3': patches/@atcute__oauth-browser-client@7.0.3.patch
+  react-style-singleton@2.2.3: patches/react-style-singleton@2.2.3.patch

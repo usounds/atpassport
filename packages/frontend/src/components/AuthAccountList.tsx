@@ -693,7 +693,6 @@ export function AuthAccountList({
   return (
     <div ref={rootRef} className="flex flex-col gap-6">
       <PassportBook
-        variant="refreshed"
         title={t('title')}
         destination={{ label: t('destination'), domain }}
       >

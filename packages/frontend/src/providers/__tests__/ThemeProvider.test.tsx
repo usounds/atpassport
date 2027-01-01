@@ -1,16 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, act } from '@testing-library/react';
-import { ThemeProvider, ThemeSync, useTheme } from '../ThemeProvider';
+import { ThemeProvider, useTheme } from '../ThemeProvider';
 import { THEME_INIT_SCRIPT } from '@/lib/theme-script';
-
-const { mockSetColorScheme } = vi.hoisted(() => ({
-  mockSetColorScheme: vi.fn(),
-}));
-
-vi.mock('@mantine/core', () => ({
-  useMantineColorScheme: () => ({ setColorScheme: mockSetColorScheme }),
-}));
 
 function createMatchMedia(initialMatches: boolean) {
   let matches = initialMatches;
@@ -75,11 +67,9 @@ function renderWithTheme(children?: React.ReactNode) {
 }
 
 beforeEach(() => {
-  mockSetColorScheme.mockReset();
   localStorage.clear();
   document.documentElement.className = '';
   document.documentElement.style.colorScheme = '';
-  document.cookie = 'mantine-color-scheme=; path=/; max-age=0';
 });
 
 describe('ThemeProvider', () => {
@@ -147,9 +137,9 @@ describe('ThemeProvider', () => {
     expect(document.documentElement.style.colorScheme).toBe('light');
   });
 
-  it('resolves system from prefers-color-scheme and ignores the legacy key', () => {
+  it('resolves system from prefers-color-scheme and ignores an unrelated stored key', () => {
     createMatchMedia(true);
-    localStorage.setItem('mantine-color-scheme-value', 'light');
+    localStorage.setItem('legacy-theme', 'light');
 
     const { getTheme } = renderWithTheme();
 
@@ -305,109 +295,46 @@ describe('THEME_INIT_SCRIPT', () => {
   });
 
   it('falls back to system for missing or invalid stored themes', () => {
-    createMatchMedia(false);
-    localStorage.setItem('theme', 'invalid');
+    for (const stored of [null, 'invalid']) {
+      createMatchMedia(false);
+      document.documentElement.className = '';
+      if (stored === null) {
+        localStorage.removeItem('theme');
+      } else {
+        localStorage.setItem('theme', stored);
+      }
 
-    runScript();
+      runScript();
 
-    expect(document.documentElement).toHaveClass('light');
-    expect(document.documentElement.style.colorScheme).toBe('light');
+      expect(document.documentElement).toHaveClass('light');
+      expect(document.documentElement).not.toHaveClass('dark');
+      expect(document.documentElement.style.colorScheme).toBe('light');
+    }
   });
 
-  it('ignores storage failures without changing the document', () => {
-    createMatchMedia(true);
-    document.documentElement.classList.add('light');
+  it('resolves the OS theme when storage access throws and does not propagate the error', () => {
+    const cases = [
+      { prefersDark: true, expected: 'dark', opposite: 'light' },
+      { prefersDark: false, expected: 'light', opposite: 'dark' },
+    ] as const;
     const getItemSpy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('storage unavailable');
     });
 
     try {
-      expect(() => runScript()).not.toThrow();
-      expect(document.documentElement).toHaveClass('light');
-      expect(document.documentElement).not.toHaveClass('dark');
+      for (const { prefersDark, expected, opposite } of cases) {
+        createMatchMedia(prefersDark);
+        document.documentElement.className = '';
+        document.documentElement.style.colorScheme = '';
+        document.documentElement.classList.add(opposite);
+
+        expect(() => runScript()).not.toThrow();
+        expect(document.documentElement).toHaveClass(expected);
+        expect(document.documentElement).not.toHaveClass(opposite);
+        expect(document.documentElement.style.colorScheme).toBe(expected);
+      }
     } finally {
       getItemSpy.mockRestore();
     }
-  });
-});
-
-describe('ThemeSync', () => {
-  it('writes the resolved theme to the mantine-color-scheme cookie and Mantine', () => {
-    createMatchMedia(false);
-    localStorage.setItem('theme', 'dark');
-
-    render(
-      <ThemeProvider>
-        <ThemeSync />
-      </ThemeProvider>,
-    );
-
-    expect(mockSetColorScheme).toHaveBeenCalledTimes(1);
-    expect(mockSetColorScheme).toHaveBeenCalledWith('dark');
-    expect(document.cookie).toContain('mantine-color-scheme=dark');
-  });
-
-  it('does not sync before the resolved theme is ready', () => {
-    render(<ThemeSync />);
-
-    expect(mockSetColorScheme).not.toHaveBeenCalled();
-    expect(document.cookie).not.toContain('mantine-color-scheme=');
-  });
-
-  it('syncs a light resolved theme to Mantine', () => {
-    createMatchMedia(false);
-    localStorage.setItem('theme', 'light');
-
-    render(
-      <ThemeProvider>
-        <ThemeSync />
-      </ThemeProvider>,
-    );
-
-    expect(mockSetColorScheme).toHaveBeenCalledTimes(1);
-    expect(mockSetColorScheme).toHaveBeenCalledWith('light');
-    expect(document.cookie).toContain('mantine-color-scheme=light');
-  });
-
-  it('re-syncs when the resolved theme changes', () => {
-    const media = createMatchMedia(true);
-    localStorage.setItem('theme', 'system');
-
-    render(
-      <ThemeProvider>
-        <ThemeSync />
-      </ThemeProvider>,
-    );
-
-    expect(mockSetColorScheme).toHaveBeenCalledTimes(1);
-    expect(mockSetColorScheme).toHaveBeenLastCalledWith('dark');
-
-    act(() => {
-      media.dispatchChange(false);
-    });
-
-    expect(mockSetColorScheme).toHaveBeenCalledTimes(2);
-    expect(mockSetColorScheme).toHaveBeenLastCalledWith('light');
-    expect(document.cookie).toContain('mantine-color-scheme=light');
-  });
-
-  it('does not re-run when the resolved theme stays the same', () => {
-    createMatchMedia(false);
-    localStorage.setItem('theme', 'dark');
-
-    const { rerender } = render(
-      <ThemeProvider>
-        <ThemeSync />
-      </ThemeProvider>,
-    );
-    expect(mockSetColorScheme).toHaveBeenCalledTimes(1);
-
-    rerender(
-      <ThemeProvider>
-        <ThemeSync />
-      </ThemeProvider>,
-    );
-
-    expect(mockSetColorScheme).toHaveBeenCalledTimes(1);
   });
 });

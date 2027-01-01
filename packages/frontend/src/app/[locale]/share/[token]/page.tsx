@@ -103,7 +103,7 @@ export default function ShareSyncPage({ params }: PageProps) {
     : error ? errors('error_title') : t('confirmTitle');
 
   return (
-    <PassportPage variant="refreshed" title={title}>
+    <PassportPage title={title}>
       <div className="flex min-w-0 flex-col items-center gap-4">
         <div
           role="status"

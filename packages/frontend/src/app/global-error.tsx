@@ -4,8 +4,8 @@ import { passportNavy } from '@/brand';
 
 /**
  * Last-resort error page, shown when the root layout itself fails. It replaces
- * the layout, so Mantine, Tailwind, translations and the locale are unavailable
- * here: keep it dependency-free and bilingual.
+ * the layout, so Tailwind, translations and the locale are unavailable here:
+ * keep it dependency-free and bilingual.
  *
  * Fixed light theme (does not follow OS preference) and inline style
  * attributes only: a `<style>` element would be blocked by the production CSP

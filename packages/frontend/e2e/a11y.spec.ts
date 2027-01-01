@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from './coverage';
 
@@ -19,17 +20,28 @@ const PAGES = [
   { name: 'not found', path: '/ja/no-such-page' },
 ];
 
+/** Waits for the seeded theme and its color transition to settle before axe runs. */
+async function settleTheme(page: Page, scheme: 'light' | 'dark') {
+  await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${scheme}\\b`));
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter(animation => animation.effect?.getTiming().iterations !== Infinity)
+        .map(animation => animation.finished.catch(() => undefined)),
+    ),
+  );
+}
+
 test.describe('Accessibility (WCAG 2.1 A/AA, axe-core)', () => {
   for (const { name, path } of PAGES) {
     for (const scheme of ['light', 'dark'] as const) {
-      test(`${name} has no violations (${scheme})`, async ({ page, context }) => {
-        // The app theme persists under `theme`; the cookie seeds Mantine's SSR scheme.
-        await context.addCookies([
-          { name: 'mantine-color-scheme', value: scheme, url: 'http://localhost:3111' },
-        ]);
+      test(`${name} has no violations (${scheme})`, async ({ page }) => {
+        // The app theme persists under `theme` in localStorage.
         await page.addInitScript(s => localStorage.setItem('theme', s), scheme);
         await page.goto(path);
         await page.waitForLoadState('load');
+        await settleTheme(page, scheme);
 
         const results = await new AxeBuilder({ page })
           .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])

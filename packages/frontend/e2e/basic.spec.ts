@@ -42,8 +42,8 @@ test.describe('Basic UI Flow', () => {
     await page.waitForTimeout(2000);
 
     const html = page.locator('html');
-    await expect(html).toHaveAttribute('data-mantine-color-scheme', /light|dark/);
-    const before = await html.getAttribute('data-mantine-color-scheme');
+    await expect(html).toHaveClass(/\b(light|dark)\b/);
+    const before = await html.evaluate(element => (element.classList.contains('dark') ? 'dark' : 'light'));
 
     // Initial scheme. The label is "Toggle color scheme" from Nav.toggle_color_scheme
     const themeToggle = page.getByRole('button', { name: 'Toggle color scheme' }).filter({ visible: true }).first();
@@ -52,7 +52,7 @@ test.describe('Basic UI Flow', () => {
 
     // Verify the scheme change on <html> and the persisted app theme
     const expected = before === 'dark' ? 'light' : 'dark';
-    await expect(html).toHaveAttribute('data-mantine-color-scheme', expected);
+    await expect(html).toHaveClass(new RegExp(`\\b${expected}\\b`));
     await expect.poll(() => page.evaluate(() => localStorage.getItem('theme'))).toBe(expected);
   });
 

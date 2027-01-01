@@ -66,10 +66,11 @@ test.describe('Mobile', () => {
   test('toggles dark mode', async ({ page }) => {
     await open(page, '/ja');
     const html = page.locator('html');
-    const before = await html.getAttribute('data-mantine-color-scheme');
+    await expect(html).toHaveClass(/\b(light|dark)\b/);
+    const before = await html.evaluate(element => (element.classList.contains('dark') ? 'dark' : 'light'));
 
     await page.getByRole('button', { name: 'ダークモードの切り替え' }).filter({ visible: true }).tap();
-    await expect(html).toHaveAttribute('data-mantine-color-scheme', before === 'dark' ? 'light' : 'dark');
+    await expect(html).toHaveClass(new RegExp(`\\b${before === 'dark' ? 'light' : 'dark'}\\b`));
   });
 
   test('logs in to an app: register on first visit, choose the handle, and cancel', async ({ page, context }) => {

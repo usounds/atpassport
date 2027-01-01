@@ -82,8 +82,7 @@ describe('Header', () => {
     mockUseLocale.mockReturnValue('en');
     mockUseTheme.mockReturnValue({ resolvedTheme: 'light', setTheme: mockSetTheme });
     vi.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as any);
-    document.cookie = 'mantine-color-scheme=; path=/; max-age=0';
-    document.documentElement.classList.remove('dark');
+    document.documentElement.classList.remove('light', 'dark');
   });
 
   it('renders logo and navigation links', async () => {
@@ -126,7 +125,16 @@ describe('Header', () => {
     fireEvent.click(toggleBtn);
 
     expect(mockSetTheme).toHaveBeenCalledWith('light');
-    expect(document.cookie).toContain('mantine-color-scheme=light');
+  });
+
+  it('falls back to light when resolvedTheme is undefined and no dark class is set', () => {
+    mockUseTheme.mockReturnValue({ resolvedTheme: undefined, setTheme: mockSetTheme });
+
+    render(<Header />);
+    const toggleBtn = screen.getAllByLabelText(/toggle_color_scheme/i)[0];
+    fireEvent.click(toggleBtn);
+
+    expect(mockSetTheme).toHaveBeenCalledWith('dark');
   });
 
   it('toggles color scheme to dark', async () => {
@@ -134,7 +142,6 @@ describe('Header', () => {
     const toggleBtns = screen.getAllByLabelText(/toggle_color_scheme/i);
     fireEvent.click(toggleBtns[0]);
     expect(mockSetTheme).toHaveBeenCalledWith('dark');
-    expect(document.cookie).toContain('mantine-color-scheme=dark');
   });
 
   it('toggles color scheme to light if dark', async () => {
@@ -144,7 +151,6 @@ describe('Header', () => {
     const toggleBtns = screen.getAllByLabelText(/toggle_color_scheme/i);
     fireEvent.click(toggleBtns[0]);
     expect(mockSetTheme).toHaveBeenCalledWith('light');
-    expect(document.cookie).toContain('mantine-color-scheme=light');
   });
 
   it('handles locale change', async () => {

@@ -1,13 +1,9 @@
-import type { BrowserContext, Locator, Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './coverage';
 
-const BASE_URL = 'http://localhost:3111';
 const SCRIPT_WARNING = /Encountered a script tag|Scripts inside React components/;
 
-async function seedTheme(context: BrowserContext, page: Page, scheme: 'light' | 'dark') {
-  await context.addCookies([
-    { name: 'mantine-color-scheme', value: scheme, url: BASE_URL },
-  ]);
+async function seedTheme(page: Page, scheme: 'light' | 'dark') {
   await page.addInitScript(value => {
     localStorage.setItem('theme', value);
   }, scheme);
@@ -48,8 +44,8 @@ async function expectColor(locator: Locator, property: 'color' | 'background-col
 }
 
 for (const scheme of ['light', 'dark'] as const) {
-  test(`primary CTA and active navigation use the new theme tokens (${scheme})`, async ({ page, context, isMobile }) => {
-    await seedTheme(context, page, scheme);
+  test(`primary CTA and active navigation use the new theme tokens (${scheme})`, async ({ page, isMobile }) => {
+    await seedTheme(page, scheme);
 
     await page.goto('/ja');
     const html = page.locator('html');
@@ -90,7 +86,6 @@ test('switching the language keeps the dark theme without script warnings', asyn
 
   const html = page.locator('html');
   await expect(html).toHaveClass(/\bdark\b/);
-  await expect(html).toHaveAttribute('data-mantine-color-scheme', 'dark');
 
   const languageButton = page.getByRole('button', { name: '言語を切り替える' }).filter({ visible: true }).first();
   await expect(languageButton).toBeVisible();
@@ -103,7 +98,7 @@ test('switching the language keeps the dark theme without script warnings', asyn
   await expect(page).toHaveURL(/\/en$/, { timeout: 20000 });
   await expect(html).toHaveAttribute('lang', 'en', { timeout: 20000 });
   await expect(html).toHaveClass(/\bdark\b/);
-  await expect(html).toHaveAttribute('data-mantine-color-scheme', 'dark');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('theme'))).toBe('dark');
 
   // Let the client navigation finish and any console events arrive.
   await expect(page.getByRole('button', { name: 'Change language' }).filter({ visible: true }).first()).toBeVisible({ timeout: 20000 });

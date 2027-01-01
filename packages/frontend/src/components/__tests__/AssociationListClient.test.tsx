@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@/test/utils';
+import { render, screen, fireEvent, waitFor, act, within } from '@/test/utils';
 import { AssociationListClient } from '../AssociationListClient';
 import * as actions from '@/lib/actions';
 import { useProfileStore } from '@/lib/profile-store';
@@ -12,15 +12,6 @@ vi.mock('@/lib/actions', () => ({
   touchSessionAction: vi.fn(() => Promise.resolve()),
 }));
 
-// Mock mantine core components to avoid transition issues
-vi.mock('@mantine/core', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@mantine/core')>();
-  return {
-    ...actual,
-    Transition: ({ children, mounted }: any) => mounted ? children({ transition: {} }) : null,
-  };
-});
-
 describe('AssociationListClient', () => {
   const mockItems = [
     { uuid: 'u1', did: 'did:1', handle: 'user1.bsky.social' as any, pdsUrl: 'http://pds1', createdAt: '2024-01-01T00:00:00Z' },
@@ -30,6 +21,34 @@ describe('AssociationListClient', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
+
+  function visibleHandles() {
+    return screen.getAllByText(/^@user\d/).map(el => el.textContent);
+  }
+
+  async function openMenuFor(handle: string) {
+    const menuBtn = screen.getByRole('button', {
+      name: `Manage Handle @${handle}`,
+    });
+    await act(async () => {
+      fireEvent.keyDown(menuBtn, { key: 'Enter' });
+    });
+  }
+
+  async function chooseMenuItem(name: string) {
+    const item = await screen.findByRole('menuitem', { name });
+    await act(async () => {
+      fireEvent.click(item);
+    });
+  }
+
+  async function confirmDeleteFromDialog() {
+    const dialog = await screen.findByRole('dialog');
+    const confirmBtn = within(dialog).getByRole('button', { name: 'Delete' });
+    await act(async () => {
+      fireEvent.click(confirmBtn);
+    });
+  }
 
   it('renders a list of items', () => {
     render(<AssociationListClient initialItems={mockItems} />);
@@ -72,30 +91,23 @@ describe('AssociationListClient', () => {
     expect(actions.touchSessionAction).toHaveBeenCalledTimes(1);
   });
 
-  it('handles item deletion', async () => {
-    render(<AssociationListClient initialItems={mockItems} />);
-    
-    // Open menu for first item
-    const menuBtns = screen.getAllByRole('button');
-    await act(async () => {
-      fireEvent.keyDown(menuBtns[0], { key: 'Enter' });
-    });
-    
-    const deleteBtn = await screen.findByText('Delete');
-    await act(async () => {
-      fireEvent.click(deleteBtn);
-    });
-    
-    // Find confirm button in modal
-    // It's a red button with "Delete" text
-    const confirmBtn = await screen.findByRole('button', { name: /^Delete$/ });
-    await act(async () => {
-      fireEvent.click(confirmBtn);
-    });
-    
+  it('removes the deleted item from the visible list after server revalidation', async () => {
+    const { rerender } = render(<AssociationListClient initialItems={mockItems} />);
+
+    await openMenuFor('user1.bsky.social');
+    await chooseMenuItem('Delete');
+    await confirmDeleteFromDialog();
+
     await waitFor(() => {
       expect(actions.removeAssociation).toHaveBeenCalledWith('did:1');
     });
+    expect(screen.queryByText('@user1.bsky.social')).toBeInTheDocument();
+
+    // Simulate server revalidation replacing the list with the remaining item.
+    rerender(<AssociationListClient initialItems={[mockItems[1]]} />);
+
+    expect(screen.queryByText('@user1.bsky.social')).not.toBeInTheDocument();
+    expect(screen.getByText('@user2.bsky.social')).toBeInTheDocument();
   });
 
   it('moves focus to the empty-state handle input after deleting the last item', async () => {
@@ -109,22 +121,9 @@ describe('AssociationListClient', () => {
 
     const { rerender } = render(<ListOrEmpty items={[mockItems[0]]} />);
 
-    const menuBtn = screen.getByRole('button', {
-      name: 'Manage Handle @user1.bsky.social',
-    });
-    await act(async () => {
-      fireEvent.keyDown(menuBtn, { key: 'Enter' });
-    });
-
-    const deleteItem = await screen.findByRole('menuitem', { name: 'Delete' });
-    await act(async () => {
-      fireEvent.click(deleteItem);
-    });
-
-    const confirmBtn = await screen.findByRole('button', { name: /^Delete$/ });
-    await act(async () => {
-      fireEvent.click(confirmBtn);
-    });
+    await openMenuFor('user1.bsky.social');
+    await chooseMenuItem('Delete');
+    await confirmDeleteFromDialog();
 
     await waitFor(() => {
       expect(actions.removeAssociation).toHaveBeenCalledWith('did:1');
@@ -138,51 +137,69 @@ describe('AssociationListClient', () => {
     });
   });
 
-  it('handles item move up', async () => {
-    render(<AssociationListClient initialItems={mockItems} />);
-    const menuBtns = screen.getAllByRole('button');
-    await act(async () => {
-      fireEvent.keyDown(menuBtns[1], { key: 'Enter' });
-    });
-    const moveUpBtn = await screen.findByText('Move Up');
-    await act(async () => {
-      fireEvent.click(moveUpBtn);
-    });
-    
+  it('moves an item up and shows the updated order after server revalidation', async () => {
+    const { rerender } = render(<AssociationListClient initialItems={mockItems} />);
+
+    await openMenuFor('user2.bsky.social');
+    await chooseMenuItem('Move Up');
+
     await waitFor(() => {
-      expect(actions.moveAssociation).toHaveBeenCalled();
+      expect(actions.moveAssociation).toHaveBeenCalledWith('did:2', 'up');
     });
+
+    rerender(<AssociationListClient initialItems={[mockItems[1], mockItems[0]]} />);
+
+    expect(visibleHandles()).toEqual([
+      '@user2.bsky.social',
+      '@user1.bsky.social',
+    ]);
   });
 
-  it('handles item move down', async () => {
-    render(<AssociationListClient initialItems={mockItems} />);
-    const menuBtns = screen.getAllByRole('button');
-    await act(async () => {
-      fireEvent.keyDown(menuBtns[0], { key: 'Enter' });
-    });
-    const moveDownBtn = await screen.findByText('Move Down');
-    await act(async () => {
-      fireEvent.click(moveDownBtn);
-    });
-    
+  it('moves an item down and shows the updated order after server revalidation', async () => {
+    const { rerender } = render(<AssociationListClient initialItems={mockItems} />);
+
+    await openMenuFor('user1.bsky.social');
+    await chooseMenuItem('Move Down');
+
     await waitFor(() => {
-      expect(actions.moveAssociation).toHaveBeenCalled();
+      expect(actions.moveAssociation).toHaveBeenCalledWith('did:1', 'down');
     });
+
+    rerender(<AssociationListClient initialItems={[mockItems[1], mockItems[0]]} />);
+
+    expect(visibleHandles()).toEqual([
+      '@user2.bsky.social',
+      '@user1.bsky.social',
+    ]);
   });
 
-  it('handles item refresh', async () => {
-    render(<AssociationListClient initialItems={mockItems} />);
-    const menuBtns = screen.getAllByRole('button');
-    await act(async () => {
-      fireEvent.keyDown(menuBtns[0], { key: 'Enter' });
-    });
-    const refreshBtn = await screen.findByText('Refresh Metadata');
-    await act(async () => {
-      fireEvent.click(refreshBtn);
-    });
-    
+  it('refreshes an item and shows updated metadata after server revalidation', async () => {
+    const { rerender } = render(<AssociationListClient initialItems={mockItems} />);
+
+    await openMenuFor('user1.bsky.social');
+    await chooseMenuItem('Refresh Metadata');
+
     await waitFor(() => {
       expect(actions.refreshAssociation).toHaveBeenCalledWith('did:1');
     });
+
+    // Simulate server revalidation returning refreshed profile metadata.
+    rerender(
+      <AssociationListClient
+        initialItems={[
+          {
+            ...mockItems[0],
+            profile: {
+              did: 'did:1',
+              handle: 'user1.bsky.social',
+              displayName: 'Refreshed One',
+            } as any,
+          },
+          mockItems[1],
+        ]}
+      />,
+    );
+
+    expect(screen.getByText('Refreshed One')).toBeInTheDocument();
   });
 });

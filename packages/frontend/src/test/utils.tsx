@@ -1,10 +1,7 @@
 import React, { ReactElement } from 'react';
 import { render, RenderOptions } from '@testing-library/react';
-import { MantineProvider, createTheme } from '@mantine/core';
 import { NextIntlClientProvider } from 'next-intl';
 import { ThemeProvider } from '@/providers/ThemeProvider';
-
-const theme = createTheme({});
 
 // Some tests call vi.resetAllMocks() in beforeEach, which strips the
 // implementation from the global matchMedia mock installed in setup.ts.
@@ -77,9 +74,7 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => {
   return (
     <NextIntlClientProvider locale="en" messages={messages}>
       <ThemeProvider>
-        <MantineProvider theme={theme}>
-          {children}
-        </MantineProvider>
+        {children}
       </ThemeProvider>
     </NextIntlClientProvider>
   );

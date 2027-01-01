@@ -94,6 +94,15 @@ function readInitialTags(initialTags: string[], detail: boolean): string[] {
   return normalizeSelectedTags(values.length > 0 ? values : initialTags);
 }
 
+function replaceDirectoryUrl(url: URL): void {
+  const { history } = window;
+  // Until Next.js installs its history patch (a passive effect after hydration),
+  // replaceState(null, ...) discards the router history state and breaks
+  // back/forward restoration. Preserve the existing state during that window.
+  const nextHistoryPatched = history.replaceState !== Object.getPrototypeOf(history).replaceState;
+  history.replaceState(nextHistoryPatched ? null : history.state, '', url);
+}
+
 interface DirectoryClientProps {
   locale: string;
   initialDomains: VerifiedDomain[];
@@ -435,7 +444,7 @@ export default function DirectoryClient({
     for (const tag of normalizedTags) {
       url.searchParams.append('tag', tag);
     }
-    window.history.replaceState(null, '', url);
+    replaceDirectoryUrl(url);
   };
 
   const focusSearch = () => {

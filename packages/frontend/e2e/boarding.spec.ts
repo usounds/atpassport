@@ -42,7 +42,8 @@ async function registerHandleViaUi(
 }
 
 test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
-  test.describe.configure({ mode: 'serial' });
+  // WebKit (webkit / Mobile Safari) can exceed the default 30s timeout under full-suite load.
+  test.describe.configure({ mode: 'serial', timeout: 90_000 });
 
   test.beforeAll(async () => {
     const ssrPassport = new AtPassport({
@@ -366,8 +367,13 @@ test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
     await gallery.getByRole('button', { name: '前のスクリーンショット' }).click();
     await expect.poll(() => track.evaluate(element => element.scrollLeft)).toBeLessThanOrEqual(1);
     await page.goBack();
+    await expect(page).toHaveURL(/\/ja\/directory(?:\?|$)/);
+    await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('Rich Catalog App');
+    const searchInput = page.getByRole('textbox', { name: 'アプリ名・ドメイン・説明で検索...' });
+    await expect(searchInput).toBeVisible();
+    await expect(searchInput).toHaveValue('Rich Catalog App');
+    await expect(page.getByRole('heading', { level: 1, name: '対応アプリ', exact: true })).toBeVisible();
     await expect(card.getByText('A short introduction.')).toBeVisible();
-    await expect(page.getByRole('textbox', { name: 'アプリ名・ドメイン・説明で検索...' })).toHaveValue('Rich Catalog App');
     await expect(card.getByRole('button', { name: 'Tools / Scheduling', exact: true })).toHaveAttribute('aria-pressed', 'false');
     await expect(card.getByRole('button', { name: 'productivity', exact: true })).toHaveAttribute('aria-pressed', 'false');
     await expect(cardImage).toHaveCount(0);

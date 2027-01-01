@@ -11,7 +11,7 @@ export function createContentSecurityPolicy(
     "default-src 'self'",
     `script-src 'nonce-${nonce}' 'strict-dynamic'${isDevelopment ? " 'unsafe-eval'" : ""}`,
     `style-src 'self' ${isDevelopment ? "'unsafe-inline'" : `'nonce-${nonce}'`}`,
-    // Mantine uses style attributes for dynamic layout and component variables.
+    // Components and third-party libraries use inline style attributes.
     "style-src-attr 'unsafe-inline'",
     "img-src 'self' blob: data: https://cdn.bsky.app",
     "font-src 'self' data:",

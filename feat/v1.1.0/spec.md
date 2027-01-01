@@ -277,19 +277,33 @@
 - 注: reviewer Round 2 PASS、ui-designer 実画面レビュー OK、expert 最終レビュー後に最終2点修正。単体 97 files / 894 tests pass。
 
 ### Phase 5: Mantine 撤去・検証
-- [ ] `--mantine-*` 残存参照の置換（`globals.css` / CSS Modules 8 ファイル / TSX インライン）
-- [ ] CSS Modules の `light-dark()` と `:root.dark { color-scheme: dark; }` の整合確認
-- [ ] `layout.tsx` から MantineProvider / Mantine CSS import / `MantineScript` / `Notifications` を削除
-- [ ] `MantineThemeProvider.tsx`, `MantineScript.tsx`, `MantineThemeProvider.test.tsx` 削除
-- [ ] `src/lib/csp.ts` 更新（next-themes の inline script nonce、Mantine 向け style nonce / get-nonce 整理）
-- [ ] 依存削除: `@mantine/core`, `@mantine/hooks`, `@mantine/notifications`, `@emotion/react`, `@emotion/styled`, `postcss-preset-mantine`, `postcss-simple-vars`, `get-nonce`
-- [ ] `postcss.config.mjs` から Mantine preset を削除し、Tailwind preflight を有効化
-- [ ] `grep -r "@mantine\|--mantine-\|mantine-color-scheme" packages/frontend` が 0 件
-- [ ] E2E spec 更新（`e2e/theme.spec.ts`, `e2e/mobile.spec.ts`, `e2e/basic.spec.ts`, `e2e/developers.spec.ts`, `e2e/a11y.spec.ts`）※ユーザーUI承認後に実施
-- [ ] `pnpm --filter frontend test`, `pnpm --filter frontend lint`, `pnpm --filter frontend build`
-- [ ] E2E 実行（ユーザー承認後）
-- [ ] ui-designer 最終レビュー、reviewer / expert-reviewer レビュー
+- [x] `--mantine-*` 残存参照の置換（`globals.css` / CSS Modules 8 ファイル / TSX インライン） — ui_impl 全11バッチで完了。`packages/frontend/src` に `@mantine` / `--mantine-` / `mantine-color-scheme` の残存なし
+- [x] CSS Modules の `light-dark()` と `:root.dark { color-scheme: dark; }` の整合確認 — 静的確認済み（`globals.css` の `:root { color-scheme: light }` / `:root.dark { color-scheme: dark }` と各 CSS Modules の `light-dark()` を維持。実画面確認は未実施）
+- [x] `layout.tsx` から MantineProvider / Mantine CSS import / `MantineScript` / `Notifications` を削除
+- [x] `MantineThemeProvider.tsx`, `MantineScript.tsx`, `MantineThemeProvider.test.tsx` 削除
+- [x] `src/lib/csp.ts` 更新（next-themes の inline script nonce、Mantine 向け style nonce / get-nonce 整理） — 6a の `ThemeScript` `data-atpassport-theme-init` と `patches/react-style-singleton@2.2.3.patch` で nonce 優先取得・`getNonce` フォールバックを実装
+- [x] 依存削除: `@mantine/core`, `@mantine/hooks`, `@mantine/notifications`, `@emotion/react`, `@emotion/styled`, `postcss-preset-mantine`, `postcss-simple-vars`, `get-nonce` — 8 依存を `packages/frontend/package.json` から削除。`get-nonce` は直接依存から削除し、`react-style-singleton` 経由の推移依存（`pnpm-lock.yaml` の `get-nonce@1.0.1`）のみ残存
+- [x] `postcss.config.mjs` から Mantine preset を削除し、Tailwind preflight を有効化 — `@tailwindcss/postcss` のみに整理、`globals.css` の `@import "tailwindcss";`（preflight 含む）で有効化
+- [x] `packages/frontend/src` / `package.json` / `postcss.config.mjs` に `@mantine` / `--mantine-` / `mantine-color-scheme` / 旧 Cookie（`mantine-color-scheme-value`）の残存なし（`pnpm-lock.yaml` にも Mantine / Emotion / `postcss-preset-mantine` / `postcss-simple-vars` なし）
+- [ ] `grep -r "@mantine\|--mantine-\|mantine-color-scheme" packages/frontend` が 0 件 — E2E spec 5 ファイル（`e2e/theme.spec.ts`, `e2e/mobile.spec.ts`, `e2e/basic.spec.ts`, `e2e/developers.spec.ts`, `e2e/a11y.spec.ts`）に旧属性・Cookie 参照が残存するため未完了（E2E spec 更新待ち）
+- [ ] E2E spec 更新（`e2e/theme.spec.ts`, `e2e/mobile.spec.ts`, `e2e/basic.spec.ts`, `e2e/developers.spec.ts`, `e2e/a11y.spec.ts`）※ユーザーUI承認後に実施（`developers.spec.ts` の既存差分所有者調整を含む）
+- [x] `pnpm --filter frontend test`（104 files / 1087 tests pass）、`pnpm --filter frontend lint`（exit 0）、`pnpm --filter frontend exec tsc --noEmit`（exit 0）
+- [ ] `pnpm --filter frontend build`（production build）— 未実行
+- [ ] browser_check（実画面確認: production CSP とスクロールロック確認）— 未実施
+- [ ] E2E 実行（ユーザー承認後、全プロジェクト）
+- [x] visual 静的コードレビュー（ui-designer）: ui_fix 後の限定再レビュー PASS（`ui/dropdown-menu`・`dialog`・`select`・`sheet`・`card`・`alert`・`popover` に `border-border`、`ui/input`・`textarea` を `text-base sm:text-sm`、`VerifyDomainStepper` の DNS 欄に `sm:text-xs`）
+- [x] impl_review（expert-reviewer）PASS、ui_logic_review（reviewer）PASS（新フローでは UI グループは impl_review PASS 後に ui_logic_review を挟まず spec だが、本 Run では実施済み）
+- [ ] ui-designer 実画面最終レビュー（`browser_check` 未実施）
+- [ ] ユーザー UI 承認（未実施。承認前は「UI確認待ち・E2E未実施」）
 - [ ] 最終報告
+- 実装サマリ（ui_impl 全11バッチ + ui_fix + 6a）:
+  - 8 依存削除（`@mantine/core`, `@mantine/hooks`, `@mantine/notifications`, `@emotion/react`, `@emotion/styled`, `postcss-preset-mantine`, `postcss-simple-vars`, `get-nonce`）、`postcss.config.mjs` から Mantine preset 削除・Preflight 有効化
+  - `layout.tsx` の Mantine 撤去、`ThemeProvider` / `ThemeScript` / `src/lib/theme-script.ts` / `src/lib/csp.ts` / `globals.css` / `AssociationList.module.css` / `Header` / `PassportBook` / `ui/table` 等の更新、テスト更新、`MantineThemeProvider.test.tsx` 等の削除
+  - 6a: `ThemeScript.tsx` に `data-atpassport-theme-init` 追加、`patches/react-style-singleton@2.2.3.patch`（es5 / es2015 / es2019 で `script[data-atpassport-theme-init]` の nonce 優先・`getNonce` フォールバック）、`pnpm-workspace.yaml` の `patchedDependencies` と `pnpm-lock.yaml` 更新
+  - 検証: `pnpm --filter frontend test` 104 files / 1087 tests pass、`lint` exit 0、`tsc --noEmit` exit 0。production build と E2E は未実行
+- レビュー: visual は静的コードレビュー（ui_fix 後の限定再レビュー PASS）、impl_review（expert-reviewer）PASS、ui_logic_review（reviewer）PASS。実画面確認（browser_check）は未実施
+- 未完了・保留: production build、browser_check（production CSP・スクロールロック確認）、ユーザー UI 承認、E2E spec 更新（5 ファイル、`developers.spec.ts` の既存差分所有者調整を含む）、全プロジェクト E2E、最終報告。**UI 承認・E2E 未実施のため Phase 5 完了扱いにしない**
+- 注: `get-nonce` は直接依存から削除済みで、`react-style-singleton` 経由の推移依存のみ残存（`pnpm-lock.yaml` の `get-nonce@1.0.1`）。`packages/frontend` のソース・設定に旧 Mantine 参照 / 旧 Cookie（`mantine-color-scheme`）は残存しない（E2E spec の旧参照は上記のとおり更新待ち）
 
 ## 6. 既知のリスクと対策
 
@@ -320,3 +334,4 @@
 - 2027-01-01: guide 2ペイン目次（TOC）追加: 設計（expert 2往復＋reviewer PASS）、実装 Batch 1〜3 完了（`unified` / `remark-parse` 直接依存追加、`markdown-toc.ts`、`TableOfContents.tsx`、`StaticArticle` toc、guide 統合、テスト追加）。ui-designer 一時レビュー待ち・E2E未実施。全件再検証とスクリーンショット撮影は一旦中断
 - 2027-01-01: Phase 2 完了・spec 整合追記: D1〜D7 案 A 確定（D1 `AuthSuggestedAccountItem` 削除、D7 `useDisclosure` → `useState(false)` 等）、通知 3 ファイル 31 呼び出しの sonner 置換、共通コンポーネント 5 件移行、関連テスト更新、ui-designer visual 実画面レビュー PASS、expert-reviewer 実装レビュー PASS（単体 104 files / 1004 tests pass、`tsc` 成功、`lint` エラー 0）。あわせて Phase 0 完了（デザイン仕様確定・残課題確認済み）、`feat/design-system.md` 参照修正、Phase 1 テーマ記述を自前 `ThemeProvider` / `ThemeScript` / localStorage キー `theme`（next-themes 依存なし）へ整合、§2 に UI Review 成果物の保存先ルール（`ui-review/{task-id}/`）を追記
 - 2027-01-01: Phase 4 残り画面グループ（example / developers/verify/mock-pds / authentication / share/[token] / add / directory / directory/[domain] / developers/verify）移行: 設計書7件、ui_impl 19タスク＋ui_fix 8タスク＋review_fix 1タスク、ui-designer 実画面レビュー（visual 指摘修正 9件）、impl_review（expert-reviewer）PASS、ui_logic_review（reviewer）PASS。対象ページ内の Mantine 残存なし。検証は各実装・修正時の対象 Vitest / tsc / eslint pass（フル E2E・フルテストスイートは未実行）。ページ別進捗表・4-0 / 4-1 / 4-2・状態行を更新。UI確認待ち・E2E未実施
+- 2027-01-01: Phase 5（Mantine 撤去・検証）の実装・レビュー結果を反映: ui_impl 全11バッチ＋ui_fix＋6a（8 依存削除、`postcss.config.mjs` の Mantine preset 削除・Tailwind Preflight 有効化、`layout.tsx` の Mantine 撤去、`ThemeProvider` / `ThemeScript`（`data-atpassport-theme-init`）/ `theme-script` / `csp` / `globals.css` / `AssociationList.module.css` / `Header` / `PassportBook` / `ui/table` 等の更新、テスト更新・`MantineThemeProvider.test.tsx` 等削除、`patches/react-style-singleton@2.2.3.patch` と `pnpm-workspace.yaml` / `pnpm-lock.yaml` 更新）。検証は `pnpm --filter frontend test` 104 files / 1087 tests pass、`lint` exit 0、`tsc --noEmit` exit 0 で production build は未実行。visual 静的コードレビュー（ui_fix 後の限定再レビュー PASS）、impl_review（expert-reviewer）PASS、ui_logic_review（reviewer）PASS（新フローでは UI グループは impl_review PASS 後に ui_logic_review を挟まず spec だが、本 Run では実施済み）。`get-nonce` は直接依存から削除し `react-style-singleton` 経由の推移依存のみ残存、`packages/frontend` のソース・設定に旧 Mantine 参照 / 旧 Cookie（`mantine-color-scheme`）の残存なし。未完了: production build、browser_check（production CSP・スクロールロック確認）、ユーザー UI 承認、E2E spec 更新 5 ファイル（`developers.spec.ts` の既存差分所有者調整を含む）、全プロジェクト E2E、最終報告。UI 承認・E2E 未実施のため Phase 5 完了扱いにしない
