@@ -2,7 +2,6 @@ import type { Viewport } from 'next';
 import { Suspense } from 'react';
 
 import { Geist, Geist_Mono, Zen_Maru_Gothic } from "next/font/google";
-import NextTopLoader from 'nextjs-toploader';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/Header';
@@ -11,6 +10,7 @@ import { Footer } from '@/components/Footer';
 import { Toaster } from '@/components/ui/sonner';
 import { FedCmSessionMigration } from '@/components/FedCmSessionMigration';
 import { DeveloperSessionWarmup } from '@/components/DeveloperSessionWarmup';
+import { TopLoader } from '@/components/TopLoader';
 import { serializeJsonLd } from '@/lib/seo';
 import 'sonner/dist/styles.css';
 import "./globals.css";
@@ -149,7 +149,7 @@ export default async function RootLayout({
             >
               0
             </span>
-            <NextTopLoader color="#58A7F6" showSpinner={false} height={3} nonce={nonce} />
+            <TopLoader nonce={nonce} />
             <div className="flex min-h-screen flex-col">
               <Suspense fallback={<div style={{ height: 60 }} />}>
                 <Header />

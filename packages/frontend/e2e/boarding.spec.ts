@@ -42,8 +42,8 @@ async function registerHandleViaUi(
 }
 
 test.describe('Rich Directory & Direct Sign-In Initiation E2E', () => {
-  // WebKit (webkit / Mobile Safari) can exceed the default 30s timeout under full-suite load.
-  test.describe.configure({ mode: 'serial', timeout: 90_000 });
+  // WebKit (webkit / Mobile Safari) can exceed 30s or rarely stall for 90s under full-suite load; retry the serial group once locally (CI keeps 2).
+  test.describe.configure({ mode: 'serial', timeout: 90_000, retries: process.env.CI ? 2 : 1 });
 
   test.beforeAll(async () => {
     const ssrPassport = new AtPassport({

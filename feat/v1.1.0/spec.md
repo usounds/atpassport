@@ -2,8 +2,8 @@
 
 - 管理場所: `feat/v1.1.0/spec.md`
 - 作成日: 2026-12-31
-- 最終更新: 2027-01-01
-- 状態: Phase 4（ページ移行 進行中：home / handles 完了、静的コンテンツ系グループ / example / developers/verify/mock-pds / authentication / share/[token] / add / directory / directory/[domain] / developers/verify は実装・レビュー完了・UI確認待ち・E2E未実施、guide 2ペイン目次 実装済み・レビュー待ち）
+- 最終更新: 2027-01-02
+- 状態: Phase 5（Mantine 撤去・検証 進行中：E2E spec 更新・全5プロジェクト E2E 完了、CSP nonce 修正済み。最終 production 再ビルド / browser_check と最終報告待ちのため Phase 5 完了扱いではない）。Phase 4: home / handles 完了、静的コンテンツ系グループ / example / developers/verify/mock-pds / authentication / share/[token] / add / directory / directory/[domain] / developers/verify は実装・レビュー完了、guide 2ペイン目次 実装済み
 
 > このファイルでフェーズとタスクを管理する。タスク完了時はチェックボックスを更新する。
 
@@ -285,25 +285,27 @@
 - [x] 依存削除: `@mantine/core`, `@mantine/hooks`, `@mantine/notifications`, `@emotion/react`, `@emotion/styled`, `postcss-preset-mantine`, `postcss-simple-vars`, `get-nonce` — 8 依存を `packages/frontend/package.json` から削除。`get-nonce` は直接依存から削除し、`react-style-singleton` 経由の推移依存（`pnpm-lock.yaml` の `get-nonce@1.0.1`）のみ残存
 - [x] `postcss.config.mjs` から Mantine preset を削除し、Tailwind preflight を有効化 — `@tailwindcss/postcss` のみに整理、`globals.css` の `@import "tailwindcss";`（preflight 含む）で有効化
 - [x] `packages/frontend/src` / `package.json` / `postcss.config.mjs` に `@mantine` / `--mantine-` / `mantine-color-scheme` / 旧 Cookie（`mantine-color-scheme-value`）の残存なし（`pnpm-lock.yaml` にも Mantine / Emotion / `postcss-preset-mantine` / `postcss-simple-vars` なし）
-- [ ] `grep -r "@mantine\|--mantine-\|mantine-color-scheme" packages/frontend` が 0 件 — E2E spec 5 ファイル（`e2e/theme.spec.ts`, `e2e/mobile.spec.ts`, `e2e/basic.spec.ts`, `e2e/developers.spec.ts`, `e2e/a11y.spec.ts`）に旧属性・Cookie 参照が残存するため未完了（E2E spec 更新待ち）
-- [ ] E2E spec 更新（`e2e/theme.spec.ts`, `e2e/mobile.spec.ts`, `e2e/basic.spec.ts`, `e2e/developers.spec.ts`, `e2e/a11y.spec.ts`）※ユーザーUI承認後に実施（`developers.spec.ts` の既存差分所有者調整を含む）
+- [x] `grep -r "@mantine\|--mantine-\|mantine-color-scheme" packages/frontend` が 0 件 — E2E spec 5 ファイル（`e2e/theme.spec.ts`, `e2e/mobile.spec.ts`, `e2e/basic.spec.ts`, `e2e/developers.spec.ts`, `e2e/a11y.spec.ts`）の旧 Mantine 期待・Cookie 参照を除去した後、ソース・設定・E2E spec で 0 件を確認（旧ビルド成果物の `.next*` / `.open-next` は対象外）
+- [x] E2E spec 更新（`e2e/theme.spec.ts`, `e2e/mobile.spec.ts`, `e2e/basic.spec.ts`, `e2e/a11y.spec.ts`, `e2e/developers.spec.ts`） — 旧 Mantine 期待・Cookie を除去し、`html.dark` class / localStorage `theme` へ更新済み（`developers.spec.ts` の既存差分所有者調整を含む）。注記: `a11y.spec.ts` の `settleTheme` で有限アニメーション完了待ち、`boarding.spec.ts` の `goBack` 後待機と `DirectoryClient.tsx` の `replaceDirectoryUrl`（Next history patch 未インストール時の `history.state` 保持）、`boarding.spec.ts` の serial グループに `timeout: 90_000` を設定
 - [x] `pnpm --filter frontend test`（104 files / 1087 tests pass）、`pnpm --filter frontend lint`（exit 0）、`pnpm --filter frontend exec tsc --noEmit`（exit 0）
-- [ ] `pnpm --filter frontend build`（production build）— 未実行
-- [ ] browser_check（実画面確認: production CSP とスクロールロック確認）— 未実施
-- [ ] E2E 実行（ユーザー承認後、全プロジェクト）
+- [ ] `pnpm --filter frontend build`（production build）— 初回 browser_check 用の production build は実施済み。CSP nonce 修正（`TopLoader.tsx` / `layout.tsx`）後の最終 production 再ビルドは未実施
+- [ ] browser_check（実画面確認: production CSP とスクロールロック確認）— 初回 browser_check で `csp-nonce-mismatch-after-locale-switch` を検出（同一 Document 内の言語切替後に NextTopLoader の `#nprogress` style が新しい RSC nonce を使い `style-src-elem` 違反）。新規 `packages/frontend/src/components/TopLoader.tsx` と `layout.tsx` 変更で Document の `script[data-atpassport-theme-init].nonce` を優先する修正を実施し、visual 再レビュー PASS（`ui-review/task_0d4c2b6d3f62/`）・impl_review PASS（`ui-review/task_89e575eb906f/`）。最終 browser_check（production 再ビルド・再起動後の CSP / スクロールロック / テーマ matrix / 画面確認）は未完了
+- [x] E2E 実行（ユーザー承認後、全プロジェクト） — 全5プロジェクト 505件。最終結果 443 passed / 62 skipped / 0 failed / 0 did not run（全5プロジェクト再実行 `ui-review/task_6cc4c975b43e/` は 434 passed / 1 failed / 62 skipped / 8 did not run、Mobile Safari のフレーク1件を単一プロジェクト再実行 `ui-review/task_ee65c36c413c/` で 92 passed / 9 skipped により補完。e2e_review `ui-review/task_1677cb1e42de/` が同一コミットで全505件 green・追加 E2E 不要と確認）
 - [x] visual 静的コードレビュー（ui-designer）: ui_fix 後の限定再レビュー PASS（`ui/dropdown-menu`・`dialog`・`select`・`sheet`・`card`・`alert`・`popover` に `border-border`、`ui/input`・`textarea` を `text-base sm:text-sm`、`VerifyDomainStepper` の DNS 欄に `sm:text-xs`）
 - [x] impl_review（expert-reviewer）PASS、ui_logic_review（reviewer）PASS（新フローでは UI グループは impl_review PASS 後に ui_logic_review を挟まず spec だが、本 Run では実施済み）
-- [ ] ui-designer 実画面最終レビュー（`browser_check` 未実施）
-- [ ] ユーザー UI 承認（未実施。承認前は「UI確認待ち・E2E未実施」）
-- [ ] 最終報告
-- 実装サマリ（ui_impl 全11バッチ + ui_fix + 6a）:
+- [ ] ui-designer 実画面最終レビュー（`browser_check` 未実施）— CSP nonce 修正後の visual 再レビューは PASS（`ui-review/task_0d4c2b6d3f62/`）。最終 `browser_check` は未実施
+- [x] ユーザー UI 承認（承認済み、E2E 実行済み）
+- [ ] 最終報告 — 未完了（最終 browser_check PASS 後に実施。最終 browser_check PASS と最終報告が揃うまで Phase 5 完了扱いにしない）
+- 実装サマリ（ui_impl 全11バッチ + ui_fix + 6a + CSP nonce 修正）:
   - 8 依存削除（`@mantine/core`, `@mantine/hooks`, `@mantine/notifications`, `@emotion/react`, `@emotion/styled`, `postcss-preset-mantine`, `postcss-simple-vars`, `get-nonce`）、`postcss.config.mjs` から Mantine preset 削除・Preflight 有効化
   - `layout.tsx` の Mantine 撤去、`ThemeProvider` / `ThemeScript` / `src/lib/theme-script.ts` / `src/lib/csp.ts` / `globals.css` / `AssociationList.module.css` / `Header` / `PassportBook` / `ui/table` 等の更新、テスト更新、`MantineThemeProvider.test.tsx` 等の削除
   - 6a: `ThemeScript.tsx` に `data-atpassport-theme-init` 追加、`patches/react-style-singleton@2.2.3.patch`（es5 / es2015 / es2019 で `script[data-atpassport-theme-init]` の nonce 優先・`getNonce` フォールバック）、`pnpm-workspace.yaml` の `patchedDependencies` と `pnpm-lock.yaml` 更新
-  - 検証: `pnpm --filter frontend test` 104 files / 1087 tests pass、`lint` exit 0、`tsc --noEmit` exit 0。production build と E2E は未実行
-- レビュー: visual は静的コードレビュー（ui_fix 後の限定再レビュー PASS）、impl_review（expert-reviewer）PASS、ui_logic_review（reviewer）PASS。実画面確認（browser_check）は未実施
-- 未完了・保留: production build、browser_check（production CSP・スクロールロック確認）、ユーザー UI 承認、E2E spec 更新（5 ファイル、`developers.spec.ts` の既存差分所有者調整を含む）、全プロジェクト E2E、最終報告。**UI 承認・E2E 未実施のため Phase 5 完了扱いにしない**
-- 注: `get-nonce` は直接依存から削除済みで、`react-style-singleton` 経由の推移依存のみ残存（`pnpm-lock.yaml` の `get-nonce@1.0.1`）。`packages/frontend` のソース・設定に旧 Mantine 参照 / 旧 Cookie（`mantine-color-scheme`）は残存しない（E2E spec の旧参照は上記のとおり更新待ち）
+  - CSP nonce 修正（初回 browser_check 検出 `csp-nonce-mismatch-after-locale-switch`）: 新規 `packages/frontend/src/components/TopLoader.tsx`（Document の `script[data-atpassport-theme-init].nonce` を優先し、未取得時は props の nonce にフォールバック）、`layout.tsx` で `NextTopLoader` 直接呼び出しを `TopLoader` に置換（色 `#58A7F6`・スピナー非表示・高さ 3px を維持）
+  - E2E spec 更新: 5 ファイル（`e2e/theme.spec.ts` / `e2e/mobile.spec.ts` / `e2e/basic.spec.ts` / `e2e/a11y.spec.ts` / `e2e/developers.spec.ts`）を `html.dark` class / localStorage `theme` へ更新、`a11y` の `settleTheme`、`boarding` の `goBack` 後待機・`timeout: 90_000`、`DirectoryClient.tsx` の `replaceDirectoryUrl`（Next history patch 未インストール時の `history.state` 保持）
+  - 検証: `pnpm --filter frontend test` 104 files / 1087 tests pass、`lint` exit 0、`tsc --noEmit` exit 0。E2E は全5プロジェクト 505件で最終 443 passed / 62 skipped / 0 failed / 0 did not run。production build は初回確認済み、CSP nonce 修正後の最終再ビルドは未実施
+- レビュー: visual は静的コードレビュー（ui_fix 後の限定再レビュー PASS、CSP nonce 修正後の visual 再レビュー PASS）、impl_review（expert-reviewer）PASS（CSP nonce 修正後の再レビュー含む）、ui_logic_review（reviewer）PASS、e2e_review（reviewer）PASS（同一コミットで全505件 green・追加 E2E 不要）。最終 browser_check は未実施
+- 未完了・保留: 最終 production 再ビルド、最終 browser_check（production 再ビルド・再起動後の CSP / スクロールロック / テーマ matrix / 画面確認）、最終報告。UI 承認・E2E 実行済み（443 passed / 62 skipped / 0 failed / 0 did not run）。**最終 browser_check PASS と最終報告が揃うまで Phase 5 完了扱いにしない**
+- 注: `get-nonce` は直接依存から削除済みで、`react-style-singleton` 経由の推移依存のみ残存（`pnpm-lock.yaml` の `get-nonce@1.0.1`）。`packages/frontend` のソース・設定・E2E spec に旧 Mantine 参照 / 旧 Cookie（`mantine-color-scheme`）は残存しない
 
 ## 6. 既知のリスクと対策
 
@@ -335,3 +337,8 @@
 - 2027-01-01: Phase 2 完了・spec 整合追記: D1〜D7 案 A 確定（D1 `AuthSuggestedAccountItem` 削除、D7 `useDisclosure` → `useState(false)` 等）、通知 3 ファイル 31 呼び出しの sonner 置換、共通コンポーネント 5 件移行、関連テスト更新、ui-designer visual 実画面レビュー PASS、expert-reviewer 実装レビュー PASS（単体 104 files / 1004 tests pass、`tsc` 成功、`lint` エラー 0）。あわせて Phase 0 完了（デザイン仕様確定・残課題確認済み）、`feat/design-system.md` 参照修正、Phase 1 テーマ記述を自前 `ThemeProvider` / `ThemeScript` / localStorage キー `theme`（next-themes 依存なし）へ整合、§2 に UI Review 成果物の保存先ルール（`ui-review/{task-id}/`）を追記
 - 2027-01-01: Phase 4 残り画面グループ（example / developers/verify/mock-pds / authentication / share/[token] / add / directory / directory/[domain] / developers/verify）移行: 設計書7件、ui_impl 19タスク＋ui_fix 8タスク＋review_fix 1タスク、ui-designer 実画面レビュー（visual 指摘修正 9件）、impl_review（expert-reviewer）PASS、ui_logic_review（reviewer）PASS。対象ページ内の Mantine 残存なし。検証は各実装・修正時の対象 Vitest / tsc / eslint pass（フル E2E・フルテストスイートは未実行）。ページ別進捗表・4-0 / 4-1 / 4-2・状態行を更新。UI確認待ち・E2E未実施
 - 2027-01-01: Phase 5（Mantine 撤去・検証）の実装・レビュー結果を反映: ui_impl 全11バッチ＋ui_fix＋6a（8 依存削除、`postcss.config.mjs` の Mantine preset 削除・Tailwind Preflight 有効化、`layout.tsx` の Mantine 撤去、`ThemeProvider` / `ThemeScript`（`data-atpassport-theme-init`）/ `theme-script` / `csp` / `globals.css` / `AssociationList.module.css` / `Header` / `PassportBook` / `ui/table` 等の更新、テスト更新・`MantineThemeProvider.test.tsx` 等削除、`patches/react-style-singleton@2.2.3.patch` と `pnpm-workspace.yaml` / `pnpm-lock.yaml` 更新）。検証は `pnpm --filter frontend test` 104 files / 1087 tests pass、`lint` exit 0、`tsc --noEmit` exit 0 で production build は未実行。visual 静的コードレビュー（ui_fix 後の限定再レビュー PASS）、impl_review（expert-reviewer）PASS、ui_logic_review（reviewer）PASS（新フローでは UI グループは impl_review PASS 後に ui_logic_review を挟まず spec だが、本 Run では実施済み）。`get-nonce` は直接依存から削除し `react-style-singleton` 経由の推移依存のみ残存、`packages/frontend` のソース・設定に旧 Mantine 参照 / 旧 Cookie（`mantine-color-scheme`）の残存なし。未完了: production build、browser_check（production CSP・スクロールロック確認）、ユーザー UI 承認、E2E spec 更新 5 ファイル（`developers.spec.ts` の既存差分所有者調整を含む）、全プロジェクト E2E、最終報告。UI 承認・E2E 未実施のため Phase 5 完了扱いにしない
+- 2027-01-02: Phase 5 E2E 完了・CSP nonce 修正・最終 browser_check 待ちを反映:
+  - E2E spec 更新 5 ファイル（`e2e/theme.spec.ts`, `e2e/mobile.spec.ts`, `e2e/basic.spec.ts`, `e2e/a11y.spec.ts`, `e2e/developers.spec.ts`）を完了（旧 Mantine 期待・Cookie を除去し `html.dark` class / localStorage `theme` へ更新）。`a11y.spec.ts` の `settleTheme`（有限アニメーション待ち）、`boarding.spec.ts` の `goBack` 後待機と `DirectoryClient.tsx` の `replaceDirectoryUrl`（Next history patch 未インストール時の `history.state` 保持）、`boarding.spec.ts` serial グループの `timeout: 90_000` を注記。旧 Mantine 参照 / 旧 Cookie はソース・設定・E2E spec で 0 件
+  - 全5プロジェクト E2E を完了: 505件で最終 443 passed / 62 skipped / 0 failed / 0 did not run（全5プロジェクト再実行は 434 passed / 1 failed / 62 skipped / 8 did not run、Mobile Safari のフレーク1件を単一プロジェクト再実行 92 passed / 9 skipped で補完。e2e_review が同一コミットで全505件 green・追加 E2E 不要と確認）
+  - 初回 browser_check で `csp-nonce-mismatch-after-locale-switch`（同一 Document 内の言語切替後に NextTopLoader の `#nprogress` style が新しい RSC nonce を使い `style-src-elem` 違反）を検出。新規 `packages/frontend/src/components/TopLoader.tsx` と `layout.tsx` 変更で Document の `script[data-atpassport-theme-init].nonce` を優先する修正を実施し、visual 再レビュー PASS・impl_review PASS 済み
+  - ユーザー UI 承認・E2E 実行済みを記録。最終 production 再ビルドと最終 browser_check（CSP / スクロールロック / テーマ matrix / 画面確認）、最終報告は未完了のため `[ ]` のまま。**最終 browser_check PASS と最終報告が揃うまで Phase 5 完了扱いにしない**
