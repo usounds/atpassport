@@ -229,8 +229,8 @@ export function ShareModal({ opened, onClose, returnFocusRef }: ShareModalProps)
               <p className="text-sm text-muted-foreground">{t('generate')}...</p>
             </div>
           ) : token ? (
-            <div ref={fallbackContainerRef} className="flex w-full flex-col items-center gap-4">
-              <div className="flex items-center justify-center rounded-lg border border-border bg-white p-4">
+            <div ref={fallbackContainerRef} className="flex w-full min-w-0 max-w-full flex-col items-center gap-4">
+              <div className="flex shrink-0 items-center justify-center rounded-lg border border-border bg-white p-4">
                 <QRCodeSVG
                   value={shareUrl}
                   size={180}
@@ -240,13 +240,13 @@ export function ShareModal({ opened, onClose, returnFocusRef }: ShareModalProps)
                 />
               </div>
 
-              <div className="flex flex-col items-center gap-1">
-                <p className="text-center text-sm font-semibold">{t('scanInstruction')}</p>
-                <p className="text-center text-xs text-muted-foreground">{t('description')}</p>
+              <div className="flex min-w-0 max-w-full flex-col items-center gap-1">
+                <p className="max-w-full text-center text-sm font-semibold break-words">{t('scanInstruction')}</p>
+                <p className="max-w-full text-center text-xs text-muted-foreground break-words">{t('description')}</p>
               </div>
 
-              <div className="flex w-full flex-col gap-2">
-                <div className="flex items-center gap-2 rounded-md border border-input bg-background p-1 pl-3">
+              <div className="flex w-full min-w-0 max-w-full flex-col gap-2">
+                <div className="flex min-w-0 max-w-full items-center gap-2 rounded-md border border-input bg-background p-1 pl-3">
                   <span
                     data-testid="share-url"
                     className="min-w-0 flex-1 truncate font-mono text-xs"
@@ -281,7 +281,7 @@ export function ShareModal({ opened, onClose, returnFocusRef }: ShareModalProps)
                     value={shareUrl}
                     aria-label={t('shareUrl')}
                     onFocus={(event) => event.currentTarget.select()}
-                    className="w-full select-all rounded-md border border-input bg-background px-3 py-2 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                    className="w-full min-w-0 max-w-full select-all rounded-md border border-input bg-background px-3 py-2 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                   />
                 )}
 
@@ -293,11 +293,11 @@ export function ShareModal({ opened, onClose, returnFocusRef }: ShareModalProps)
                 </span>
 
                 <div
-                  className="flex items-center justify-center gap-1.5 text-xs text-warning"
+                  className="flex min-w-0 max-w-full items-center justify-center gap-1.5 text-xs text-warning"
                   title={t('expiryNotice')}
                 >
-                  <IconDeviceMobile size={16} strokeWidth={1.75} aria-hidden="true" />
-                  <span>
+                  <IconDeviceMobile size={16} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 break-words">
                     {t('expiryNotice')} ({formatTime(timeLeft)})
                   </span>
                 </div>
