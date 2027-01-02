@@ -42,15 +42,19 @@ function extractDisplayText(node: MdNode): string {
 }
 
 function slugify(text: string): string {
-  const slug = text
+  let slug = text
     .normalize('NFC')
     .trim()
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s_-]/gu, '')
     .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-+/, '')
-    .replace(/-+$/, '');
+    .replace(/-+/g, '-');
+  if (slug.startsWith('-')) {
+    slug = slug.slice(1);
+  }
+  if (slug.endsWith('-')) {
+    slug = slug.slice(0, -1);
+  }
   return slug.length > 0 ? slug : 'section';
 }
 
