@@ -38,7 +38,7 @@ export function getAnchorTop(): number {
   if (typeof document === 'undefined') {
     return DEFAULT_ANCHOR_TOP;
   }
-  const fontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const fontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
   const rootFontSize = Number.isFinite(fontSize) && fontSize > 0 ? fontSize : 16;
   return rootFontSize * 6;
 }

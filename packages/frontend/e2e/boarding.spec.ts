@@ -17,6 +17,10 @@ async function registerHandleViaUi(
   first = true,
 ) {
   await page.goto('/ja/handles');
+  // Let the Next.js dev page hydrate before typing. Filling before React
+  // attaches changes only the DOM value; the later controlled re-render resets
+  // the input and leaves the submit button disabled.
+  await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
   if (first) {
     const handleInput = page.getByPlaceholder('example.bsky.social');
     await expect(handleInput).toBeVisible({ timeout: 10000 });
@@ -24,8 +28,24 @@ async function registerHandleViaUi(
       await handleInput.fill(handle);
       await expect(handleInput).toHaveValue(handle, { timeout: 500 });
     }).toPass({ timeout: 10000 });
-    await page.getByRole('checkbox').check();
-    await page.getByRole('button', { name: 'ハンドルを登録して始める' }).click();
+    // The checkbox only toggles once React is interactive; retry until
+    // hydration has attached its handler.
+    const consent = page.getByRole('checkbox');
+    await expect(async () => {
+      await consent.check();
+    }).toPass({ timeout: 10000 });
+    const submitButton = page.getByRole('button', { name: 'ハンドルを登録して始める' });
+    // Verify the controlled handle state reached the form and re-enter it if
+    // hydration finished after the initial fill.
+    await expect(async () => {
+      if (!(await submitButton.isEnabled())) {
+        await handleInput.fill('');
+        await handleInput.fill(handle);
+      }
+      await expect(handleInput).toHaveValue(handle, { timeout: 500 });
+      await expect(submitButton).toBeEnabled({ timeout: 500 });
+    }).toPass({ timeout: 10000 });
+    await submitButton.click();
   } else {
     await page.getByRole('button', { name: /ハンドルを追加/ }).click();
     const handleInput = page.getByPlaceholder('example.bsky.social').last();

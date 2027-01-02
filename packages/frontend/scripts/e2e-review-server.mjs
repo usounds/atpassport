@@ -22,6 +22,7 @@ const READY_HOST = "127.0.0.1";
 const READY_PATH = "/robots.txt";
 const READY_TIMEOUT_MS = Number(process.env.E2E_REVIEW_READY_TIMEOUT_MS || 180_000);
 const SHARE_TOKEN = "e2e-review-share-token";
+const PS_BIN = "/bin/ps";
 
 const args = process.argv.slice(2);
 const hasFlag = (flag) => args.includes(flag);
@@ -82,7 +83,7 @@ function isProcessAlive(pid) {
 
 function getProcessCommand(pid) {
   try {
-    return execFileSync("ps", ["-p", String(pid), "-o", "command="], {
+    return execFileSync(PS_BIN, ["-p", String(pid), "-o", "command="], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
@@ -91,13 +92,24 @@ function getProcessCommand(pid) {
   }
 }
 
+function isValidPort(port) {
+  return Number.isInteger(port) && port >= 1 && port <= 65535;
+}
+
+function commandUsesPort(command, port) {
+  const portPattern = /(?:^|\s)(?:-p|--port)(?:=|\s+)(\d+)(?=\s|$)/g;
+  for (const match of command.matchAll(portPattern)) {
+    if (Number(match[1]) === port) return true;
+  }
+  return false;
+}
+
 function isManagedServer(state) {
-  if (!state || !Number.isInteger(state.pid) || !Number.isInteger(state.port)) return false;
+  if (!state || !Number.isInteger(state.pid) || !isValidPort(state.port)) return false;
   if (!isProcessAlive(state.pid)) return false;
   const command = getProcessCommand(state.pid);
   if (!command) return false;
-  const portPattern = new RegExp(`(?:^|\\s)(?:-p|--port)(?:=|\\s+)${state.port}(?:\\s|$)`);
-  return command.includes("next") && /\bdev\b/.test(command) && portPattern.test(command);
+  return command.includes("next") && /\bdev\b/.test(command) && commandUsesPort(command, state.port);
 }
 
 function fail(message) {
@@ -232,7 +244,7 @@ function signalProcessGroup(pid, signal) {
 async function stopServer() {
   const state = readState();
   const fallbackPid = state?.pid ?? readPidFile();
-  if (!state || !Number.isInteger(state.pid) || !Number.isInteger(state.port)) {
+  if (!state || !Number.isInteger(state.pid) || !isValidPort(state.port)) {
     removeStateFiles();
     console.log("E2E review server is not running.");
     return;

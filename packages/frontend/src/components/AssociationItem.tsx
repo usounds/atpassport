@@ -34,6 +34,7 @@ export function AssociationItem({
   index?: number;
 }) {
   const [isMounted, setIsMounted] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const actions = useAssociationItemActions({ onDelete, onMoveUp, onMoveDown, onRefresh });
@@ -42,20 +43,28 @@ export function AssociationItem({
     setTimeout(() => setIsMounted(true), 0);
   }, []);
 
-  const handleCardClick = (e: React.MouseEvent) => {
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!card) return;
     // ボタンやメニュー、ダイアログ内の要素をクリックした場合は、Server Action 側で更新されるか、
     // あるいはセッション延長が不要な操作なのでここでは何もしない。
     // これにより、重複したリクエストや E2E テストでの競合を防ぐ。
-    const target = e.target as HTMLElement | null;
-    if (
-      target?.closest(
-        'button, a, input, textarea, select, [role="menuitem"], [role="menu"], [role="dialog"]'
-      )
-    ) {
-      return;
-    }
-    void touchSessionAction().catch(() => {});
-  };
+    const handleCardClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest(
+          'button, a, input, textarea, select, [role="menuitem"], [role="menu"], [role="dialog"]'
+        )
+      ) {
+        return;
+      }
+      void touchSessionAction().catch(() => {});
+    };
+    card.addEventListener('click', handleCardClick);
+    return () => {
+      card.removeEventListener('click', handleCardClick);
+    };
+  }, []);
 
   const displayName = item.profile?.displayName || item.handle;
   const avatar = item.profile?.avatar;
@@ -68,6 +77,7 @@ export function AssociationItem({
         style={{ opacity: isMounted ? 1 : 0 }}
       >
         <div
+          ref={cardRef}
           data-association-row
           data-association-did={item.did}
           className={cn(
@@ -75,7 +85,6 @@ export function AssociationItem({
             'transition-opacity duration-150 motion-reduce:transition-none',
             actions.isUpdating && 'opacity-60'
           )}
-          onClick={handleCardClick}
         >
           <AssociationProfileAvatar avatar={avatar} displayName={displayName} />
 
