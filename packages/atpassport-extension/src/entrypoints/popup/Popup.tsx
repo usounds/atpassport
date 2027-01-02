@@ -100,7 +100,7 @@ export const Popup = () => {
       <header className="header">
         <button type="button" className="brand" onClick={() => openSite()} title="Go to atpassport.net">
           <img src="/icons/passport.svg" width="20" height="20" alt="" />
-          @passport
+          atpassport
         </button>
         <span className="protocol">ATPROTO</span>
       </header>

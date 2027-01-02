@@ -6,7 +6,7 @@ import { getSessionUuid, setFedCmSessionCookie } from "@/lib/session";
 export const dynamic = "force-dynamic";
 const SUPPORTED_LOCALES = new Set(["en", "ja", "pt", "de", "fr", "es"]);
 const CLOSE_HEAD_AND_BODY = [
-  "  <head><meta charset=\"utf-8\"><title>@passport</title></head>",
+  "  <head><meta charset=\"utf-8\"><title>atpassport</title></head>",
   "  <body>",
   "    <script>",
   "      (async () => {",

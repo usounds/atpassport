@@ -253,7 +253,7 @@ describe('AtPassport', () => {
       JSON.stringify({ v: 1, did: 'did:plc:123', username: 'not a handle' }),
     ])('rejects an invalid handle assist token', (token) => {
       expect(() => parseHandleAssistToken(token)).toThrow(
-        expect.objectContaining({ code: 'invalid_token', message: 'Invalid @passport handle assist token.' })
+        expect.objectContaining({ code: 'invalid_token', message: 'Invalid atpassport handle assist token.' })
       );
     });
 
@@ -432,7 +432,7 @@ describe('AtPassport', () => {
   });
 
   it('exposes UI strings from the React-free root entry', () => {
-    expect(AtPassportUI.en.title).toBe('Login with @passport');
+    expect(AtPassportUI.en.title).toBe('Login with atpassport');
     expect(AtPassportUI.getIconSvg(32)).toContain('width="32"');
   });
 });

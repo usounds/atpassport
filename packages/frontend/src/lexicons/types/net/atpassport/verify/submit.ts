@@ -6,8 +6,42 @@ const _inputSchema = /*#__PURE__*/ v.object({
   $type: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.literal("net.atpassport.verify.submit#input"),
   ),
+  appInfoSources: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.array(
+      /*#__PURE__*/ v.string<
+        "atstore" | "manual" | "tokimeki" | (string & {})
+      >(),
+    ),
+  ),
+  /**
+   * @maxLength 60
+   */
+  appName: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.constrain(/*#__PURE__*/ v.string(), [
+      /*#__PURE__*/ v.stringLength(0, 60),
+    ]),
+  ),
+  /**
+   * @maxLength 2048
+   */
+  boardingUrl: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.constrain(/*#__PURE__*/ v.genericUriString(), [
+      /*#__PURE__*/ v.stringLength(0, 2048),
+    ]),
+  ),
+  /**
+   * @maxLength 600
+   */
+  description: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.constrain(/*#__PURE__*/ v.string(), [
+      /*#__PURE__*/ v.stringLength(0, 600),
+    ]),
+  ),
   domain: /*#__PURE__*/ v.string(),
   isPublic: /*#__PURE__*/ v.boolean(),
+  method: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.string<"dns" | "file" | "oauth" | (string & {})>(),
+  ),
 });
 const _mainSchema = /*#__PURE__*/ v.procedure("net.atpassport.verify.submit", {
   params: null,

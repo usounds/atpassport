@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Currently, the following versions of @passport are supported with security updates:
+Currently, the following versions of atpassport are supported with security updates:
 
 | Version | Supported          |
 | ------- | ------------------ |
@@ -11,7 +11,7 @@ Currently, the following versions of @passport are supported with security updat
 
 ## Reporting a Vulnerability
 
-We take the security of @passport seriously. If you believe you have found a security vulnerability, please report it to us by:
+We take the security of atpassport seriously. If you believe you have found a security vulnerability, please report it to us by:
 
 1. Opening a private issue on GitHub (if available)
 2. Contacting the maintainer directly via the contact information provided in the [package.json](package.json).
@@ -23,4 +23,4 @@ Once we receive your report, we will:
 2. Provide an estimated timeline for a fix.
 3. Notify you once the vulnerability is patched.
 
-Thank you for helping keep @passport secure!
+Thank you for helping keep atpassport secure!

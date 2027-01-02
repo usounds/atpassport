@@ -46,3 +46,5 @@ next-env.d.ts
 # opennext
 .next/
 .open-next/
+
+/.next-e2e/

@@ -2,18 +2,17 @@ import type { Viewport } from 'next';
 import { Suspense } from 'react';
 
 import { Geist, Geist_Mono, Zen_Maru_Gothic } from "next/font/google";
-import { Stack } from '@mantine/core';
-import { Notifications } from '@mantine/notifications';
-import NextTopLoader from 'nextjs-toploader';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/Header';
-import { MantineScript } from '@/components/MantineScript';
+import { ThemeScript } from '@/components/ThemeScript';
 import { Footer } from '@/components/Footer';
+import { Toaster } from '@/components/ui/sonner';
 import { FedCmSessionMigration } from '@/components/FedCmSessionMigration';
+import { DeveloperSessionWarmup } from '@/components/DeveloperSessionWarmup';
+import { TopLoader } from '@/components/TopLoader';
 import { serializeJsonLd } from '@/lib/seo';
-import '@mantine/core/styles.css';
-import '@mantine/notifications/styles.css';
+import 'sonner/dist/styles.css';
 import "./globals.css";
 
 const geistSans = Geist({
@@ -84,11 +83,12 @@ export async function generateMetadata(props: {
 
 export const viewport: Viewport = {
   themeColor: '#000000',
+  viewportFit: 'cover',
 };
 
 import { cookies, headers } from 'next/headers';
 import { SESSION_COOKIE_NAME } from '@/lib/session';
-import { MantineThemeProvider } from '@/providers/MantineThemeProvider';
+import { ThemeProvider } from '@/providers/ThemeProvider';
 
 export default async function RootLayout({
   children,
@@ -102,17 +102,17 @@ export default async function RootLayout({
   const [headersList, cookieStore] = await Promise.all([headers(), cookies()]);
   const nonce = headersList.get('x-nonce') ?? undefined;
   const messages = await getMessages();
-  const colorScheme = 'light';
+  const tDirectory = await getTranslations({ locale, namespace: 'Directory' });
 
   return (
     <html lang={locale} suppressHydrationWarning>
       <head>
-        <MantineScript defaultColorScheme={colorScheme} nonce={nonce} />
+        <ThemeScript nonce={nonce} />
         <script nonce={nonce} type="application/ld+json">
           {serializeJsonLd({
             '@context': 'https://schema.org',
             '@type': 'WebApplication',
-            name: '@passport',
+            name: 'atpassport',
             url: 'https://atpassport.net',
             description: 'Handle management and authentication assistant for the atproto ecosystem.',
             applicationCategory: 'Utility',
@@ -132,8 +132,10 @@ export default async function RootLayout({
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} ${displayFont.variable}`}>
         <NextIntlClientProvider messages={messages}>
-          <MantineThemeProvider defaultColorScheme={colorScheme} nonce={nonce}>
+          <ThemeProvider>
+            <Toaster closeButtonAriaLabel={tDirectory('filter_close')} />
             {cookieStore.has(SESSION_COOKIE_NAME) && <FedCmSessionMigration />}
+            <DeveloperSessionWarmup />
             <span
               aria-hidden="true"
               style={{
@@ -147,18 +149,17 @@ export default async function RootLayout({
             >
               0
             </span>
-            <NextTopLoader color="#58A7F6" showSpinner={false} height={3} nonce={nonce} />
-            <Notifications position="top-right" zIndex={1000} />
-            <Stack gap={0} style={{ minHeight: '100vh' }}>
+            <TopLoader nonce={nonce} />
+            <div className="flex min-h-screen flex-col">
               <Suspense fallback={<div style={{ height: 60 }} />}>
                 <Header />
               </Suspense>
-              <main style={{ flex: 1 }}>
+              <main className="flex flex-1 flex-col">
                 {children}
               </main>
               <Footer />
-            </Stack>
-          </MantineThemeProvider>
+            </div>
+          </ThemeProvider>
         </NextIntlClientProvider>
       </body>
     </html>

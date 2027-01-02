@@ -6,12 +6,12 @@ export function createContentSecurityPolicy(
 ): string {
   const isProduction = !isDevelopment;
   // Browser OAuth discovers arbitrary PDS/authorization servers on these pages.
-  const usesBrowserOAuth = /^\/(?:[a-z]{2}\/)?developers(?:\/verify(?:\/callback)?|\/?)\/?$/.test(pathname);
+  const usesBrowserOAuth = /^\/(?:[a-z]{2}\/)?developers(?:\/verify(?:\/(?:callback|atpassport\/callback))?|\/?)\/?$/.test(pathname);
   return [
     "default-src 'self'",
     `script-src 'nonce-${nonce}' 'strict-dynamic'${isDevelopment ? " 'unsafe-eval'" : ""}`,
     `style-src 'self' ${isDevelopment ? "'unsafe-inline'" : `'nonce-${nonce}'`}`,
-    // Mantine uses style attributes for dynamic layout and component variables.
+    // Components and third-party libraries use inline style attributes.
     "style-src-attr 'unsafe-inline'",
     "img-src 'self' blob: data: https://cdn.bsky.app",
     "font-src 'self' data:",

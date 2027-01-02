@@ -216,9 +216,246 @@ describe('Database Library (Stub)', () => {
       ],
     }))).rejects.toThrow('Handle order changed');
 
-    // Unsupported transaction (missing Update or wrong table)
+    // Unsupported transaction (malformed Update)
     await expect(db.send(new TransactWriteCommand({
-      TransactItems: [{ Put: { TableName: SESSION_TABLE_NAME, Item: {} } }],
+      TransactItems: [{
+        Update: {
+          TableName: SESSION_TABLE_NAME,
+          Key: { uuid: 'u-tx', did: 'd1' },
+          UpdateExpression: 'SET sortOrder = :next',
+        },
+      }],
     }))).rejects.toThrow('Unsupported transaction');
+  });
+
+  it('enforces boarding-token delete conditions and single consumption', async () => {
+    const key = { uuid: 'u-boarding-token', did: '__boarding_token__:hash' };
+    const now = Math.floor(Date.now() / 1000);
+    await db.send(new PutCommand({
+      TableName: SESSION_TABLE_NAME,
+      Item: {
+        ...key,
+        recordType: 'boarding_token',
+        targetDid: 'did:plc:alice',
+        registeredCallbackUrl: 'https://app.example/callback',
+        appOrigin: 'https://app.example',
+        expiresAt: now + 100,
+      },
+    }));
+    const consume = (targetDid = 'did:plc:alice', expiresAt = now) => new DeleteCommand({
+      TableName: SESSION_TABLE_NAME,
+      Key: key,
+      ConditionExpression: 'attribute_exists(did) AND recordType = :recordType AND targetDid = :targetDid AND registeredCallbackUrl = :registeredCallbackUrl AND appOrigin = :appOrigin AND expiresAt > :now',
+      ExpressionAttributeValues: {
+        ':recordType': 'boarding_token',
+        ':targetDid': targetDid,
+        ':registeredCallbackUrl': 'https://app.example/callback',
+        ':appOrigin': 'https://app.example',
+        ':now': expiresAt,
+      },
+      ReturnValues: 'ALL_OLD',
+    });
+
+    await expect(db.send(consume('did:plc:other'))).rejects.toMatchObject({
+      name: 'ConditionalCheckFailedException',
+    });
+    await expect(db.send(consume('did:plc:alice', now + 101))).rejects.toMatchObject({
+      name: 'ConditionalCheckFailedException',
+    });
+    await expect(db.send(consume())).resolves.toMatchObject({
+      Attributes: { targetDid: 'did:plc:alice' },
+    });
+    await expect(db.send(consume())).rejects.toMatchObject({
+      name: 'ConditionalCheckFailedException',
+    });
+  });
+
+  it('checks registration state atomically when consuming a boarding token', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const domain = 'tx-rp.example';
+    await db.send(new PutCommand({
+      TableName: VERIFIED_DOMAINS_TABLE_NAME,
+      Item: {
+        domain,
+        status: 'approved',
+        boardingUrl: 'https://tx-rp.example/callback',
+      },
+    }));
+    const key = { uuid: 'u-tx-token', did: '__boarding_token__:tx' };
+    await db.send(new PutCommand({
+      TableName: SESSION_TABLE_NAME,
+      Item: {
+        ...key,
+        recordType: 'boarding_token',
+        targetDid: 'did:plc:alice',
+        registeredCallbackUrl: 'https://tx-rp.example/callback',
+        appOrigin: 'https://tx-rp.example',
+        registeredDomain: domain,
+        expiresAt: now + 100,
+      },
+    }));
+    const consumeTx = () => new TransactWriteCommand({
+      TransactItems: [
+        {
+          ConditionCheck: {
+            TableName: VERIFIED_DOMAINS_TABLE_NAME,
+            Key: { domain },
+            ConditionExpression: 'attribute_exists(#domain) AND #status = :approved AND boardingUrl = :registeredCallbackUrl',
+            ExpressionAttributeNames: { '#domain': 'domain', '#status': 'status' },
+            ExpressionAttributeValues: {
+              ':approved': 'approved',
+              ':registeredCallbackUrl': 'https://tx-rp.example/callback',
+            },
+          },
+        },
+        {
+          Delete: {
+            TableName: SESSION_TABLE_NAME,
+            Key: key,
+            ConditionExpression: 'attribute_exists(did) AND registeredDomain = :registeredDomain AND expiresAt > :now',
+            ExpressionAttributeValues: { ':registeredDomain': domain, ':now': now },
+          },
+        },
+      ],
+    });
+
+    await db.send(new PutCommand({
+      TableName: VERIFIED_DOMAINS_TABLE_NAME,
+      Item: {
+        domain,
+        status: 'approved',
+        boardingUrl: 'https://tx-rp.example/changed',
+      },
+    }));
+    await expect(db.send(consumeTx())).rejects.toMatchObject({
+      name: 'TransactionCanceledException',
+    });
+
+    await db.send(new PutCommand({
+      TableName: VERIFIED_DOMAINS_TABLE_NAME,
+      Item: {
+        domain,
+        status: 'approved',
+        boardingUrl: 'https://tx-rp.example/callback',
+      },
+    }));
+    await expect(db.send(consumeTx())).resolves.toEqual({});
+    await expect(db.send(consumeTx())).rejects.toMatchObject({
+      name: 'TransactionCanceledException',
+    });
+  });
+
+  it('rejects boarding token issuance atomically when the association is unlinked or changed', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const domain = 'issue-rp.example';
+    const associationKey = { uuid: 'u-issue', did: 'did:plc:alice' };
+    const tokenKey = { uuid: 'u-issue', did: '__boarding_token__:issue' };
+    await db.send(new PutCommand({
+      TableName: VERIFIED_DOMAINS_TABLE_NAME,
+      Item: {
+        domain,
+        status: 'approved',
+        boardingUrl: 'https://issue-rp.example/callback',
+      },
+    }));
+    await db.send(new PutCommand({
+      TableName: SESSION_TABLE_NAME,
+      Item: {
+        ...associationKey,
+        handle: 'alice.bsky.social',
+        pdsUrl: 'https://bsky.social',
+      },
+    }));
+    const issue = (expectedHandle = 'alice.bsky.social') => new TransactWriteCommand({
+      TransactItems: [
+        {
+          ConditionCheck: {
+            TableName: VERIFIED_DOMAINS_TABLE_NAME,
+            Key: { domain },
+            ConditionExpression: 'attribute_exists(#domain) AND #status = :approved AND boardingUrl = :registeredCallbackUrl',
+            ExpressionAttributeNames: { '#domain': 'domain', '#status': 'status' },
+            ExpressionAttributeValues: {
+              ':approved': 'approved',
+              ':registeredCallbackUrl': 'https://issue-rp.example/callback',
+            },
+          },
+        },
+        {
+          ConditionCheck: {
+            TableName: SESSION_TABLE_NAME,
+            Key: associationKey,
+            ConditionExpression: 'attribute_exists(did) AND handle = :targetHandle AND pdsUrl = :targetPdsUrl',
+            ExpressionAttributeValues: {
+              ':targetHandle': expectedHandle,
+              ':targetPdsUrl': 'https://bsky.social',
+            },
+          },
+        },
+        {
+          Put: {
+            TableName: SESSION_TABLE_NAME,
+            Item: {
+              ...tokenKey,
+              recordType: 'boarding_token',
+              targetDid: associationKey.did,
+              registeredCallbackUrl: 'https://issue-rp.example/callback',
+              appOrigin: 'https://issue-rp.example',
+              registeredDomain: domain,
+              expiresAt: now + 100,
+            },
+            ConditionExpression: 'attribute_not_exists(did)',
+          },
+        },
+      ],
+    });
+
+    await db.send(new PutCommand({
+      TableName: SESSION_TABLE_NAME,
+      Item: {
+        ...associationKey,
+        handle: 'changed.bsky.social',
+        pdsUrl: 'https://bsky.social',
+      },
+    }));
+    await expect(db.send(issue())).rejects.toMatchObject({ name: 'TransactionCanceledException' });
+    const afterChanged = await db.send(new GetCommand({ TableName: SESSION_TABLE_NAME, Key: tokenKey })) as GetCommandOutput;
+    expect(afterChanged.Item).toBeUndefined();
+
+    await db.send(new DeleteCommand({ TableName: SESSION_TABLE_NAME, Key: associationKey }));
+    await expect(db.send(issue())).rejects.toMatchObject({ name: 'TransactionCanceledException' });
+    const afterUnlinked = await db.send(new GetCommand({ TableName: SESSION_TABLE_NAME, Key: tokenKey })) as GetCommandOutput;
+    expect(afterUnlinked.Item).toBeUndefined();
+
+    await db.send(new PutCommand({
+      TableName: SESSION_TABLE_NAME,
+      Item: {
+        ...associationKey,
+        handle: 'alice.bsky.social',
+        pdsUrl: 'https://bsky.social',
+      },
+    }));
+    await expect(db.send(issue())).resolves.toEqual({});
+    const issued = await db.send(new GetCommand({ TableName: SESSION_TABLE_NAME, Key: tokenKey })) as GetCommandOutput;
+    expect(issued.Item).toMatchObject({
+      targetDid: associationKey.did,
+    });
+  });
+
+  it('treats an unconditional transactional delete of a missing row as a no-op', async () => {
+    const existing = { uuid: 'u-unrelated', did: 'd-unrelated', handle: 'keep.bsky.social' };
+    await db.send(new PutCommand({ TableName: SESSION_TABLE_NAME, Item: existing }));
+    await expect(db.send(new TransactWriteCommand({
+      TransactItems: [{
+        Delete: {
+          TableName: SESSION_TABLE_NAME,
+          Key: { uuid: 'u-missing', did: 'd-missing' },
+        },
+      }],
+    }))).resolves.toEqual({});
+    const result = await db.send(new GetCommand({
+      TableName: SESSION_TABLE_NAME,
+      Key: { uuid: 'u-unrelated', did: 'd-unrelated' },
+    })) as GetCommandOutput;
+    expect(result.Item).toEqual(expect.objectContaining(existing));
   });
 });

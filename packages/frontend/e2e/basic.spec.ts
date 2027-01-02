@@ -9,7 +9,7 @@ test.describe('Basic UI Flow', () => {
     
     // Check if the logo exists in the header
     const header = page.getByRole('banner');
-    const logo = header.getByText('@passport').first();
+    const logo = header.getByText('atpassport').first();
     await expect(logo).toBeVisible();
     
     // A first-time visitor sees the get-started button
@@ -26,7 +26,7 @@ test.describe('Basic UI Flow', () => {
     await expect(langBtn).toBeVisible();
     await langBtn.click();
 
-    const jaItem = page.getByRole('menuitem', { name: '日本語' });
+    const jaItem = page.getByRole('menuitemradio', { name: '日本語' });
     await expect(jaItem).toBeVisible();
     await jaItem.click({ force: true });
 
@@ -42,14 +42,18 @@ test.describe('Basic UI Flow', () => {
     await page.waitForTimeout(2000);
 
     const html = page.locator('html');
+    await expect(html).toHaveClass(/\b(light|dark)\b/);
+    const before = await html.evaluate(element => (element.classList.contains('dark') ? 'dark' : 'light'));
 
     // Initial scheme. The label is "Toggle color scheme" from Nav.toggle_color_scheme
     const themeToggle = page.getByRole('button', { name: 'Toggle color scheme' }).filter({ visible: true }).first();
     await expect(themeToggle).toBeVisible();
     await themeToggle.click();
 
-    // Verify state change on <html>
-    await expect(html).toHaveAttribute('data-mantine-color-scheme', /light|dark/);
+    // Verify the scheme change on <html> and the persisted app theme
+    const expected = before === 'dark' ? 'light' : 'dark';
+    await expect(html).toHaveClass(new RegExp(`\\b${expected}\\b`));
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('theme'))).toBe(expected);
   });
 
   test('should navigate to about page', async ({ page }) => {
@@ -93,7 +97,7 @@ test.describe('Basic UI Flow', () => {
     await page.getByRole('button', { name: 'ハンドルを登録して始める' }).click();
 
     // 5. Verify the handle appears in the list, then reload to verify persistence
-    const listElement = page.locator('.picker-item').getByText('@bsky.app', { exact: true }).first();
+    const listElement = page.locator('[data-association-row]').getByText('@bsky.app', { exact: true }).first();
     await expect(listElement).toBeVisible({ timeout: 20000 });
     await page.reload();
     await expect(listElement).toBeVisible({ timeout: 20000 });
@@ -104,8 +108,8 @@ test.describe('Basic UI Flow', () => {
     await page.goto('/ja/example');
     await expect(page.getByRole('heading', { name: 'お試しアプリ' })).toBeVisible();
 
-    // 8. Click "@passportでログイン"
-    await page.getByRole('button', { name: '@passportでログイン' }).click();
+    // 8. Click "atpassportでログイン"
+    await page.getByRole('button', { name: 'atpassportでログイン' }).first().click();
 
     // 9. Now we should be on the Auth (Account Selection) page
     await expect(page).toHaveURL(/\/ja\/authentication\?callback=/);
@@ -162,9 +166,9 @@ test.describe('Basic UI Flow', () => {
     await expect(handleInput).toHaveValue('jay.bsky.social');
     await page.getByRole('checkbox').check();
     await page.getByRole('button', { name: 'ハンドルを登録して始める' }).click();
-    await expect(page.locator('.picker-item').getByText('@jay.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('[data-association-row]').getByText('@jay.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
     await page.reload();
-    await expect(page.locator('.picker-item').getByText('@jay.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('[data-association-row]').getByText('@jay.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
 
     // 3. Expand inline add form and add second handle: paul.bsky.social
     const addBtn = page.getByRole('button', { name: 'ハンドルを追加' });
@@ -172,48 +176,52 @@ test.describe('Basic UI Flow', () => {
     await expect(handleInput).toBeVisible({ timeout: 10000 });
     await handleInput.fill('paul.bsky.social');
     await page.getByRole('button', { name: '追加する' }).click();
-    await expect(page.locator('.picker-item').getByText('@paul.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('[data-association-row]').getByText('@paul.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
     await page.reload();
-    await expect(page.locator('.picker-item').getByText('@paul.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('[data-association-row]').getByText('@paul.bsky.social', { exact: true }).first()).toBeVisible({ timeout: 20000 });
 
     // 4. Verify initial order: jay.bsky.social should be first, paul.bsky.social second
-    const items = page.locator('.picker-item');
+    const items = page.locator('[data-association-row]');
     await expect(items.nth(0)).toContainText('jay.bsky.social', { timeout: 15000 });
     await expect(items.nth(1)).toContainText('paul.bsky.social', { timeout: 15000 });
 
     // 5. Move "jay.bsky.social" down
-    await items.nth(0).getByRole('button').click();
+    await items.nth(0).locator('[data-association-menu]').click();
     await page.getByRole('menuitem', { name: '下に移動' }).click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
 
     // 6. Verify order changed: paul.bsky.social should be first, jay.bsky.social second
     await expect(items.nth(0)).toContainText('paul.bsky.social', { timeout: 15000 });
     await expect(items.nth(1)).toContainText('jay.bsky.social', { timeout: 15000 });
 
     // 7. Move "jay.bsky.social" up
-    await items.nth(1).getByRole('button').click();
+    await items.nth(1).locator('[data-association-menu]').click();
     await page.getByRole('menuitem', { name: '上に移動' }).click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
 
     // 8. Verify order changed back: jay.bsky.social should be first, paul.bsky.social second
     await expect(items.nth(0)).toContainText('jay.bsky.social', { timeout: 15000 });
     await expect(items.nth(1)).toContainText('paul.bsky.social', { timeout: 15000 });
 
     // 9. Verify order persistence after reload
-    await expect(items.nth(0).getByRole('button')).toBeEnabled();
+    await expect(items.nth(0).locator('[data-association-menu]')).toBeEnabled();
     await page.reload();
     await expect(items.nth(0)).toContainText('jay.bsky.social', { timeout: 15000 });
     await expect(items.nth(1)).toContainText('paul.bsky.social', { timeout: 15000 });
 
     // 10. Refresh metadata
-    await items.nth(0).getByRole('button').click();
+    await items.nth(0).locator('[data-association-menu]').click();
     const refreshItem = page.getByRole('menuitem', { name: 'メタデータを更新' });
     await expect(refreshItem).toBeVisible();
     await refreshItem.click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
     // Wait for the update process to finish (loading state on the action icon disappears)
-    await expect(items.nth(0).getByRole('button')).toBeEnabled();
+    await expect(items.nth(0).locator('[data-association-menu]')).toBeEnabled();
 
     // 11. Delete "jay.bsky.social"
-    await items.nth(0).getByRole('button').click();
+    await items.nth(0).locator('[data-association-menu]').click();
     await page.getByRole('menuitem', { name: '削除' }).click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
 
     // Confirm deletion in modal
     await expect(page.getByRole('heading', { name: '削除の確認' })).toBeVisible();
@@ -226,7 +234,7 @@ test.describe('Basic UI Flow', () => {
 });
 
 test.describe('Home page', () => {
-  test('explains @passport to first-time visitors', async ({ page }) => {
+  test('explains atpassport to first-time visitors', async ({ page }) => {
     await page.goto('/ja');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('パスポートひとつで。');
     await expect(page.getByRole('img', { name: /パスポートに、対応アプリのスタンプ/ })).toBeVisible();
@@ -253,7 +261,7 @@ test.describe('Home page', () => {
     await page.goto('/ja');
     if (isMobile) await page.getByRole('button', { name: 'メニューを開く' }).click();
     const nav = page.getByRole(isMobile ? 'dialog' : 'banner');
-    await nav.getByRole('link', { name: /アプリ一覧/ }).click();
+    await nav.getByRole('link', { name: /対応アプリ/ }).click();
     await expect(page).toHaveURL(/\/ja\/directory$/);
   });
 
@@ -268,7 +276,7 @@ test.describe('Home page', () => {
     await page.goto('/ja');
     await page.getByRole('link', { name: 'ハンドルを登録して始める' }).first().click();
     await expect(page).toHaveURL(/\/ja\/handles\?register=1$/);
-    const input = page.getByRole('textbox', { name: 'ハンドル' });
+    const input = page.getByRole('combobox', { name: 'ハンドル' });
     await expect(input).toBeVisible({ timeout: 15000 });
     await expect(input).toBeFocused({ timeout: 15000 });
   });

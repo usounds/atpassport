@@ -1,5 +1,13 @@
 import { AtPassportError } from "./errors";
 import {
+  clearAtpstateCookie,
+  readAtpstateCookie,
+  serializeAtpstateCookie,
+  setAtpstateCookie,
+  type AtpstateCookieOptions,
+  type AtpstateServerCookieOptions,
+} from "./cookie";
+import {
   isAllowedDid,
   isAllowedHandle,
   isAllowedRemoteUrl,
@@ -23,12 +31,12 @@ export type AtprotoDid = Did<'plc' | 'web'>;
 export type Handle = `${string}.${string}`;
 
 /**
- * The default production URL of the @passport service.
+ * The default production URL of the atpassport service.
  */
 export const AT_PASSPORT_MAINNET = "https://atpassport.net";
 
 /**
- * Languages supported by the @passport UI.
+ * Languages supported by the atpassport UI.
  */
 export type AtPassportLang = "en" | "ja" | "pt" | "de" | "fr" | "es";
 
@@ -84,7 +92,7 @@ type IdentityCredentialResult = Credential & {
 
 
 export function parseHandleAssistToken(token: string): HandleAssistResult {
-  const invalid = () => new AtPassportError("invalid_token", "Invalid @passport handle assist token.");
+  const invalid = () => new AtPassportError("invalid_token", "Invalid atpassport handle assist token.");
 
   if (typeof token !== "string" || token.length === 0 || token.length > 2048) {
     throw invalid();
@@ -223,7 +231,10 @@ export async function requestHandleAssist(
 /** `error` values exposed via `AtPassportError#serviceError`: lowercase codes like `server_error`. */
 const SERVICE_ERROR_PATTERN = /^[a-z0-9_]{1,64}$/;
 
-const RESERVED_CALLBACK_PARAM_KEYS = ["username", "handle", "did", "pdsurl", "atpstate", "error"] as const;
+const CALLBACK_PAYLOAD_PARAM_KEYS = ["username", "handle", "did", "pdsurl", "atpstate", "error"] as const;
+
+const RESERVED_CALLBACK_PARAM_KEYS = [...CALLBACK_PAYLOAD_PARAM_KEYS, "iss", "login_hint", "boarding_token"] as const;
+const BOARDING_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 type ReservedCallbackParamKey = typeof RESERVED_CALLBACK_PARAM_KEYS[number];
 
@@ -232,7 +243,7 @@ type ReservedCallbackParamTypeError<Key extends ReservedCallbackParamKey> =
 
 /**
  * Key-value pairs to pass through the callback.
- * @passport-owned callback parameters are reserved and must not be supplied here.
+ * atpassport-owned callback parameters are reserved and must not be supplied here.
  */
 export type AtPassportCustomParams = Record<string, string> & {
   [Key in ReservedCallbackParamKey]?: ReservedCallbackParamTypeError<Key>;
@@ -254,19 +265,19 @@ export type AtPassportCustomParamsArg<R extends string> = [R] extends [never]
  */
 export interface AtPassportOptions<R extends string = never> {
   /**
-   * The absolute URL of your application where @passport redirects back after handle selection.
+   * The absolute URL of your application where atpassport redirects back after handle selection.
    * This URL will receive `username`, `handle`, `did`, `pdsurl`, and `atpstate`.
    */
   callbackUrl: string;
 
   /**
-   * The base URL of the @passport service.
+   * The base URL of the atpassport service.
    * Defaults to "https://atpassport.net" if not provided.
    */
   baseUrl?: string;
 
   /**
-   * Preferred language for the @passport UI.
+   * Preferred language for the atpassport UI.
    * If not specified, the service uses its default (usually 'en').
    */
   lang?: AtPassportLang;
@@ -284,6 +295,170 @@ export interface AtPassportOptions<R extends string = never> {
    * @example requiredParams: ["returnTo"]
    */
   requiredParams?: readonly R[];
+
+  /**
+   * Default `atpstate` cookie options shared by `start`, `startIfRequested`,
+   * `resolveCallback`, `createLoginRedirect`, `createStartRedirectIfRequested`,
+   * `handleCallbackRequest`, and `clearAtpstateCookie`.
+   */
+  cookie?: AtpstateCookieOptions;
+
+  /**
+   * Opt-in (default `false`) for reverse-proxy deployments (Next.js standalone,
+   * Docker, Cloud Run) where `req.url` reflects an internal bind address such as
+   * `http://0.0.0.0:3000`.
+   *
+   * When `true`, `createStartRedirectIfRequested` and `handleCallbackRequest`
+   * resolve `req.url`'s `pathname` and `search` against the configured
+   * `callbackUrl`'s origin instead of reading untrusted `Host` /
+   * `X-Forwarded-Host` headers. `pathname` is still strictly validated.
+   */
+  trustCallbackOrigin?: boolean;
+}
+
+/**
+ * Options for {@link AtPassport.start}.
+ */
+export type AtPassportStartOptions<R extends string = never> = [R] extends [never]
+  ? {
+      customParams?: AtPassportCustomParams;
+      fallbackUrl?: string;
+      targetInput?: HTMLInputElement;
+      onError?: (error: unknown) => void;
+    }
+  :
+      | {
+          customParams: AtPassportCustomParams & Record<R, string>;
+          fallbackUrl?: string;
+          targetInput?: HTMLInputElement;
+          onError?: (error: unknown) => void;
+        }
+      | {
+          fallbackUrl: string;
+          customParams?: AtPassportCustomParams;
+          targetInput?: HTMLInputElement;
+          onError?: (error: unknown) => void;
+        };
+
+export type AtPassportStartArg<R extends string> = [R] extends [never]
+  ? [options?: AtPassportStartOptions<R>]
+  : [options: AtPassportStartOptions<R>];
+
+/**
+ * Options for {@link AtPassport.startIfRequested}.
+ */
+export type AtPassportStartIfRequestedOptions<R extends string = never> = [R] extends [never]
+  ? {
+      currentUrl?: string | URL;
+      customParams?: AtPassportCustomParams;
+      fallbackUrl?: string;
+    }
+  :
+      | {
+          currentUrl?: string | URL;
+          customParams: AtPassportCustomParams & Record<R, string>;
+          fallbackUrl?: string;
+        }
+      | {
+          currentUrl?: string | URL;
+          fallbackUrl: string;
+          customParams?: AtPassportCustomParams;
+        };
+
+export type AtPassportStartIfRequestedArg<R extends string> = [R] extends [never]
+  ? [options?: AtPassportStartIfRequestedOptions<R>]
+  : [options: AtPassportStartIfRequestedOptions<R>];
+
+/**
+ * Options for {@link AtPassport.resolveCallback}.
+ */
+export interface AtPassportResolveCallbackOptions {
+  /** Override the current callback URL (defaults to `window.location.href`). */
+  currentUrl?: string | URL;
+}
+
+/**
+ * Return value of {@link AtPassport.handleCallbackRequest}.
+ */
+export interface AtPassportHandleCallbackResult<R extends string = never> {
+  result: AtPassportCallbackResult<R>;
+  /** `Set-Cookie` header to clear the one-time `atpstate` cookie. */
+  setCookie: string;
+}
+
+const EMBEDDED_FETCH_DESTINATIONS = new Set([
+  "iframe",
+  "frame",
+  "fencedframe",
+  "embed",
+  "object",
+]);
+
+function assertNotEmbeddedRequest(req: Request): void {
+  const dest = req.headers.get("sec-fetch-dest")?.trim().toLowerCase();
+  if (dest && EMBEDDED_FETCH_DESTINATIONS.has(dest)) {
+    throw new AtPassportError(
+      "embedded_context",
+      "Embedded frame requests are not allowed.",
+    );
+  }
+}
+
+function assertTopLevelWindow(): void {
+  let isEmbedded = false;
+  try {
+    isEmbedded = window.self !== window.top;
+  } catch {
+    isEmbedded = true;
+  }
+  if (isEmbedded) {
+    throw new AtPassportError(
+      "embedded_context",
+      "atpassport login cannot run inside an embedded frame.",
+    );
+  }
+}
+
+function resolveSameOriginFallbackUrl(fallbackUrl: string): string {
+  if (typeof fallbackUrl !== "string" || fallbackUrl.trim() === "") {
+    throw new AtPassportError("invalid_options", "fallbackUrl must be a non-empty same-origin URL or path.");
+  }
+
+  const currentOrigin = window.location.origin;
+
+  if (fallbackUrl.startsWith("/")) {
+    if (fallbackUrl.startsWith("//") || fallbackUrl.includes("\\")) {
+      throw new AtPassportError("invalid_options", "fallbackUrl must stay on the current origin.");
+    }
+    try {
+      const parsed = new URL(fallbackUrl, currentOrigin);
+      if (parsed.origin !== currentOrigin || parsed.pathname.startsWith("//")) {
+        throw new Error("origin mismatch");
+      }
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {
+      throw new AtPassportError("invalid_options", "fallbackUrl must stay on the current origin.");
+    }
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(fallbackUrl);
+  } catch {
+    throw new AtPassportError("invalid_options", "fallbackUrl must be a same-origin relative path or absolute URL.");
+  }
+
+  const httpLoopback = parsed.protocol === "http:" && isLoopbackHost(parsed.hostname);
+  if (
+    parsed.username ||
+    parsed.password ||
+    (parsed.protocol !== "https:" && !httpLoopback) ||
+    parsed.origin !== currentOrigin
+  ) {
+    throw new AtPassportError("invalid_options", "fallbackUrl must stay on the current origin.");
+  }
+
+  return parsed.toString();
 }
 
 /**
@@ -303,7 +478,7 @@ export interface AtPassportCallbackResult<R extends string = never> {
   /** DID associated with the handle. Unverified and user-editable; do not use it as an identity. */
   did: string;
   /**
-   * PDS URL reported by @passport. Unverified and user-editable. Do not fetch
+   * PDS URL reported by atpassport. Unverified and user-editable. Do not fetch
    * it from a server (SSRF); use the PDS resolved by OAuth.
    */
   pdsUrl: string;
@@ -341,7 +516,7 @@ function generateUuid(): string {
 
 /**
  * AtPassport Client
- * Facilitates the integration of @passport handle selection into
+ * Facilitates the integration of atpassport handle selection into
  * atproto-compatible applications.
  *
  * @template R Names of required custom parameters, inferred from `requiredParams`.
@@ -349,9 +524,11 @@ function generateUuid(): string {
 export class AtPassport<R extends string = never> {
   private readonly baseUrl: string;
   private readonly callbackUrl: URL;
-  private readonly lang?: AtPassportLang;
+  readonly lang?: AtPassportLang;
   private readonly requiredKeys: readonly string[];
   private readonly fedCm: AtPassportFedCmOptions | null;
+  private readonly cookieOptions?: AtpstateCookieOptions;
+  private readonly trustCallbackOrigin: boolean;
 
   /**
    * Creates a new instance of the AtPassport client.
@@ -380,10 +557,31 @@ export class AtPassport<R extends string = never> {
       );
     }
 
+    if (options.trustCallbackOrigin !== undefined && typeof options.trustCallbackOrigin !== "boolean") {
+      throw new AtPassportError(
+        "invalid_options",
+        "trustCallbackOrigin must be a boolean.",
+      );
+    }
+
     this.baseUrl = parseServiceUrl("baseUrl", options.baseUrl || AT_PASSPORT_MAINNET).toString().replace(/\/$/, "");
     this.callbackUrl = callbackUrl;
     this.lang = options.lang;
     this.requiredKeys = [...requiredKeys];
+    this.trustCallbackOrigin = options.trustCallbackOrigin === true;
+
+    const isHttpLoopback =
+      callbackUrl.protocol === "http:" && isLoopbackHost(callbackUrl.hostname);
+    if (isHttpLoopback) {
+      this.cookieOptions = {
+        ...options.cookie,
+        name: options.cookie?.name ?? "atpstate",
+        secure: options.cookie?.secure ?? false,
+      };
+    } else {
+      this.cookieOptions = options.cookie ? { ...options.cookie } : undefined;
+    }
+
     this.fedCm = options.fedcm === true
       ? {}
       : options.fedcm && typeof options.fedcm === "object"
@@ -447,6 +645,7 @@ export class AtPassport<R extends string = never> {
     const url = new URL(`${this.baseUrl}/${this.lang ? `${this.lang}/` : ""}${path}`);
 
     const callback = new URL(this.callbackUrl);
+    for (const key of ["iss", "login_hint", "boarding_token"]) callback.searchParams.delete(key);
     for (const [key, value] of Object.entries(customParams ?? {})) {
       callback.searchParams.set(key, value);
     }
@@ -456,7 +655,7 @@ export class AtPassport<R extends string = never> {
     }
     url.searchParams.set("callback", callback.toString());
     url.searchParams.set("atpstate", atpstate);
-    // Tells @passport this client understands `error=` callbacks, so it may
+    // Tells atpassport this client understands `error=` callbacks, so it may
     // offer a "cancel and return" action. Older clients never receive them.
     url.searchParams.set("return_errors", "1");
 
@@ -464,7 +663,7 @@ export class AtPassport<R extends string = never> {
   }
 
   /**
-   * Generates a URL to redirect the user to the @passport handle selection screen.
+   * Generates a URL to redirect the user to the atpassport handle selection screen.
    *
    * Store the returned `atpstate` (e.g. in an HttpOnly cookie) and pass it to
    * {@link parseCallback} when the user returns.
@@ -478,7 +677,7 @@ export class AtPassport<R extends string = never> {
   }
 
   /**
-   * Generates a URL to redirect the user directly to the @passport handle registration screen.
+   * Generates a URL to redirect the user directly to the atpassport handle registration screen.
    *
    * @param handle The handle to register.
    * @param customParams Key-value pairs passed through to the callback.
@@ -496,7 +695,7 @@ export class AtPassport<R extends string = never> {
   }
 
   /**
-   * Parses and validates the callback from @passport.
+   * Parses and validates the callback from atpassport.
    *
    * Verifies that the URL matches `callbackUrl`, that `atpstate` matches
    * `expectedState`, that the user did not cancel, that `username`/`handle`,
@@ -544,6 +743,13 @@ export class AtPassport<R extends string = never> {
       );
     }
 
+    if (["iss", "login_hint", "boarding_token"].some(key => url.searchParams.has(key))) {
+      throw new AtPassportError(
+        "invalid_callback",
+        "Invalid callback: Login initiation cannot be processed as a callback result.",
+      );
+    }
+
     const atpstate = url.searchParams.get("atpstate");
     if (!atpstate) {
       throw new AtPassportError("missing_state", "Missing atpstate: CSRF token is required.");
@@ -565,12 +771,12 @@ export class AtPassport<R extends string = never> {
     const rawError = url.searchParams.get("error");
     if (rawError !== null) {
       if (rawError === "access_denied") {
-        throw new AtPassportError("access_denied", "The user cancelled on @passport.", { serviceError: rawError });
+        throw new AtPassportError("access_denied", "The user cancelled on atpassport.", { serviceError: rawError });
       }
       // Never echo the raw value in the message: apps sometimes render
       // messages as HTML. Expose it only if it is a plain OAuth-style code.
       const serviceError = SERVICE_ERROR_PATTERN.test(rawError) ? rawError : undefined;
-      throw new AtPassportError("service_error", "@passport returned an error.", { serviceError });
+      throw new AtPassportError("service_error", "atpassport returned an error.", { serviceError });
     }
 
     const rawUsername = url.searchParams.get("username") ?? url.searchParams.get("handle");
@@ -607,6 +813,293 @@ export class AtPassport<R extends string = never> {
       pdsUrl,
       atpstate,
       customParams: customParams as Record<string, string> & Record<R, string>,
+    };
+  }
+
+  /**
+   * Builds a `Set-Cookie` header value that clears this client's `atpstate` cookie,
+   * matching its resolved cookie options (including HTTP loopback defaults).
+   */
+  clearAtpstateCookie(
+    options?: Pick<AtpstateServerCookieOptions, "httpOnly">,
+  ): string {
+    return clearAtpstateCookie({
+      ...this.cookieOptions,
+      ...(options?.httpOnly !== undefined ? { httpOnly: options.httpOnly } : {}),
+    });
+  }
+
+  private _resolveServerRequestUrl(req: Request, methodName: string): URL {
+    let rawUrl: URL;
+    try {
+      rawUrl = new URL(req.url);
+    } catch (cause) {
+      throw new AtPassportError(
+        "invalid_callback",
+        `${methodName} needs an absolute request URL.`,
+        { cause },
+      );
+    }
+    if (!this.trustCallbackOrigin) {
+      return rawUrl;
+    }
+    const resolved = new URL(this.callbackUrl.origin);
+    resolved.pathname = rawUrl.pathname;
+    resolved.search = rawUrl.search;
+    return resolved;
+  }
+
+  /**
+   * Starts handle selection in the browser.
+   *
+   * If `fedcm` is enabled, attempts FedCM first:
+   * - Returning `null` without redirecting when the user dismisses the dialog.
+   * - Redirecting to `fallbackUrl` (if supplied) or generating an auth URL,
+   *   saving `atpstate` in a cookie, and redirecting when FedCM is unsupported
+   *   or fails with a recoverable error.
+   *
+   * If `fedcm` is disabled, redirects immediately.
+   */
+  async start(...[options]: AtPassportStartArg<R>): Promise<HandleAssistResult | null> {
+    if (typeof window === "undefined") {
+      throw new AtPassportError("invalid_options", "start() can only be called in the browser.");
+    }
+    assertTopLevelWindow();
+
+    const resolvedFallback = options?.fallbackUrl !== undefined
+      ? resolveSameOriginFallbackUrl(options.fallbackUrl)
+      : undefined;
+
+    if (resolvedFallback === undefined) {
+      this._validateCustomParams(options?.customParams);
+    }
+
+    const redirect = async (): Promise<null> => {
+      if (resolvedFallback !== undefined) {
+        window.location.assign(resolvedFallback);
+        return null;
+      }
+      const { url, atpstate } = this._buildUrl("authentication", options?.customParams);
+      setAtpstateCookie(atpstate, this.cookieOptions);
+      window.location.assign(url);
+      return null;
+    };
+
+    if (this.fedCm !== null) {
+      return this.requestHandleAssist({
+        targetInput: options?.targetInput,
+        onError: options?.onError,
+        fallback: redirect,
+      });
+    }
+
+    return redirect();
+  }
+
+  private _classifyStartRequest(url: URL): "start" | "none" {
+    if (!["iss", "login_hint"].some(key => url.searchParams.has(key))) {
+      return "none";
+    }
+
+    if (url.origin !== this.callbackUrl.origin) {
+      throw new AtPassportError(
+        "callback_mismatch",
+        `Callback URL origin mismatch. Expected: ${this.callbackUrl.origin}`,
+      );
+    }
+
+    if (url.pathname !== this.callbackUrl.pathname) {
+      throw new AtPassportError(
+        "callback_mismatch",
+        `Callback URL pathname mismatch. Expected: ${this.callbackUrl.pathname}`,
+      );
+    }
+
+    const issuers = url.searchParams.getAll("iss");
+    const hints = url.searchParams.getAll("login_hint");
+    const boardingTokens = url.searchParams.getAll("boarding_token");
+    if (issuers.length !== 1 || issuers[0] !== this.baseUrl || hints.length > 1 ||
+        (hints.length === 1 && (!hints[0].trim() || hints[0].length > 253)) ||
+        boardingTokens.length > 1 ||
+        (boardingTokens.length === 1 && !BOARDING_TOKEN_PATTERN.test(boardingTokens[0]))) {
+      throw new AtPassportError("invalid_callback", "Invalid login initiation parameters.");
+    }
+
+    const conflicting = CALLBACK_PAYLOAD_PARAM_KEYS.filter(key => url.searchParams.has(key));
+    if (conflicting.length > 0) {
+      throw new AtPassportError(
+        "invalid_callback",
+        `Login initiation cannot be combined with callback parameters: ${conflicting.join(", ")}`,
+      );
+    }
+
+    return "start";
+  }
+
+  /**
+   * Starts a redirect login flow when the current callback URL carries `?iss=<issuer>&login_hint=<handle>`.
+   *
+   * Call this before {@link resolveCallback} or {@link parseCallback} on your callback page
+   * to support direct sign-in from the atpassport Apps directory without changing existing
+   * callback return types.
+   *
+   * @returns `true` if a redirect was initiated, `false` if initiation parameters are absent.
+   * @throws {AtPassportError} `invalid_options`, `callback_mismatch`, `invalid_callback`,
+   *         `reserved_param`, or `missing_params`.
+   */
+  startIfRequested(...[options]: AtPassportStartIfRequestedArg<R>): boolean {
+    if (typeof window === "undefined") {
+      throw new AtPassportError("invalid_options", "startIfRequested() can only be called in the browser.");
+    }
+    assertTopLevelWindow();
+
+    const rawUrl = options?.currentUrl ?? window.location.href;
+    let url: URL;
+    try {
+      url = new URL(rawUrl as string | URL);
+    } catch (cause) {
+      throw new AtPassportError(
+        "invalid_callback",
+        "startIfRequested needs an absolute URL.",
+        { cause },
+      );
+    }
+
+    if (this._classifyStartRequest(url) === "none") {
+      return false;
+    }
+
+    const startParams: Record<string, string> = {};
+    for (const key of ["login_hint", "boarding_token"]) {
+      const value = url.searchParams.get(key);
+      if (value !== null) startParams[key] = value;
+    }
+    if (options?.fallbackUrl !== undefined) {
+      const fallback = new URL(resolveSameOriginFallbackUrl(options.fallbackUrl), window.location.origin);
+      fallback.searchParams.set("iss", this.baseUrl);
+      for (const [key, value] of Object.entries(startParams)) fallback.searchParams.set(key, value);
+      window.location.replace(fallback.href);
+      return true;
+    }
+
+    const { url: authUrl, atpstate } = this._buildUrl("authentication", options?.customParams, startParams);
+    setAtpstateCookie(atpstate, this.cookieOptions);
+    window.location.replace(authUrl);
+    return true;
+  }
+
+  /**
+   * Server-side counterpart to {@link startIfRequested}.
+   *
+   * When a `GET` request to your callback endpoint carries `?iss=<issuer>&login_hint=<handle>`,
+   * returns a `302` redirect `Response` to atpassport with an `HttpOnly` `atpstate` cookie.
+   * Otherwise returns `null` so you can proceed with {@link handleCallbackRequest} or
+   * {@link parseCallback}.
+   *
+   * @throws {AtPassportError} `method_not_allowed`, `callback_mismatch`, `invalid_callback`,
+   *         `reserved_param`, or `missing_params`.
+   */
+  createStartRedirectIfRequested(
+    req: Request,
+    ...[customParams]: AtPassportCustomParamsArg<R>
+  ): Response | null {
+    const method = req.method.toUpperCase();
+    if (method !== "GET") {
+      throw new AtPassportError(
+        "method_not_allowed",
+        `Unsupported callback HTTP method: ${method}. Use GET.`,
+      );
+    }
+    assertNotEmbeddedRequest(req);
+
+    const url = this._resolveServerRequestUrl(req, "createStartRedirectIfRequested");
+
+    if (this._classifyStartRequest(url) === "none") {
+      return null;
+    }
+
+    const redirect = this.createLoginRedirect(...([customParams] as AtPassportCustomParamsArg<R>));
+    const location = new URL(redirect.headers.get("Location")!);
+    for (const key of ["login_hint", "boarding_token"]) {
+      const value = url.searchParams.get(key);
+      if (value !== null) location.searchParams.set(key, value);
+    }
+    redirect.headers.set("Location", location.href);
+    return redirect;
+  }
+
+  /**
+   * Convenience helper for browser callback pages: reads and clears the
+   * `atpstate` cookie, then validates the callback with {@link parseCallback}.
+   */
+  resolveCallback(
+    options: AtPassportResolveCallbackOptions = {},
+  ): AtPassportCallbackResult<R> {
+    if (typeof document === "undefined") {
+      throw new AtPassportError("invalid_options", "resolveCallback requires document.");
+    }
+    if (typeof window !== "undefined") {
+      assertTopLevelWindow();
+    }
+
+    const rawUrl = options.currentUrl ?? (typeof window !== "undefined" ? window.location.href : undefined);
+    let url: URL;
+    try {
+      url = new URL(rawUrl as string | URL);
+    } catch (cause) {
+      throw new AtPassportError(
+        "invalid_callback",
+        "resolveCallback needs an absolute callback URL.",
+        { cause },
+      );
+    }
+
+    const expectedState = readAtpstateCookie(document.cookie, this.cookieOptions);
+    if (expectedState !== "") {
+      const secure = this.cookieOptions?.secure ?? (typeof location !== "undefined" && location.protocol === "https:");
+      document.cookie = clearAtpstateCookie({ ...this.cookieOptions, httpOnly: false, secure });
+    }
+    return this.parseCallback(url, expectedState);
+  }
+
+  /**
+   * Builds a `302` redirect `Response` to atpassport with an `HttpOnly` `atpstate` cookie.
+   */
+  createLoginRedirect(...[customParams]: AtPassportCustomParamsArg<R>): Response {
+    const { url, atpstate } = this._buildUrl("authentication", customParams);
+    const setCookie = serializeAtpstateCookie(atpstate, this.cookieOptions);
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: url,
+        "Set-Cookie": setCookie,
+        "Cache-Control": "no-store",
+        "X-Frame-Options": "DENY",
+        "Content-Security-Policy": "frame-ancestors 'none'",
+      },
+    });
+  }
+
+  /**
+   * Handles a standard `GET` redirect callback on the server, returning the
+   * parsed result and a `Set-Cookie` header that clears the one-time `atpstate` cookie.
+   */
+  handleCallbackRequest(req: Request): AtPassportHandleCallbackResult<R> {
+    const method = req.method.toUpperCase();
+    if (method !== "GET") {
+      throw new AtPassportError(
+        "method_not_allowed",
+        `Unsupported callback HTTP method: ${method}. Use GET.`,
+      );
+    }
+    assertNotEmbeddedRequest(req);
+
+    const url = this._resolveServerRequestUrl(req, "handleCallbackRequest");
+    const expectedState = readAtpstateCookie(req.headers.get("cookie"), this.cookieOptions);
+    const result = this.parseCallback(url, expectedState);
+    return {
+      result,
+      setCookie: this.clearAtpstateCookie(),
     };
   }
 }

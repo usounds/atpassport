@@ -1,10 +1,10 @@
 ---
 title: Terms of Service
-last_updated: "December 27, 2026"
+last_updated: "2026-12-27"
 ---
 
 ## 1. Acceptance of Terms
-By using @passport (hereinafter "this Service"), you agree to these Terms of Service. If you do not agree, please refrain from using this Service.
+By using atpassport (hereinafter "this Service"), you agree to these Terms of Service. If you do not agree, please refrain from using this Service.
 
 ## 2. Service Description
 This Service is a handle manager for the atproto ecosystem. It provides the following features:

@@ -25,7 +25,7 @@ describe('createContentSecurityPolicy', () => {
   });
 
   it('limits arbitrary HTTPS to browser OAuth entry and callback pages', () => {
-    for (const path of ['/de/developers/verify', '/en/developers/verify/callback', '/developers/verify', '/developers']) {
+    for (const path of ['/de/developers/verify', '/en/developers/verify/callback', '/en/developers/verify/atpassport/callback', '/developers/verify', '/developers']) {
       expect(createContentSecurityPolicy('nonce', false, true, path).split('; ').find((part) => part.startsWith('connect-src '))!.split(' ')).toContain('https:');
     }
     for (const path of ['/de', '/de/developers/guide', '/de/developers/verify-other']) {
@@ -39,5 +39,14 @@ describe('createContentSecurityPolicy', () => {
 
     expect(policy).toContain("'unsafe-eval'");
     expect(policy).not.toContain('upgrade-insecure-requests');
+  });
+
+  it('keeps form-action restricted to self across all pages', () => {
+    for (const path of ['/en', '/en/directory', '/en/boarding/post', '/en/developers/verify']) {
+      const formAction = createContentSecurityPolicy('nonce', false, true, path)
+        .split('; ')
+        .find((part) => part.startsWith('form-action '));
+      expect(formAction).toBe("form-action 'self'");
+    }
   });
 });

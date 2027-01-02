@@ -1,18 +1,16 @@
 'use client';
 
-import { Box, Group, Avatar, Text, Card, ActionIcon, Menu, Modal, Button } from '@mantine/core';
-import {
-  IconChevronUp,
-  IconChevronDown,
-  IconTrash,
-  IconRefresh,
-  IconDotsVertical
-} from '@tabler/icons-react';
-import { useDisclosure } from '@mantine/hooks';
-import { useTranslations } from 'next-intl';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { cn } from 'cn';
 import { type AssociationWithProfile } from '@/lib/models';
 import { touchSessionAction } from '@/lib/actions';
+import {
+  AssociationItemDeleteDialog,
+  AssociationItemMenu,
+  AssociationProfileAvatar,
+  getPdsHostname,
+  useAssociationItemActions,
+} from './association-item-shared';
 
 export function AssociationItem({
   item,
@@ -35,171 +33,93 @@ export function AssociationItem({
   disabled?: boolean;
   index?: number;
 }) {
-  const t = useTranslations('Home');
-  const [opened, { open, close }] = useDisclosure(false);
-  const [isUpdating, setIsUpdating] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement>(null);
+  const actions = useAssociationItemActions({ onDelete, onMoveUp, onMoveDown, onRefresh });
 
   useEffect(() => {
     setTimeout(() => setIsMounted(true), 0);
   }, []);
 
-  const handleDelete = () => {
-    open();
-  };
-
-  const confirmDelete = async () => {
-    setIsUpdating(true);
-    try {
-      if (onDelete) await onDelete();
-    } finally {
-      setIsUpdating(false);
-      close();
-    }
-  };
-
-  const handleMove = async (direction: 'up' | 'down') => {
-    setIsUpdating(true);
-    try {
-      if (direction === 'up' && onMoveUp) await onMoveUp();
-      if (direction === 'down' && onMoveDown) await onMoveDown();
-    } finally {
-      setIsUpdating(false);
-    }
-  };
-
-  const handleRefresh = async () => {
-    setIsUpdating(true);
-    try {
-      if (onRefresh) await onRefresh();
-    } finally {
-      setIsUpdating(false);
-    }
-  };
-
-  const handleCardClick = (e: React.MouseEvent) => {
-    // ボタンやメニュー、モーダル内の要素をクリックした場合は、Server Action 側で更新されるか、
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!card) return;
+    // ボタンやメニュー、ダイアログ内の要素をクリックした場合は、Server Action 側で更新されるか、
     // あるいはセッション延長が不要な操作なのでここでは何もしない。
     // これにより、重複したリクエストや E2E テストでの競合を防ぐ。
-    if ((e.target as HTMLElement).closest('button') || (e.target as HTMLElement).closest('.mantine-Menu-item')) {
-      return;
-    }
-    void touchSessionAction();
-  };
+    const handleCardClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest(
+          'button, a, input, textarea, select, [role="menuitem"], [role="menu"], [role="dialog"]'
+        )
+      ) {
+        return;
+      }
+      void touchSessionAction().catch(() => {});
+    };
+    card.addEventListener('click', handleCardClick);
+    return () => {
+      card.removeEventListener('click', handleCardClick);
+    };
+  }, []);
 
   const displayName = item.profile?.displayName || item.handle;
   const avatar = item.profile?.avatar;
-
-  let pdsHostname = '';
-  try {
-    pdsHostname = new URL(item.pdsUrl).hostname;
-  } catch {
-    pdsHostname = item.pdsUrl;
-  }
+  const pdsHostname = getPdsHostname(item.pdsUrl);
 
   return (
     <>
-      <Box 
+      <div
         className={isMounted ? `animate-slide-in stagger-${Math.min(index + 1, 10)}` : ''}
         style={{ opacity: isMounted ? 1 : 0 }}
       >
-        <Group gap="md" align="center" wrap="nowrap" style={{ minWidth: 0 }}>
-          <Box style={{ flex: 1, opacity: isUpdating ? 0.6 : undefined, minWidth: 0 }}>
-            <Card
-              padding="sm"
-              radius={0}
-              onClick={handleCardClick}
-              className="picker-item"
-              style={{
-                backgroundColor: 'transparent',
-                border: 'none'
-              }}
-            >
-              <Group wrap="nowrap" justify="space-between" align="center" style={{ minWidth: 0 }}>
-                <Group wrap="nowrap" gap="md" align="center" style={{ flex: 1, minWidth: 0 }}>
-                  <Avatar src={avatar} radius="md" size={46} />
-                  <Box style={{ flex: 1, overflow: 'hidden', minWidth: 0 }}>
-                    <Text fw={700} size="md" truncate="end">{displayName}</Text>
-                    <Text size="sm" c="var(--mantine-color-anchor)" truncate="end">
-                      @{item.handle}
-                    </Text>
-                    <Text fz={11} lh={1.4} pb={1} c="light-dark(#586678, #b6c2d3)" truncate="end">
-                      PDS: {pdsHostname}
-                    </Text>
-                  </Box>
-                </Group>
+        <div
+          ref={cardRef}
+          data-association-row
+          data-association-did={item.did}
+          className={cn(
+            'picker-item relative flex items-center gap-3 px-4 py-3 sm:px-5',
+            'transition-opacity duration-150 motion-reduce:transition-none',
+            actions.isUpdating && 'opacity-60'
+          )}
+        >
+          <AssociationProfileAvatar avatar={avatar} displayName={displayName} />
 
-                <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-                  <Menu
-                    shadow="md"
-                    width={200}
-                    position="bottom-end"
-                    radius="md"
-                  >
-                    <Menu.Target>
-                      <ActionIcon disabled={disabled} aria-label={`${t('manage_handle')} @${item.handle}`} variant="subtle" color="gray" size="lg" radius="md" loading={isUpdating}>
-                        <IconDotsVertical size={20} />
-                      </ActionIcon>
-                    </Menu.Target>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-base leading-normal font-semibold">{displayName}</p>
+            <p className="text-sm leading-[1.5] text-primary [overflow-wrap:anywhere]">
+              @{item.handle}
+            </p>
+            <p className="text-xs leading-[1.5] text-muted-foreground [overflow-wrap:anywhere]">
+              PDS: {pdsHostname}
+            </p>
+          </div>
 
-                    <Menu.Dropdown>
-                      <Menu.Label>{t('manage_handle')}</Menu.Label>
+          <AssociationItemMenu
+            namespace="Home"
+            menuLabelKey="manage_handle"
+            menuButtonDataAttribute="data-association-menu"
+            actions={actions}
+            menuButtonRef={menuButtonRef}
+            disabled={disabled}
+            handle={item.handle}
+            isFirst={isFirst}
+            isLast={isLast}
+            deleteClassName="text-destructive focus:bg-destructive focus:text-destructive-foreground"
+          />
+        </div>
+      </div>
 
-                      <Menu.Item
-                        leftSection={<IconChevronUp size={16} />}
-                        onClick={() => handleMove('up')}
-                        disabled={isFirst}
-                      >
-                        {t('move_up')}
-                      </Menu.Item>
-
-                      <Menu.Item
-                        leftSection={<IconChevronDown size={16} />}
-                        onClick={() => handleMove('down')}
-                        disabled={isLast}
-                      >
-                        {t('move_down')}
-                      </Menu.Item>
-
-                      <Menu.Item
-                        leftSection={<IconRefresh size={16} />}
-                        onClick={() => handleRefresh()}
-                      >
-                        {t('refresh_metadata')}
-                      </Menu.Item>
-
-                      <Menu.Divider />
-
-                      <Menu.Item
-                        color="red"
-                        leftSection={<IconTrash size={16} />}
-                        onClick={() => handleDelete()}
-                      >
-                        {t('delete')}
-                      </Menu.Item>
-                    </Menu.Dropdown>
-                  </Menu>
-                </Group>
-              </Group>
-            </Card>
-          </Box>
-        </Group>
-      </Box>
-
-      <Modal
-        opened={opened}
-        onClose={close}
-        title={t('confirm_delete_title')}
-        closeOnClickOutside={false}
-      >
-        <Text size="sm" mb="lg">
-          {t('confirm_delete_text', { handle: item.handle })}
-        </Text>
-        <Group justify="flex-end" gap="xs">
-          <Button variant="subtle" onClick={close}>{t('cancel')}</Button>
-          <Button color="red" onClick={confirmDelete} loading={isUpdating}>{t('delete')}</Button>
-        </Group>
-      </Modal>
+      <AssociationItemDeleteDialog
+        namespace="Home"
+        actions={actions}
+        menuButtonRef={menuButtonRef}
+        cancelButtonRef={cancelButtonRef}
+        handle={item.handle}
+      />
     </>
   );
 }

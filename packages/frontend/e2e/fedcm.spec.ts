@@ -15,7 +15,7 @@ test.describe("FedCM handle input assist", () => {
 
   test("syncs FedCM login status without showing a badge on the handle list", async ({ page }) => {
     await page.context().addCookies([{
-      name: "atpassport_session_v2", value: "mock", url: "http://localhost:3001", httpOnly: true,
+      name: "atpassport_session_v2", value: "mock", url: "http://localhost:3111", httpOnly: true,
     }]);
     await page.addInitScript(() => {
       Object.defineProperty(navigator, "login", {
@@ -64,7 +64,7 @@ test.describe("FedCM handle input assist", () => {
     });
 
     await page.goto("/en/example");
-    await page.getByRole("button", { name: "Choose with @passport" }).click();
+    await page.getByRole("button", { name: "Choose with atpassport" }).click();
     await expect(page.getByLabel("Handle", { exact: true })).toHaveValue("selected.bsky.social");
     await expect(page).toHaveURL(/\/en\/example$/);
   });
@@ -85,7 +85,7 @@ test.describe("FedCM handle input assist", () => {
     await page.goto("/en/example");
     const input = page.getByLabel("Handle", { exact: true });
     await input.fill("unchanged.example");
-    await page.getByRole("button", { name: "Choose with @passport" }).click();
+    await page.getByRole("button", { name: "Choose with atpassport" }).click();
     await expect(input).toHaveValue("unchanged.example");
     await expect(page).toHaveURL(/\/en\/example$/);
   });
@@ -104,7 +104,7 @@ test.describe("FedCM handle input assist", () => {
     });
 
     await page.goto("/en/example");
-    await page.getByRole("button", { name: "Choose with @passport" }).click();
+    await page.getByRole("button", { name: "Choose with atpassport" }).click();
     await expect(page).toHaveURL(/\/en\/authentication\?callback=/);
   });
 });

@@ -1,6 +1,6 @@
-# @passport Frontend
+# atpassport Frontend
 
-This is the frontend for @passport, built with Next.js.
+This is the frontend for atpassport, built with Next.js.
 
 ## User flows
 

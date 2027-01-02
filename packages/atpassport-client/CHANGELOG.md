@@ -2,6 +2,31 @@
 
 This package follows [Semantic Versioning](https://semver.org/). The public API is everything exported from `@atpassport/client`, `@atpassport/client/core`, and `@atpassport/client/ui`, plus the `code` values of `AtPassportError`. Error messages are not part of the public API.
 
+## 1.1.0
+
+Backward-compatible feature release adding high-level helpers for FedCM, standard redirects, and direct sign-in via `iss / login_hint` and a one-time `boarding_token` without changing the return type of `parseCallback()`.
+
+### Added
+
+- `cookie` constructor option on `AtPassport` to share `atpstate` cookie defaults across high-level helpers.
+- `AtPassport#start(options?)`: tries FedCM first (when enabled), returns `null` on user dismissal, and redirects via same-origin `fallbackUrl` or `generateAuthUrl` + `setAtpstateCookie` on unsupported browsers or recoverable errors.
+- `AtPassport#startIfRequested(options?)`: browser helper to call before `resolveCallback()` or `parseCallback()`. Redirects via `window.location.replace` with a fresh `atpstate` cookie when the callback URL strictly carries `iss` with optional `login_hint` / `boarding_token` (rejecting mixed/invalid values with `invalid_callback`). Both `login_hint` and `boarding_token` are forwarded to the atpassport authentication page (or to `fallbackUrl`) and stripped from the callback URL passed to atpassport.
+- `AtPassport#createStartRedirectIfRequested(req, customParams?)`: server-side counterpart returning a `302` redirect `Response` for `GET` requests carrying a valid `iss` / optional `login_hint` / optional `boarding_token`, or `null` when initiation parameters are absent. Both `login_hint` and `boarding_token` are forwarded to the atpassport authentication page. Non-GET requests throw `method_not_allowed` and embedded requests throw `embedded_context`.
+- `boarding_token` support for direct sign-in: at most one 43-character base64url token (`[A-Za-z0-9_-]{43}`) is accepted as part of login initiation, validated like the SDK's other initiation parameters, forwarded with `login_hint`, stripped from outgoing callback URLs, and rejected by `parseCallback()` with `invalid_callback`. Dropping it in a custom implementation disables automatic completion and leaves the user with normal handle selection.
+- First-use app access confirmation for direct sign-in: atpassport displays an inline first-use notice panel on the authentication page (including terms of service and privacy policy links when registered) for an unconfirmed app origin, records confirmation per app origin on the server for the session, and skips the panel for later launches. No separate confirmation modal is shown.
+- `AtPassport#resolveCallback(options?)`: synchronous browser helper that reads and clears the `atpstate` cookie, then validates the callback with `parseCallback()`.
+- `AtPassport#createLoginRedirect(customParams?)`: builds a `302` `Response` with `Location` and `HttpOnly` `Set-Cookie`.
+- `AtPassport#handleCallbackRequest(req)`: synchronous `GET` callback handler returning `{ result, setCookie }`.
+- `<AtPassportButton />` component exported from `@atpassport/client/ui` (inline-styled baseline, no external CSS import required; `.` and `./core` remain React-free).
+- `AtPassportStartIfRequestedOptions<R>`, `AtPassportResolveCallbackOptions`, and `AtPassportHandleCallbackResult<R>`.
+- `method_not_allowed` and `embedded_context` `AtPassportErrorCode` values.
+- Automatic `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'` headers on `createLoginRedirect()` and `createStartRedirectIfRequested()`.
+- Embedded-frame rejection (`embedded_context`): server helpers reject `Sec-Fetch-Dest` values `iframe`, `frame`, `fencedframe`, `embed`, and `object`; browser helpers (`start()`, `startIfRequested()`, `resolveCallback()`) reject when `window.self !== window.top` or when accessing `window.top` throws.
+- Automatic `{ name: "atpstate", secure: false }` cookie defaults when `callbackUrl` is a plain-HTTP loopback URL (`http://localhost`, `127.0.0.1`, `[::1]`). HTTPS URLs (including `https://localhost`) keep `__Host-atpstate` with `Secure`.
+- `AtPassport#clearAtpstateCookie(options?)` instance method matching the client's resolved cookie options.
+- `trustCallbackOrigin` opt-in constructor option for reverse-proxy deployments where `req.url` reflects an internal bind address (resolves `pathname` and `search` against `callbackUrl.origin` without reading `Host` / `X-Forwarded-Host`).
+- `iss`, `login_hint`, and `boarding_token` are now reserved callback parameter names (rejected with `reserved_param` in `requiredParams` and `customParams`, stripped from outgoing callback URLs, and rejected by `parseCallback()` with `invalid_callback`).
+
 ## 1.0.1
 
 Stable release. The following changes apply when upgrading from 0.2.x.

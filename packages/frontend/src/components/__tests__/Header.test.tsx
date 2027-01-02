@@ -2,18 +2,42 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@/test/utils';
 import { Header } from '../Header';
-import { useMantineColorScheme } from '@mantine/core';
 import { useRouter } from '@/i18n/routing';
 import { useSearchParams } from 'next/navigation';
+
+const { mockUseTheme, mockSetTheme } = vi.hoisted(() => ({
+  mockUseTheme: vi.fn(),
+  mockSetTheme: vi.fn(),
+}));
+
+vi.mock('@/providers/ThemeProvider', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/providers/ThemeProvider')>();
+  return {
+    ...actual,
+    useTheme: () => mockUseTheme(),
+  };
+});
+
+type MockLinkProps = Omit<React.ComponentProps<'a'>, 'href'> & {
+  href: string | { pathname: string; hash?: string };
+  locale?: string;
+  prefetch?: boolean;
+};
 
 // Mock routing
 const mockUsePathname = vi.fn(() => '/');
 vi.mock('@/i18n/routing', () => ({
-  Link: ({ children, href, onClick }: React.ComponentProps<'a'>) => (
-    <a href={href} onClick={(event) => {
-      event.preventDefault();
-      onClick?.(event);
-    }}>{children}</a>
+  Link: ({ children, href, onClick, locale: _locale, prefetch: _prefetch, ...props }: MockLinkProps) => (
+    <a
+      href={typeof href === 'string' ? href : href.pathname}
+      onClick={(event) => {
+        event.preventDefault();
+        onClick?.(event);
+      }}
+      {...props}
+    >
+      {children}
+    </a>
   ),
   usePathname: () => mockUsePathname(),
   useRouter: vi.fn(() => ({
@@ -31,18 +55,6 @@ vi.mock('next/navigation', () => ({
   useSearchParams: vi.fn(() => new URLSearchParams()),
 }));
 
-// Mock mantine core
-vi.mock('@mantine/core', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@mantine/core')>();
-  return {
-    ...actual,
-    useMantineColorScheme: vi.fn(() => ({
-      colorScheme: 'light',
-      setColorScheme: vi.fn(),
-    })),
-  };
-});
-
 // Mock next-intl
 const mockUseLocale = vi.fn(() => 'en');
 vi.mock('next-intl', async () => {
@@ -51,54 +63,94 @@ vi.mock('next-intl', async () => {
     ...actual,
     useTranslations: (namespace: string) => (key: string) => {
       if (namespace === 'Nav') return key;
-      if (key === 'title') return '@passport';
+      if (key === 'title') return 'atpassport';
       return key;
     },
     useLocale: () => mockUseLocale(),
   };
 });
 
+function openLanguageMenu() {
+  const langBtn = screen.getAllByLabelText('change_language')[0];
+  fireEvent.keyDown(langBtn, { key: 'Enter' });
+}
+
 describe('Header', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUsePathname.mockReturnValue('/');
     mockUseLocale.mockReturnValue('en');
+    mockUseTheme.mockReturnValue({ resolvedTheme: 'light', setTheme: mockSetTheme });
     vi.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as any);
+    document.documentElement.classList.remove('light', 'dark');
   });
 
   it('renders logo and navigation links', async () => {
     render(<Header />);
-    await waitFor(() => expect(screen.getByText('@passport')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('atpassport')).toBeInTheDocument());
+    expect(screen.getAllByRole('link', { name: 'handles' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: 'directory' }).length).toBeGreaterThan(0);
   });
 
-  it('toggles color scheme', async () => {
-    const setColorScheme = vi.fn();
-    vi.mocked(useMantineColorScheme).mockReturnValue({
-      colorScheme: 'light',
-      setColorScheme,
-      clearColorScheme: vi.fn(),
-      toggleColorScheme: vi.fn(),
-    });
+  it('marks the active desktop navigation link with aria-current and data-active', () => {
+    mockUsePathname.mockReturnValue('/directory');
+    render(<Header />);
 
+    const links = screen.getAllByRole('link', { name: 'directory' });
+    const activeLink = links.find((link) => link.getAttribute('aria-current') === 'page');
+    expect(activeLink).toBeDefined();
+    expect(activeLink).toHaveAttribute('data-active', 'true');
+
+    const inactiveLink = screen.getAllByRole('link', { name: 'handles' })[0];
+    expect(inactiveLink).not.toHaveAttribute('aria-current');
+  });
+
+  it('renders both theme icons in the toggle button on initial render', () => {
+    render(<Header />);
+    const toggleBtn = screen.getAllByLabelText(/toggle_color_scheme/i)[0];
+    const sun = toggleBtn.querySelector('svg.dark\\:block');
+    const moon = toggleBtn.querySelector('svg.dark\\:hidden');
+    expect(sun).toBeInTheDocument();
+    expect(sun).toHaveClass('hidden');
+    expect(moon).toBeInTheDocument();
+    expect(toggleBtn.querySelectorAll('svg')).toHaveLength(2);
+  });
+
+  it('falls back to documentElement class for theme toggling when resolvedTheme is undefined', () => {
+    mockUseTheme.mockReturnValue({ resolvedTheme: undefined, setTheme: mockSetTheme });
+
+    render(<Header />);
+    document.documentElement.classList.add('dark');
+    const toggleBtn = screen.getAllByLabelText(/toggle_color_scheme/i)[0];
+    fireEvent.click(toggleBtn);
+
+    expect(mockSetTheme).toHaveBeenCalledWith('light');
+  });
+
+  it('falls back to light when resolvedTheme is undefined and no dark class is set', () => {
+    mockUseTheme.mockReturnValue({ resolvedTheme: undefined, setTheme: mockSetTheme });
+
+    render(<Header />);
+    const toggleBtn = screen.getAllByLabelText(/toggle_color_scheme/i)[0];
+    fireEvent.click(toggleBtn);
+
+    expect(mockSetTheme).toHaveBeenCalledWith('dark');
+  });
+
+  it('toggles color scheme to dark', async () => {
     render(<Header />);
     const toggleBtns = screen.getAllByLabelText(/toggle_color_scheme/i);
     fireEvent.click(toggleBtns[0]);
-    expect(setColorScheme).toHaveBeenCalledWith('dark');
+    expect(mockSetTheme).toHaveBeenCalledWith('dark');
   });
 
   it('toggles color scheme to light if dark', async () => {
-    const setColorScheme = vi.fn();
-    vi.mocked(useMantineColorScheme).mockReturnValue({
-      colorScheme: 'dark',
-      setColorScheme,
-      clearColorScheme: vi.fn(),
-      toggleColorScheme: vi.fn(),
-    });
+    mockUseTheme.mockReturnValue({ resolvedTheme: 'dark', setTheme: mockSetTheme });
 
     render(<Header />);
     const toggleBtns = screen.getAllByLabelText(/toggle_color_scheme/i);
     fireEvent.click(toggleBtns[0]);
-    expect(setColorScheme).toHaveBeenCalledWith('light');
+    expect(mockSetTheme).toHaveBeenCalledWith('light');
   });
 
   it('handles locale change', async () => {
@@ -106,8 +158,7 @@ describe('Header', () => {
     vi.mocked(useRouter).mockReturnValue({ replace: mockReplace } as any);
 
     render(<Header />);
-    const langBtns = screen.getAllByLabelText('change_language');
-    fireEvent.click(langBtns[0]);
+    openLanguageMenu();
 
     const jaOption = await screen.findByText('日本語');
     fireEvent.click(jaOption);
@@ -121,13 +172,26 @@ describe('Header', () => {
     vi.mocked(useSearchParams).mockReturnValue(new URLSearchParams('foo=bar') as any);
 
     render(<Header />);
-    const langBtns = screen.getAllByLabelText('change_language');
-    fireEvent.click(langBtns[0]);
+    openLanguageMenu();
 
     const jaOption = await screen.findByText('日本語');
     fireEvent.click(jaOption);
 
     expect(mockReplace).toHaveBeenCalledWith('/?foo=bar', { locale: 'ja' });
+  });
+
+  it('falls back to / when switching a content-only path to an unsupported locale', async () => {
+    const mockReplace = vi.fn();
+    vi.mocked(useRouter).mockReturnValue({ replace: mockReplace } as any);
+    mockUsePathname.mockReturnValue('/about');
+
+    render(<Header />);
+    openLanguageMenu();
+
+    const ptOption = await screen.findByText('Português');
+    fireEvent.click(ptOption);
+
+    expect(mockReplace).toHaveBeenCalledWith('/', { locale: 'pt' });
   });
 
   it('covers various language labels in menu and clicking them', async () => {
@@ -139,15 +203,13 @@ describe('Header', () => {
       { locale: 'en', label: 'Select Language', item: 'English' },
     ];
 
-    const mockReplace = vi.fn();
-    vi.mocked(useRouter).mockReturnValue({ replace: mockReplace } as any);
-
     for (const lang of languages) {
+      const mockReplace = vi.fn();
+      vi.mocked(useRouter).mockReturnValue({ replace: mockReplace } as any);
       mockUseLocale.mockReturnValue(lang.locale);
       const { unmount } = render(<Header />);
-      const langBtn = screen.getAllByLabelText('change_language')[0];
-      fireEvent.click(langBtn);
-      
+      openLanguageMenu();
+
       const label = await screen.findByText(lang.label);
       expect(label).toBeInTheDocument();
 
@@ -168,5 +230,16 @@ describe('Header', () => {
     fireEvent.click(description);
 
     await waitFor(() => expect(description).not.toBeInTheDocument());
+  });
+
+  it('renders the mobile sheet footer and close button', async () => {
+    render(<Header />);
+    fireEvent.click(screen.getByLabelText('toggle_navigation'));
+
+    expect(await screen.findByText(/© \d{4} atpassport/)).toBeInTheDocument();
+    const closeButton = screen.getByLabelText('filter_close');
+    fireEvent.click(closeButton);
+
+    await waitFor(() => expect(screen.queryByText('directory_desc')).not.toBeInTheDocument());
   });
 });

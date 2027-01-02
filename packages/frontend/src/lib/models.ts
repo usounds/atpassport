@@ -3,10 +3,15 @@ import { PutCommand, QueryCommand, DeleteCommand, TransactWriteCommand, UpdateCo
 import { type AppBskyActorDefs } from "@atcute/bluesky";
 import type { Handle } from "@atcute/lexicons/syntax";
 import type { ExpressDelay } from "./callback-redirect";
+import {
+  APP_CONFIRMATION_RECORD_TYPE,
+  SESSION_SETTINGS_SORT_KEY,
+  isAssociationRecord as isAssociationSessionRecord,
+  isSessionRetainedRecord,
+} from "./session-records";
 
 export type { ExpressDelay };
-
-export const SESSION_SETTINGS_SORT_KEY = "__settings__";
+export { SESSION_SETTINGS_SORT_KEY };
 
 export interface IdentityAssociation {
   uuid: string;
@@ -42,7 +47,7 @@ export type AssociationWithProfile = IdentityAssociation & {
 const TTL_DURATION = 60 * 60 * 24 * 365; // 365 days
 
 function isAssociationRecord(item: Record<string, unknown>): item is Record<string, unknown> & IdentityAssociation {
-  return item.did !== SESSION_SETTINGS_SORT_KEY;
+  return isAssociationSessionRecord(item);
 }
 
 function sortAssociations(items: IdentityAssociation[]): IdentityAssociation[] {
@@ -54,21 +59,30 @@ function sortAssociations(items: IdentityAssociation[]): IdentityAssociation[] {
   });
 }
 
-async function querySessionRecords(uuid: string): Promise<Record<string, unknown>[]> {
-  const result = (await db.send(
-    new QueryCommand({
-      TableName: SESSION_TABLE_NAME,
-      KeyConditionExpression: "#uuid = :uuid",
-      ExpressionAttributeNames: {
-        "#uuid": "uuid",
-      },
-      ExpressionAttributeValues: {
-        ":uuid": uuid,
-      },
-    })
-  )) as { Items?: Record<string, unknown>[] };
+async function querySessionRecords(uuid: string, consistentRead = false): Promise<Record<string, unknown>[]> {
+  const items: Record<string, unknown>[] = [];
+  let exclusiveStartKey: Record<string, unknown> | undefined;
+  do {
+    const result = (await db.send(
+      new QueryCommand({
+        TableName: SESSION_TABLE_NAME,
+        KeyConditionExpression: "#uuid = :uuid",
+        ExpressionAttributeNames: {
+          "#uuid": "uuid",
+        },
+        ExpressionAttributeValues: {
+          ":uuid": uuid,
+        },
+        ...(consistentRead ? { ConsistentRead: true } : {}),
+        ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+      })
+    )) as { Items?: Record<string, unknown>[]; LastEvaluatedKey?: Record<string, unknown> };
 
-  return result.Items || [];
+    if (result.Items) items.push(...result.Items);
+    exclusiveStartKey = result.LastEvaluatedKey;
+  } while (exclusiveStartKey);
+
+  return items;
 }
 
 export async function addAssociation(uuid: string, did: string, handle: Handle, pdsUrl: string) {
@@ -102,15 +116,54 @@ const TOUCH_INTERVAL = 60 * 60 * 24;
  * Pushes the handles' deletion date to 365 days from now. Called whenever the
  * session is used, so only handles unused for 365 days expire (see the terms).
  */
+// Bound the write window so a delayed renewal cannot land after the confirmation expired.
+const APP_CONFIRMATION_RENEWAL_GUARD_SECONDS = 60 * 5;
+
+async function extendUnexpiredAppConfirmation(
+  uuid: string,
+  did: string,
+  expiresAt: number,
+  renewAfter: number,
+) {
+  try {
+    await db.send(
+      new UpdateCommand({
+        TableName: SESSION_TABLE_NAME,
+        Key: { uuid, did },
+        UpdateExpression: "SET expiresAt = :expiresAt",
+        ConditionExpression: "attribute_exists(did) AND expiresAt > :renewAfter",
+        ExpressionAttributeValues: {
+          ":expiresAt": expiresAt,
+          ":renewAfter": renewAfter,
+        },
+      })
+    );
+  } catch (error) {
+    if (error instanceof Error && error.name === "ConditionalCheckFailedException") return;
+    throw error;
+  }
+}
+
 export async function touchSession(uuid: string, preloaded?: IdentityAssociation[]) {
   const records = preloaded ?? (await querySessionRecords(uuid));
-  const newExpiresAt = Math.floor(Date.now() / 1000) + TTL_DURATION;
-  const stale = records.filter(
-    (record) => ((record.expiresAt as number | undefined) ?? 0) < newExpiresAt - TOUCH_INTERVAL
-  );
+  const now = Math.floor(Date.now() / 1000);
+  const newExpiresAt = now + TTL_DURATION;
+  const renewAfter = now + APP_CONFIRMATION_RENEWAL_GUARD_SECONDS;
+  const stale = records.filter((record) => {
+    if (!isSessionRetainedRecord(record)) return false;
+    const expiresAt = (record.expiresAt as number | undefined) ?? 0;
+    if (expiresAt >= newExpiresAt - TOUCH_INTERVAL) return false;
+    const recordType = (record as { recordType?: unknown }).recordType;
+    if (recordType === APP_CONFIRMATION_RECORD_TYPE && expiresAt <= renewAfter) return false;
+    return true;
+  });
 
   await Promise.all(
-    stale.map((record) => updateAssociation(uuid, record.did as string, { expiresAt: newExpiresAt }))
+    stale.map((record) => (
+      (record as { recordType?: unknown }).recordType === APP_CONFIRMATION_RECORD_TYPE
+        ? extendUnexpiredAppConfirmation(uuid, record.did as string, newExpiresAt, renewAfter)
+        : updateAssociation(uuid, record.did as string, { expiresAt: newExpiresAt })
+    ))
   );
 }
 
@@ -123,8 +176,8 @@ export async function touchSessionSafely(uuid: string, preloaded?: IdentityAssoc
   }
 }
 
-export async function getAssociations(uuid: string): Promise<IdentityAssociation[]> {
-  const records = await querySessionRecords(uuid);
+export async function getAssociations(uuid: string, consistentRead = false): Promise<IdentityAssociation[]> {
+  const records = await querySessionRecords(uuid, consistentRead);
   const associations = records.filter(isAssociationRecord);
   return sortAssociations(associations);
 }
@@ -133,9 +186,10 @@ export async function getAssociations(uuid: string): Promise<IdentityAssociation
  * Fetches both the registered handles and session settings in a single DynamoDB query.
  */
 export async function getSessionAssociationsAndSettings(
-  uuid: string
+  uuid: string,
+  consistentRead = false,
 ): Promise<SessionAssociationsAndSettings> {
-  const records = await querySessionRecords(uuid);
+  const records = await querySessionRecords(uuid, consistentRead);
   const settings = records.find((record) => record.did === SESSION_SETTINGS_SORT_KEY);
   const associations = sortAssociations(records.filter(isAssociationRecord));
   const rawTargetDid = typeof settings?.expressTargetDid === "string" ? settings.expressTargetDid : null;

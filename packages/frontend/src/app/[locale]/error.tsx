@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { PassportPage } from '@/components/PassportBook';
-import { Button, Group, Stack, Text } from '@mantine/core';
+import { Button } from '@/components/ui/button';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/routing';
 
@@ -21,16 +21,18 @@ export default function ErrorPage({
 
   return (
     <PassportPage title={t('error_title')}>
-      <Stack align="center" gap="md" ta="center">
-        <Text>{t('error_message')}</Text>
+      <div className="flex flex-col items-center gap-4 text-center">
+        <p className="text-base leading-[1.8] [overflow-wrap:anywhere] text-pretty text-foreground">{t('error_message')}</p>
         {error.digest && (
-          <Text size="xs" ff="monospace">ID: {error.digest}</Text>
+          <p className="font-mono text-xs leading-[1.5] text-muted-foreground">ID: {error.digest}</p>
         )}
-        <Group mt="sm">
-          <Button radius="xl" onClick={() => retry()}>{t('retry')}</Button>
-          <Button radius="xl" component={Link} href="/" variant="light">{t('back_home')}</Button>
-        </Group>
-      </Stack>
+        <div className="mt-2 flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:justify-center">
+          <Button className="w-full sm:w-auto" onClick={() => retry()}>{t('retry')}</Button>
+          <Button asChild variant="outline" className="w-full sm:w-auto">
+            <Link href="/">{t('back_home')}</Link>
+          </Button>
+        </div>
+      </div>
     </PassportPage>
   );
 }

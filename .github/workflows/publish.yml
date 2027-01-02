@@ -4,13 +4,14 @@ on:
   push:
     branches:
       - main
+      - preview
     paths:
       - 'packages/atpassport-client/**'
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions: {}
 
@@ -28,15 +29,37 @@ jobs:
 
       - name: Check if version changed
         id: version_check
+        env:
+          REF: ${{ github.ref }}
         run: |
           LOCAL_VERSION=$(node -p "require('./packages/atpassport-client/package.json').version")
-          echo "local=$LOCAL_VERSION" >> $GITHUB_OUTPUT
+          echo "local=$LOCAL_VERSION" >> "$GITHUB_OUTPUT"
 
-          if [[ "$LOCAL_VERSION" == *-* ]]; then
-            echo "Skipping prerelease version $LOCAL_VERSION"
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          case "$REF" in
+            refs/heads/main)
+              if [[ "$LOCAL_VERSION" == *-* ]]; then
+                echo "Skipping prerelease version $LOCAL_VERSION on main"
+                echo "changed=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              DIST_TAG="latest"
+              ;;
+            refs/heads/preview)
+              if [[ ! "$LOCAL_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]; then
+                echo "Skipping non-beta version $LOCAL_VERSION on preview"
+                echo "changed=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              DIST_TAG="beta"
+              ;;
+            *)
+              echo "Skipping unsupported ref $REF"
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+          esac
+
+          echo "dist_tag=$DIST_TAG" >> "$GITHUB_OUTPUT"
 
           METADATA=$(curl --fail --silent --show-error --retry 3 'https://registry.npmjs.org/@atpassport%2fclient')
           STATUS=$(jq -er --arg version "$LOCAL_VERSION" '
@@ -69,16 +92,29 @@ jobs:
         if: steps.version_check.outputs.changed == 'true'
         run: pnpm install --frozen-lockfile
 
-      - name: Build and publish
+      - name: Lint and test
         if: steps.version_check.outputs.changed == 'true'
         run: |
+          pnpm --filter "@atpassport/client" lint
+          pnpm --filter "@atpassport/client" test
+
+      - name: Build and publish
+        if: steps.version_check.outputs.changed == 'true'
+        env:
+          DIST_TAG: ${{ steps.version_check.outputs.dist_tag }}
+        run: |
           pnpm --filter "@atpassport/client" build
-          pnpm --filter "@atpassport/client" publish --access public --no-git-checks --provenance --tag latest
+          pnpm --filter "@atpassport/client" publish --access public --no-git-checks --provenance --tag "$DIST_TAG"
 
       - name: Create Git tag
         if: steps.version_check.outputs.changed == 'true'
         env:
           VERSION: ${{ steps.version_check.outputs.local }}
         run: |
-          git tag "client@${VERSION}"
-          git push origin "client@${VERSION}"
+          TAG="client@${VERSION}"
+          if git fetch origin "refs/tags/$TAG:refs/tags/$TAG" --dry-run >/dev/null 2>&1 || git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists, skipping."
+          else
+            git tag "$TAG"
+            git push origin "$TAG"
+          fi

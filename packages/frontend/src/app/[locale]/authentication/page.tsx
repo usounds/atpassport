@@ -1,57 +1,133 @@
-import { Container, Text, Center } from '@mantine/core';
+import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
-import styles from '@/components/AssociationList.module.css';
-import { AuthAccountList } from '@/components/AuthAccountList';
+import { IconAlertCircle } from '@tabler/icons-react';
+import { cn } from 'cn';
+import { Alert } from '@/components/ui/alert';
+import { AuthAccountList, type AuthBoardingConfig } from '@/components/AuthAccountList';
 import { getSessionAssociationsAndSettings, type AssociationWithProfile, type ExpressDelay } from '@/lib/models';
 import { getSessionUuid } from '@/lib/session';
-import { verifyDomain, getVerifiedDomainFromDb } from '@/lib/security';
-import { getCallbackUrlError, getCancelCallbackUrl } from '@/lib/callback-url';
+import { verifyDomain, getVerifiedDomainFromDb, findVerifiedDomainForHostname } from '@/lib/security';
+import { resolveDomainDisplay } from '@/lib/domain-display';
+import { buildSuccessCallbackUrl, getCallbackUrlError, getCancelCallbackUrl } from '@/lib/callback-url';
+import { domainSchema } from '@/lib/schemas';
 import { noIndexMetadata } from '@/lib/seo';
+import { PAGE_CONTAINER_BASE, PAGE_FOCUSED_CARD } from '@/lib/page-layout';
+import {
+  consumeBoardingToken,
+  isAppAccessConfirmed,
+  normalizeAppOrigin,
+} from '@/lib/app-access';
 
 export const dynamic = 'force-dynamic';
 export const metadata = noIndexMetadata;
+
+function AuthErrorView({ message }: { message: string }) {
+  return (
+    <div className="flex min-h-[60svh] flex-1 flex-col justify-center bg-background text-foreground">
+      <div className={cn(PAGE_CONTAINER_BASE, 'py-8 sm:py-12')}>
+        <div className={PAGE_FOCUSED_CARD}>
+          <Alert variant="destructive">
+            <IconAlertCircle size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />
+            <h1 className="col-start-2 m-0 min-w-0 text-start font-sans text-sm leading-relaxed font-semibold [overflow-wrap:anywhere]">
+              {message}
+            </h1>
+          </Alert>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default async function AuthPage({
   params,
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ callback?: string; atpstate?: string; return_errors?: string }>;
+  searchParams: Promise<{ callback?: string; atpstate?: string; login_hint?: string | string[]; return_errors?: string; boarding?: string; boarding_token?: string | string[] }>;
 }) {
   const { locale } = await params;
-  const { callback, atpstate, return_errors: returnErrors } = await searchParams;
+  const { callback: rawCallback, atpstate, login_hint, return_errors: returnErrors, boarding: rawBoarding, boarding_token: rawBoardingToken } = await searchParams;
   const t = await getTranslations({ locale, namespace: 'Auth' });
 
-  if (!callback) {
-    return (
-      <Container size="sm" py="xl">
-        <Center style={{ minHeight: '60vh' }}>
-          <Text c="red" size="lg">{t('missing_callback')}</Text>
-        </Center>
-      </Container>
-    );
-  }
-
+  let callback = rawCallback ?? '';
   let domain = '';
-  const urlError = getCallbackUrlError(callback);
   let isLoopback = false;
-  try {
-    const url = new URL(callback);
-    domain = url.hostname;
-    const lowerHostname = domain.toLowerCase();
-    isLoopback = lowerHostname === 'localhost' || lowerHostname === '127.0.0.1' || lowerHostname.endsWith('.localhost');
-  } catch {
-    // getCallbackUrlError already captured this; keep domain empty for the error view.
-  }
+  let verified = false;
+  let reason: string | undefined = undefined;
+  let matchesRegisteredLoginOrigin = false;
+  let boardingConfig: AuthBoardingConfig | null = null;
+  let termsOfServiceUrl: string | undefined;
+  let privacyPolicyUrl: string | undefined;
+  let cancelUrl: string | null = null;
 
-  if (urlError) {
-    return (
-      <Container size="sm" py="xl">
-        <Center style={{ minHeight: '60vh' }}>
-          <Text c="red" size="lg">{urlError}</Text>
-        </Center>
-      </Container>
-    );
+  if (!rawCallback && rawBoarding) {
+    const boardingDomain = rawBoarding.trim().toLowerCase();
+    if (!domainSchema.safeParse(boardingDomain).success) {
+      return <AuthErrorView message={t('missing_callback')} />;
+    }
+
+    const verifiedEntry = await getVerifiedDomainFromDb(boardingDomain, true);
+    if (!verifiedEntry || !verifiedEntry.boardingUrl) {
+      return <AuthErrorView message={t('missing_callback')} />;
+    }
+
+    callback = verifiedEntry.boardingUrl;
+    matchesRegisteredLoginOrigin = true;
+    domain = verifiedEntry.domain;
+    verified = true;
+    reason = 'db';
+    const verifiedDisplay = resolveDomainDisplay(verifiedEntry);
+    termsOfServiceUrl = verifiedDisplay.termsOfServiceUrl ?? undefined;
+    privacyPolicyUrl = verifiedDisplay.privacyPolicyUrl ?? undefined;
+    boardingConfig = {
+      domain: verifiedEntry.domain,
+      boardingUrl: verifiedEntry.boardingUrl,
+    };
+    cancelUrl = `/${locale}/directory`;
+
+    try {
+      const lowerHostname = new URL(callback).hostname.toLowerCase();
+      isLoopback = lowerHostname === 'localhost' || lowerHostname === '127.0.0.1' || lowerHostname.endsWith('.localhost');
+    } catch {
+      return <AuthErrorView message={t('missing_callback')} />;
+    }
+  } else {
+    if (!callback) {
+      return <AuthErrorView message={t('missing_callback')} />;
+    }
+
+    const urlError = getCallbackUrlError(callback);
+    try {
+      const url = new URL(callback);
+      domain = url.hostname;
+      const lowerHostname = domain.toLowerCase();
+      isLoopback = lowerHostname === 'localhost' || lowerHostname === '127.0.0.1' || lowerHostname.endsWith('.localhost');
+    } catch {
+      // getCallbackUrlError already captured this; keep domain empty for the error view.
+    }
+
+    if (urlError) {
+      return <AuthErrorView message={urlError} />;
+    }
+
+    // Check exact host and any parent domains covered by OAuth/handle verification.
+    const dbEntry = await findVerifiedDomainForHostname(domain);
+    if (dbEntry) {
+      verified = true;
+      reason = 'db';
+      if (dbEntry.boardingUrl) {
+        try {
+          matchesRegisteredLoginOrigin = new URL(dbEntry.boardingUrl).origin === new URL(callback).origin;
+        } catch {
+          matchesRegisteredLoginOrigin = false;
+        }
+      }
+      const dbDisplay = resolveDomainDisplay(dbEntry);
+      termsOfServiceUrl = dbDisplay.termsOfServiceUrl ?? undefined;
+      privacyPolicyUrl = dbDisplay.privacyPolicyUrl ?? undefined;
+    }
+
+    cancelUrl = getCancelCallbackUrl(callback, atpstate, returnErrors);
   }
 
   // Fetch associations and session settings on the server
@@ -61,7 +137,7 @@ export default async function AuthPage({
   let expressTargetDid: string | null = null;
   let expressDelay: ExpressDelay = 'normal';
   if (uuid) {
-    const sessionData = await getSessionAssociationsAndSettings(uuid);
+    const sessionData = await getSessionAssociationsAndSettings(uuid, true);
     expressLogin = sessionData.expressLogin;
     expressTargetDid = sessionData.expressTargetDid;
     expressDelay = sessionData.expressDelay;
@@ -71,29 +147,7 @@ export default async function AuthPage({
     }));
   }
 
-  // 1. Check if domain is already verified in DB (including parent domains)
-  let verified = false;
-  let reason: string | undefined = undefined;
-
-  // Check the domain and its parent domains
-  // Check the domain and its parent domains
-  const lowerDomain = domain.toLowerCase();
-  const domainParts = lowerDomain.split('.');
-  for (let i = 0; i < domainParts.length - 1; i++) {
-    const currentDomain = domainParts.slice(i).join('.');
-    const dbEntry = await getVerifiedDomainFromDb(currentDomain);
-    if (dbEntry) {
-      // file (well-known) verification: exact match only, no subdomain coverage
-      // oauth (handle) verification: subdomains are also covered
-      if (i === 0 || dbEntry.method !== 'file') {
-        verified = true;
-        reason = 'db';
-        break;
-      }
-    }
-  }
-
-  // 2. If not verified in DB, check against user's current handles
+  // 3. If not verified in DB, check against user's current handles
   if (!verified) {
     const handles = items.map(i => i.handle);
     const result = verifyDomain(domain, handles);
@@ -103,31 +157,76 @@ export default async function AuthPage({
 
   // If banned, block immediately
   if (reason === 'banned') {
-    return (
-      <Container size="sm" py="xl">
-        <Center style={{ minHeight: '60vh' }}>
-          <Text c="red" size="lg">Access denied: This domain is banned.</Text>
-        </Center>
-      </Container>
-    );
+    return <AuthErrorView message="Access denied: This domain is banned." />;
   }
 
+  const appOrigin = normalizeAppOrigin(callback) ?? '';
+  if (!appOrigin) {
+    return <AuthErrorView message={t('missing_callback')} />;
+  }
+  const appAccessConfirmed = Boolean(
+    uuid && await isAppAccessConfirmed(uuid, appOrigin),
+  );
+  const requiresAppConfirmation = Boolean(
+    appOrigin
+    && !appAccessConfirmed
+    && ((verified && !isLoopback) || matchesRegisteredLoginOrigin || boardingConfig),
+  );
+
+  // A direct-login return is automatic only with a valid, bound, one-time token.
+  // Consent history alone, iss, login_hint, and atpstate are never sufficient.
+  if (
+    !boardingConfig
+    && uuid
+    && appAccessConfirmed
+    && typeof rawBoardingToken === 'string'
+    && typeof atpstate === 'string'
+    && atpstate.trim()
+    && typeof login_hint === 'string'
+    && login_hint
+  ) {
+    const account = items.find(item => item.handle === login_hint);
+    if (account) {
+      const consumed = await consumeBoardingToken({
+        uuid,
+        token: rawBoardingToken,
+        targetDid: account.did,
+        targetHandle: account.handle,
+        targetPdsUrl: account.pdsUrl,
+        callback,
+      });
+      if (consumed) redirect(buildSuccessCallbackUrl(callback, account, atpstate));
+    }
+  }
+
+  const isDirectLoginReturn = login_hint !== undefined || rawBoardingToken !== undefined;
+  const secureCompletion = Boolean(appOrigin && (requiresAppConfirmation || (verified && appAccessConfirmed)));
+
   return (
-    <div className="lp-hero">
-      <Container size={568} className={styles.container}>
-        <AuthAccountList
-          initialItems={items}
-          callback={callback}
-          atpstate={atpstate}
-          domain={domain}
-          isVerified={verified}
-          isLoopback={isLoopback}
-          expressLogin={expressLogin}
-          expressTargetDid={expressTargetDid}
-          expressDelay={expressDelay}
-          cancelUrl={getCancelCallbackUrl(callback, atpstate, returnErrors)}
-        />
-      </Container>
+    <div className="flex flex-1 flex-col bg-background text-foreground">
+      <div className={cn(PAGE_CONTAINER_BASE, 'py-[clamp(2rem,6vw,4.5rem)]')}>
+        <div className={PAGE_FOCUSED_CARD}>
+          <AuthAccountList
+            key={`${domain}|${callback}|${atpstate ?? ''}|${boardingConfig?.domain ?? ''}`}
+            initialItems={items}
+            callback={callback}
+            atpstate={atpstate}
+            domain={domain}
+            isVerified={verified}
+            isLoopback={isLoopback}
+            expressLogin={expressLogin && !requiresAppConfirmation && !isDirectLoginReturn}
+            expressTargetDid={expressTargetDid}
+            expressDelay={expressDelay}
+            appOrigin={appOrigin}
+            requiresConfirmation={requiresAppConfirmation}
+            secureCompletion={secureCompletion}
+            cancelUrl={cancelUrl}
+            boarding={boardingConfig}
+            termsOfServiceUrl={termsOfServiceUrl}
+            privacyPolicyUrl={privacyPolicyUrl}
+          />
+        </div>
+      </div>
     </div>
   );
 }

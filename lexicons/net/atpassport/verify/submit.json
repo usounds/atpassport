@@ -24,6 +24,11 @@
       "type": "object",
       "required": ["isPublic", "domain"],
       "properties": {
+        "appInfoSources": { "type": "array", "items": { "type": "string", "knownValues": ["manual", "atstore", "tokimeki"] } },
+        "method": { "type": "string", "knownValues": ["oauth", "file", "dns"] },
+        "appName": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 600 },
+        "boardingUrl": { "type": "string", "format": "uri", "maxLength": 2048 },
         "isPublic": { "type": "boolean" },
         "domain": { "type": "string" }
       }

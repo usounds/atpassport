@@ -43,3 +43,4 @@ coverage/
 .sst/
 .serena/
 .playwright-mcp/
+ui-review/

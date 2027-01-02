@@ -1,29 +1,55 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { Modal, Button, Stack, Text, Group, ActionIcon, Tooltip, Center, Box, Loader, Paper } from '@mantine/core';
+import { useState, useEffect, useCallback, useRef, type RefObject } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { IconShare, IconCheck, IconDeviceMobile } from '@tabler/icons-react';
+import {
+  IconShare,
+  IconCheck,
+  IconDeviceMobile,
+  IconLoader2,
+  IconX,
+} from '@tabler/icons-react';
 import { useTranslations, useLocale } from 'next-intl';
-import { passportModalStyles } from './PassportBook';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 
 export interface ShareModalProps {
   opened: boolean;
   onClose: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
-export function ShareModal({ opened, onClose }: ShareModalProps) {
+export function ShareModal({ opened, onClose, returnFocusRef }: ShareModalProps) {
   const t = useTranslations('Share');
+  const tDirectory = useTranslations('Directory');
   const locale = useLocale();
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const copyButtonRef = useRef<HTMLButtonElement>(null);
+  const fallbackContainerRef = useRef<HTMLDivElement>(null);
   const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number>(0);
   const [failure, setFailure] = useState<'rateLimitExceeded' | 'generateFailed' | null>(null);
 
   const generateToken = useCallback(async () => {
     setLoading(true);
     setFailure(null);
+    setCopyFailed(false);
     try {
       const response = await fetch('/api/share/create', { method: 'POST' });
       
@@ -52,6 +78,7 @@ export function ShareModal({ opened, onClose }: ShareModalProps) {
         setToken(null);
         setTimeLeft(0);
         setFailure(null);
+        setCopyFailed(false);
       }, 0);
       return () => clearTimeout(timer);
     }
@@ -80,6 +107,7 @@ export function ShareModal({ opened, onClose }: ShareModalProps) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(shareUrl)
         .then(() => {
+          setCopyFailed(false);
           setCopied(true);
           setTimeout(() => setCopied(false), 2000);
         })
@@ -109,28 +137,43 @@ export function ShareModal({ opened, onClose }: ShareModalProps) {
   };
 
   const fallbackCopy = () => {
-    try {
-      const textArea = document.createElement('textarea');
-      textArea.value = shareUrl;
-      textArea.style.top = '0';
-      textArea.style.left = '0';
-      textArea.style.position = 'fixed';
-      textArea.style.opacity = '0';
-      document.body.appendChild(textArea);
-      textArea.focus();
-      textArea.select();
-      
-      const successful = document.execCommand('copy');
-      document.body.removeChild(textArea);
-      
-      if (successful) {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-      } else {
-        console.error('Fallback copy command was unsuccessful');
+    const container = fallbackContainerRef.current;
+    const textArea = document.createElement('textarea');
+    textArea.value = shareUrl;
+    textArea.setAttribute('readonly', '');
+    textArea.setAttribute('aria-hidden', 'true');
+    textArea.tabIndex = -1;
+    textArea.style.top = '0';
+    textArea.style.left = '0';
+    textArea.style.position = 'fixed';
+    textArea.style.opacity = '0';
+    textArea.style.pointerEvents = 'none';
+
+    let successful = false;
+    if (container) {
+      // Keep the temporary textarea inside the dialog so Radix's focus scope
+      // does not steal focus back while execCommand runs.
+      container.appendChild(textArea);
+      try {
+        textArea.focus();
+        textArea.select();
+        successful = document.execCommand('copy');
+      } catch (err) {
+        console.error('Fallback copy failed:', err);
+      } finally {
+        textArea.remove();
       }
-    } catch (err) {
-      console.error('Fallback copy failed:', err);
+    }
+
+    copyButtonRef.current?.focus();
+
+    if (successful) {
+      setCopyFailed(false);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } else {
+      console.error('Fallback copy command was unsuccessful');
+      setCopyFailed(true);
     }
   };
 
@@ -141,111 +184,135 @@ export function ShareModal({ opened, onClose }: ShareModalProps) {
   };
 
   return (
-    <Modal 
-      opened={opened} 
-      onClose={onClose} 
-      title={t('title')} 
-      centered
-      size={400}
-      radius="lg"
-      styles={passportModalStyles}
-      closeOnClickOutside={false}
-    >
-      <Stack align="center" py="xs">
-        {loading ? (
-          <Stack align="center" py="xl">
-            <Loader size="lg" variant="dots" color="var(--passport-ink)" />
-            <Text size="sm" c="dimmed" fw={500}>{t('generate')}...</Text>
-          </Stack>
-        ) : token ? (
-          <Stack gap="md" align="center" w="100%" className="animate-slide-in">
-            <Paper 
-              p="md" 
-              radius="lg" 
-              style={{ 
-                backgroundColor: 'white',
-                display: 'flex',
-                justifyContent: 'center',
-                alignItems: 'center',
-                border: '1px solid light-dark(#bdcadb, #5d6879)',
-              }}
+    <TooltipProvider>
+      <Dialog open={opened} onOpenChange={(open) => { if (!open) onClose(); }}>
+        <DialogContent
+          className="sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto"
+          showCloseButton={false}
+          onInteractOutside={(e) => e.preventDefault()}
+          onOpenAutoFocus={() => {
+            previousFocusRef.current =
+              document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          }}
+          onCloseAutoFocus={(event) => {
+            const target = returnFocusRef?.current ?? previousFocusRef.current;
+            if (target && target !== document.body && target.isConnected) {
+              event.preventDefault();
+              target.focus();
+            }
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t('title')}</DialogTitle>
+            <DialogDescription className="sr-only">{t('description')}</DialogDescription>
+          </DialogHeader>
+          <DialogClose asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={tDirectory('filter_close')}
+              className="absolute top-4 right-4 text-foreground"
             >
-                <QRCodeSVG 
-                  value={shareUrl} 
-                  size={180} 
-                  includeMargin={false} 
-                  imageSettings={{
-                    src: '/icon128.svg',
-                    height: 40,
-                    width: 40,
-                    excavate: true,
-                  }}
-                />
-            </Paper>
-            
-            <Stack gap={4} align="center">
-              <Text size="sm" fw={600} c="var(--mantine-color-anchor)">
-                {t('scanInstruction')}
-              </Text>
-              <Text size="xs" c="dimmed" ta="center" px="md">
-                {t('description')}
-              </Text>
-            </Stack>
+              <IconX size={18} strokeWidth={1.75} className="size-[18px]" aria-hidden="true" />
+            </Button>
+          </DialogClose>
 
-            <Stack gap="xs" w="100%">
-              <Group gap={0} wrap="nowrap" style={{ 
-                borderRadius: '9999px', 
-                overflow: 'hidden',
-                border: '1px solid light-dark(#bdcadb, #5d6879)',
-                backgroundColor: 'light-dark(#ffffff, #1f242c)',
-              }}>
-                <Box px="md" py="xs" style={{ flex: 1, overflow: 'hidden' }}>
-                  <Text
+          {loading ? (
+            <div className="flex flex-col items-center gap-3 py-8">
+              <IconLoader2
+                size={18}
+                strokeWidth={1.75}
+                className="size-[18px] animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+              <p className="text-sm text-muted-foreground">{t('generate')}...</p>
+            </div>
+          ) : token ? (
+            <div ref={fallbackContainerRef} className="flex w-full min-w-0 max-w-full flex-col items-center gap-4">
+              <div className="flex shrink-0 items-center justify-center rounded-lg border border-border bg-white p-4">
+                <QRCodeSVG
+                  value={shareUrl}
+                  size={180}
+                  bgColor="#ffffff"
+                  fgColor="#09090b"
+                  marginSize={4}
+                />
+              </div>
+
+              <div className="flex min-w-0 max-w-full flex-col items-center gap-1">
+                <p className="max-w-full text-center text-sm font-semibold break-words">{t('scanInstruction')}</p>
+                <p className="max-w-full text-center text-xs text-muted-foreground break-words">{t('description')}</p>
+              </div>
+
+              <div className="flex w-full min-w-0 max-w-full flex-col gap-2">
+                <div className="flex min-w-0 max-w-full items-center gap-2 rounded-md border border-input bg-background p-1 pl-3">
+                  <span
                     data-testid="share-url"
-                    size="xs"
-                    truncate
-                    c="var(--mantine-color-text)"
-                    ff="monospace"
+                    className="min-w-0 flex-1 truncate font-mono text-xs"
                   >
                     {shareUrl}
-                  </Text>
-                </Box>
-                <Tooltip label={copied ? t('copied') : t('shareUrl')} withArrow>
-                  <ActionIcon 
-                    variant="filled" 
-                    color={copied ? 'teal' : 'blue'} 
-                    onClick={handleShare} 
-                    size="lg"
-                    radius={0}
-                    aria-label={t('shareUrl')}
-                    style={{ height: '36px', width: '44px' }}
-                  >
-                    {copied ? <IconCheck size={18} /> : <IconShare size={18} />}
-                  </ActionIcon>
-                </Tooltip>
-              </Group>
+                  </span>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        ref={copyButtonRef}
+                        type="button"
+                        variant="default"
+                        size="icon"
+                        onClick={handleShare}
+                        aria-label={t('shareUrl')}
+                      >
+                        {copied ? (
+                          <IconCheck size={18} strokeWidth={1.75} className="size-[18px]" aria-hidden="true" />
+                        ) : (
+                          <IconShare size={18} strokeWidth={1.75} className="size-[18px]" aria-hidden="true" />
+                        )}
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{copied ? t('copied') : t('shareUrl')}</TooltipContent>
+                  </Tooltip>
+                </div>
 
-              <Center mt="xs">
-                <Group gap={6} align="center">
-                  <IconDeviceMobile size={14} style={{ color: 'var(--mantine-color-orange-6)' }} />
-                  <Text size="xs" fw={500} c="light-dark(#95400f, #ffbf80)" title={t('expiryNotice')}>
+                {copyFailed && (
+                  <input
+                    type="text"
+                    readOnly
+                    value={shareUrl}
+                    aria-label={t('shareUrl')}
+                    onFocus={(event) => event.currentTarget.select()}
+                    className="w-full min-w-0 max-w-full select-all rounded-md border border-input bg-background px-3 py-2 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                  />
+                )}
+
+                <span
+                  role="status"
+                  className={copyFailed ? 'text-xs text-muted-foreground' : 'sr-only'}
+                >
+                  {copied ? t('copied') : copyFailed ? t('copyUrl') : ''}
+                </span>
+
+                <div
+                  className="flex min-w-0 max-w-full items-center justify-center gap-1.5 text-xs text-warning"
+                  title={t('expiryNotice')}
+                >
+                  <IconDeviceMobile size={16} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 break-words">
                     {t('expiryNotice')} ({formatTime(timeLeft)})
-                  </Text>
-                </Group>
-              </Center>
-            </Stack>
-          </Stack>
-        ) : failure ? (
-          <Stack align="center" py="md">
-            <Text size="sm" c="red" ta="center" fw={500}>
-              {t(failure)}
-            </Text>
-            <Button variant="outline" onClick={generateToken} radius="xl">
-              {t('generate')}
-            </Button>
-          </Stack>
-        ) : null}
-      </Stack>
-    </Modal>
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : failure ? (
+            <div className="flex flex-col items-center gap-3 py-4">
+              <p className="text-center text-sm font-medium text-destructive">{t(failure)}</p>
+              <Button type="button" variant="outline" onClick={generateToken}>
+                {t('generate')}
+              </Button>
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </TooltipProvider>
   );
 }

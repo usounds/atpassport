@@ -3,7 +3,7 @@ import { AtPassport, AtPassportError } from '../index';
 
 const callbackUrl = 'https://app.example/callback';
 
-/** Simulates what the @passport service appends to the callback on success. */
+/** Simulates what the atpassport service appends to the callback on success. */
 function simulateServerRedirect(authUrl: string, overrides: Record<string, string> = {}) {
   const auth = new URL(authUrl);
   const callback = new URL(auth.searchParams.get('callback')!);
@@ -136,7 +136,7 @@ describe('constructor', () => {
   });
 });
 
-describe('round trip: generate → @passport redirect → parseCallback', () => {
+describe('round trip: generate → atpassport redirect → parseCallback', () => {
   it('returns the selected account and custom params unchanged', () => {
     const passport = new AtPassport({ callbackUrl, requiredParams: ['returnTo'] });
     const returnTo = '/path?a=1&b=2#frag 日本語 +%';
@@ -163,7 +163,7 @@ describe('round trip: generate → @passport redirect → parseCallback', () => 
     expect(passport.parseCallback(callback, atpstate).username).toBe('alice.bsky.social');
   });
 
-  it('reports a cancel from @passport as access_denied', () => {
+  it('reports a cancel from atpassport as access_denied', () => {
     const passport = new AtPassport({ callbackUrl, requiredParams: ['returnTo'] });
     const { url, atpstate } = passport.generateAuthUrl({ returnTo: '/home' });
     const auth = new URL(url);

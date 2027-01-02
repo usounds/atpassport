@@ -3,11 +3,11 @@ import { test, expect } from './coverage';
 /**
  * Apps built with @atpassport/client 0.2.x send only `callback` and
  * `atpstate` (no `return_errors`). They must keep receiving the same success
- * callback, because they are not updated together with @passport.
+ * callback, because they are not updated together with atpassport.
  */
 test.describe('Compatibility with @atpassport/client 0.2.x', () => {
   test('a legacy client gets the same success callback parameters', async ({ page }) => {
-    const callback = encodeURIComponent('http://localhost:3001/ja/example?returnTo=%2Fhome');
+    const callback = encodeURIComponent('http://localhost:3111/ja/example?returnTo=%2Fhome');
     await page.goto(`/ja/add?handle=test.bsky.social&callback=${callback}&atpstate=atpstate-legacy`);
 
     await page.getByRole('checkbox', { name: /利用規約およびプライバシーポリシーに同意します/ }).check();

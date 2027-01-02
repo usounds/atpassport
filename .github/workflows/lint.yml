@@ -22,7 +22,7 @@ jobs:
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     outputs:
-      should_run: ${{ steps.filter.outputs.code == 'true' || github.base_ref == 'main' || github.ref_name == 'main' }}
+      should_run: ${{ github.base_ref == 'main' || github.ref_name == 'main' || (github.ref_name == 'preview' && steps.filter.outputs.non_deploy_code == 'true') || (github.ref_name != 'preview' && steps.filter.outputs.code == 'true') }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,6 +36,12 @@ jobs:
           filters: |
             code:
               - '**'
+              - '!**/package.json'
+              - '!pnpm-lock.yaml'
+            non_deploy_code:
+              - '**'
+              - '!packages/frontend/**'
+              - '!packages/atpassport-client/**'
               - '!**/package.json'
               - '!pnpm-lock.yaml'
 

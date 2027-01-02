@@ -386,20 +386,20 @@ export async function syncWithToken(token: string): Promise<{ success: boolean; 
   return { success: true };
 }
 
-export async function initializeSession() {
+export async function initializeSession(): Promise<boolean> {
   // IPベースのレート制限 (1分間に10回まで)
   const headerList = await headers();
   const ip = getClientIp(headerList);
   const limit = process.env.E2E_TEST === "true" ? 100 : 15;
   if (await isRateLimited(`action:init:ip:${ip}`, limit, 60000)) {
     console.warn('[ServerAction:initializeSession] Rate limited for IP: %s', ip);
-    return;
+    return false;
   }
 
   const uuid = await getSessionUuid();
   if (uuid) {
     await setFedCmSessionCookie(uuid);
-    return;
+    return true;
   }
 
   let newUuid = crypto.randomUUID();
@@ -427,6 +427,7 @@ export async function initializeSession() {
   });
 
   await refreshSession();
+  return true;
 }
 
 /**

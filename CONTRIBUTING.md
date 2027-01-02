@@ -1,6 +1,6 @@
-# Contributing to @passport
+# Contributing to atpassport
 
-Thank you for your interest in contributing to @passport! We welcome contributions from everyone.
+Thank you for your interest in contributing to atpassport! We welcome contributions from everyone.
 
 ## How to Contribute
 
@@ -33,7 +33,7 @@ We love new ideas! To suggest a feature, please open a GitHub Issue and describe
 
 ### Adding Translations (i18n)
 
-@passport supports multiple languages. To contribute a new translation or improve an existing one:
+atpassport supports multiple languages. To contribute a new translation or improve an existing one:
 
 > **Note**: Languages other than Japanese are currently machine-translated. We highly appreciate any contributions to improve these translations with more natural expressions.
 

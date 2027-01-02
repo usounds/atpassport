@@ -1,9 +1,9 @@
 {
   "extensionName": {
-    "message": "@passport Extension"
+    "message": "atpassport Extension"
   },
   "extensionDescription": {
-    "message": "Auto-fill or copy your @passport handles effortlessly."
+    "message": "Auto-fill or copy your atpassport handles effortlessly."
   },
   "loginRequired": {
     "message": "Register a handle to get started"

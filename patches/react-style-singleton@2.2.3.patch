@@ -1,0 +1,57 @@
+diff --git a/dist/es5/singleton.js b/dist/es5/singleton.js
+--- a/dist/es5/singleton.js
++++ b/dist/es5/singleton.js
+@@ -4,10 +4,14 @@
+ var get_nonce_1 = require("get-nonce");
++function getStyleNonce() {
++    var script = typeof document !== 'undefined' ? document.querySelector('script[data-atpassport-theme-init]') : null;
++    return (script && script.nonce) || (0, get_nonce_1.getNonce)();
++}
+ function makeStyleTag() {
+     if (!document)
+         return null;
+     var tag = document.createElement('style');
+     tag.type = 'text/css';
+-    var nonce = (0, get_nonce_1.getNonce)();
++    var nonce = getStyleNonce();
+     if (nonce) {
+         tag.setAttribute('nonce', nonce);
+     }
+diff --git a/dist/es2015/singleton.js b/dist/es2015/singleton.js
+--- a/dist/es2015/singleton.js
++++ b/dist/es2015/singleton.js
+@@ -1,10 +1,14 @@
+ import { getNonce } from 'get-nonce';
++function getStyleNonce() {
++    var script = typeof document !== 'undefined' ? document.querySelector('script[data-atpassport-theme-init]') : null;
++    return (script && script.nonce) || getNonce();
++}
+ function makeStyleTag() {
+     if (!document)
+         return null;
+     var tag = document.createElement('style');
+     tag.type = 'text/css';
+-    var nonce = getNonce();
++    var nonce = getStyleNonce();
+     if (nonce) {
+         tag.setAttribute('nonce', nonce);
+     }
+diff --git a/dist/es2019/singleton.js b/dist/es2019/singleton.js
+--- a/dist/es2019/singleton.js
++++ b/dist/es2019/singleton.js
+@@ -1,10 +1,14 @@
+ import { getNonce } from 'get-nonce';
++function getStyleNonce() {
++    const script = typeof document !== 'undefined' ? document.querySelector('script[data-atpassport-theme-init]') : null;
++    return (script && script.nonce) || getNonce();
++}
+ function makeStyleTag() {
+     if (!document)
+         return null;
+     const tag = document.createElement('style');
+     tag.type = 'text/css';
+-    const nonce = getNonce();
++    const nonce = getStyleNonce();
+     if (nonce) {
+         tag.setAttribute('nonce', nonce);
+     }

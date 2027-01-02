@@ -22,12 +22,12 @@ interface FedCmResponse {
 const INLINE_POLYFILL_CODE = `
 (function() {
   if (typeof window === 'undefined') return;
-  console.log('[@passport] Main world FedCM polyfill loading on ' + window.location.href);
+  console.log('[atpassport] Main world FedCM polyfill loading on ' + window.location.href);
 
   // 1. IdentityCredential class
   if (!('IdentityCredential' in window)) {
     window.IdentityCredential = class IdentityCredential {};
-    console.log('[@passport] IdentityCredential class defined');
+    console.log('[atpassport] IdentityCredential class defined');
   }
 
   // 2. Feature / Permissions Policy patch
@@ -66,7 +66,7 @@ const INLINE_POLYFILL_CODE = `
     var origGet = nav.credentials.get ? nav.credentials.get.bind(nav.credentials) : null;
 
     var customGet = function(options) {
-      console.log('[@passport] navigator.credentials.get called with:', options);
+      console.log('[atpassport] navigator.credentials.get called with:', options);
       var identity = options && options.identity;
       var providers = identity && identity.providers;
       function isAtPassportConfigUrl(configURL) {
@@ -101,7 +101,7 @@ const INLINE_POLYFILL_CODE = `
       });
 
       if (!isAtPassport) {
-        console.log('[@passport] Not an AtPassport FedCM request, delegating to original');
+        console.log('[atpassport] Not an AtPassport FedCM request, delegating to original');
         if (origGet) {
           return origGet(options);
         }
@@ -109,11 +109,11 @@ const INLINE_POLYFILL_CODE = `
       }
 
       var requestId = String(Date.now()) + '-' + Math.random().toString(36).slice(2);
-      console.log('[@passport] Dispatching atpassport-fedcm-request, requestId:', requestId);
+      console.log('[atpassport] Dispatching atpassport-fedcm-request, requestId:', requestId);
       return new Promise(function(resolve, reject) {
         var timeoutId = setTimeout(function() {
           cleanup();
-          console.warn('[@passport] Request timed out for requestId:', requestId);
+          console.warn('[atpassport] Request timed out for requestId:', requestId);
           reject(new DOMException('Request timed out.', 'AbortError'));
         }, 60000);
 
@@ -152,7 +152,7 @@ const INLINE_POLYFILL_CODE = `
     if (window.CredentialsContainer && window.CredentialsContainer.prototype) {
       window.CredentialsContainer.prototype.get = customGet;
     }
-    console.log('[@passport] navigator.credentials.get patched successfully');
+    console.log('[atpassport] navigator.credentials.get patched successfully');
   }
 })();
 `;
@@ -162,10 +162,10 @@ export default defineContentScript({
   matches: ['<all_urls>'],
   runAt: 'document_start',
   main() {
-    console.log('[@passport] FedCM content script main() initialized on:', window.location.href);
+    console.log('[atpassport] FedCM content script main() initialized on:', window.location.href);
     // Shared flow to fetch accounts via background and display the FedCM prompt
     const executeFedCmFlow = async (): Promise<FedCmResponse> => {
-      console.log('[@passport] executeFedCmFlow requested');
+      console.log('[atpassport] executeFedCmFlow requested');
       const rpOrigin = window.location.origin;
 
       // 1. Verify that the relying party is registered
@@ -175,7 +175,7 @@ export default defineContentScript({
           origin: rpOrigin,
         });
         if (!rpCheck?.valid) {
-          console.warn('[@passport] RP origin is not registered:', rpOrigin);
+          console.warn('[atpassport] RP origin is not registered:', rpOrigin);
           throw new DOMException(
             'The relying party is not registered with AtPassport.',
             'IdentityCredentialError'
@@ -183,7 +183,7 @@ export default defineContentScript({
         }
       } catch (err) {
         if (err instanceof DOMException) throw err;
-        console.warn('[@passport] Error validating RP origin:', err);
+        console.warn('[atpassport] Error validating RP origin:', err);
         throw new DOMException(
           'Failed to validate relying party.',
           'IdentityCredentialError'
@@ -198,10 +198,10 @@ export default defineContentScript({
           accounts = response.accounts;
         }
       } catch (err) {
-        console.warn('[@passport] Error fetching accounts from background:', err);
+        console.warn('[atpassport] Error fetching accounts from background:', err);
       }
 
-      console.debug('[@passport] Accounts retrieved for FedCM:', accounts?.length ?? 0);
+      console.debug('[atpassport] Accounts retrieved for FedCM:', accounts?.length ?? 0);
 
       if (!accounts || accounts.length === 0) {
         // Return a generic error to prevent leaking whether the user is logged in
@@ -248,7 +248,7 @@ export default defineContentScript({
       (document.head || document.documentElement).appendChild(inlineScript);
       inlineScript.remove();
     } catch (e) {
-      console.debug('[@passport] Inline script injection skipped/failed:', e);
+      console.debug('[atpassport] Inline script injection skipped/failed:', e);
     }
 
     // 2. Also inject the external polyfill script tag as fallback
@@ -259,7 +259,7 @@ export default defineContentScript({
       (document.head || document.documentElement).appendChild(script);
       script.onload = () => script.remove();
     } catch (e) {
-      console.debug('[@passport] Script tag injection fallback skipped/failed:', e);
+      console.debug('[atpassport] Script tag injection fallback skipped/failed:', e);
     }
 
     // 3. Listen for CustomEvent FedCM requests (bridge for injected scripts or web pages)
@@ -278,7 +278,7 @@ export default defineContentScript({
       const requestId = data?.requestId;
       if (!requestId || processedRequests.has(requestId)) return;
       processedRequests.add(requestId);
-      console.log('[@passport] Content script received atpassport-fedcm-request, requestId:', requestId);
+      console.log('[atpassport] Content script received atpassport-fedcm-request, requestId:', requestId);
 
       const respond = (detail: { requestId: string; token?: string; error?: { name: string; message: string } }) => {
         const payload = JSON.stringify(detail);

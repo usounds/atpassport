@@ -1,17 +1,8 @@
 # @atpassport/client
 
-[@passport](https://atpassport.net) is a service designed to eliminate the need for handle entry across applications in the atproto ecosystem.
-Using this client library, you can integrate a @passport-powered "handle input assist feature" into your web applications.
+[atpassport](https://atpassport.net) helps users select their handles in atproto apps. The SDK supports handle selection through browser FedCM and web redirects.
 
-*For the Japanese documentation, please see [README_ja.md](./README_ja.md).*
-
-## Features
-- **React-free core** (`@atpassport/client` works in Node, edge runtimes, and browsers; the React icon lives in `@atpassport/client/ui`)
-- **Typed errors** (`AtPassportError` with a machine-readable `code`)
-- **atpstate cookie helpers** for server (`HttpOnly`) and browser
-- **Cancel handling** (`access_denied` when the user cancels on @passport)
-- **OAuth-like secure integration flow** (Built-in CSRF protection via `atpstate`)
-- **Custom parameter passthrough** (Query parameters attached to the callback URL are automatically returned)
+[日本語](./README_ja.md)
 
 ## Installation
 
@@ -21,294 +12,181 @@ npm install @atpassport/client
 pnpm add @atpassport/client
 ```
 
-Upgrading from 0.2.x? See [Migrating from 0.2.x to 1.0](#migrating-from-02x-to-10).
+## 1. Sign in from the app to atpassport
 
-## Usage
+Let users select a handle from your login button, then start AT Protocol OAuth with that handle.
 
-The flow has two steps: send the user to @passport, then verify the callback. Store `atpstate` between them so the callback can be checked against CSRF. Both steps can run in the browser or on a server, so pick the example that matches your app.
+Verify your domain in the [developer portal](https://atpassport.net/developers/verify) to use FedCM in production.
 
-> [!WARNING]
-> **The callback is not authentication.** `username`, `did`, `pdsurl`, and your custom parameters arrive as URL parameters that the user can edit. `atpstate` only proves the callback belongs to this browser's login attempt.
-> - Use `username` only as the input to atproto OAuth, and trust only the identity OAuth returns. **Never create a session from `did` or `username`.**
-> - **Never fetch `pdsUrl` from your server** (SSRF). Use the PDS that OAuth resolves.
-> - **Validate custom parameters** before using them, e.g. allow only same-site relative paths for `returnTo` (open redirect).
+### SPA
 
-### Browser-only apps (SPA, static sites)
-
-Everything runs in the browser, e.g. together with `@atproto/oauth-client-browser`.
-
-```typescript
-import {
-  AtPassport,
-  AtPassportError,
-  setAtpstateCookie,
-  readAtpstateCookie,
-  clearAtpstateCookie,
-} from '@atpassport/client';
+```ts
+import { AtPassport } from '@atpassport/client';
 
 const passport = new AtPassport({
-  callbackUrl: `${window.location.origin}/callback`, // Required: absolute URL to come back to
-  lang: 'en',                   // Optional: 'en', 'ja', 'pt', 'de', 'fr', 'es'
-  requiredParams: ['returnTo'], // Optional: custom parameters that must round-trip
+  callbackUrl: `${window.location.origin}/callback`,
+  lang: 'en',
+  fedcm: true,
 });
 
-// 1. "Login with @passport" button
-export function login() {
-  // 'returnTo' is required at compile time and at runtime
-  const { url, atpstate } = passport.generateAuthUrl({ returnTo: '/home' });
-  setAtpstateCookie(atpstate); // __Host-atpstate; Secure; SameSite=Lax; Max-Age=600 (https only)
-  window.location.assign(url);
+// Login button
+async function login() {
+  const result = await passport.start();
+  if (result) await oauthClient.signIn(result.username);
 }
 
-// 2. On the /callback page
-export async function handleCallback() {
-  const expectedState = readAtpstateCookie(document.cookie);
-  document.cookie = clearAtpstateCookie({ httpOnly: false }); // a state is single-use
-  try {
-    // The stored state is required ("" fails closed).
-    const result = passport.parseCallback(window.location.href, expectedState);
-
-    // Custom params are user-editable: never redirect to them unchecked
-    const returnTo = safeReturnTo(result.customParams.returnTo);
-
-    // `username` is only a hint. Continue with atproto OAuth and trust its result.
-    await oauthClient.signIn(result.username, { state: returnTo });
-  } catch (err) {
-    if (err instanceof AtPassportError && err.code === 'access_denied') {
-      window.location.replace('/login'); // the user pressed "Cancel" on @passport
-      return;
-    }
-    throw err;
-  }
+// /callback
+async function callback() {
+  const result = passport.resolveCallback();
+  await oauthClient.signIn(result.username);
 }
 ```
 
-### Apps with a server (Next.js, Hono, Remix, Cloudflare Workers, ...)
+The SDK falls back to a web redirect when FedCM is unavailable and verifies state when the redirect returns.
 
-With a server, the state can live in an `HttpOnly` cookie that scripts cannot read. Example with Fetch-style handlers:
+### Server-side login
 
-```typescript
-import {
-  AtPassport,
-  AtPassportError,
-  serializeAtpstateCookie,
-  readAtpstateCookie,
-  clearAtpstateCookie,
-} from '@atpassport/client';
+Use Fetch API handlers with Next.js, Hono, Cloudflare Workers, or similar frameworks.
+
+```ts
+import { AtPassport } from '@atpassport/client';
 
 const passport = new AtPassport({
   callbackUrl: 'https://myapp.com/api/atpassport/callback',
   lang: 'en',
-  requiredParams: ['returnTo'],
 });
 
 // GET /api/atpassport/login
-export async function login(req: Request) {
-  const { url, atpstate } = passport.generateAuthUrl({ returnTo: '/home' });
-  return new Response(null, {
-    status: 302,
-    headers: {
-      Location: url,
-      // HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600
-      'Set-Cookie': serializeAtpstateCookie(atpstate),
-    },
-  });
+export function login() {
+  return passport.createLoginRedirect();
 }
 
 // GET /api/atpassport/callback
 export async function callback(req: Request) {
-  const headers = new Headers({ 'Set-Cookie': clearAtpstateCookie() }); // a state is single-use
-  try {
-    // Accepts the Request itself
-    const result = passport.parseCallback(req, readAtpstateCookie(req.headers.get('cookie')));
-    const returnTo = safeReturnTo(result.customParams.returnTo);
-    const authUrl = await oauthClient.authorize(result.username, { state: returnTo });
-    headers.set('Location', authUrl.toString());
-    return new Response(null, { status: 302, headers });
-  } catch (err) {
-    if (err instanceof AtPassportError && err.code === 'access_denied') {
-      headers.set('Location', '/login'); // the user pressed "Cancel" on @passport
-      return new Response(null, { status: 302, headers });
-    }
-    throw err;
-  }
-}
-```
-
-> [!TIP]
-> If your framework gives you a relative `req.url` (Express, Fastify), pass the absolute URL instead, e.g. `` `${req.protocol}://${req.get('host')}${req.originalUrl}` ``. `parseCallback` checks it against `callbackUrl`.
-
-You can also mix the two: redirect from the browser with `setAtpstateCookie`, and verify on the server with `readAtpstateCookie` and `clearAtpstateCookie()`.
-
-### Validating `returnTo`
-
-Both examples use this helper. It allows only paths on your own origin:
-
-```typescript
-/**
- * Parses the value like a browser would, because string checks miss tricks
- * such as "/\t/evil.example" or "/..//evil.example".
- */
-function safeReturnTo(value: string): string {
-  const appOrigin = 'https://myapp.com';
-  try {
-    const url = new URL(value, appOrigin);
-    if (url.origin !== appOrigin || url.pathname.startsWith('//')) return '/';
-    return url.pathname + url.search + url.hash;
-  } catch {
-    return '/';
-  }
-}
-```
-
-### atpstate cookie helpers
-
-| Function | Runs on | Purpose |
-| :--- | :--- | :--- |
-| `setAtpstateCookie(atpstate, options?)` | browser | Writes the cookie via `document.cookie` (never `HttpOnly`) |
-| `serializeAtpstateCookie(atpstate, options?)` | server | `Set-Cookie` value. Defaults: `__Host-atpstate=…; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax` |
-| `readAtpstateCookie(cookies, options?)` | both | Reads the state from `document.cookie` or a `Cookie` header. Returns `""` when absent |
-| `clearAtpstateCookie(options?)` | both | Cookie string that deletes the cookie. Server: send it as `Set-Cookie`. Browser: `document.cookie = clearAtpstateCookie({ httpOnly: false })` |
-
-`options`: `name` (default `"__Host-atpstate"`), `path` (default `"/"`), `domain`, `maxAge` (seconds, default 600), `secure`, and `httpOnly` (`serializeAtpstateCookie` / `clearAtpstateCookie` only, default `true`).
-
-- **Why `__Host-`:** browsers accept a `__Host-` cookie only if it is `Secure`, has `Path=/`, and has no `Domain`. A sibling subdomain therefore cannot plant or overwrite it (cookie tossing). Keep the default in production. The helpers throw `invalid_options` for options that would break these rules, instead of letting the browser drop the cookie silently.
-- **Plain-http local development:** `__Host-` needs https, so pass `{ name: 'atpstate' }` to *every* helper (and `secure: false` to `serializeAtpstateCookie` / `clearAtpstateCookie`), e.g. only when `location.protocol === 'http:'` or `NODE_ENV !== 'production'`.
-- `SameSite` is always `Lax`, because `Strict` would drop the cookie on the redirect back from @passport.
-
-### Handling cancel
-
-Clients using this library tell @passport that they understand error callbacks, so @passport shows a **"Cancel and return to {your domain}"** button. When the user presses it, your callback receives `?error=access_denied&atpstate=...`, and `parseCallback` throws `AtPassportError` with code `access_denied` (after verifying the state). Send the user back to your login page.
-
-Other `error` values, if @passport ever sends them, throw `service_error`. `err.serviceError` holds the value only if it is a plain code (`/^[a-z0-9_]{1,64}$/`); the raw value never appears in `err.message`.
-
-### Error handling
-
-Every error thrown by this library is an `AtPassportError`. Branch on `error.code` rather than `error.message`; messages may change between versions.
-
-| `code` | When |
-| :--- | :--- |
-| `invalid_options` | `callbackUrl`, `baseUrl`, or a FedCM `configURL` is not an `https:` URL (`http:` is allowed only on localhost); `lang` is unsupported; `generateAddUrl` got something other than a handle or DID; or a cookie helper got an invalid option |
-| `reserved_param` | `username`, `handle`, `did`, `pdsurl`, `atpstate`, or `error` was used as a custom parameter |
-| `missing_params` | A `requiredParams` entry is missing or empty |
-| `callback_mismatch` | The callback origin or pathname does not match `callbackUrl` |
-| `missing_state` | `atpstate` is missing from the URL, or `expectedState` was empty |
-| `state_mismatch` | `atpstate` does not match `expectedState` (possible CSRF) |
-| `access_denied` | The user cancelled on @passport |
-| `service_error` | @passport returned another `error` (see `err.serviceError`) |
-| `invalid_callback` | The URL passed to `parseCallback` is not absolute; `username`/`handle`, `did`, or `pdsurl` is missing or invalid (see [Basic Parameters](#basic-parameters-automatically-extracted-by-parsecallback)) |
-| `invalid_token` | A FedCM handle-assist token could not be parsed, or its `username`/`did` fails the same rules as `parseCallback` |
-| `crypto_unavailable` | The Web Crypto API is unavailable |
-
-## Standard UI Texts and Icons for Integration
-
-To make it easy for developers to build consistent "Login with @passport" buttons, the client library exports multi-language standard texts and an SVG icon constant `AtPassportUI`.
-
-```typescript
-import { AtPassportUI } from '@atpassport/client'; // React-free
-import { AtPassportIcon } from '@atpassport/client/ui'; // React component
-
-// English translations
-console.log(AtPassportUI.en.title); // "Login with @passport"
-console.log(AtPassportUI.en.description); // "@passport is a handle manager that eliminates the need for handle entry across atproto apps."
-
-// Japanese translations
-console.log(AtPassportUI.ja.title); // "@passportでログイン"
-console.log(AtPassportUI.ja.description); // "@passportは、各atprotoアプリでハンドルを都度入力する手間が省ける共通ハンドルマネージャーです。"
-
-// Standard Icon (SVG String)
-const svgString = AtPassportUI.iconSvg;
-
-// Use it in your React component
-// <AtPassportIcon size={24} />
-```
-
-## FedCM (Native Browser Account Chooser) Handle Input Assist
-
-On Chrome and Chromium 141+, you can use the W3C standard **FedCM (Federated Credential Management API)** to display a native, seamless browser account chooser.
-Users can select their registered @passport handle with a single tap, without installing extensions or opening modal redirects.
-
-### 1. Basic Usage
-
-By providing a `fallback` to `requestHandleAssist()`, supported browsers (Chrome, Edge) use the native FedCM sheet, while unsupported browsers (Safari, Firefox) automatically trigger the web redirect flow.
-
-```typescript
-import { AtPassport, setAtpstateCookie } from '@atpassport/client';
-
-const passport = new AtPassport({
-  callbackUrl: 'https://myapp.com/api/atpassport/callback',
-  fedcm: true,
-});
-
-button.addEventListener('click', async () => {
-  const input = document.querySelector<HTMLInputElement>('input[name="handle"]');
-
-  const result = await passport.requestHandleAssist({
-    targetInput: input ?? undefined,
-    fallback: async () => {
-      // Fallback for browsers without FedCM
-      const { url, atpstate } = passport.generateAuthUrl();
-      setAtpstateCookie(atpstate);
-      window.location.href = url;
-      return null;
-    },
+  const { result, setCookie } = passport.handleCallbackRequest(req);
+  const authUrl = await oauthClient.authorize(result.username);
+  return new Response(null, {
+    status: 303,
+    headers: { Location: authUrl.toString(), 'Set-Cookie': setCookie },
   });
-
-  if (result) {
-    await startAtprotoOAuth(result.username);
-  }
-});
+}
 ```
 
-> [!TIP]
-> **When to use `passport.isHandleAssistSupported()`**:
-> For standard login/assist buttons, keeping the button visible and relying on `fallback` is recommended. Use `isHandleAssistSupported()` only if you want to conditionally render an optional inline browser-autofill icon inside the input element.
+For browser FedCM with a server-side fallback, use `passport.start({ fallbackUrl: '/api/atpassport/login' })`.
 
-### 2. Result Data (`HandleAssistResult`)
+### React login button
 
-When `requestHandleAssist()` succeeds, it returns the following object (or `null` if the user dismissed the chooser):
+```tsx
+import { AtPassportButton } from '@atpassport/client/ui';
 
-| Property | Type | Description |
-| :--- | :--- | :--- |
-| `username` | `string` | The selected Bluesky / atproto handle / username (e.g. `alice.bsky.social`) |
-| `did` | `string` | The DID associated with the selected handle. Treat it as an unverified hint until OAuth completes. |
-| `token` | `string` | The serialized FedCM handle-assist payload. It is not a bearer token, access token, or authentication credential. |
+<AtPassportButton
+  passport={passport}
+  onSelect={(result) => oauthClient.signIn(result.username)}
+/>
+```
 
-> [!NOTE]
-> - **Automatic Input Fill (`targetInput`)**: If `targetInput` is provided, the selected username is automatically inserted into the input field, firing native `input` and `change` events (compatible with React, Vue, etc.).
-> - **User Dismissal Behavior**: If the user closes the browser chooser (via Escape or backdrop click), `fallback` is NOT triggered and `null` is returned silently, preventing unwanted popups when canceled.
-> - **Security Boundary**: FedCM results are handle-selection hints, not authentication credentials. Do not use `username`, `did`, or `token` to establish a login session or authorize API requests. Complete atproto OAuth with the returned username and rely on its verified result. The returned `token` is not a bearer token or access token.
+## 2. Sign in from both the app and atpassport
 
-### 3. Production Domain Verification
+In addition to the login flow above, users can initiate login from the atpassport Apps directory.
 
-To use FedCM in production, your Relying Party origin must be verified in the [@passport Developer Portal](https://atpassport.net/developers/verify) via DNS TXT record or HTTP well-known file verification.
-Verified domains can also display custom Privacy Policy and Terms of Service links directly in the browser's native chooser dialog.
+Enable direct sign-in in the developer portal and register your callback or login initiation URL. When initiating login, atpassport appends `iss`, `login_hint`, and `boarding_token` to the callback URL.
 
----
+```text
+https://myapp.com/callback?iss=https%3A%2F%2Fatpassport.net&login_hint=alice.bsky.social&boarding_token=<token>
+```
 
-## Explained: Parameters and Placeholders
+`boarding_token` is a 43-character base64url token (`[A-Za-z0-9_-]{43}`). It is short-lived (5 minutes), single-use, and bound to the atpassport session UUID, the registered callback URL and domain, the target DID, handle, PDS URL, and app origin. Using it requires the atpassport session cookie, and the token is consumed atomically so it cannot be reused. Because it appears in the URL query, do not log it or let it leak through Referer headers, and treat it as untrusted input.
 
-When @passport redirects back to your `callbackUrl`, the following information will be attached as URL parameters.
+The SDK checks the issuer and validates `login_hint` and `boarding_token` (each optional and at most one; `boarding_token` must match the format above). `startIfRequested()` and `createStartRedirectIfRequested()` automatically forward both `login_hint` and `boarding_token` to the atpassport authentication page (and strip them from the callback URL sent to atpassport). Custom implementations must forward both as well; if `boarding_token` is dropped, automatic completion is unavailable and the user continues via normal handle selection.
 
-### Basic Parameters (Automatically extracted by `parseCallback`)
+When the hinted handle belongs to the current session, the callback URL matches the registered login URL, the app origin is already confirmed for the session, and the `boarding_token` is valid, atpassport completes direct login automatically without account selection. On first use of an app origin, the atpassport authentication page shows an inline first-use notice panel with the app's terms of service and privacy policy links (when registered). The user continues directly by selecting an account or registering a handle; there is no separate confirmation modal. The confirmation is recorded server-side per app origin for the session, and later launches from the same origin skip the notice.
 
-All of these are **hints the user selected on @passport, not verified identity** (see the warning in [Usage](#usage)).
+`iss`, `login_hint`, and `boarding_token` are reserved callback parameters: using them in `requiredParams` / `customParams` throws `reserved_param`, and `parseCallback()` rejects callbacks containing any of them with `invalid_callback`.
 
-- **`username`**: The handle the user selected (e.g., `alice.bsky.social`). Pass it to atproto OAuth. Handles under TLDs the atproto spec disallows (`.alt`, `.arpa`, `.example`, `.internal`, `.invalid`, `.local`, `.localhost`, `.onion`) are rejected, because resolving them would contact internal hosts. `.test` is allowed for development.
-- **`handle`**: Same value as `username`.
-- **`did`**: The DID @passport associates with that handle (e.g., `did:plc:xxxxxxxx`). Unverified; do not use it as the user's identity. Only `did:plc` and host-only `did:web` are accepted; a `did:web` host must pass the same rules as `pdsurl`, and ports are allowed only on loopback.
-- **`pdsurl`**: The PDS URL @passport associates with that handle. Unverified; do not fetch it from a server. `parseCallback` accepts only `https:` URLs on public hosts: no private or reserved IP literals, IPv6 literals, single-label names, special-use TLDs (`.internal`, `.local`, …), or credentials. Loopback is allowed only when your `callbackUrl` itself is loopback.
+### SPA
 
-The FedCM token parser (`parseHandleAssistToken`) applies the same `username` and `did` rules.
-- **`atpstate`**: The state string generated by `generateAuthUrl()` / `generateAddUrl()` for CSRF protection.
+Replace the callback from section 1 with the following.
 
-*Note: In the standard `generateAuthUrl` → `parseCallback` flow using `@atpassport/client`, @passport securely appends information as standard query parameters (e.g., `&username=...`). By using `parseCallback()`, you can easily receive all these parameters.*
+```ts
+async function callback() {
+  if (passport.startIfRequested()) return;
 
----
+  const result = passport.resolveCallback();
+  await oauthClient.signIn(result.username);
+}
+```
+
+`start()`, `startIfRequested()`, and `resolveCallback()` automatically reject execution inside an embedded frame (`window.self !== window.top` or cross-origin `SecurityError`) with `AtPassportError` code `embedded_context`.
+
+### Server-side
+
+Replace the callback from section 1 with the following.
+
+```ts
+export async function callback(req: Request) {
+  const redirect = passport.createStartRedirectIfRequested(req);
+  if (redirect) return redirect;
+
+  const { result, setCookie } = passport.handleCallbackRequest(req);
+  const authUrl = await oauthClient.authorize(result.username);
+  return new Response(null, {
+    status: 303,
+    headers: { Location: authUrl.toString(), 'Set-Cookie': setCookie },
+  });
+}
+```
+
+If you use `requiredParams`, pass the required values when initiating login.
+
+- SPA: `passport.startIfRequested({ customParams: { returnTo: '/home' } })`
+- Server: `passport.createStartRedirectIfRequested(req, { returnTo: '/home' })`
+
+## Security and error handling
+
+- The returned handle assists login. Complete AT Protocol OAuth before issuing an application session. Do not use the returned DID or PDS URL for authentication or server-side requests.
+- Treat `iss`, `login_hint`, and `boarding_token` as untrusted input. Never log `boarding_token` or pass it to third-party resources where it could leak via `Referer`; it is short-lived and single-use and is not an authentication result by itself.
+- `createLoginRedirect()` and `createStartRedirectIfRequested()` automatically set `Cache-Control: no-store`, `X-Frame-Options: DENY`, and `Content-Security-Policy: frame-ancestors 'none'`. Server helpers also reject embedded `Sec-Fetch-Dest` requests (`iframe`, `frame`, `fencedframe`, `embed`, `object`) with `AtPassportError` code `embedded_context`.
+- You should still set `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` on your rendered HTML login initiation and callback pages (integrating with your existing CSP).
+- When `callbackUrl` uses plain HTTP on a loopback host (`http://localhost`, `http://127.0.0.1`, `http://[::1]`), the SDK automatically defaults cookie options to `{ name: 'atpstate', secure: false }` so local development works without extra configuration. HTTPS URLs (including `https://localhost`) keep `__Host-atpstate` with `Secure`.
+- Use `passport.clearAtpstateCookie()` in error handlers (e.g. `catch`) to emit a `Set-Cookie` header matching this client's resolved cookie options.
+- Behind a reverse proxy or in container deployments (Next.js standalone, Docker, Cloud Run) where `req.url` reflects an internal bind address like `http://0.0.0.0:3000`, pass `trustCallbackOrigin: true` to `new AtPassport(...)`. The SDK resolves `req.url`'s `pathname` and `search` against the configured `callbackUrl`'s origin without trusting `Host` / `X-Forwarded-Host` headers, while still validating `pathname`.
+- Validate custom parameters used as redirect destinations and restrict them to safe same-origin URLs.
+- Use `AtPassportError.code` to handle errors. Cancellation is `access_denied`; missing or mismatched state produces `missing_state` / `state_mismatch`; embedded frame requests produce `embedded_context`.
+
+See [CHANGELOG.md](./CHANGELOG.md) for API version history.
+
+## Example prompts for AI coding assistants
+
+### Sign in from the app to atpassport
+
+```text
+Integrate @atpassport/client into this existing atproto app.
+Users should select a handle from the app's login button and then continue the existing AT Protocol OAuth flow.
+
+- Use start / resolveCallback or createLoginRedirect / handleCallbackRequest according to the app's architecture.
+- Fall back to web redirects when FedCM is unavailable.
+- Handle state validation, cancellation and session creation after OAuth completion.
+- Protect login initiation and callback pages against clickjacking.
+- Run tests for ordinary login, cancellation and invalid state.
+```
+
+### Sign in from both the app and atpassport
+
+```text
+Integrate @atpassport/client for login initiated from both this existing atproto app and the atpassport Apps directory.
+
+- Inspect the existing authentication flow. Use start / resolveCallback for SPA login or createLoginRedirect / handleCallbackRequest on the server.
+- Before validating the callback, call startIfRequested() in the browser or createStartRedirectIfRequested(req) on the server. Return immediately when initiation starts a redirect.
+- Supply validated requiredParams during initiation if needed.
+- Reject initiation inside an iframe. Apply frame-ancestors 'none' and X-Frame-Options: DENY to initiation and callback pages.
+- Treat iss, login_hint, boarding_token and callback handles as untrusted information. Complete the existing AT Protocol OAuth flow before issuing an application session.
+- Test ordinary login, direct sign-in, cancellation, invalid iss or boarding_token, missing or mismatched state, and iframe initiation.
+- Report the actual HTTPS login URL to register in the developer portal and the test results.
+```
 
 ## Migrating from 0.2.x to 1.0
 
-1.0 tightens security defaults and fixes the public API. The @passport service keeps working with 0.2.x, so you can upgrade on your own schedule. A summary is in [CHANGELOG.md](./CHANGELOG.md).
+1.0 tightens security defaults and fixes the public API. The atpassport service keeps working with 0.2.x, so you can upgrade on your own schedule. A summary is in [CHANGELOG.md](./CHANGELOG.md).
 
 Paste the prompt below into your AI coding assistant (Claude Code, Cursor, Copilot, ...) at the root of your app.
 
@@ -357,7 +235,7 @@ Docs: https://github.com/usounds/atpassport/blob/main/packages/atpassport-client
    - "Callback URL origin/pathname mismatch" -> `callback_mismatch`
    - "Missing atpstate" -> `missing_state`
    - "Invalid atpstate" -> `state_mismatch`
-   - "Invalid @passport handle assist token" -> `invalid_token`
+   - "Invalid atpassport handle assist token" -> `invalid_token`
    - "Web Crypto API is required" -> `crypto_unavailable`
    New codes: `invalid_options`, `invalid_callback`, `access_denied`,
    `service_error`.
@@ -375,7 +253,7 @@ Docs: https://github.com/usounds/atpassport/blob/main/packages/atpassport-client
    `new AtPassport()` throws `invalid_options`. Build it from the origin, e.g.
    `${window.location.origin}/callback`.
 
-9. Cancel: @passport now shows a "Cancel and return" button. Catch
+9. Cancel: atpassport now shows a "Cancel and return" button. Catch
    `AtPassportError` with code `access_denied` from `parseCallback` and send
    the user back to the login page. `error` is now a reserved callback
    parameter (like `username`, `handle`, `did`, `pdsurl`, `atpstate`), so

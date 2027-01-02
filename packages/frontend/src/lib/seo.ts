@@ -6,7 +6,7 @@ export const ogImage = {
   url: '/atpassportOgp.png',
   width: 1200,
   height: 630,
-  alt: '@passport',
+  alt: 'atpassport',
 } as const;
 export const appIndexPaths = ['', '/directory'] as const;
 export const contentIndexPaths = [
@@ -18,18 +18,26 @@ export const contentIndexPaths = [
 export const contentLocales = ['en', 'ja'] as const;
 
 export type SeoPath = (typeof appIndexPaths)[number] | (typeof contentIndexPaths)[number];
+type IndexablePath = SeoPath | `/directory/${string}`;
+
+export const contentPathToSlug = {
+  '/about': 'about',
+  '/terms': 'terms',
+  '/privacy': 'privacy',
+  '/developers/guide': 'developers-guide',
+} as const;
 
 export const sitemapLastModified: Record<SeoPath, string> = {
-  '': '2026-05-30',
-  '/directory': '2026-05-30',
-  '/about': '2026-04-26',
-  '/terms': '2026-03-29',
-  '/privacy': '2026-03-29',
-  '/developers/guide': '2026-05-30',
+  '': '2026-12-29',
+  '/directory': '2026-12-29',
+  '/about': '2026-12-27',
+  '/terms': '2026-12-27',
+  '/privacy': '2026-12-27',
+  '/developers/guide': '2026-12-27',
 };
 
 export function localizedAlternates(
-  path: SeoPath,
+  path: IndexablePath,
   locales: readonly string[] = routing.locales
 ) {
   return {
@@ -52,7 +60,7 @@ export function createPageMetadata({
   alternateLocales = routing.locales,
 }: {
   locale: string;
-  path: SeoPath;
+  path: IndexablePath;
   title: string;
   description: string;
   index?: boolean;

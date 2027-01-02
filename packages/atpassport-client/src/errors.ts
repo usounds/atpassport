@@ -17,14 +17,18 @@ export type AtPassportErrorCode =
   | "state_mismatch"
   /** The callback URL is not absolute, or lacks a valid `username`/`handle`, `did`, or `pdsurl`. */
   | "invalid_callback"
-  /** The user cancelled on @passport (`error=access_denied` in the callback). */
+  /** The user cancelled on atpassport (`error=access_denied` in the callback). */
   | "access_denied"
-  /** @passport returned an error other than `access_denied`. See `error.serviceError`. */
+  /** atpassport returned an error other than `access_denied`. See `error.serviceError`. */
   | "service_error"
   /** A FedCM handle-assist token could not be parsed. */
   | "invalid_token"
   /** The Web Crypto API needed to generate `atpstate` is unavailable. */
-  | "crypto_unavailable";
+  | "crypto_unavailable"
+  /** Callback request used an HTTP method other than GET. */
+  | "method_not_allowed"
+  /** Request or browser call originated inside an embedded frame (e.g. iframe). */
+  | "embedded_context";
 
 /**
  * Error thrown by @atpassport/client. Inspect `code` to handle specific failures.

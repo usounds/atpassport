@@ -6,9 +6,52 @@ const _domainSchema = /*#__PURE__*/ v.object({
   $type: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.literal("net.atpassport.verify.list#domain"),
   ),
+  appInfoSources: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.array(
+      /*#__PURE__*/ v.string<
+        "atstore" | "manual" | "tokimeki" | (string & {})
+      >(),
+    ),
+  ),
+  appName: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.string()),
+  appUrl: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.genericUriString()),
+  atstoreOAuthClientId: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.genericUriString(),
+  ),
+  atstoreOAuthManaged: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.boolean()),
+  atstoreOAuthSyncedAt: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.datetimeString(),
+  ),
+  atstorePrivacyPolicyUrl: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.genericUriString(),
+  ),
+  atstoreTermsOfServiceUrl: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.genericUriString(),
+  ),
+  boardingUrl: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.genericUriString()),
+  categorySlugs: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.array(/*#__PURE__*/ v.string()),
+  ),
+  /**
+   * @maxLength 2400
+   * @maxGraphemes 600
+   */
+  description: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.constrain(/*#__PURE__*/ v.string(), [
+      /*#__PURE__*/ v.stringLength(0, 2400),
+      /*#__PURE__*/ v.stringGraphemes(0, 600),
+    ]),
+  ),
   domain: /*#__PURE__*/ v.actorIdentifierString(),
+  externalAppInfoCategorySlugs: /*#__PURE__*/ v.optional(
+    /*#__PURE__*/ v.array(/*#__PURE__*/ v.string()),
+  ),
+  externalAppInfoStale: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.boolean()),
   isPublic: /*#__PURE__*/ v.boolean(),
-  method: /*#__PURE__*/ v.string<"file" | "oauth" | (string & {})>(),
+  manualAppName: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.string()),
+  metadataSyncedAt: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.datetimeString()),
+  method: /*#__PURE__*/ v.string<"dns" | "file" | "oauth" | (string & {})>(),
+  oauthClientId: /*#__PURE__*/ v.optional(/*#__PURE__*/ v.genericUriString()),
   privacyPolicyUrl: /*#__PURE__*/ v.optional(
     /*#__PURE__*/ v.genericUriString(),
   ),
@@ -21,7 +64,11 @@ const _domainSchema = /*#__PURE__*/ v.object({
   verifiedAt: /*#__PURE__*/ v.datetimeString(),
 });
 const _mainSchema = /*#__PURE__*/ v.query("net.atpassport.verify.list", {
-  params: /*#__PURE__*/ v.object({}),
+  params: /*#__PURE__*/ v.object({
+    refreshDomain: /*#__PURE__*/ v.optional(
+      /*#__PURE__*/ v.actorIdentifierString(),
+    ),
+  }),
   output: {
     type: "lex",
     get schema() {

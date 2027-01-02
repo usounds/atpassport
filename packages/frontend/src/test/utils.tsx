@@ -1,9 +1,47 @@
 import React, { ReactElement } from 'react';
 import { render, RenderOptions } from '@testing-library/react';
-import { MantineProvider, createTheme } from '@mantine/core';
 import { NextIntlClientProvider } from 'next-intl';
+import { ThemeProvider } from '@/providers/ThemeProvider';
 
-const theme = createTheme({});
+// Some tests call vi.resetAllMocks() in beforeEach, which strips the
+// implementation from the global matchMedia mock installed in setup.ts.
+// ThemeProvider requires a working matchMedia during render and in effects.
+function createMatchMediaMock() {
+  return (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }) as MediaQueryList;
+}
+
+function ensureMatchMedia() {
+  if (typeof window === 'undefined') return;
+  const current = window.matchMedia;
+  let usable = typeof current === 'function';
+  if (usable) {
+    try {
+      const result = current('(prefers-color-scheme: dark)');
+      usable =
+        Boolean(result) &&
+        typeof result.matches === 'boolean' &&
+        typeof result.addListener === 'function' &&
+        typeof result.removeListener === 'function' &&
+        typeof result.addEventListener === 'function' &&
+        typeof result.removeEventListener === 'function';
+    } catch {
+      usable = false;
+    }
+  }
+  if (!usable) {
+    window.matchMedia = createMatchMediaMock();
+  }
+}
 
 // Ensure all required messages are present
 const messages = {
@@ -25,18 +63,20 @@ const messages = {
     handle_not_found: 'Handle not found or missing PDS',
     already_registered: 'This handle is already registered',
     invalid_handle: 'Invalid handle format',
+    handle_required: 'Please enter a handle',
     handle_limit_reached: 'Maximum 15 handles allowed.',
-    title: '@passport',
+    title: 'atpassport',
   }
 };
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => {
+  ensureMatchMedia();
   return (
-    <MantineProvider theme={theme}>
-      <NextIntlClientProvider locale="en" messages={messages}>
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <ThemeProvider>
         {children}
-      </NextIntlClientProvider>
-    </MantineProvider>
+      </ThemeProvider>
+    </NextIntlClientProvider>
   );
 };
 

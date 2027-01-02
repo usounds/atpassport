@@ -7,7 +7,7 @@
       "description": "List verified domains for a DID.",
       "parameters": {
         "type": "params",
-        "properties": {}
+        "properties": { "refreshDomain": { "type": "string", "format": "at-identifier" } }
       },
       "output": {
         "encoding": "application/json",
@@ -36,10 +36,26 @@
         "domain": { "type": "string", "format": "at-identifier" },
         "status": { "type": "string", "knownValues": ["approved", "pending", "rejected"] },
         "verifiedAt": { "type": "string", "format": "datetime" },
+        "appInfoSources": { "type": "array", "items": { "type": "string", "knownValues": ["manual", "atstore", "tokimeki"] } },
         "isPublic": { "type": "boolean" },
-        "method": { "type": "string", "knownValues": ["oauth", "file"] },
+        "method": { "type": "string", "knownValues": ["oauth", "file", "dns"] },
         "privacyPolicyUrl": { "type": "string", "format": "uri" },
-        "termsOfServiceUrl": { "type": "string", "format": "uri" }
+        "termsOfServiceUrl": { "type": "string", "format": "uri" },
+        "oauthClientId": { "type": "string", "format": "uri" },
+        "appName": { "type": "string" },
+        "manualAppName": { "type": "string" },
+        "appUrl": { "type": "string", "format": "uri" },
+        "description": { "type": "string", "maxLength": 2400, "maxGraphemes": 600 },
+        "categorySlugs": { "type": "array", "items": { "type": "string" } },
+        "externalAppInfoStale": { "type": "boolean" },
+        "atstoreOAuthManaged": { "type": "boolean" },
+        "atstoreOAuthClientId": { "type": "string", "format": "uri" },
+        "atstoreOAuthSyncedAt": { "type": "string", "format": "datetime" },
+        "atstorePrivacyPolicyUrl": { "type": "string", "format": "uri" },
+        "atstoreTermsOfServiceUrl": { "type": "string", "format": "uri" },
+        "externalAppInfoCategorySlugs": { "type": "array", "items": { "type": "string" } },
+        "boardingUrl": { "type": "string", "format": "uri" },
+        "metadataSyncedAt": { "type": "string", "format": "datetime" }
       }
     }
   }

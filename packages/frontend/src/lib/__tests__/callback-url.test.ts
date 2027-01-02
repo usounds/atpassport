@@ -24,6 +24,17 @@ describe('callback-url', () => {
     expect(isAllowedCallbackUrl('not a url')).toBe(false);
     expect(getCallbackUrlError('not a url')).toBe('Invalid callback URL');
   });
+
+  it('rejects callback URLs containing credentials', () => {
+    for (const callback of [
+      'https://user:pass@app.example/callback',
+      'https://user@app.example/callback',
+      'http://user:pass@localhost:3000/callback',
+    ]) {
+      expect(isAllowedCallbackUrl(callback)).toBe(false);
+      expect(getCallbackUrlError(callback)).toBe('Invalid callback URL');
+    }
+  });
 });
 
 describe('getCancelCallbackUrl', () => {

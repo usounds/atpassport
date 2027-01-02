@@ -22,12 +22,30 @@
     },
     "input": {
       "type": "object",
-      "required": ["domain", "isPublic"],
+      "required": ["domain"],
+      "nullable": [
+        "appName",
+        "privacyPolicyUrl",
+        "termsOfServiceUrl",
+        "oauthClientId",
+        "description",
+        "categorySlugs",
+        "boardingUrl"
+      ],
       "properties": {
         "domain": { "type": "string" },
+        "appInfoSources": { "type": "array", "items": { "type": "string", "knownValues": ["manual", "atstore", "tokimeki"] } },
+        "appName": { "type": "string" },
         "isPublic": { "type": "boolean" },
         "privacyPolicyUrl": { "type": "string" },
-        "termsOfServiceUrl": { "type": "string" }
+        "termsOfServiceUrl": { "type": "string" },
+        "oauthClientId": { "type": "string" },
+        "description": { "type": "string" },
+        "categorySlugs": { "type": "array", "items": { "type": "string" } },
+        "boardingUrl": { "type": "string" },
+        "syncMetadata": { "type": "boolean" },
+        "dryRun": { "type": "boolean" },
+        "expectedOAuthClientId": { "type": "string" }
       }
     },
     "output": {
@@ -35,7 +53,21 @@
       "required": ["success"],
       "properties": {
         "success": { "type": "boolean" },
+        "updatedDomain": { "type": "ref", "ref": "net.atpassport.verify.list#domain" },
+        "oauthMetadata": { "type": "ref", "ref": "#oauthMetadata" },
         "error": { "type": "string" }
+      }
+    },
+    "oauthMetadata": {
+      "type": "object",
+      "required": ["oauthClientId"],
+      "nullable": ["appName", "appUrl", "privacyPolicyUrl", "termsOfServiceUrl"],
+      "properties": {
+        "oauthClientId": { "type": "string", "format": "uri" },
+        "appName": { "type": "string" },
+        "appUrl": { "type": "string", "format": "uri" },
+        "privacyPolicyUrl": { "type": "string", "format": "uri" },
+        "termsOfServiceUrl": { "type": "string", "format": "uri" }
       }
     }
   }

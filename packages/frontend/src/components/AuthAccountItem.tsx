@@ -1,19 +1,17 @@
 'use client';
 
-import { Card, Avatar, Text, Group, UnstyledButton, Stack, Box, ActionIcon, Menu, Modal, Button } from '@mantine/core';
-import {
-  IconDotsVertical,
-  IconRefresh,
-  IconChevronUp,
-  IconChevronDown,
-  IconTrash
-} from '@tabler/icons-react';
-import { useDisclosure } from '@mantine/hooks';
-import { useTranslations } from 'next-intl';
 import { useTopLoader } from 'nextjs-toploader';
-import { useState } from 'react';
+import { useId, useRef } from 'react';
+import { cn } from 'cn';
 import { type AssociationWithProfile } from '@/lib/models';
 import { scheduleCallbackRedirect } from '@/lib/callback-redirect';
+import {
+  AssociationItemDeleteDialog,
+  AssociationItemMenu,
+  AssociationProfileAvatar,
+  getPdsHostname,
+  useAssociationItemActions,
+} from './association-item-shared';
 
 export function AuthAccountItem({
   item,
@@ -30,6 +28,7 @@ export function AuthAccountItem({
   selected,
   index = 0,
   hideMenu,
+  disableDefaultRedirect = false,
 }: {
   item: AssociationWithProfile;
   callback: string;
@@ -45,197 +44,96 @@ export function AuthAccountItem({
   selected?: boolean;
   index?: number;
   hideMenu?: boolean;
+  disableDefaultRedirect?: boolean;
 }) {
-  const t = useTranslations('Auth');
   const topLoader = useTopLoader();
-  const [opened, { open, close }] = useDisclosure(false);
-  const [isUpdating, setIsUpdating] = useState(false);
-  const [menuOpened, setMenuOpened] = useState(false);
+  const displayNameId = useId();
+  const handleId = useId();
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement>(null);
+  const actions = useAssociationItemActions({ onDelete, onMoveUp, onMoveDown, onRefresh });
 
-  const pdsHostname = (() => {
-    try {
-      return new URL(item.pdsUrl).hostname;
-    } catch {
-      return item.pdsUrl;
-    }
-  })();
+  const pdsHostname = getPdsHostname(item.pdsUrl);
 
   const handleSelect = () => {
-    if (disabled || isUpdating) return;
+    if (disabled || actions.isUpdating) return;
 
     // Show top loader
     topLoader.start();
 
     onSelect(item);
-    scheduleCallbackRedirect(callback, item, atpstate);
-  };
-
-  const handleRefresh = async () => {
-    setIsUpdating(true);
-    try {
-      if (onRefresh) await onRefresh();
-    } finally {
-      setIsUpdating(false);
-    }
-  };
-
-  const handleDelete = () => {
-    open();
-  };
-
-  const confirmDelete = async () => {
-    setIsUpdating(true);
-    try {
-      if (onDelete) await onDelete();
-    } finally {
-      setIsUpdating(false);
-      close();
-    }
-  };
-
-  const handleMove = async (direction: 'up' | 'down') => {
-    setIsUpdating(true);
-    try {
-      if (direction === 'up' && onMoveUp) await onMoveUp();
-      if (direction === 'down' && onMoveDown) await onMoveDown();
-    } finally {
-      setIsUpdating(false);
+    if (!disableDefaultRedirect) {
+      scheduleCallbackRedirect(callback, item, atpstate);
     }
   };
 
   const displayName = item.profile?.displayName || item.handle;
   const avatar = item.profile?.avatar;
+  const isDisabled = Boolean(disabled || actions.isUpdating);
 
   return (
     <>
-      <Box className={selected ? undefined : `animate-slide-in stagger-${Math.min(index + 1, 10)}`}>
-        <Group wrap="nowrap" gap={0} align="center">
-          <UnstyledButton
-            component="div"
-            role="button"
-            tabIndex={0}
+      <div className={selected ? undefined : `animate-slide-in stagger-${Math.min(index + 1, 10)}`}>
+        <div
+          data-auth-account-row
+          data-auth-account-did={item.did}
+          className="relative flex items-center gap-1 px-1.5 py-1 sm:px-2"
+        >
+          <button
+            type="button"
             data-testid="auth-account-select"
-            aria-label={`Select ${item.handle}`}
+            aria-labelledby={`${displayNameId} ${handleId}`}
             onClick={handleSelect}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                handleSelect();
-              }
-            }}
-            style={{
-              flex: 1,
-              cursor: (disabled || isUpdating) ? 'not-allowed' : 'pointer',
-              opacity: ((disabled || isUpdating) && !selected) ? 0.6 : undefined,
-              minWidth: 0,
-            }}
+            disabled={isDisabled}
+            className={cn(
+              'flex min-w-0 flex-1 appearance-none items-center gap-3 rounded-md border-0 bg-transparent px-2.5 py-2 text-left transition-colors duration-150 hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-brand-paper disabled:pointer-events-none sm:px-3 dark:focus-visible:ring-offset-card',
+              !selected && isDisabled && 'opacity-60'
+            )}
           >
-            <Card
-              padding="sm"
-              radius={0}
-              className="picker-item"
-              style={{
-                backgroundColor: 'transparent',
-                border: 'none',
-                pointerEvents: 'none',
-              }}
-            >
-              <Group wrap="nowrap" gap="md" align="center" style={{ minWidth: 0 }}>
-                <Avatar src={avatar} radius="md" size={46} />
-                <Stack gap={0} style={{ flex: 1, overflow: 'hidden', minWidth: 0 }}>
-                  <Text fw={700} size="md" truncate>{displayName}</Text>
-                  <Text size="sm" c="var(--mantine-color-anchor)" truncate>
-                    @{item.handle}
-                  </Text>
-                  <Text fz={11} lh={1.4} pb={1} c="light-dark(#586678, #b6c2d3)" truncate>
-                    PDS: {pdsHostname}
-                  </Text>
-                </Stack>
-              </Group>
-            </Card>
-          </UnstyledButton>
+            <AssociationProfileAvatar avatar={avatar} displayName={displayName} />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span
+                id={displayNameId}
+                className="block truncate text-base leading-normal font-semibold text-foreground"
+              >
+                {displayName}
+              </span>
+              <span
+                id={handleId}
+                className="block text-sm leading-[1.5] text-primary [overflow-wrap:anywhere]"
+              >
+                @{item.handle}
+              </span>
+              <span className="block text-xs leading-[1.5] text-muted-foreground [overflow-wrap:anywhere]">
+                PDS: {pdsHostname}
+              </span>
+            </span>
+          </button>
 
           {!hideMenu && (
-            <Box pr="xs">
-              <Menu
-                shadow="md"
-                width={200}
-                position="bottom-end"
-                radius="md"
-                opened={menuOpened}
-                onChange={setMenuOpened}
-              >
-                <Menu.Target>
-                  <ActionIcon 
-                    variant="subtle" 
-                    color="gray" 
-                    size="lg" 
-                    radius="md" 
-                    aria-label={t('manage_account')}
-                    disabled={disabled}
-                    loading={isUpdating}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <IconDotsVertical size={20} />
-                  </ActionIcon>
-                </Menu.Target>
-
-                <Menu.Dropdown onClick={(e) => e.stopPropagation()}>
-                  <Menu.Label>{t('manage_account')}</Menu.Label>
-
-                  <Menu.Item
-                    leftSection={<IconChevronUp size={16} />}
-                    onClick={() => handleMove('up')}
-                    disabled={isFirst}
-                  >
-                    {t('move_up')}
-                  </Menu.Item>
-
-                  <Menu.Item
-                    leftSection={<IconChevronDown size={16} />}
-                    onClick={() => handleMove('down')}
-                    disabled={isLast}
-                  >
-                    {t('move_down')}
-                  </Menu.Item>
-
-                  <Menu.Item
-                    leftSection={<IconRefresh size={16} />}
-                    onClick={handleRefresh}
-                  >
-                    {t('refresh_metadata')}
-                  </Menu.Item>
-
-                  <Menu.Divider />
-
-                  <Menu.Item
-                    color="red"
-                    leftSection={<IconTrash size={16} />}
-                    onClick={handleDelete}
-                  >
-                    {t('delete')}
-                  </Menu.Item>
-                </Menu.Dropdown>
-              </Menu>
-            </Box>
+            <AssociationItemMenu
+              namespace="Auth"
+              menuLabelKey="manage_account"
+              menuButtonDataAttribute="data-auth-account-menu"
+              actions={actions}
+              menuButtonRef={menuButtonRef}
+              disabled={isDisabled}
+              handle={item.handle}
+              isFirst={isFirst}
+              isLast={isLast}
+              deleteVariant="destructive"
+            />
           )}
-        </Group>
-      </Box>
+        </div>
+      </div>
 
-      <Modal
-        opened={opened}
-        onClose={close}
-        title={t('confirm_delete_title')}
-        closeOnClickOutside={false}
-      >
-        <Text size="sm" mb="lg">
-          {t('confirm_delete_text', { handle: item.handle })}
-        </Text>
-        <Group justify="flex-end" gap="xs">
-          <Button variant="subtle" onClick={close}>{t('cancel')}</Button>
-          <Button color="red" onClick={confirmDelete} loading={isUpdating}>{t('delete')}</Button>
-        </Group>
-      </Modal>
+      <AssociationItemDeleteDialog
+        namespace="Auth"
+        actions={actions}
+        menuButtonRef={menuButtonRef}
+        cancelButtonRef={cancelButtonRef}
+        handle={item.handle}
+      />
     </>
   );
 }

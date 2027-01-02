@@ -1,6 +1,6 @@
-# Build Instructions for @passport Extension Source Code
+# Build Instructions for atpassport Extension Source Code
 
-This document provides instructions on how to build the @passport browser extension from the provided source code.
+This document provides instructions on how to build the atpassport browser extension from the provided source code.
 
 ## Operating System and Build Environment
 - **Operating System**: macOS, Linux, or Windows

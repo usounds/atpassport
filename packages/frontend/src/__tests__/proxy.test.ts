@@ -38,4 +38,14 @@ describe('locale response cookie security', () => {
       expect(response.headers.get('location')).toBe('https://atpassport.net/en');
     }
   });
+
+  it('sets Content-Security-Policy and security headers on API routes', async () => {
+    const response = await middleware(new NextRequest('https://atpassport.net/api/boarding/start', {
+      method: 'POST',
+    }));
+
+    expect(response.headers.get('Content-Security-Policy')).toContain("form-action 'self'");
+    expect(response.headers.get('Cache-Control')).toContain('no-store');
+    expect(response.headers.get('Strict-Transport-Security')).toContain('max-age=63072000');
+  });
 });

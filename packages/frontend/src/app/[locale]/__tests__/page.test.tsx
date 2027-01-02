@@ -10,7 +10,20 @@ vi.mock('next-intl/server', () => ({
 }));
 
 vi.mock('@/i18n/routing', () => ({
-  Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
+  Link: ({
+    children,
+    href,
+    locale,
+    ...rest
+  }: {
+    children: React.ReactNode;
+    href: string;
+    locale?: string;
+    [key: string]: unknown;
+  }) => {
+    void rest;
+    return <a href={`/${locale ?? 'en'}${href}`}>{children}</a>;
+  },
   routing: { locales: ['en', 'ja', 'pt', 'de', 'fr', 'es'], defaultLocale: 'en' },
 }));
 
@@ -37,8 +50,14 @@ describe('HomePage', () => {
 
     vi.mocked(getSessionUuid).mockResolvedValueOnce(null);
     const guestUi = await HomePage({ params: Promise.resolve({ locale: 'en' }) });
-    const { rerender } = render(guestUi);
+    const { rerender, container } = render(guestUi);
+    expect(container.querySelectorAll('[data-reveal]')).toHaveLength(4);
     expect(screen.getAllByRole('link', { name: 'get_started' })[0]).toHaveAttribute('href', '/en/handles?register=1');
+    const guestDirectoryLinks = screen.getAllByRole('link', { name: 'browse_apps' });
+    expect(guestDirectoryLinks.length).toBeGreaterThan(0);
+    for (const link of guestDirectoryLinks) {
+      expect(link).toHaveAttribute('href', '/en/directory');
+    }
 
     vi.mocked(getSessionUuid).mockResolvedValueOnce('uuid-1');
     vi.mocked(getAssociations).mockResolvedValueOnce([
@@ -47,5 +66,10 @@ describe('HomePage', () => {
     const memberUi = await HomePage({ params: Promise.resolve({ locale: 'ja' }) });
     rerender(memberUi);
     expect(screen.getAllByRole('link', { name: 'open_handles' })[0]).toHaveAttribute('href', '/ja/handles');
+    const memberDirectoryLinks = screen.getAllByRole('link', { name: 'browse_apps' });
+    expect(memberDirectoryLinks.length).toBeGreaterThan(0);
+    for (const link of memberDirectoryLinks) {
+      expect(link).toHaveAttribute('href', '/ja/directory');
+    }
   });
 });

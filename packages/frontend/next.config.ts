@@ -6,7 +6,12 @@ const withNextIntl = createNextIntlPlugin();
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  ...(process.env.E2E_TEST === "true" && process.env.E2E_COVERAGE !== "true" ? { distDir: ".next-e2e" } : {}),
   output: "standalone",
+  images: {
+    remotePatterns: [{ protocol: "https", hostname: "cdn.bsky.app", port: "", pathname: "/img/**", search: "" }],
+    maximumRedirects: 0,
+  },
   serverExternalPackages: [
     "sst",
     "@atcute/client",
@@ -101,6 +106,11 @@ const nextConfig: NextConfig = {
         headers: commonHeaders,
       },
       {
+        source: "/:locale/authentication",
+        has: [{ type: "query", key: "boarding_token" }],
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
+      {
         source: "/((?!_next/static|_next/image|icon128\\.png|icon128\\.svg|fedcm-icon128\\.png|atpassportOgp\\.png|llms\\.txt|\\.well-known/|fedcm/config\\.json|oauth-client-metadata\\.json).*)",
         headers: noCacheHeaders,
       },
@@ -140,6 +150,14 @@ const nextConfig: NextConfig = {
         source: "/atpassportOgp.png",
         headers: publicAssetHeaders,
       },
+      ...(process.env.NODE_ENV === 'development' ? [{
+        source: '/_next/static/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-store, max-age=0, must-revalidate' },
+          { key: 'CDN-Cache-Control', value: 'no-store' },
+          { key: 'Cloudflare-CDN-Cache-Control', value: 'no-store' },
+        ],
+      }] : []),
     ];
   },
 

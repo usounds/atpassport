@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { getMarkdownContent } from '../markdown';
+import { getMarkdownContent, getMarkdownLastModified } from '../markdown';
 import fs from 'fs';
 
 vi.mock('fs');
@@ -24,6 +24,7 @@ describe('Markdown Library', () => {
     const result = await getMarkdownContent(slug, locale);
 
     expect(result.data.title).toBe('Test Title');
+    expect(result.data.last_updated).toBe(locale === 'ja' ? '2024年1月1日' : 'January 1, 2024');
     expect(result.content).toBe('# Test Content');
     expect(fs.readFileSync).toHaveBeenCalledWith(expectedPath, 'utf8');
   });
@@ -80,5 +81,24 @@ describe('Markdown Library', () => {
     });
 
     await expect(getMarkdownContent('about', 'en')).rejects.toBe(permissionError);
+  });
+
+  it('extracts ISO lastModified dates from quoted strings and unquoted YAML dates', () => {
+    vi.mocked(fs.readFileSync).mockReturnValueOnce('---\ntitle: Quoted\nlast_updated: "2026-12-27"\n---\nBody');
+    expect(getMarkdownLastModified('about', 'ja')).toBe('2026-12-27');
+
+    vi.mocked(fs.readFileSync).mockReturnValueOnce('---\ntitle: Unquoted\nlast_updated: 2026-08-05\n---\nBody');
+    expect(getMarkdownLastModified('about', 'en')).toBe('2026-08-05');
+  });
+
+  it('returns null for invalid, non-ISO, or missing last_updated dates', () => {
+    vi.mocked(fs.readFileSync).mockReturnValueOnce('---\ntitle: Bad\nlast_updated: "2026-02-30"\n---\nBody');
+    expect(getMarkdownLastModified('about', 'en')).toBeNull();
+
+    vi.mocked(fs.readFileSync).mockReturnValueOnce('---\ntitle: Freeform\nlast_updated: "December 27, 2026"\n---\nBody');
+    expect(getMarkdownLastModified('about', 'en')).toBeNull();
+
+    vi.mocked(fs.readFileSync).mockReturnValueOnce('No frontmatter');
+    expect(getMarkdownLastModified('about', 'en')).toBeNull();
   });
 });

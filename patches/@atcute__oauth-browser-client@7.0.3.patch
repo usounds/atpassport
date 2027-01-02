@@ -1,0 +1,19 @@
+diff --git a/dist/config.js b/dist/config.js
+index 984187e8aa9dad3b9d46cb84a60a8ab802fa2bc0..bd38eb9bd5b598f4ccc0800b02047a119eddb31f 100644
+--- a/dist/config.js
++++ b/dist/config.js
+@@ -6,8 +6,12 @@ export let fetchClientAssertion;
+ export let onPersistError;
+ export let identityResolver;
+ export const configureOAuth = (options) => {
+-    ({ identityResolver, fetchClientAssertion, onPersistError } = options);
+-    ({ client_id: clientId, redirect_uri: redirectUri } = options.metadata);
++    // Use explicit assignments so optimized ESM bundles preserve mutable exports.
++    identityResolver = options.identityResolver;
++    fetchClientAssertion = options.fetchClientAssertion;
++    onPersistError = options.onPersistError;
++    clientId = options.metadata.client_id;
++    redirectUri = options.metadata.redirect_uri;
+     storageName = options.storageName ?? 'atcute-oauth';
+     initStore(storageName);
+ };

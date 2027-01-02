@@ -16,42 +16,42 @@ export const getIconSvgString = (size: number | string = 128) => {
  */
 export const AtPassportUI = {
   ja: {
-    title: '@passportでログイン',
-    description: '@passportは、各atprotoアプリケーションでのハンドル入力を不要にするハンドルマネージャーです。',
-    add: '@passportにハンドルを追加',
+    title: 'atpassportでログイン',
+    description: 'atpassportは、各atprotoアプリケーションでのハンドル入力を不要にするハンドルマネージャーです。',
+    add: 'atpassportにハンドルを追加',
   },
   en: {
-    title: 'Login with @passport',
-    description: '@passport is a handle manager that eliminates the need for handle entry in each atproto application.',
-    add: 'Add handle to @passport',
+    title: 'Login with atpassport',
+    description: 'atpassport is a handle manager that eliminates the need for handle entry in each atproto application.',
+    add: 'Add handle to atpassport',
   },
   pt: {
-    title: 'Entrar com @passport',
-    description: '@passport é um gerenciador de handles que elimina a necessidade de digitá-los em cada aplicativo atproto.',
-    add: 'Adicionar handle ao @passport',
+    title: 'Entrar com atpassport',
+    description: 'atpassport é um gerenciador de handles que elimina a necessidade de digitá-los em cada aplicativo atproto.',
+    add: 'Adicionar handle ao atpassport',
   },
   de: {
-    title: 'Mit @passport anmelden',
-    description: '@passport ist ein Handle-Manager, der die Eingabe von Handles in jeder atproto-Anwendung überflüssig macht.',
-    add: 'Handle zu @passport hinzufügen',
+    title: 'Mit atpassport anmelden',
+    description: 'atpassport ist ein Handle-Manager, der die Eingabe von Handles in jeder atproto-Anwendung überflüssig macht.',
+    add: 'Handle zu atpassport hinzufügen',
   },
   fr: {
-    title: 'Se connecter avec @passport',
-    description: '@passport est un gestionnaire de handles qui élimine le besoin de saisir des handles dans chaque application atproto.',
-    add: 'Ajouter un handle à @passport',
+    title: 'Se connecter avec atpassport',
+    description: 'atpassport est un gestionnaire de handles qui élimine le besoin de saisir des handles dans chaque application atproto.',
+    add: 'Ajouter un handle à atpassport',
   },
   es: {
-    title: 'Iniciar sesión con @passport',
-    description: '@passport es un gestor de handles que elimina la necesidad de introducirlos en cada aplicación atproto.',
-    add: 'Añadir handle a @passport',
+    title: 'Iniciar sesión con atpassport',
+    description: 'atpassport es un gestor de handles que elimina la necesidad de introducirlos en cada aplicación atproto.',
+    add: 'Añadir handle a atpassport',
   },
   /**
-   * Standard icon of @passport as an SVG string (128x128).
+   * Standard icon of atpassport as an SVG string (128x128).
    */
   iconSvg: getIconSvgString(128),
 
   /**
-   * Generates the @passport icon SVG string with a custom size.
+   * Generates the atpassport icon SVG string with a custom size.
    * @param size Width and height of the icon.
    * @returns SVG string.
    */

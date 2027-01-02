@@ -1,47 +1,65 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@/test/utils';
+import { renderToString } from 'react-dom/server';
 import CallbackPage from '../page';
-import { headers } from 'next/headers';
 
-vi.mock('next/headers', () => ({
-  headers: vi.fn(),
+const handlerState = vi.hoisted(() => ({ real: false }));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
 }));
 
-vi.mock('../CallbackHandler', () => ({
-  CallbackHandler: ({ locale, parsedHandle }: { locale: string; parsedHandle: string | null }) => (
-    <div data-testid="callback-handler">{`${locale}:${parsedHandle ?? 'none'}`}</div>
-  ),
+vi.mock('next-intl', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('next-intl')>();
+  return {
+    ...actual,
+    useTranslations: () => (key: string) => key,
+  };
+});
+
+vi.mock('@/lib/oauth', () => ({
+  initOAuth: vi.fn(),
 }));
+
+vi.mock('@atcute/oauth-browser-client', () => ({
+  AuthorizationError: class AuthorizationError extends Error {},
+  deleteStoredSession: vi.fn(),
+  finalizeAuthorization: vi.fn(() => new Promise(() => {})),
+  listStoredSessions: vi.fn(() => []),
+}));
+
+vi.mock('../CallbackHandler', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../CallbackHandler')>();
+  return {
+    CallbackHandler: (props: { locale: string }) =>
+      handlerState.real ? (
+        <actual.CallbackHandler {...props} />
+      ) : (
+        <div data-testid="callback-handler">{props.locale}</div>
+      ),
+  };
+});
 
 describe('Verify CallbackPage', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(headers).mockResolvedValue({
-      get: (name: string) => {
-        if (name === 'host') return 'atpassport.net';
-        if (name === 'x-forwarded-proto') return 'https';
-        if (name === 'cookie') return '';
-        return null;
-      },
-    } as unknown as Headers);
+    handlerState.real = false;
   });
 
-  it('passes null parsedHandle without params and logs on invalid state', async () => {
-    const ui1 = await CallbackPage({
+  it('passes locale to OAuth-only CallbackHandler', async () => {
+    const ui = await CallbackPage({
       params: Promise.resolve({ locale: 'en' }),
-      searchParams: Promise.resolve({}),
     });
-    const { rerender } = render(ui1);
-    expect(screen.getByTestId('callback-handler')).toHaveTextContent('en:none');
+    render(ui);
+    expect(screen.getByTestId('callback-handler')).toHaveTextContent('en');
+  });
 
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const ui2 = await CallbackPage({
-      params: Promise.resolve({ locale: 'ja' }),
-      searchParams: Promise.resolve({ username: 'alice.bsky.social' }),
+  it('renders the waiting message in SSR output with the real CallbackHandler', async () => {
+    handlerState.real = true;
+    const ui = await CallbackPage({
+      params: Promise.resolve({ locale: 'en' }),
     });
-    rerender(ui2);
-    expect(screen.getByTestId('callback-handler')).toHaveTextContent('ja:none');
-    errSpy.mockRestore();
+    const html = renderToString(ui);
+    expect(html).toContain('authenticating_title');
   });
 });

@@ -1,6 +1,9 @@
 import { defineLexiconConfig } from '@atcute/lex-cli';
 
 export default defineLexiconConfig({
-  files: ['lexicons/**/*.json'],
-  outdir: 'packages/frontend/src/lexicons/',
+  lexicons: ['lexicons/**/*.json'],
+  generate: {
+    outdir: 'packages/frontend/src/lexicons/',
+  },
+  formatter: { type: 'prettier', passes: 'auto' },
 });

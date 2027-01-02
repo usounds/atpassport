@@ -118,7 +118,7 @@ export async function getFedCmClientRegistration(
   for (let index = 0; index < parts.length - 1; index += 1) {
     const candidate = parts.slice(index).join(".");
     const verifiedDomain = await getVerifiedDomainFromDb(candidate);
-    if (verifiedDomain && (index === 0 || verifiedDomain.method !== "file")) {
+    if (verifiedDomain && (index === 0 || (verifiedDomain.method ?? "oauth") === "oauth")) {
       return verifiedDomain;
     }
   }

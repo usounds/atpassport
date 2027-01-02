@@ -1,7 +1,8 @@
-import { describe, it, expect } from 'vitest';
-import { render } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
-import { AtPassportUI, AtPassportIcon } from '../ui';
+import { AtPassport } from '../core';
+import { AtPassportUI, AtPassportIcon, AtPassportButton } from '../ui';
 import '@testing-library/jest-dom';
 
 describe('AtPassportUI', () => {
@@ -31,5 +32,78 @@ describe('AtPassportIcon', () => {
     const { container } = render(<AtPassportIcon />);
     const svg = container.querySelector('svg');
     expect(svg).toHaveAttribute('width', '24');
+  });
+});
+
+describe('AtPassportButton', () => {
+  it('inherits label language from passport.lang and supports override/children', () => {
+    const passport = new AtPassport({
+      callbackUrl: 'https://app.example/callback',
+      lang: 'ja',
+    });
+
+    const { getByRole, rerender } = render(<AtPassportButton passport={passport} />);
+    expect(getByRole('button', { name: AtPassportUI.ja.title })).toBeInTheDocument();
+
+    rerender(<AtPassportButton passport={passport} lang="en" variant="outline" />);
+    expect(getByRole('button', { name: AtPassportUI.en.title })).toBeInTheDocument();
+
+    rerender(<AtPassportButton passport={passport}>Continue</AtPassportButton>);
+    expect(getByRole('button', { name: 'Continue' })).toBeInTheDocument();
+  });
+
+  it('calls passport.start and triggers onSelect when FedCM returns a handle', async () => {
+    const passport = new AtPassport({
+      callbackUrl: 'https://app.example/callback',
+      fedcm: true,
+    });
+    const mockResult = {
+      username: 'alice.bsky.social',
+      did: 'did:plc:alice123',
+      token: '{"v":1}',
+    };
+    const startSpy = vi.spyOn(passport, 'start').mockResolvedValueOnce(mockResult);
+    const onSelect = vi.fn();
+
+    const { getByRole } = render(
+      <AtPassportButton
+        passport={passport}
+        fallbackUrl="/api/login"
+        onSelect={onSelect}
+      />,
+    );
+
+    fireEvent.click(getByRole('button'));
+    await waitFor(() => {
+      expect(startSpy).toHaveBeenCalledTimes(1);
+      expect(onSelect).toHaveBeenCalledWith(mockResult);
+    });
+  });
+
+  it('disables while pending and forwards errors to onError', async () => {
+    const passport = new AtPassport({
+      callbackUrl: 'https://app.example/callback',
+      fedcm: true,
+    });
+    let rejectStart!: (reason?: unknown) => void;
+    vi.spyOn(passport, 'start').mockImplementationOnce(
+      () => new Promise((_resolve, reject) => { rejectStart = reject; }),
+    );
+    const onError = vi.fn();
+
+    const { getByRole } = render(
+      <AtPassportButton passport={passport} onError={onError} />,
+    );
+    const button = getByRole('button');
+
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeDisabled());
+
+    const boom = new Error('boom');
+    rejectStart(boom);
+    await waitFor(() => {
+      expect(onError).toHaveBeenCalledWith(boom);
+      expect(button).not.toBeDisabled();
+    });
   });
 });

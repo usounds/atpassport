@@ -83,6 +83,55 @@ describe('Models Library (IdentityAssociation)', () => {
       expect(result).toHaveLength(1);
       expect(result[0].did).toBe('did:1');
     });
+
+    it('uses consistent reads when requested for authentication-critical association lookups', async () => {
+      vi.mocked(db.send).mockResolvedValue({
+        Items: [
+          { uuid: mockUuid, did: 'did:1', handle: 'h1.test' as any, sortOrder: 0, createdAt: '2024-01-01T00:00:00Z' },
+        ],
+      });
+
+      await getAssociations(mockUuid, true);
+
+      const query = vi.mocked(db.send).mock.calls[0][0] as QueryCommand;
+      expect(query.input.ConsistentRead).toBe(true);
+    });
+
+    it('follows query pagination for sessions with many internal records', async () => {
+      vi.mocked(db.send)
+        .mockResolvedValueOnce({
+          Items: [{ uuid: mockUuid, did: 'did:token-only', recordType: 'boarding_token' }],
+          LastEvaluatedKey: { uuid: mockUuid, did: 'did:token-only' },
+        })
+        .mockResolvedValueOnce({
+          Items: [
+            { uuid: mockUuid, did: 'did:1', handle: 'h1.test' as any, sortOrder: 0, createdAt: '2024-01-01T00:00:00Z' },
+          ],
+        });
+
+      const result = await getAssociations(mockUuid);
+
+      expect(result.map((item) => item.did)).toEqual(['did:1']);
+      const queryCalls = vi.mocked(db.send).mock.calls.filter(call => call[0] instanceof QueryCommand);
+      expect(queryCalls).toHaveLength(2);
+      expect((queryCalls[1][0] as QueryCommand).input.ExclusiveStartKey).toEqual({
+        uuid: mockUuid,
+        did: 'did:token-only',
+      });
+    });
+
+    it('excludes app confirmations and one-time boarding tokens from associations', async () => {
+      vi.mocked(db.send).mockResolvedValue({
+        Items: [
+          { uuid: mockUuid, did: '__app_confirmation__:abc', recordType: 'app_confirmation', appOrigin: 'https://app.example' },
+          { uuid: mockUuid, did: '__boarding_token__:def', recordType: 'boarding_token', targetDid: 'did:1' },
+          { uuid: mockUuid, did: 'did:1', handle: 'h1.test' as any, createdAt: '2024-01-01' },
+        ],
+      });
+
+      const result = await getAssociations(mockUuid);
+      expect(result.map((item) => item.did)).toEqual(['did:1']);
+    });
   });
 
   describe('getSessionAssociationsAndSettings & updateExpressLoginSetting', () => {
@@ -229,6 +278,80 @@ describe('Models Library (IdentityAssociation)', () => {
       const updateCalls = vi.mocked(db.send).mock.calls.filter(call => call[0] instanceof UpdateCommand);
       expect(updateCalls).toHaveLength(1);
       expect((updateCalls[0][0] as UpdateCommand).input.Key).toEqual({ uuid: mockUuid, did: 'did:stale' });
+    });
+
+    it('extends confirmations but never extends one-time boarding tokens', async () => {
+      const now = Math.floor(Date.now() / 1000);
+      const year = 60 * 60 * 24 * 365;
+      const mockItems = [
+        { uuid: mockUuid, did: 'did:1', handle: 'h1' },
+        {
+          uuid: mockUuid,
+          did: '__app_confirmation__:abc',
+          recordType: 'app_confirmation',
+          expiresAt: now + year - 60 * 60 * 48,
+        },
+        { uuid: mockUuid, did: '__boarding_token__:def', recordType: 'boarding_token' },
+      ];
+      vi.mocked(db.send).mockResolvedValueOnce({ Items: mockItems });
+      vi.mocked(db.send).mockResolvedValue({});
+
+      await touchSession(mockUuid);
+
+      const updateCalls = vi.mocked(db.send).mock.calls.filter(call => call[0] instanceof UpdateCommand);
+      expect(updateCalls.map(([command]) => (command as UpdateCommand).input.Key?.did)).toEqual([
+        'did:1',
+        '__app_confirmation__:abc',
+      ]);
+      const confirmationUpdate = updateCalls[1][0] as UpdateCommand;
+      expect(confirmationUpdate.input.ConditionExpression).toContain('attribute_exists(did)');
+      expect(confirmationUpdate.input.ConditionExpression).toContain('expiresAt > :renewAfter');
+      expect((confirmationUpdate.input.ExpressionAttributeValues as Record<string, unknown>)[':renewAfter'])
+        .toBeGreaterThan(now);
+    });
+
+    it('does not revive expired or near-expiry app confirmations', async () => {
+      const now = Math.floor(Date.now() / 1000);
+      const mockItems = [
+        { uuid: mockUuid, did: 'did:1', handle: 'h1' },
+        {
+          uuid: mockUuid,
+          did: '__app_confirmation__:expired',
+          recordType: 'app_confirmation',
+          expiresAt: now - 60,
+        },
+        {
+          uuid: mockUuid,
+          did: '__app_confirmation__:near-expiry',
+          recordType: 'app_confirmation',
+          expiresAt: now + 60,
+        },
+      ];
+      vi.mocked(db.send).mockResolvedValueOnce({ Items: mockItems });
+      vi.mocked(db.send).mockResolvedValue({});
+
+      await touchSession(mockUuid);
+
+      const updateCalls = vi.mocked(db.send).mock.calls.filter(call => call[0] instanceof UpdateCommand);
+      expect(updateCalls.map(([command]) => (command as UpdateCommand).input.Key?.did)).toEqual(['did:1']);
+    });
+
+    it('ignores a confirmation that expires before the conditional update runs', async () => {
+      const now = Math.floor(Date.now() / 1000);
+      const year = 60 * 60 * 24 * 365;
+      const mockItems = [
+        {
+          uuid: mockUuid,
+          did: '__app_confirmation__:racing',
+          recordType: 'app_confirmation',
+          expiresAt: now + year - 60 * 60 * 48,
+        },
+      ];
+      vi.mocked(db.send)
+        .mockResolvedValueOnce({ Items: mockItems })
+        .mockRejectedValueOnce(Object.assign(new Error('expired'), { name: 'ConditionalCheckFailedException' }));
+
+      await expect(touchSession(mockUuid)).resolves.toBeUndefined();
     });
 
     it('touchSessionSafely swallows write errors', async () => {

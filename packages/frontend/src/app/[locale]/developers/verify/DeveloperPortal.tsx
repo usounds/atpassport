@@ -1,21 +1,34 @@
 'use client';
 
-import { Stack, Title, Text, Button, Group, Box, Paper, Avatar, Loader, Tabs, TextInput, Center } from '@mantine/core';
-import { IconPlus, IconLayoutDashboard, IconLogin, IconCode, IconExternalLink, IconLogout, IconShieldCheck, IconArrowLeft } from '@tabler/icons-react';
-import styles from './Portal.module.css';
-import { useState, useEffect, useCallback, ChangeEvent, useRef } from 'react';
+import { PortalLoading } from './PortalLoading';
+import { PortalAuthStatus } from './PortalAuthStatus';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { IconLogin, IconLogout, IconShieldCheck, IconArrowLeft, IconLoader2 } from '@tabler/icons-react';
+import { portalAccountBar, portalDetailHeader } from './portal-layout';
+import { useState, useEffect, useLayoutEffect, useCallback, useId, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { initOAuth } from '@/lib/oauth';
-import { createAuthorizationUrl, getStoredSession, listStoredSessions, deleteStoredSession, OAuthUserAgent, Session } from '@atcute/oauth-browser-client';
-import { resolveHandle } from '@/lib/actions';
-import { DomainList } from './DomainList';
+import { createAuthorizationUrl, listStoredSessions, deleteStoredSession, OAuthUserAgent, Session } from '@atcute/oauth-browser-client';
+import { DomainList, type DomainSettingsPatch, type OAuthMetadataFetchResult } from './DomainList';
+import { isExternalAppInfoSource, type AppInfoSource } from '@/lib/app-info-source';
+import {
+  restoreDeveloperSession,
+  useDeveloperPortalStore,
+  type RestoreSessionResult,
+} from '@/lib/developer-portal-store';
 import { VerifyDomainStepper } from './VerifyDomainStepper';
-import Link from 'next/link';
-import { notifications } from '@mantine/notifications';
+import {
+  extractPortalErrorKey,
+  resolvePortalBaseErrorMessage,
+  type PortalRequestError,
+} from './portal-shared';
+import { toast } from 'sonner';
 import { AtPassport, setAtpstateCookie } from '@atpassport/client/core';
 import { AtPassportIcon } from '@atpassport/client/ui';
 import { atpstateCookieOptions } from '@/lib/atpstate-cookie';
-import { getProfile } from '@/lib/atproto';
 import { Client } from '@atcute/client';
 import { isActorIdentifier } from '@atcute/lexicons/syntax';
 import { NetAtpassportVerifyList, NetAtpassportVerifySubmit, NetAtpassportVerifyWithdraw, NetAtpassportVerifyUpdate } from '@/lexicons/index';
@@ -38,29 +51,92 @@ function isSessionExpiredError(err: unknown): boolean {
   );
 }
 
+function stripLoginInitiationParams(): void {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('iss') && !url.searchParams.has('login_hint')) return;
+  url.searchParams.delete('iss');
+  url.searchParams.delete('login_hint');
+  window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+}
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+type PendingFocusTarget =
+  | 'manualInput'
+  | 'manualToggle'
+  | 'passportLogin'
+  | 'manualLogin'
+  | 'logout';
+
+type PortalToastId = ReturnType<typeof toast.loading>;
+
 export function DeveloperPortal({ 
-  locale
+  locale, categories = []
 }: { 
   locale: string;
+  categories?: string[];
 }) {
   const t = useTranslations('Developers');
-  const nav = useTranslations('Nav');
-  const [session, setSession] = useState<Session | null>(null);
-  const [profile, setProfile] = useState<{
-    handle: string;
-    did: string;
-    displayName: string;
-    avatar?: string;
-    pdsUrl: string;
-  } | null>(null);
-  const [loading, setLoading] = useState(true);
+  const authStatus = useDeveloperPortalStore((state) => state.authStatus);
+  const session = useDeveloperPortalStore((state) => state.session);
+  const profile = useDeveloperPortalStore((state) => state.profile);
+  const domains = useDeveloperPortalStore((state) => state.domains);
+  const domainsStatus = useDeveloperPortalStore((state) => state.domainsStatus);
+  const setDomains = useDeveloperPortalStore((state) => state.setDomains);
+  const setDomainsStatus = useDeveloperPortalStore((state) => state.setDomainsStatus);
+  const setMockSession = useDeveloperPortalStore((state) => state.setMockSession);
+  const markUnauthenticated = useDeveloperPortalStore((state) => state.markUnauthenticated);
+  const [authenticating, setAuthenticating] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
-  const [domains, setDomains] = useState<NetAtpassportVerifyList.Domain[]>([]);
   const [handleInput, setHandleInput] = useState('');
-  const [activeTab, setActiveTab] = useState<string | null>('dashboard');
+  const [isAdding, setIsAdding] = useState(false);
+  const [selectedDomainName, setSelectedDomainName] = useState<string | null>(null);
   const [showManualInput, setShowManualInput] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  const [listLoading, setListLoading] = useState(false);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const handleInputId = useId();
+  const handleInputRef = useRef<HTMLInputElement>(null);
+  const passportLoginButtonRef = useRef<HTMLButtonElement>(null);
+  const manualToggleButtonRef = useRef<HTMLButtonElement>(null);
+  const manualLoginButtonRef = useRef<HTMLButtonElement>(null);
+  const pendingFocusRef = useRef<PendingFocusTarget | null>(null);
+  const listLoading = domainsStatus === 'loading' || (Boolean(session) && domainsStatus === 'idle');
+
+  const requestFocus = useCallback((target: PendingFocusTarget) => {
+    pendingFocusRef.current = target;
+    setFocusRequest((count) => count + 1);
+  }, []);
+
+  useEffect(() => {
+    const target = pendingFocusRef.current;
+    if (!target) return;
+    if (session || authStatus === 'idle' || authenticating) return;
+
+    if (target === 'manualInput') {
+      if (!showManualInput) return;
+      pendingFocusRef.current = null;
+      handleInputRef.current?.focus({ preventScroll: true });
+    } else if (target === 'manualToggle') {
+      if (showManualInput) return;
+      pendingFocusRef.current = null;
+      manualToggleButtonRef.current?.focus({ preventScroll: true });
+    } else if (target === 'passportLogin') {
+      if (showManualInput || actionLoading) return;
+      pendingFocusRef.current = null;
+      passportLoginButtonRef.current?.focus({ preventScroll: true });
+    } else if (target === 'manualLogin') {
+      if (!showManualInput) return;
+      pendingFocusRef.current = null;
+      manualLoginButtonRef.current?.focus({ preventScroll: true });
+    } else if (target === 'logout') {
+      pendingFocusRef.current = null;
+      if (showManualInput) {
+        handleInputRef.current?.focus({ preventScroll: true });
+      } else {
+        passportLoginButtonRef.current?.focus({ preventScroll: true });
+      }
+    }
+  }, [session, authStatus, authenticating, actionLoading, showManualInput, focusRequest]);
 
   // Proxy client setup
   const getProxyClient = useCallback((s?: Session) => {
@@ -97,100 +173,124 @@ export function DeveloperPortal({
     } catch (err) {
       console.warn('Failed to delete stored sessions:', err);
     }
-    setSession(null);
-    setProfile(null);
-    setDomains([]);
-  }, [session]);
+    if (session) {
+      requestFocus('logout');
+    }
+    markUnauthenticated();
+    setSelectedDomainName(null);
+    setIsAdding(false);
+  }, [session, markUnauthenticated, requestFocus]);
 
-  const fetchData = useCallback(async (s: Session, options: { skipProfile?: boolean } = {}) => {
+  const resolveVerifyErrorMessage = useCallback((errorKey: string | undefined, baseMessage: string, appInfoSources: AppInfoSource[]) => {
+    if (!errorKey) return baseMessage;
     try {
-      const { skipProfile = false } = options;
-      
-      // 1. すべてのリクエストを並列で開始
-      const proxyClient = getProxyClient(s);
-      const listPromise = proxyClient?.get('net.atpassport.verify.list', { params: {} });
-      
-      const identityPromise = !skipProfile ? resolveHandle(s.info.sub) : Promise.resolve(null);
-      const bskyProfilePromise = !skipProfile ? getProfile(s.info.sub) : Promise.resolve(null);
-
-      // 2. プロフィールの処理
-      if (!skipProfile) {
-        // identity (handle解決) を優先的に待機して表示を更新（通常これが一番早い）
-        const identity = await identityPromise;
-        setProfile({
-          handle: identity?.handle || s.info.sub,
-          did: s.info.sub,
-          displayName: identity?.handle || s.info.sub,
-          avatar: undefined,
-          pdsUrl: identity?.pdsUrl || (s.info.aud as string) || ''
-        });
-
-        // ユーザーにコンテンツを表示開始
-        setLoading(false);
-
-        // bskyProfile (アバターなど) は準備ができ次第、背景で更新
-        bskyProfilePromise.then(bskyProfile => {
-          if (bskyProfile) {
-            setProfile(prev => prev ? {
-              ...prev,
-              displayName: bskyProfile.displayName || prev.displayName,
-              avatar: bskyProfile.avatar
-            } : null);
-          }
-        }).catch((err: unknown) => {
-          console.warn('Failed to fetch Bluesky profile:', err);
-        });
+      const label = appInfoSources.includes('tokimeki') ? t('source_tokimeki') : 'at-store';
+      const translated = (errorKey === 'app_info_not_found' || errorKey === 'app_info_lookup_failed')
+        ? t(errorKey as 'app_info_not_found' | 'app_info_lookup_failed', { source: label })
+        : t(errorKey as Parameters<typeof t>[0]);
+      if (translated && translated !== errorKey) {
+        return translated;
       }
+      if (errorKey === 'verification_mismatch') return t('verification_mismatch');
+      if (errorKey === 'unreachable_url') return t('unreachable_url');
+      if (errorKey === 'connection_failed') return t('connection_failed');
+      return baseMessage;
+    } catch {
+      if (errorKey === 'verification_mismatch') return t('verification_mismatch');
+      if (errorKey === 'unreachable_url') return t('unreachable_url');
+      if (errorKey === 'connection_failed') return t('connection_failed');
+      return errorKey.includes('_') ? errorKey : baseMessage;
+    }
+  }, [t]);
 
-      // 3. ドメインリスト（list）の処理
-      if (proxyClient) {
-        setListLoading(true);
-        try {
-          const res = await listPromise;
-          if (res && res.data) {
-            const data = res.data as NetAtpassportVerifyList.Output;
-            if (data && data.domains) {
-              setDomains(data.domains);
+  const resolveWithdrawErrorMessage = useCallback((errorKey: string | undefined, baseMessage: string) => {
+    if (!errorKey) return baseMessage;
+    try {
+      const translated = t(errorKey as Parameters<typeof t>[0]);
+      return translated && translated !== errorKey ? translated : baseMessage;
+    } catch {
+      return errorKey.includes('_') ? errorKey : baseMessage;
+    }
+  }, [t]);
+
+  const showPortalErrorToast = useCallback(async (
+    error: unknown,
+    id: PortalToastId,
+    logTag: string,
+    resolveDisplayMessage: (errorKey: string | undefined, baseMessage: string) => string,
+  ) => {
+    console.error(logTag, error);
+    if (isSessionExpiredError(error)) {
+      await handleLogout();
+      toast.error(t('error_title'), { id, description: t('session_expired'), duration: 5000, dismissible: true, closeButton: true });
+      return;
+    }
+
+    const err = error as PortalRequestError | undefined;
+    const errorKey = extractPortalErrorKey(err);
+    const baseMessage = resolvePortalBaseErrorMessage(err, errorKey, t('failed'));
+    const displayMessage = resolveDisplayMessage(errorKey, baseMessage);
+    toast.error(t('error_title'), { id, description: displayMessage, duration: 5000, dismissible: true, closeButton: true });
+  }, [handleLogout, t]);
+
+  const fetchData = useCallback(async (s: Session, options: { silentList?: boolean } = {}) => {
+    const silentList = options.silentList ?? false;
+    const proxyClient = getProxyClient(s);
+    if (!proxyClient) return;
+
+    if (!silentList) {
+      setDomainsStatus('loading');
+    }
+    try {
+      const res = await proxyClient.get('net.atpassport.verify.list', { params: {} });
+      const data = res?.data as NetAtpassportVerifyList.Output | undefined;
+      if (data?.domains) {
+        setDomains(data.domains, s.info.sub);
+        const stale = data.domains.filter(item => item.externalAppInfoStale);
+        const revalidate = async () => {
+          for (let item = stale.shift(); item; item = stale.shift()) {
+            const original = item;
+            try {
+              const refreshed = await proxyClient.get('net.atpassport.verify.list', {
+                params: { refreshDomain: original.domain },
+              });
+              const updated = 'domains' in refreshed.data ? refreshed.data.domains[0] : undefined;
+              if (updated?.domain === original.domain) {
+                setDomains(current => current.map(d => d === original ? updated : d));
+              }
+            } catch {
+              // Keep the cached entry until the next list request.
             }
           }
-        } catch (err: unknown) {
-          // セッション切れのチェック
-          if (isSessionExpiredError(err)) {
-            console.warn('Session expired or unauthorized, logging out...');
-            await handleLogout();
-            notifications.show({
-              title: t('error_title'),
-              message: t('session_expired'),
-              color: 'red'
-            });
-            return;
-          }
-
-          notifications.show({
-            title: t('error_title'),
-            message: t('list_failed'),
-            color: 'red'
-          });
-        } finally {
-          setListLoading(false);
-        }
+        };
+        for (let i = 0, count = Math.min(3, stale.length); i < count; i++) void revalidate();
+      } else {
+        setDomainsStatus('loaded');
       }
-    } catch (error: unknown) {
-      console.error('Failed to fetch data:', error);
-      setLoading(false);
+    } catch (err: unknown) {
+      // セッション切れのチェック
+      if (isSessionExpiredError(err)) {
+        console.warn('Session expired or unauthorized, logging out...');
+        await handleLogout();
+        toast.error(t('error_title'), { description: t('session_expired'), duration: 5000 });
+        return;
+      }
+
+      setDomainsStatus('error');
+      toast.error(t('error_title'), { description: t('list_failed'), duration: 5000 });
     }
-  }, [getProxyClient, handleLogout, t]);
+  }, [getProxyClient, handleLogout, t, setDomains, setDomainsStatus]);
 
   const handleLogin = useCallback(async (handleOverride?: string) => {
     const handle = handleOverride || handleInput;
     if (!handle) return;
 
     if (!isActorIdentifier(handle)) {
-      notifications.show({ title: t('error_title'), message: t('invalid_handle_format'), color: 'red' });
+      toast.error(t('error_title'), { description: t('invalid_handle_format'), duration: 5000 });
       return;
     }
 
-    setLoading(true);
+    setAuthenticating(true);
 
     try {
       const scope = 'atproto include:net.atpassport.permissionSet';
@@ -205,21 +305,20 @@ export function DeveloperPortal({
       window.location.assign(authUrl);
     } catch (error: unknown) {
       console.error('OAuth start failed:', error);
-      setLoading(false);
+      setAuthenticating(false);
+      requestFocus(showManualInput ? 'manualLogin' : 'passportLogin');
       
       const isFetchError = error instanceof Error && 
         (error.message.includes('fetch') || error.message.includes('NetworkError') || error.message.includes('DID'));
       
-      notifications.show({ 
-        title: t('error_title'), 
-        message: isFetchError ? `${t('login_failed')} (${t('check_cors_hint')})` : t('login_failed'), 
-        color: 'red' 
+      toast.error(t('error_title'), {
+        description: isFetchError ? `${t('login_failed')} (${t('check_cors_hint')})` : t('login_failed'),
+        duration: 5000,
       });
     }
-  }, [handleInput, t]);
+  }, [handleInput, showManualInput, requestFocus, t]);
 
   const handleMockLogin = useCallback(() => {
-    setLoading(true);
     // Simulate a successful login with mock data
     const mockSession: Session = {
       info: {
@@ -234,29 +333,30 @@ export function DeveloperPortal({
       },
     } as unknown as Session;
 
-    setSession(mockSession);
-    setProfile({
-      handle: 'test.bsky.social',
-      did: 'did:plc:mock',
-      displayName: 'Test User',
-      avatar: '/icon128.svg',
-      pdsUrl: 'http://localhost:3001'
-    });
-
-    // Mock fetch data behavior
-    setDomains([
+    setMockSession(
+      mockSession,
       {
-        domain: 'test.bsky.social',
-        status: 'verified',
-        verifiedAt: new Date().toISOString(),
-        isPublic: true,
-        method: 'oauth'
-      } as NetAtpassportVerifyList.Domain
-    ]);
+        handle: 'test.bsky.social',
+        did: 'did:plc:mock',
+        displayName: 'Test User',
+        avatar: '/icon128.svg',
+        pdsUrl: 'http://localhost:3001',
+      },
+      [
+        {
+          domain: 'test.bsky.social',
+          status: 'verified',
+          verifiedAt: new Date().toISOString(),
+          isPublic: true,
+          method: 'oauth',
+        } as NetAtpassportVerifyList.Domain,
+      ],
+    );
 
-    setLoading(false);
-    setActiveTab('dashboard');
-  }, []);
+    setActionLoading(false);
+    setSelectedDomainName('test.bsky.social');
+    setIsAdding(false);
+  }, [setMockSession]);
 
   const fetchDataRef = useRef(fetchData);
   useEffect(() => {
@@ -268,59 +368,77 @@ export function DeveloperPortal({
     handleLogoutRef.current = handleLogout;
   }, [handleLogout]);
 
-  useEffect(() => {
-    setTimeout(() => setMounted(true), 0);
+  const startInitiatedRef = useRef(false);
+  const initialRestoreRef = useRef<RestoreSessionResult | null>(null);
+
+  useIsomorphicLayoutEffect(() => {
     const callbackUri = `${window.location.origin}/${locale}/developers/verify/callback`;
     initOAuth(callbackUri);
+    initialRestoreRef.current = restoreDeveloperSession({ prepareDomainsLoading: true });
+  }, [locale]);
 
-    const checkState = async () => {
+  useEffect(() => {
+    const syncPortal = async () => {
       try {
-        // セッション復元のみ行う（OAuthコールバックは /callback ページで処理済み）
-        const storedDids = listStoredSessions();
-        if (storedDids.length > 0) {
-          try {
-            const existingSession = getStoredSession(storedDids[0]);
-            if (existingSession) {
-              setSession(existingSession);
-              await fetchDataRef.current(existingSession);
-            } else {
-              await handleLogoutRef.current();
-              notifications.show({
-                title: t('error_title'),
-                message: t('session_expired'),
-                color: 'red',
+        const result = initialRestoreRef.current ?? restoreDeveloperSession({ prepareDomainsLoading: true });
+        initialRestoreRef.current = null;
+        if (result.status === 'authenticated') {
+          stripLoginInitiationParams();
+          await fetchDataRef.current(result.session, {
+            silentList: result.hasCachedDomains,
+          });
+          return;
+        }
+
+        if (result.status === 'expired') {
+          await handleLogoutRef.current();
+          toast.error(t('error_title'), { description: t('session_expired'), duration: 5000 });
+          return;
+        }
+
+        const currentUrl = new URL(window.location.href);
+        if (currentUrl.searchParams.has('iss') || currentUrl.searchParams.has('login_hint')) {
+          let redirecting = false;
+          if (!startInitiatedRef.current) {
+            startInitiatedRef.current = true;
+            try {
+              const atp = new AtPassport({
+                callbackUrl: `${window.location.origin}${window.location.pathname}`,
+                baseUrl: window.location.origin,
+                lang: locale as 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es',
+                cookie: atpstateCookieOptions(window.location.protocol),
               });
+              if (atp.startIfRequested({ fallbackUrl: `/${locale}/developers/verify/atpassport/callback` })) {
+                redirecting = true;
+                setAuthenticating(true);
+                return;
+              }
+            } catch (err) {
+              console.warn('Invalid login initiation parameters:', err);
             }
-          } catch (e) {
-            console.warn('Failed to restore session:', e);
-            await handleLogoutRef.current();
-            notifications.show({
-              title: t('error_title'),
-              message: t('session_expired'),
-              color: 'red',
-            });
+          }
+          if (!redirecting) {
+            stripLoginInitiationParams();
           }
         }
       } catch (err) {
-        console.error('checkState error:', err);
-      } finally {
-        setLoading(false);
+        console.error('syncPortal error:', err);
       }
     };
 
-    void checkState();
+    void syncPortal();
   }, [locale, t]);
 
 
 
   useEffect(() => {
-    // Reset action loading when switching tabs to prevent spinners from sticking
+    // Reset action loading when switching views to prevent spinners from sticking
     setTimeout(() => setActionLoading(false), 0);
-  }, [activeTab]);
+  }, [isAdding]);
   const handlePassportLogin = useCallback(async () => {
     setActionLoading(true);
     const atp = new AtPassport({
-      callbackUrl: window.location.origin + `/${locale}/developers/verify/callback`,
+      callbackUrl: window.location.origin + `/${locale}/developers/verify/atpassport/callback`,
       baseUrl: window.location.origin,
       lang: locale as 'en' | 'ja' | 'pt' | 'de' | 'fr' | 'es',
       fedcm: true,
@@ -335,6 +453,7 @@ export function DeveloperPortal({
       return null;
     };
 
+    let attemptedLogin = false;
     try {
       const result = await atp.requestHandleAssist({
         fallback: redirectToPassport,
@@ -342,34 +461,42 @@ export function DeveloperPortal({
       });
 
       if (result) {
+        attemptedLogin = true;
         await handleLogin(result.username);
       }
     } finally {
       if (!redirecting) {
         setActionLoading(false);
+        if (!attemptedLogin) {
+          requestFocus('passportLogin');
+        }
       }
     }
-  }, [handleLogin, locale]);
+  }, [handleLogin, locale, requestFocus]);
 
-  const handleVerifyOAuth = useCallback(async (isPublic: boolean) => {
+  const handleVerifyOAuth = useCallback(async (domain: string, isPublic: boolean, appInfoSources: AppInfoSource[], boardingUrl?: `https://${string}`, manualInfo?: { appName?: string; description?: string }) => {
     if (!session) return;
     setActionLoading(true);
-    const id = notifications.show({ title: t('processing'), message: '', loading: true, autoClose: false, withCloseButton: false });
+    const id = toast.loading(t('processing'), { duration: Infinity, dismissible: false, closeButton: false });
     try {
       const proxyClient = getProxyClient();
       if (!proxyClient) {
-        notifications.update({ id, title: t('error_title'), message: 'Client setup failed', color: 'red', loading: false, autoClose: true, withCloseButton: true });
+        toast.error(t('error_title'), { id, description: 'Client setup failed', duration: 5000, dismissible: true, closeButton: true });
         return;
       }
 
       if (!profile?.handle) {
-        notifications.update({ id, title: t('error_title'), message: t('invalid_domain_format'), color: 'red', loading: false, autoClose: true, withCloseButton: true });
+        toast.error(t('error_title'), { id, description: t('invalid_domain_format'), duration: 5000, dismissible: true, closeButton: true });
         return;
       }
 
       const input: NetAtpassportVerifySubmit.Input = { 
-        domain: profile?.handle || '',
-        isPublic 
+        domain,
+        method: 'oauth',
+        isPublic,
+        appInfoSources,
+        ...manualInfo,
+        ...(boardingUrl ? { boardingUrl } : {}),
       };
       const { data } = await proxyClient.post('net.atpassport.verify.submit', { input }) as { data: NetAtpassportVerifySubmit.Output };
       
@@ -377,193 +504,71 @@ export function DeveloperPortal({
         throw { kind: data.error, message: data.error };
       }
 
-      await fetchData(session, { skipProfile: true });
-      notifications.update({ id, title: t('success_title'), message: t('success_message', { domain: profile?.handle || '' }), color: 'green', loading: false, autoClose: true, withCloseButton: true });
-      setActiveTab('dashboard');
+      await fetchData(session, { silentList: true });
+      toast.success(t('success_title'), { id, description: t('success_message', { domain }), duration: 4000, dismissible: true, closeButton: true });
+      setSelectedDomainName(domain);
+      setIsAdding(false);
     } catch (error: unknown) {
-      console.error('[Verify Proxy] Error:', error);
-      if (isSessionExpiredError(error)) {
-        await handleLogout();
-        notifications.update({
-          id,
-          title: t('error_title'),
-          message: t('session_expired'),
-          color: 'red',
-          loading: false,
-          autoClose: true,
-          withCloseButton: true,
-        });
-        return;
-      }
-      const err = error as { message?: string; kind?: string; error?: string };
-      
-      // Extract error key - handle both XRPCError and our custom error throw above
-      let errorKey = err?.kind || err?.error;
-      
-      // Handle qualified error names like 'net.atpassport.verify.submit#unreachable_url'
-      if (errorKey?.includes('#')) {
-        errorKey = errorKey.split('#')[1];
-      }
-
-      let displayMessage = (err?.message !== 'Invalid Request' && err?.message && err.message !== errorKey) 
-        ? err.message 
-        : t('failed');
-
-      if (errorKey) {
-        try {
-          // Try to translate the key directly
-          const translated = t(errorKey as Parameters<typeof t>[0]);
-          if (translated && translated !== errorKey) {
-            displayMessage = translated;
-          } else {
-            // Fallback for specific keys if t() returns the key itself
-            if (errorKey === 'verification_mismatch') displayMessage = t('verification_mismatch');
-            else if (errorKey === 'unreachable_url') displayMessage = t('unreachable_url');
-            else if (errorKey === 'connection_failed') displayMessage = t('connection_failed');
-          }
-        } catch {
-          // Final fallbacks
-          if (errorKey === 'verification_mismatch') displayMessage = t('verification_mismatch');
-          else if (errorKey === 'unreachable_url') displayMessage = t('unreachable_url');
-          else if (errorKey === 'connection_failed') displayMessage = t('connection_failed');
-          else if (errorKey.includes('_')) displayMessage = errorKey; // Show key if it looks like one
-        }
-      }
-      
-      notifications.update({ id, title: t('error_title'), message: displayMessage, color: 'red', loading: false, autoClose: true, withCloseButton: true });
+      await showPortalErrorToast(error, id, '[Verify Proxy] Error:', (errorKey, baseMessage) =>
+        resolveVerifyErrorMessage(errorKey, baseMessage, appInfoSources),
+      );
     } finally {
       setActionLoading(false);
     }
-  }, [session, profile, getProxyClient, fetchData, handleLogout, t]);
+  }, [session, profile, getProxyClient, fetchData, showPortalErrorToast, resolveVerifyErrorMessage, t]);
 
-  const handleVerifyFile = useCallback(async (domain: string, isPublic: boolean) => {
+  const handleVerifyFile = useCallback(async (domain: string, isPublic: boolean, appInfoSources: AppInfoSource[], boardingUrl?: `https://${string}`, method: 'file' | 'dns' = 'file', manualInfo?: { appName?: string; description?: string }) => {
     if (!session) return;
     setActionLoading(true);
-    const id = notifications.show({ title: t('processing'), message: '', loading: true, autoClose: false, withCloseButton: false });
+    const id = toast.loading(t('processing'), { duration: Infinity, dismissible: false, closeButton: false });
     try {
       const proxyClient = getProxyClient();
       if (!proxyClient) {
-        notifications.update({ id, title: t('error_title'), message: 'Client setup failed', color: 'red', loading: false, autoClose: true, withCloseButton: true });
+        toast.error(t('error_title'), { id, description: 'Client setup failed', duration: 5000, dismissible: true, closeButton: true });
         return;
       }
 
       // Simplified regex for local testing
       const domainRegex = /^([a-zA-Z0-9.-]+)(:[0-9]+)?$/;
       if (!domainRegex.test(domain.trim().toLowerCase())) {
-        notifications.update({ id, title: t('error_title'), message: `${t('invalid_domain_format')} (client)`, color: 'red', loading: false, autoClose: true, withCloseButton: true });
+        toast.error(t('error_title'), { id, description: `${t('invalid_domain_format')} (client)`, duration: 5000, dismissible: true, closeButton: true });
         return;
       }
 
-      const input: NetAtpassportVerifySubmit.Input = { domain, isPublic };
+      const input: NetAtpassportVerifySubmit.Input = { domain, method, isPublic, appInfoSources, ...manualInfo, ...(boardingUrl ? { boardingUrl } : {}) };
       const { data } = await proxyClient.post('net.atpassport.verify.submit', { input }) as { data: NetAtpassportVerifySubmit.Output };
       
       if (!data.success) {
         throw { kind: data.error, message: data.error };
       }
 
-      await fetchData(session, { skipProfile: true });
-      notifications.update({ id, title: t('success_title'), message: t('success_message', { domain }), color: 'green', loading: false, autoClose: true, withCloseButton: true });
-      setActiveTab('dashboard');
+      await fetchData(session, { silentList: true });
+      toast.success(t('success_title'), { id, description: t('success_message', { domain }), duration: 4000, dismissible: true, closeButton: true });
+      setSelectedDomainName(domain.trim().toLowerCase());
+      setIsAdding(false);
     } catch (error: unknown) {
-      console.error('[Verify File] Error:', error);
-      if (isSessionExpiredError(error)) {
-        await handleLogout();
-        notifications.update({
-          id,
-          title: t('error_title'),
-          message: t('session_expired'),
-          color: 'red',
-          loading: false,
-          autoClose: true,
-          withCloseButton: true,
-        });
-        return;
-      }
-      const err = error as { message?: string; kind?: string; error?: string };
-      
-      let errorKey = err?.kind || err?.error;
-      if (errorKey?.includes('#')) {
-        errorKey = errorKey.split('#')[1];
-      }
-
-      let displayMessage = (err?.message !== 'Invalid Request' && err?.message && err.message !== errorKey) 
-        ? err.message 
-        : t('failed');
-
-      if (errorKey) {
-        try {
-          const translated = t(errorKey as Parameters<typeof t>[0]);
-          if (translated && translated !== errorKey) {
-            displayMessage = translated;
-          } else {
-            if (errorKey === 'verification_mismatch') displayMessage = t('verification_mismatch');
-            else if (errorKey === 'unreachable_url') displayMessage = t('unreachable_url');
-            else if (errorKey === 'connection_failed') displayMessage = t('connection_failed');
-          }
-        } catch {
-          if (errorKey === 'verification_mismatch') displayMessage = t('verification_mismatch');
-          else if (errorKey === 'unreachable_url') displayMessage = t('unreachable_url');
-          else if (errorKey === 'connection_failed') displayMessage = t('connection_failed');
-          else if (errorKey.includes('_')) displayMessage = errorKey;
-        }
-      }
-      
-      notifications.update({ id, title: t('error_title'), message: displayMessage, color: 'red', loading: false, autoClose: true, withCloseButton: true });
+      await showPortalErrorToast(error, id, '[Verify File] Error:', (errorKey, baseMessage) =>
+        resolveVerifyErrorMessage(errorKey, baseMessage, appInfoSources),
+      );
     } finally {
       setActionLoading(false);
     }
-  }, [session, getProxyClient, fetchData, handleLogout, t]);
+  }, [session, getProxyClient, fetchData, showPortalErrorToast, resolveVerifyErrorMessage, t]);
 
   const handleWithdraw = async (domain: string) => {
     if (!session) return;
     setActionLoading(true);
-    const id = notifications.show({ title: t('processing'), message: '', loading: true, autoClose: false, withCloseButton: false });
+    const id = toast.loading(t('processing'), { duration: Infinity, dismissible: false, closeButton: false });
     try {
       const proxyClient = getProxyClient();
       if (!proxyClient) throw new Error('Client setup failed');
 
       const input: NetAtpassportVerifyWithdraw.Input = { domain };
       await proxyClient.post('net.atpassport.verify.withdraw', { input });
-      await fetchData(session, { skipProfile: true });
-      notifications.update({ id, title: t('success_title'), message: t('withdraw_success'), color: 'blue', loading: false, autoClose: true, withCloseButton: true });
+      await fetchData(session, { silentList: true });
+      toast.success(t('success_title'), { id, description: t('withdraw_success'), duration: 4000, dismissible: true, closeButton: true });
     } catch (error: unknown) {
-      console.error('[Withdraw Proxy] Error:', error);
-      if (isSessionExpiredError(error)) {
-        await handleLogout();
-        notifications.update({
-          id,
-          title: t('error_title'),
-          message: t('session_expired'),
-          color: 'red',
-          loading: false,
-          autoClose: true,
-          withCloseButton: true,
-        });
-        return;
-      }
-      const err = error as { message?: string; kind?: string; error?: string };
-      
-      let errorKey = err?.kind || err?.error;
-      if (errorKey?.includes('#')) {
-        errorKey = errorKey.split('#')[1];
-      }
-
-      let displayMessage = (err?.message !== 'Invalid Request' && err?.message && err.message !== errorKey) 
-        ? err.message 
-        : t('failed');
-
-      if (errorKey) {
-        try {
-          const translated = t(errorKey as Parameters<typeof t>[0]);
-          if (translated && translated !== errorKey) {
-            displayMessage = translated;
-          }
-        } catch {
-          if (errorKey.includes('_')) displayMessage = errorKey;
-        }
-      }
-      
-      notifications.update({ id, title: t('error_title'), message: displayMessage, color: 'red', loading: false, autoClose: true, withCloseButton: true });
+      await showPortalErrorToast(error, id, '[Withdraw Proxy] Error:', resolveWithdrawErrorMessage);
     } finally {
       setActionLoading(false);
     }
@@ -571,44 +576,56 @@ export function DeveloperPortal({
 
   const handleUpdateSettings = async (
     domain: string,
-    isPublic: boolean,
-    privacyPolicyUrl?: string | null,
-    termsOfServiceUrl?: string | null,
+    patch: DomainSettingsPatch,
   ): Promise<boolean> => {
     if (!session) return false;
     setActionLoading(true);
-    const id = notifications.show({ title: t('processing'), message: '', loading: true, autoClose: false, withCloseButton: false });
+    const id = toast.loading(t('processing'), { duration: Infinity, dismissible: false, closeButton: false });
     try {
       const proxyClient = getProxyClient();
       if (!proxyClient) throw new Error('Client setup failed');
 
-      const input: NetAtpassportVerifyUpdate.Input = {
+      const input: NetAtpassportVerifyUpdate.Input & { expectedOAuthClientId?: string } = {
         domain,
-        isPublic,
-        privacyPolicyUrl: privacyPolicyUrl ?? undefined,
-        termsOfServiceUrl: termsOfServiceUrl ?? undefined,
+        ...(patch.appInfoSources !== undefined ? { appInfoSources: patch.appInfoSources } : {}),
+        ...(patch.appName !== undefined ? { appName: patch.appName } : {}),
+        ...(patch.isPublic !== undefined ? { isPublic: patch.isPublic } : {}),
+        ...(patch.privacyPolicyUrl !== undefined ? { privacyPolicyUrl: patch.privacyPolicyUrl } : {}),
+        ...(patch.termsOfServiceUrl !== undefined ? { termsOfServiceUrl: patch.termsOfServiceUrl } : {}),
+        ...(patch.oauthClientId !== undefined ? { oauthClientId: patch.oauthClientId } : {}),
+        ...(patch.description !== undefined ? { description: patch.description } : {}),
+        ...(patch.categorySlugs !== undefined ? { categorySlugs: patch.categorySlugs } : {}),
+        ...(patch.boardingUrl !== undefined ? { boardingUrl: patch.boardingUrl } : {}),
+        ...(patch.syncMetadata !== undefined ? { syncMetadata: patch.syncMetadata } : {}),
+        ...(patch.expectedOAuthClientId !== undefined
+          ? { expectedOAuthClientId: patch.expectedOAuthClientId }
+          : {}),
       };
       const res = await proxyClient.post('net.atpassport.verify.update', { input }) as { data?: NetAtpassportVerifyUpdate.Output };
-      if (res?.data && !res.data.success) {
-        throw new Error(res.data.error || 'failed');
+      if (!res?.data?.success) {
+        throw new Error(res?.data?.error || 'failed');
       }
 
-      await fetchData(session, { skipProfile: true });
-      notifications.update({ id, title: t('success_title'), message: t('update_success'), color: 'green', loading: false, autoClose: true, withCloseButton: true });
+      if (res.data.updatedDomain) {
+        const updated = res.data.updatedDomain;
+        setDomains(previous => previous.map(item => item.domain === updated.domain ? updated : item));
+        if (patch.appInfoSources && patch.appInfoSources.some(isExternalAppInfoSource)) {
+          void proxyClient.get('net.atpassport.verify.list', { params: { refreshDomain: updated.domain } })
+            .then(({ data }) => {
+              const fresh = 'domains' in data ? data.domains[0] : undefined;
+              if (fresh?.domain === updated.domain) setDomains(items => items.map(item => item === updated ? fresh : item));
+            }).catch(() => { /* Revalidate when the list is opened again. */ });
+        }
+      } else {
+        await fetchData(session, { silentList: true });
+      }
+      toast.success(t('success_title'), { id, description: t('update_success'), duration: 4000, dismissible: true, closeButton: true });
       return true;
     } catch (error: unknown) {
       console.error('[Update Settings Proxy] Error:', error);
       if (isSessionExpiredError(error)) {
         await handleLogout();
-        notifications.update({
-          id,
-          title: t('error_title'),
-          message: t('session_expired'),
-          color: 'red',
-          loading: false,
-          autoClose: true,
-          withCloseButton: true,
-        });
+        toast.error(t('error_title'), { id, description: t('session_expired'), duration: 5000, dismissible: true, closeButton: true });
         return false;
       }
       const err = error as { message?: string; kind?: string; error?: string };
@@ -616,223 +633,337 @@ export function DeveloperPortal({
       if (errorKey?.includes('#')) {
         errorKey = errorKey.split('#')[1];
       }
-      const message = errorKey === 'invalid_policy_url'
-        ? t('invalid_policy_url')
+      const knownErrorKeys: Record<string, string> = {
+        app_info_not_found: 'app_info_not_found',
+        app_info_lookup_failed: 'app_info_lookup_failed',
+        atstore_not_found: 'atstore_not_found',
+        atstore_lookup_failed: 'atstore_lookup_failed',
+        invalid_policy_url: 'invalid_policy_url',
+        invalid_oauth_client_id: 'invalid_oauth_client_id',
+        oauth_metadata_fetch_failed: 'oauth_metadata_fetch_failed',
+        invalid_oauth_metadata: 'invalid_oauth_metadata',
+        oauth_metadata_invalid: 'invalid_oauth_metadata',
+        invalid_description: 'invalid_description',
+        invalid_category: 'invalid_category',
+        invalid_boarding_url: 'invalid_boarding_url',
+        invalid_boarding_mode: 'invalid_boarding_mode',
+        policy_required: 'policy_required',
+        conflict: 'update_conflict',
+      };
+      const sourceName = patch.appInfoSources?.includes('tokimeki') ? t('source_tokimeki') : 'at-store';
+      const translationKey = errorKey ? knownErrorKeys[errorKey] : undefined;
+      const message = translationKey
+        ? (translationKey === 'app_info_not_found' || translationKey === 'app_info_lookup_failed'
+            ? t(translationKey as 'app_info_not_found' | 'app_info_lookup_failed', { source: sourceName })
+            : t(translationKey as Parameters<typeof t>[0]))
         : t('failed_to_update_settings');
-      notifications.update({ id, title: t('error_title'), message, color: 'red', loading: false, autoClose: true, withCloseButton: true });
+      if (errorKey === 'conflict') {
+        await fetchData(session, { silentList: true });
+      }
+      toast.error(t('error_title'), { id, description: message, duration: 5000, dismissible: true, closeButton: true });
       return false;
     } finally {
       setActionLoading(false);
     }
   };
 
-  // Only apply animation classes once mounted to avoid SSR double animation
-  const animationClass = mounted ? 'animate-fade-in' : '';
+  const handleFetchOAuthMetadata = useCallback(async (
+    domain: string,
+    clientId: string,
+  ): Promise<OAuthMetadataFetchResult> => {
+    const proxyClient = getProxyClient();
+    if (!proxyClient) return { ok: false, error: 'unauthorized' };
 
-  // Show full-page loader during initial loading
-  const isFullLoading = loading;
+    const normalizeError = (raw?: string) => {
+      if (!raw) return undefined;
+      const code = raw.includes('#') ? raw.split('#')[1] : raw;
+      return code === 'oauth_metadata_invalid' ? 'invalid_oauth_metadata' : code;
+    };
 
-  if (isFullLoading) {
+    const handleStatusFailure = async (
+      status?: number,
+    ): Promise<OAuthMetadataFetchResult | null> => {
+      if (status === 401) {
+        await handleLogout();
+        toast.error(t('error_title'), { description: t('session_expired'), duration: 5000 });
+        return { ok: false, error: 'unauthorized' };
+      }
+      if (status === 403) return { ok: false, error: 'forbidden' };
+      if (status === 429) return { ok: false, error: 'rate_limited' };
+      return null;
+    };
+
+    try {
+      const res = await proxyClient.post('net.atpassport.verify.update', {
+        input: { domain, oauthClientId: clientId, dryRun: true },
+      }) as {
+        status?: number;
+        ok?: boolean;
+        data?: {
+          success?: boolean;
+          error?: string;
+          oauthMetadata?: {
+            oauthClientId?: string | null;
+            appName?: string | null;
+            appUrl?: string | null;
+            privacyPolicyUrl?: string | null;
+            termsOfServiceUrl?: string | null;
+          } | null;
+        };
+      };
+      const statusFailure = await handleStatusFailure(res?.status);
+      if (statusFailure) return statusFailure;
+      const data = res?.data;
+      if (data?.success && data.oauthMetadata) {
+        return { ok: true, metadata: data.oauthMetadata };
+      }
+      if (data?.success) {
+        return { ok: false, error: 'invalid_oauth_metadata' };
+      }
+      return {
+        ok: false,
+        error: normalizeError(data?.error) ?? 'oauth_metadata_fetch_failed',
+      };
+    } catch (error: unknown) {
+      const err = error as { status?: number; kind?: string; error?: string; message?: string };
+      const statusFailure = await handleStatusFailure(
+        typeof err?.status === 'number' ? err.status : undefined,
+      );
+      if (statusFailure) return statusFailure;
+      if (isSessionExpiredError(error)) {
+        await handleLogout();
+        toast.error(t('error_title'), { description: t('session_expired'), duration: 5000 });
+        return { ok: false, error: 'unauthorized' };
+      }
+      return {
+        ok: false,
+        error: normalizeError(err?.kind || err?.error) || 'oauth_metadata_fetch_failed',
+      };
+    }
+  }, [getProxyClient, handleLogout, t]);
+
+  // 認証中はモーダルで待機表示（Portal 先の準備後、同じ寸法のまま Dialog へ切り替わる）
+  if (authenticating) {
     return (
-      <Center style={{
-        position: 'fixed',
-        top: 0, left: 0, right: 0, bottom: 0,
-        backgroundColor: 'var(--mantine-color-body)',
-        zIndex: 1000,
-        textAlign: 'center'
-      }}>
-        <Stack align="center" gap="md">
-          <Loader size={50} variant="bars" color="blue" />
-          <Text fw={600} size="xl">{t('authenticating_title')}</Text>
-          <Text size="sm" c="dimmed">
-            {t('authenticating_message', { domain: 'atproto', pds: 'PDS' })}
-          </Text>
-        </Stack>
-      </Center>
+      <PortalAuthStatus
+        title={t('authenticating_title')}
+        description={t('authenticating_message', { domain: 'atproto', pds: 'PDS' })}
+      />
     );
   }
 
+  if (authStatus === 'idle') {
+    return <PortalLoading />;
+  }
+
+  const showMockLoginButtons =
+    typeof window !== 'undefined' &&
+    (window.location.port === '3001' || window.location.hostname === 'localhost');
+
   if (!session) {
     return (
-      <Paper className={styles.login} radius="lg" withBorder shadow="sm">
-        <Stack gap="lg">
-          <Stack align="center" gap="xs" ta="center">
-            <span className={styles.icon}><IconCode size={30} /></span>
-            <Title order={1} size="h2">{t('title')}</Title>
-            <Text size="sm" className={styles.muted}>{t('description')}</Text>
-          </Stack>
+      <section className="mx-auto my-[3vh] box-border w-full max-w-[420px] rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-6">
+        <div className="flex flex-col gap-5">
+          <p className="m-0 text-center text-sm leading-[1.8] text-balance text-muted-foreground">
+            {t('description')}
+          </p>
           {!showManualInput ? (
-            <Stack gap="sm">
+            <div className="flex flex-col gap-3">
               <Button
+                ref={passportLoginButtonRef}
+                type="button"
+                size="lg"
+                className="w-full"
                 onClick={handlePassportLogin}
-                loading={actionLoading}
                 disabled={actionLoading}
-                leftSection={<AtPassportIcon size={24} />}
-                size="md"
-                radius="xl"
-                fullWidth
+                aria-busy={actionLoading || undefined}
               >
+                {actionLoading ? (
+                  <IconLoader2
+                    aria-hidden="true"
+                    size={20}
+                    strokeWidth={1.75}
+                    className="animate-spin motion-reduce:animate-none"
+                  />
+                ) : (
+                  <AtPassportIcon size={24} aria-hidden="true" className="size-6 shrink-0" />
+                )}
                 {t('passport_login')}
               </Button>
 
               <Button
-                variant="default"
-                radius="xl"
+                ref={manualToggleButtonRef}
+                type="button"
+                variant="outline"
                 size="sm"
-                fullWidth
-                onClick={() => setShowManualInput(true)}
+                className="w-full"
+                onClick={() => {
+                  requestFocus('manualInput');
+                  setShowManualInput(true);
+                }}
               >
                 {t('manual_handle_input')}
               </Button>
-            </Stack>
+            </div>
           ) : (
-            <Stack gap="sm">
-              <TextInput
-                label={t('login_handle')}
-                placeholder="example.bsky.social"
-                value={handleInput}
-                onChange={(e: ChangeEvent<HTMLInputElement>) => setHandleInput(e.currentTarget.value)}
-                size="md"
-                radius="xl"
-                autoFocus
-              />
+            <div className="flex flex-col gap-3">
+              <div className="flex min-w-0 flex-col gap-2">
+                <Label htmlFor={handleInputId}>{t('login_handle')}</Label>
+                <Input
+                  ref={handleInputRef}
+                  id={handleInputId}
+                  type="text"
+                  placeholder="example.bsky.social"
+                  value={handleInput}
+                  onChange={(e) => setHandleInput(e.currentTarget.value)}
+                />
+              </div>
               <Button
-                onClick={() => handleLogin()}
-                loading={loading}
-                leftSection={<IconLogin size={20} />}
-                size="md"
-                radius="xl"
-                fullWidth
+                ref={manualLoginButtonRef}
+                type="button"
+                size="lg"
+                className="w-full"
+                onClick={() => {
+                  void handleLogin();
+                }}
+                disabled={authenticating}
+                aria-busy={authenticating || undefined}
               >
+                {authenticating ? (
+                  <IconLoader2
+                    aria-hidden="true"
+                    size={20}
+                    strokeWidth={1.75}
+                    className="animate-spin motion-reduce:animate-none"
+                  />
+                ) : (
+                  <IconLogin aria-hidden="true" size={18} strokeWidth={1.75} />
+                )}
                 {t('login_button')}
               </Button>
 
               {/* E2E / Development only button */}
-              {(typeof window !== 'undefined' && (window.location.port === '3001' || window.location.hostname === 'localhost')) && (
+              {showMockLoginButtons && (
                 <Button
+                  type="button"
                   variant="outline"
-                  color="orange"
                   size="sm"
-                  onClick={() => handleLogin('test.bsky.social')}
-                  leftSection={<IconShieldCheck size={18} />}
+                  className="w-full"
+                  onClick={() => {
+                    void handleLogin('test.bsky.social');
+                  }}
                 >
+                  <IconShieldCheck aria-hidden="true" size={18} strokeWidth={1.75} />
                   Mock Login (E2E)
                 </Button>
               )}
 
               {/* Even simpler mock for UI testing */}
-              {(typeof window !== 'undefined' && (window.location.port === '3001' || window.location.hostname === 'localhost')) && (
+              {showMockLoginButtons && (
                 <Button
-                  variant="light"
-                  color="violet"
+                  type="button"
+                  variant="outline"
                   size="sm"
+                  className="w-full"
                   onClick={handleMockLogin}
-                  leftSection={<IconShieldCheck size={18} />}
                 >
+                  <IconShieldCheck aria-hidden="true" size={18} strokeWidth={1.75} />
                   Skip Login (E2E Mock)
                 </Button>
               )}
 
               <Button
-                variant="default"
-                radius="xl"
+                ref={manualToggleButtonRef}
+                type="button"
+                variant="ghost"
                 size="sm"
-                fullWidth
-                leftSection={<IconArrowLeft size={15} aria-hidden />}
-                onClick={() => setShowManualInput(false)}
+                className="w-full"
+                onClick={() => {
+                  requestFocus('manualToggle');
+                  setShowManualInput(false);
+                }}
               >
+                <IconArrowLeft aria-hidden="true" size={16} strokeWidth={1.75} />
                 {t('go_back')}
               </Button>
-            </Stack>
+            </div>
           )}
-          <Link className={styles.guide} href={`/${locale}/developers/guide`} prefetch={false}>
-            {nav('guide')} <IconExternalLink size={15} />
-          </Link>
-        </Stack>
-      </Paper>
+        </div>
+      </section>
     );
   }
 
+  const displayName = profile?.displayName || profile?.handle || session.info.sub;
+  const handleLabel = profile?.handle || session.info.sub;
+  const avatarFallback = displayName.trim().slice(0, 1).toUpperCase() || '?';
+
   return (
-    <Stack gap="lg" className={animationClass}>
-      <Group justify="space-between" gap="sm">
-        <Group gap="sm">
-          <span className={styles.icon}><IconCode size={26} /></span>
-          <Title order={1} size="h2">{t('title')}</Title>
-        </Group>
-        <Group gap="lg">
-          <Link className={styles.link} href={`/${locale}/developers/guide`} prefetch={false}>{nav('guide')}</Link>
-          <Link className={styles.link} href={`/${locale}/directory`} prefetch={false}>
-            {t('view_directory')} <IconExternalLink size={15} />
-          </Link>
-        </Group>
-      </Group>
-      <Paper withBorder radius="lg" shadow="sm" className={styles.dashboard}>
-        <Box className={styles.account}>
-          <Group justify="space-between" align="center" wrap="nowrap" gap="md">
-            <Group wrap="nowrap" gap="md" align="center" style={{ flex: 1, minWidth: 0 }}>
-              <Avatar src={profile?.avatar} radius="xl" size={40} />
-              <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
-                <Text fw={600} size="sm" truncate>
-                  {profile?.displayName || profile?.handle || session.info.sub}
-                </Text>
-                <Text size="xs" truncate>
-                  @{profile?.handle || session.info.sub}
-                </Text>
-                <Text size="xs" truncate style={{ opacity: 0.85 }}>
-                  PDS · {profile?.pdsUrl ? new URL(profile.pdsUrl).hostname : ''}
-                </Text>
-              </Stack>
-            </Group>
-            <Button
-              variant="default"
-              size="xs"
-              aria-label={t('logout')}
-              className={styles.logout}
-              onClick={handleLogout}
-              leftSection={<IconLogout size={14} />}
-              style={{ flexShrink: 0 }}
-            >
-              {t('logout')}
-            </Button>
-          </Group>
-        </Box>
+    <div className="flex min-w-0 flex-col gap-6">
+      <div className={portalAccountBar}>
+        <div className="flex items-center justify-between gap-2 min-[417px]:gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Avatar className="size-[34px] shrink-0">
+              {profile?.avatar ? <AvatarImage src={profile.avatar} alt="" /> : null}
+              <AvatarFallback aria-hidden="true">{avatarFallback}</AvatarFallback>
+            </Avatar>
+            <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="min-w-0 truncate text-sm font-semibold text-foreground">
+                {displayName}
+              </span>
+              <span className="min-w-0 truncate text-xs text-muted-foreground">
+                @{handleLabel}
+              </span>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label={t('logout')}
+            className="shrink-0"
+            onClick={handleLogout}
+          >
+            <IconLogout aria-hidden="true" size={16} strokeWidth={1.75} />
+            <span className="max-[416px]:sr-only">{t('logout')}</span>
+          </Button>
+        </div>
+      </div>
 
-        <Tabs value={activeTab} onChange={setActiveTab} classNames={{ tab: styles.tab, panel: styles.panel }}>
-          <Tabs.List>
-            <Tabs.Tab value="dashboard" leftSection={<IconLayoutDashboard size={18} />}>
-              {t('dashboard_tab')}
-            </Tabs.Tab>
-            <Tabs.Tab value="add" leftSection={<IconPlus size={18} />}>
-              {t('new_domain_tab')}
-            </Tabs.Tab>
-          </Tabs.List>
-
-          <Tabs.Panel value="dashboard">
-            <DomainList
-              domains={domains}
-              onWithdraw={handleWithdraw}
-              onUpdateSettings={handleUpdateSettings}
+      <DomainList
+        domains={domains}
+        categories={categories}
+        onWithdraw={handleWithdraw}
+        onUpdateSettings={handleUpdateSettings}
+        onFetchOAuthMetadata={handleFetchOAuthMetadata}
+        loading={actionLoading}
+        listLoading={listLoading}
+        selectedDomainName={selectedDomainName}
+        onSelectDomain={setSelectedDomainName}
+        isAdding={isAdding}
+        onAddNewChange={setIsAdding}
+        addNewView={
+          <div className="flex min-w-0 flex-col gap-6">
+            <div className={portalDetailHeader}>
+              <h2
+                id="new-app-registration-heading"
+                tabIndex={-1}
+                className="m-0 min-w-0 scroll-mt-24 rounded-sm font-heading text-xl leading-[1.3] font-bold [overflow-wrap:anywhere] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              >
+                {t('new_app_registration')}
+              </h2>
+            </div>
+            <VerifyDomainStepper
+              key={isAdding ? 'active-add' : 'inactive-add'}
+              did={session.info.sub}
+              handle={profile?.handle || undefined}
+              registeredDomains={domains.map(d => d.domain)}
+              onVerifyOAuth={handleVerifyOAuth}
+              onVerifyFile={handleVerifyFile}
               loading={actionLoading}
-              listLoading={listLoading}
             />
-          </Tabs.Panel>
-
-          <Tabs.Panel value="add">
-            <Stack gap="lg">
-              <VerifyDomainStepper
-                key={activeTab === 'add' ? 'active-add' : 'inactive-add'}
-                did={session.info.sub}
-                handle={profile?.handle || undefined}
-                isHandleVerified={domains.some(d => d.domain === profile?.handle)}
-                onVerifyOAuth={handleVerifyOAuth}
-                onVerifyFile={handleVerifyFile}
-                loading={actionLoading}
-              />
-            </Stack>
-          </Tabs.Panel>
-        </Tabs>
-      </Paper>
-    </Stack>
+          </div>
+        }
+      />
+    </div>
   );
 }

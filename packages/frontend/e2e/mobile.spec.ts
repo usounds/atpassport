@@ -4,13 +4,13 @@ import { test, expect } from './coverage';
 /**
  * Phone-only behaviour. Runs in the "Mobile Safari" (iPhone 13) and
  * "Mobile Chrome" (Pixel 5) projects and is skipped on desktop.
- * Most visitors reach @passport from an app on their phone, so the app login
+ * Most visitors reach atpassport from an app on their phone, so the app login
  * round trip is tested end to end with taps.
  */
 test.describe('Mobile', () => {
   test.skip(({ isMobile }) => !isMobile, 'phone-only behaviour');
 
-  const callback = encodeURIComponent('http://localhost:3001/ja/example');
+  const callback = encodeURIComponent('http://localhost:3111/ja/example');
 
   /** Waits until the page is interactive: a tap before hydration does nothing. */
   async function ready(page: Page) {
@@ -34,7 +34,7 @@ test.describe('Mobile', () => {
     await expect(header.getByRole('link', { name: '使い方' })).toBeHidden();
 
     await page.getByRole('button', { name: 'メニューを開く' }).tap();
-    const drawer = page.getByRole('dialog', { name: '@passport' });
+    const drawer = page.getByRole('dialog', { name: 'atpassport' });
     await expect(drawer).toBeVisible();
 
     await drawer.getByRole('link', { name: '使い方' }).tap();
@@ -46,7 +46,7 @@ test.describe('Mobile', () => {
     test.setTimeout(60000);
     await open(page, '/ja');
     const picker = page.getByRole('button', { name: '言語を切り替える' }).filter({ visible: true });
-    const english = page.getByRole('menuitem', { name: 'English' });
+    const english = page.getByRole('menuitemradio', { name: 'English' });
     // On a slow dev server the header can re-render while the menu opens,
     // closing it again; reopen until the item is shown.
     await expect(async () => {
@@ -66,19 +66,20 @@ test.describe('Mobile', () => {
   test('toggles dark mode', async ({ page }) => {
     await open(page, '/ja');
     const html = page.locator('html');
-    const before = await html.getAttribute('data-mantine-color-scheme');
+    await expect(html).toHaveClass(/\b(light|dark)\b/);
+    const before = await html.evaluate(element => (element.classList.contains('dark') ? 'dark' : 'light'));
 
     await page.getByRole('button', { name: 'ダークモードの切り替え' }).filter({ visible: true }).tap();
-    await expect(html).toHaveAttribute('data-mantine-color-scheme', before === 'dark' ? 'light' : 'dark');
+    await expect(html).toHaveClass(new RegExp(`\\b${before === 'dark' ? 'light' : 'dark'}\\b`));
   });
 
   test('logs in to an app: register on first visit, choose the handle, and cancel', async ({ page, context }) => {
     test.setTimeout(120_000);
-    // 1. First visit: the app asks @passport to add a handle (no @passport session yet)
+    // 1. First visit: the app asks atpassport to add a handle (no atpassport session yet)
     await open(page, '/ja/example');
     await page.getByRole('tab', { name: '直接登録' }).tap();
     await page.getByLabel('登録するハンドル').fill('test.bsky.social');
-    await page.getByRole('button', { name: '@passportにハンドルを追加' }).tap();
+    await page.getByRole('button', { name: 'atpassportにハンドルを追加' }).tap();
 
     await expect(page).toHaveURL(/\/ja\/add\?/);
     await ready(page);
@@ -92,7 +93,7 @@ test.describe('Mobile', () => {
 
     // 2. Next login: choose the registered handle; the app verifies atpstate
     await open(page, '/ja/example');
-    await page.getByRole('button', { name: '@passportでログイン' }).tap();
+    await page.getByRole('button', { name: 'atpassportでログイン' }).first().tap();
     await expect(page).toHaveURL(/\/ja\/authentication\?/);
     await ready(page);
     await expectNoHorizontalScroll(page);
@@ -106,7 +107,7 @@ test.describe('Mobile', () => {
 
     // 3. Cancel and go back to the app
     await open(page, '/ja/example');
-    await page.getByRole('button', { name: '@passportでログイン' }).tap();
+    await page.getByRole('button', { name: 'atpassportでログイン' }).first().tap();
     await expect(page).toHaveURL(/\/ja\/authentication\?/);
     await ready(page);
     await page.getByRole('link', { name: 'キャンセルして戻る' }).tap();
