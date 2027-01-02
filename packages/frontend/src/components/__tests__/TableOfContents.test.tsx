@@ -182,6 +182,35 @@ function getLink(container: HTMLElement, href: string): HTMLAnchorElement {
   return link;
 }
 
+function getToggleButton(container: HTMLElement): HTMLButtonElement {
+  const button = container.querySelector<HTMLButtonElement>('nav button[aria-expanded]');
+  if (!button) {
+    throw new Error('Toggle button not found');
+  }
+  return button;
+}
+
+function openMobileToc(container: HTMLElement): HTMLButtonElement {
+  const toggle = getToggleButton(container);
+  if (toggle.getAttribute('aria-expanded') !== 'true') {
+    fireEvent.click(toggle);
+  }
+  return toggle;
+}
+
+function pinMobileHeadingByClick(container: HTMLElement, href: string) {
+  const toggle = openMobileToc(container);
+  const notCanceled = clickLink(getLink(container, href));
+  expect(notCanceled).toBe(true);
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  act(() => {
+    rafController.flushFrame();
+  });
+  act(() => {
+    rafController.flushFrame();
+  });
+}
+
 function getActiveLinks(container: HTMLElement): HTMLAnchorElement[] {
   return Array.from(
     container.querySelectorAll<HTMLAnchorElement>('nav a[aria-current="location"]'),
@@ -476,15 +505,61 @@ describe('TableOfContents component', () => {
     expect(media.removeEventListener).toHaveBeenCalledWith('change', expect.any(Function));
   });
 
-  it('does not attach scroll listeners when the desktop media query does not match', () => {
+  it('subscribes only to hashchange while mobile and closed, and attaches/detaches scroll listeners on open/close', () => {
+    enableScrollEndSupport();
     const media = stubMatchMedia(false);
     mediaController = media;
     const addSpy = vi.spyOn(window, 'addEventListener');
+    const removeSpy = vi.spyOn(window, 'removeEventListener');
 
-    render(<TableOfContents items={ITEMS} title="目次" />);
+    const { container, unmount } = render(<TableOfContents items={ITEMS} title="目次" />);
 
     expect(media.matchMedia).toHaveBeenCalledWith(DESKTOP_MEDIA_QUERY);
-    expect(addSpy.mock.calls.some(([type]) => type === 'scroll')).toBe(false);
+    const addedTypes = () => addSpy.mock.calls.map(([type]) => type);
+    expect(addedTypes()).toContain('hashchange');
+    expect(addedTypes()).not.toContain('scroll');
+    expect(addedTypes()).not.toContain('resize');
+    expect(addedTypes()).not.toContain('scrollend');
+    const hashChangeHandler = addSpy.mock.calls.find(([type]) => type === 'hashchange')?.[1];
+    expect(typeof hashChangeHandler).toBe('function');
+
+    const toggle = getToggleButton(container);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    const scrollHandler = addSpy.mock.calls.find(([type]) => type === 'scroll')?.[1];
+    const resizeHandler = addSpy.mock.calls.find(([type]) => type === 'resize')?.[1];
+    const scrollEndHandler = addSpy.mock.calls.find(([type]) => type === 'scrollend')?.[1];
+    expect(typeof scrollHandler).toBe('function');
+    expect(typeof resizeHandler).toBe('function');
+    expect(typeof scrollEndHandler).toBe('function');
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    expect(
+      removeSpy.mock.calls.find(([type, handler]) => type === 'scroll' && handler === scrollHandler)
+    ).toBeDefined();
+    expect(
+      removeSpy.mock.calls.find(([type, handler]) => type === 'resize' && handler === resizeHandler)
+    ).toBeDefined();
+    expect(
+      removeSpy.mock.calls.find(
+        ([type, handler]) => type === 'scrollend' && handler === scrollEndHandler
+      )
+    ).toBeDefined();
+    expect(removeSpy.mock.calls.some(([type]) => type === 'hashchange')).toBe(false);
+
+    unmount();
+
+    expect(
+      removeSpy.mock.calls.find(
+        ([type, handler]) => type === 'hashchange' && handler === hashChangeHandler
+      )
+    ).toBeDefined();
+    expect(media.removeEventListener).toHaveBeenCalledWith('change', expect.any(Function));
   });
 
   it('attaches scroll listeners when the media query changes from mobile to desktop', () => {
@@ -501,6 +576,113 @@ describe('TableOfContents component', () => {
 
     expect(addSpy.mock.calls.some(([type]) => type === 'scroll')).toBe(true);
     expect(getActiveTexts(container).length).toBe(1);
+  });
+
+  it('resets mobileOpen when switching from mobile to desktop and detaches scroll listeners when switching back', () => {
+    enableScrollEndSupport();
+    const media = stubMatchMedia(false);
+    mediaController = media;
+    const addSpy = vi.spyOn(window, 'addEventListener');
+    const removeSpy = vi.spyOn(window, 'removeEventListener');
+
+    const { container, unmount } = render(<TableOfContents items={ITEMS} title="目次" />);
+    const toggle = getToggleButton(container);
+    const list = container.querySelector('nav ol');
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(list?.className).not.toContain('hidden');
+
+    act(() => {
+      media.emitChange(true);
+    });
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(list?.className).toContain('hidden');
+    expect(addSpy.mock.calls.some(([type]) => type === 'scroll')).toBe(true);
+    expect(addSpy.mock.calls.some(([type]) => type === 'resize')).toBe(true);
+    expect(addSpy.mock.calls.some(([type]) => type === 'scrollend')).toBe(true);
+
+    act(() => {
+      media.emitChange(false);
+    });
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(removeSpy.mock.calls.some(([type]) => type === 'scroll')).toBe(true);
+    expect(removeSpy.mock.calls.some(([type]) => type === 'resize')).toBe(true);
+    expect(removeSpy.mock.calls.some(([type]) => type === 'scrollend')).toBe(true);
+    expect(removeSpy.mock.calls.some(([type]) => type === 'hashchange')).toBe(false);
+
+    unmount();
+
+    expect(removeSpy.mock.calls.some(([type]) => type === 'hashchange')).toBe(true);
+  });
+
+  it('synchronizes the active heading after reopening the mobile TOC following a manual scroll', () => {
+    stubMatchMedia(false);
+    setWindowMetrics(0, 720, 2000);
+    const headingA = addHeading('section-a', 0);
+    const headingB = addHeading('section-b', 300);
+    const { container } = render(<TableOfContents items={ITEMS} title="目次" />);
+    const toggle = getToggleButton(container);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(getActiveTexts(container)).toEqual(['セクションA']);
+
+    // Manual page scroll while closed: scroll listeners are detached so the active heading stays.
+    setWindowMetrics(500, 720, 2000);
+    headingA.setTop(-400);
+    headingB.setTop(100);
+    act(() => {
+      window.dispatchEvent(new Event('scroll'));
+      rafController.flushFrame();
+    });
+    expect(getActiveTexts(container)).toEqual(['セクションA']);
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(getActiveTexts(container)).toEqual(['セクションB']);
+
+    // Once open, the scroll listener is active and updates the current heading.
+    headingA.setTop(0);
+    headingB.setTop(300);
+    act(() => {
+      window.dispatchEvent(new Event('scroll'));
+      rafController.flushFrame();
+    });
+    expect(getActiveTexts(container)).toEqual(['セクションA']);
+  });
+
+  it('updates the active heading on hashchange back/forward while mobile and closed', () => {
+    stubMatchMedia(false);
+    setWindowMetrics(400, 720, 2000);
+    const headingA = addHeading('section-a', 0);
+    const headingB = addHeading('section-b', 96);
+    const { container } = render(<TableOfContents items={ITEMS} title="目次" />);
+    expect(getToggleButton(container)).toHaveAttribute('aria-expanded', 'false');
+    expect(getActiveTexts(container)).toEqual(['セクションA']);
+
+    // Forward navigation to #section-b.
+    window.history.replaceState(null, '', '#section-b');
+    act(() => {
+      window.dispatchEvent(new Event('hashchange'));
+    });
+    expect(getActiveTexts(container)).toEqual(['セクションB']);
+    act(() => {
+      rafController.flushFrame();
+    });
+    act(() => {
+      rafController.flushFrame();
+    });
+    expect(getActiveTexts(container)).toEqual(['セクションB']);
+
+    // Back navigation to a URL without a TOC hash falls back to scrollspy.
+    window.history.replaceState(null, '', '/');
+    headingA.setTop(0);
+    headingB.setTop(300);
+    act(() => {
+      window.dispatchEvent(new Event('hashchange'));
+    });
+    expect(getActiveTexts(container)).toEqual(['セクションA']);
   });
 
   it('finalizes the landing once after two animation frames and ignores a delayed scrollend', () => {
@@ -644,5 +826,272 @@ describe('TableOfContents component', () => {
       rafController.flushFrame();
     });
     expect(getActiveTexts(container)).toEqual(['セクションA']);
+  });
+
+  it('re-evaluates the pin on mobile re-expansion when heading coordinates move out of range without a scroll change', () => {
+    stubMatchMedia(false);
+    setWindowMetrics(400, 720, 2000);
+    const headingA = addHeading('section-a', 0);
+    const headingB = addHeading('section-b', 96);
+    const { container } = render(<TableOfContents items={ITEMS} title="目次" />);
+
+    pinMobileHeadingByClick(container, '#section-b');
+    expect(getActiveTexts(container)).toEqual(['セクションB']);
+
+    const toggle = getToggleButton(container);
+
+    // Within pin range (128 is 32px from anchor top 96): reopening keeps the pin active.
+    headingA.setTop(0);
+    headingB.setTop(128);
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(getActiveTexts(container)).toEqual(['セクションB']);
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    // Out of pin range (300) while scrollY stays at landingY: reopening releases the pin.
+    headingB.setTop(300);
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(getActiveTexts(container)).toEqual(['セクションA']);
+  });
+
+  it('re-evaluates the pin on resize when heading coordinates move out of range without a scroll change', () => {
+    stubMatchMedia(false);
+    setWindowMetrics(400, 720, 2000);
+    const headingA = addHeading('section-a', 0);
+    const headingB = addHeading('section-b', 96);
+    const { container } = render(<TableOfContents items={ITEMS} title="目次" />);
+
+    pinMobileHeadingByClick(container, '#section-b');
+    expect(getActiveTexts(container)).toEqual(['セクションB']);
+
+    const toggle = openMobileToc(container);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(getActiveTexts(container)).toEqual(['セクションB']);
+
+    headingA.setTop(0);
+    headingB.setTop(128);
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(getActiveTexts(container)).toEqual(['セクションB']);
+
+    headingB.setTop(300);
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(getActiveTexts(container)).toEqual(['セクションA']);
+  });
+
+  it('re-evaluates the pin on Mobile to Desktop switch when heading coordinates move out of range without a scroll change', () => {
+    const media = stubMatchMedia(false);
+    mediaController = media;
+    setWindowMetrics(400, 720, 2000);
+    const headingA = addHeading('section-a', 0);
+    const headingB = addHeading('section-b', 96);
+    const { container } = render(<TableOfContents items={ITEMS} title="目次" />);
+
+    pinMobileHeadingByClick(container, '#section-b');
+    expect(getActiveTexts(container)).toEqual(['セクションB']);
+
+    headingA.setTop(0);
+    headingB.setTop(300);
+    act(() => {
+      media.emitChange(true);
+    });
+    expect(getActiveTexts(container)).toEqual(['セクションA']);
+  });
+
+  it('keeps the pin on Mobile to Desktop switch when the heading remains pinnable', () => {
+    const media = stubMatchMedia(false);
+    mediaController = media;
+    setWindowMetrics(400, 720, 2000);
+    const headingA = addHeading('section-a', 0);
+    const headingB = addHeading('section-b', 96);
+    const { container } = render(<TableOfContents items={ITEMS} title="目次" />);
+
+    pinMobileHeadingByClick(container, '#section-b');
+
+    headingA.setTop(0);
+    headingB.setTop(120);
+    act(() => {
+      media.emitChange(true);
+    });
+    expect(getActiveTexts(container)).toEqual(['セクションB']);
+  });
+
+  it('closes the mobile TOC and focuses the heading on the next frame after an unmodified click', () => {
+    stubMatchMedia(false);
+    setWindowMetrics(400, 720, 2000);
+    const section = document.createElement('section');
+    const heading = document.createElement('h3');
+    heading.id = 'section-b';
+    heading.tabIndex = -1;
+    Object.defineProperty(heading, 'getBoundingClientRect', {
+      configurable: true,
+      value: vi.fn(() => createRect(96)),
+    });
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(heading, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: scrollIntoView,
+    });
+    const focusSpy = vi.spyOn(heading, 'focus');
+    const nextFocusable = document.createElement('a');
+    nextFocusable.href = '/handles';
+    nextFocusable.textContent = 'ハンドル一覧';
+    section.appendChild(heading);
+    section.appendChild(nextFocusable);
+    document.body.appendChild(section);
+
+    const { container } = render(<TableOfContents items={ITEMS} title="目次" />);
+    const toggle = openMobileToc(container);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    const linkB = getLink(container, '#section-b');
+    linkB.focus();
+    const notCanceled = clickLink(linkB);
+
+    expect(notCanceled).toBe(true);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(getActiveTexts(container)).toEqual(['セクションB']);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(focusSpy).not.toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(heading);
+
+    act(() => {
+      rafController.flushFrame();
+    });
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+    expect(focusSpy).toHaveBeenCalledTimes(1);
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
+    expect(scrollIntoView.mock.invocationCallOrder[0]).toBeLessThan(
+      focusSpy.mock.invocationCallOrder[0]
+    );
+    expect(document.activeElement).toBe(heading);
+    expect(heading).toHaveAttribute('tabindex', '-1');
+    expect(
+      heading.compareDocumentPosition(nextFocusable) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    // The section's first focusable element follows the heading in DOM order.
+    const nextFocusableAfterHeading = Array.from(
+      section.querySelectorAll<HTMLElement>('a[href], button, input, [tabindex]')
+    ).find(
+      (element) =>
+        element !== heading &&
+        (heading.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    );
+    expect(nextFocusableAfterHeading).toBe(nextFocusable);
+  });
+
+  it.each([
+    ['ctrl', { ctrlKey: true }],
+    ['meta', { metaKey: true }],
+    ['shift', { shiftKey: true }],
+    ['alt', { altKey: true }],
+    ['non-primary button', { button: 1 }],
+  ] as Array<[string, MouseEventInit]>)(
+    'keeps the mobile TOC open and does not move focus on a %s modified click',
+    (_label, init) => {
+      stubMatchMedia(false);
+      setWindowMetrics(400, 720, 2000);
+      const heading = document.createElement('h3');
+      heading.id = 'section-b';
+      heading.tabIndex = -1;
+      Object.defineProperty(heading, 'getBoundingClientRect', {
+        configurable: true,
+        value: vi.fn(() => createRect(300)),
+      });
+      const scrollIntoView = vi.fn();
+      Object.defineProperty(heading, 'scrollIntoView', {
+        configurable: true,
+        writable: true,
+        value: scrollIntoView,
+      });
+      const focusSpy = vi.spyOn(heading, 'focus');
+      document.body.appendChild(heading);
+
+      const { container } = render(<TableOfContents items={ITEMS} title="目次" />);
+      const toggle = openMobileToc(container);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(getActiveTexts(container)).toEqual(['セクションA']);
+
+      const linkB = getLink(container, '#section-b');
+      window.history.replaceState(null, '', '#section-b');
+      const notCanceled = fireEvent.click(linkB, init);
+
+      expect(notCanceled).toBe(true);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(getActiveTexts(container)).toEqual(['セクションA']);
+
+      act(() => {
+        rafController.flushFrame();
+      });
+      act(() => {
+        rafController.flushFrame();
+      });
+
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      expect(focusSpy).not.toHaveBeenCalled();
+      expect(document.activeElement).not.toBe(heading);
+    }
+  );
+
+  it('closes the mobile TOC and returns focus to the toggle on Escape', () => {
+    stubMatchMedia(false);
+    const { container } = render(<TableOfContents items={ITEMS} title="目次" />);
+    const toggle = openMobileToc(container);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    const linkB = getLink(container, '#section-b');
+    linkB.focus();
+    expect(document.activeElement).toBe(linkB);
+
+    fireEvent.keyDown(linkB, { key: 'Escape' });
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it('does not handle Escape when the mobile TOC is closed', () => {
+    stubMatchMedia(false);
+    const { container } = render(<TableOfContents items={ITEMS} title="目次" />);
+    const toggle = getToggleButton(container);
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    outside.focus();
+
+    const nav = container.querySelector('nav');
+    expect(nav).not.toBeNull();
+    fireEvent.keyDown(nav as HTMLElement, { key: 'Escape' });
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it('does not close the TOC or return focus to the toggle on Escape at desktop width', () => {
+    stubMatchMedia(true);
+    const { container } = render(<TableOfContents items={ITEMS} title="目次" />);
+    act(() => {
+      rafController.flushFrame();
+    });
+    const toggle = getToggleButton(container);
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    const linkB = getLink(container, '#section-b');
+    linkB.focus();
+    expect(document.activeElement).toBe(linkB);
+
+    fireEvent.keyDown(linkB, { key: 'Escape' });
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(document.activeElement).toBe(linkB);
+    expect(document.activeElement).not.toBe(toggle);
   });
 });

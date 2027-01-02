@@ -24,8 +24,13 @@ async function readFilterParams(page: Page) {
   });
 }
 
+const FILTER_TRIGGER_NAME: Record<'カテゴリ' | 'タグ', RegExp> = {
+  カテゴリ: /^カテゴリで絞り込み/,
+  タグ: /^タグで絞り込み/,
+};
+
 async function openFilterPopover(page: Page, label: 'カテゴリ' | 'タグ') {
-  const trigger = page.getByRole('button', { name: new RegExp(`^${label}で絞り込み`) });
+  const trigger = page.getByRole('button', { name: FILTER_TRIGGER_NAME[label] });
   const dialog = page.getByRole('dialog', { name: label, exact: true });
   await expect(async () => {
     if (!(await dialog.isVisible())) await trigger.click();

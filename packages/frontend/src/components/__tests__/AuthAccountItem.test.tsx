@@ -19,7 +19,7 @@ vi.mock('next-intl', async (importOriginal) => {
   };
 });
 
-const menuButtonName = (handle: string) => new RegExp(`^manage_account @${handle.replace('.', '\\.')}$`);
+const menuButtonName = (handle: string) => `manage_account @${handle}`;
 
 function openMenu(button: HTMLElement) {
   fireEvent.keyDown(button, { key: 'Enter' });

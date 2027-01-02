@@ -5,6 +5,13 @@ import { AppInfoSourceSelector } from './AppInfoSourceSelector';
 import { PortalHttpsField } from './PortalHttpsField';
 import { PortalCategoryPicker } from './PortalCategoryPicker';
 import {
+  PolicyUrlField,
+  PortalSwitchRow,
+  SettingsSection,
+  TextareaField,
+  TextField,
+} from './portal-shared';
+import {
   portalAddNavItem,
   portalDetailFooter,
   portalDetailHeader,
@@ -22,16 +29,7 @@ import {
   type ExternalAppInfoSource,
 } from '@/lib/app-info-source';
 import { isValidBoardingInput, stripHttpsPrefix, toHttpsUrl } from '@/lib/boarding-url';
-import {
-  forwardRef,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { cn } from 'cn';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -44,11 +42,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Switch } from '@/components/ui/switch';
-import { Textarea } from '@/components/ui/textarea';
 import {
   IconLoader2,
   IconPlus,
@@ -187,129 +181,6 @@ interface DomainListProps {
   onAddNewChange?: (adding: boolean) => void;
   selectedDomainName?: string | null;
   onSelectDomain?: (domain: string) => void;
-}
-
-function SettingsSection({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section
-      aria-label={title}
-      className="flex min-w-0 flex-col gap-3 border-t border-border pt-6 first:border-t-0 first:pt-0"
-    >
-      <h3 className="m-0 text-base leading-snug font-semibold">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-interface TextFieldProps extends ComponentProps<typeof Input> {
-  label: ReactNode;
-  description?: ReactNode;
-  error?: ReactNode;
-}
-
-const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField(
-  {
-    label,
-    description,
-    error,
-    id,
-    className,
-    'aria-describedby': ariaDescribedBy,
-    'aria-invalid': ariaInvalid,
-    ...inputProps
-  },
-  ref,
-) {
-  const generatedId = useId();
-  const inputId = id ?? generatedId;
-  const descriptionId = `${inputId}-description`;
-  const errorId = `${inputId}-error`;
-  const describedBy = [
-    ariaDescribedBy,
-    description ? descriptionId : undefined,
-    error ? errorId : undefined,
-  ]
-    .filter(Boolean)
-    .join(' ');
-
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <Label htmlFor={inputId}>{label}</Label>
-      <Input
-        ref={ref}
-        id={inputId}
-        aria-describedby={describedBy || undefined}
-        aria-invalid={error ? true : ariaInvalid}
-        className={cn(
-          'read-only:cursor-default read-only:bg-muted read-only:text-muted-foreground',
-          className,
-        )}
-        {...inputProps}
-      />
-      {description ? (
-        <p id={descriptionId} className="m-0 text-sm leading-relaxed text-muted-foreground">
-          {description}
-        </p>
-      ) : null}
-      {error ? (
-        <p id={errorId} role="alert" className="m-0 text-sm leading-relaxed text-destructive-subtle-foreground">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
-});
-
-interface TextareaFieldProps extends ComponentProps<typeof Textarea> {
-  label: ReactNode;
-  description?: ReactNode;
-  error?: ReactNode;
-}
-
-function TextareaField({
-  label,
-  description,
-  error,
-  id,
-  className,
-  'aria-describedby': ariaDescribedBy,
-  'aria-invalid': ariaInvalid,
-  ...textareaProps
-}: TextareaFieldProps) {
-  const generatedId = useId();
-  const textareaId = id ?? generatedId;
-  const descriptionId = `${textareaId}-description`;
-  const errorId = `${textareaId}-error`;
-  const describedBy = [
-    ariaDescribedBy,
-    description ? descriptionId : undefined,
-    error ? errorId : undefined,
-  ]
-    .filter(Boolean)
-    .join(' ');
-
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <Label htmlFor={textareaId}>{label}</Label>
-      <Textarea
-        id={textareaId}
-        aria-describedby={describedBy || undefined}
-        aria-invalid={error ? true : ariaInvalid}
-        className={className}
-        {...textareaProps}
-      />
-      {description ? (
-        <p id={descriptionId} className="m-0 text-sm leading-relaxed text-muted-foreground">
-          {description}
-        </p>
-      ) : null}
-      {error ? (
-        <p id={errorId} role="alert" className="m-0 text-sm leading-relaxed text-destructive-subtle-foreground">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
 }
 
 function toChangedNullableUpdate(nextVal: string, prevVal?: string): string | null | undefined {
@@ -492,6 +363,18 @@ function DomainSettingsPanel({
   const effectiveTermsOfServiceUrl = useAtStoreOAuthView
     ? (atStoreTermsSynced ? atStoreSyncedTermsOfServiceUrl : termsOfServiceInputValue.trim())
     : (metadataTermsReadOnly ? metadataTermsOfServiceUrl : termsOfServiceInputValue.trim());
+  const policyReadOnlyDescription = useAtStoreOAuthView
+    ? t('oauth_synced_from_atstore')
+    : t('oauth_synced_from_metadata');
+  const policyEditableDescription = useAtStoreOAuthView
+    ? t('oauth_atstore_policy_missing')
+    : t('policy_url_description');
+  const privacyPolicyReadOnlyValue = useAtStoreOAuthView
+    ? atStoreSyncedPrivacyPolicyUrl
+    : metadataPrivacyPolicyUrl;
+  const termsPolicyReadOnlyValue = useAtStoreOAuthView
+    ? atStoreSyncedTermsOfServiceUrl
+    : metadataTermsOfServiceUrl;
 
   const buildPatch = (): DomainSettingsPatch => {
     const patch: DomainSettingsPatch = {};
@@ -667,12 +550,53 @@ function DomainSettingsPanel({
     }
   };
 
+  const policyFields = (
+    <>
+      <PolicyUrlField
+        label={t('privacy_policy_url')}
+        readOnly={privacyPolicyReadOnly}
+        readOnlyDescription={policyReadOnlyDescription}
+        readOnlyValue={privacyPolicyReadOnlyValue}
+        editableDescription={policyEditableDescription}
+        editableValue={privacyPolicyInputValue}
+        placeholder="https://example.com/legal/privacy"
+        inputRef={privacyPolicyRef}
+        disabled={loading}
+        invalid={Boolean(policyError) && !effectivePrivacyPolicyUrl}
+        errorId={policyError ? 'policy-required-error' : undefined}
+        onValueChange={(value) => {
+          markDirty('privacyPolicyUrl');
+          setPrivacyPolicyUrl(value);
+          setPolicyError(null);
+        }}
+      />
+      <PolicyUrlField
+        label={t('terms_of_service_url')}
+        readOnly={termsPolicyReadOnly}
+        readOnlyDescription={policyReadOnlyDescription}
+        readOnlyValue={termsPolicyReadOnlyValue}
+        editableDescription={policyEditableDescription}
+        editableValue={termsOfServiceInputValue}
+        placeholder="https://example.com/legal/terms"
+        inputRef={termsOfServiceRef}
+        disabled={loading}
+        invalid={Boolean(policyError) && !effectiveTermsOfServiceUrl}
+        errorId={policyError ? 'policy-required-error' : undefined}
+        onValueChange={(value) => {
+          markDirty('termsOfServiceUrl');
+          setTermsOfServiceUrl(value);
+          setPolicyError(null);
+        }}
+      />
+    </>
+  );
+
   return (
     <>
       <div className={portalDetailHeader}>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h2
-            className="m-0 min-w-0 text-xl leading-snug font-semibold [overflow-wrap:anywhere]"
+            className="m-0 min-w-0 scroll-mt-24 rounded-sm text-xl leading-snug font-semibold [overflow-wrap:anywhere] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             tabIndex={-1}
           >
             {domain.domain}
@@ -699,19 +623,17 @@ function DomainSettingsPanel({
 
       <div className="flex flex-col gap-6">
         <SettingsSection title={t('directory_listing_section')}>
-          <div className="flex items-center gap-2">
-            <Switch
-              id={listInDirectoryId}
-              checked={effectiveIsPublic}
-              disabled={loading}
-              onCheckedChange={(checked) => {
-                markDirty('isPublic');
-                setIsPublic(checked);
-                if (!checked) setSourceValidationError(null);
-              }}
-            />
-            <Label htmlFor={listInDirectoryId}>{t('list_in_directory')}</Label>
-          </div>
+          <PortalSwitchRow
+            id={listInDirectoryId}
+            checked={effectiveIsPublic}
+            disabled={loading}
+            label={t('list_in_directory')}
+            onCheckedChange={(checked) => {
+              markDirty('isPublic');
+              setIsPublic(checked);
+              if (!checked) setSourceValidationError(null);
+            }}
+          />
           {effectiveIsPublic && (
             <AppInfoSourceSelector
               key={domain.domain}
@@ -829,60 +751,7 @@ function DomainSettingsPanel({
                   disabled={loading}
                   className="read-only:bg-muted read-only:text-muted-foreground"
                 />
-                {atStorePrivacySynced ? (
-                  <TextField
-                    label={t('privacy_policy_url')}
-                    description={t('oauth_synced_from_atstore')}
-                    value={atStoreSyncedPrivacyPolicyUrl}
-                    placeholder="—"
-                    readOnly
-                    disabled={loading}
-                  />
-                ) : (
-                  <TextField
-                    ref={privacyPolicyRef}
-                    label={t('privacy_policy_url')}
-                    description={t('oauth_atstore_policy_missing')}
-                    placeholder="https://example.com/legal/privacy"
-                    value={privacyPolicyInputValue}
-                    disabled={loading}
-                    onChange={(event) => {
-                      markDirty('privacyPolicyUrl');
-                      setPrivacyPolicyUrl(event.currentTarget.value);
-                      setPolicyError(null);
-                    }}
-                    type="url"
-                    aria-invalid={Boolean(policyError) && !effectivePrivacyPolicyUrl}
-                    aria-describedby={policyError ? 'policy-required-error' : undefined}
-                  />
-                )}
-                {atStoreTermsSynced ? (
-                  <TextField
-                    label={t('terms_of_service_url')}
-                    description={t('oauth_synced_from_atstore')}
-                    value={atStoreSyncedTermsOfServiceUrl}
-                    placeholder="—"
-                    readOnly
-                    disabled={loading}
-                  />
-                ) : (
-                  <TextField
-                    ref={termsOfServiceRef}
-                    label={t('terms_of_service_url')}
-                    description={t('oauth_atstore_policy_missing')}
-                    placeholder="https://example.com/legal/terms"
-                    value={termsOfServiceInputValue}
-                    disabled={loading}
-                    onChange={(event) => {
-                      markDirty('termsOfServiceUrl');
-                      setTermsOfServiceUrl(event.currentTarget.value);
-                      setPolicyError(null);
-                    }}
-                    type="url"
-                    aria-invalid={Boolean(policyError) && !effectiveTermsOfServiceUrl}
-                    aria-describedby={policyError ? 'policy-required-error' : undefined}
-                  />
-                )}
+                {policyFields}
               </div>
               {atStoreOAuthSyncedAt && (
                 <p className="m-0 text-xs text-muted-foreground">
@@ -1010,62 +879,7 @@ function DomainSettingsPanel({
               {!activeOauthMetadata && isOauthManaged && (
                 <p className="m-0 text-xs text-muted-foreground">{t('oauth_policy_fallback_hint')}</p>
               )}
-              <div className="flex min-w-0 flex-col gap-4">
-                {metadataPrivacyReadOnly ? (
-                  <TextField
-                    label={t('privacy_policy_url')}
-                    description={t('oauth_synced_from_metadata')}
-                    value={metadataPrivacyPolicyUrl}
-                    placeholder="—"
-                    readOnly
-                    disabled={loading}
-                  />
-                ) : (
-                  <TextField
-                    ref={privacyPolicyRef}
-                    label={t('privacy_policy_url')}
-                    description={t('policy_url_description')}
-                    placeholder="https://example.com/legal/privacy"
-                    value={privacyPolicyInputValue}
-                    disabled={loading}
-                    onChange={(event) => {
-                      markDirty('privacyPolicyUrl');
-                      setPrivacyPolicyUrl(event.currentTarget.value);
-                      setPolicyError(null);
-                    }}
-                    type="url"
-                    aria-invalid={Boolean(policyError) && !effectivePrivacyPolicyUrl}
-                    aria-describedby={policyError ? 'policy-required-error' : undefined}
-                  />
-                )}
-                {metadataTermsReadOnly ? (
-                  <TextField
-                    label={t('terms_of_service_url')}
-                    description={t('oauth_synced_from_metadata')}
-                    value={metadataTermsOfServiceUrl}
-                    placeholder="—"
-                    readOnly
-                    disabled={loading}
-                  />
-                ) : (
-                  <TextField
-                    ref={termsOfServiceRef}
-                    label={t('terms_of_service_url')}
-                    description={t('policy_url_description')}
-                    placeholder="https://example.com/legal/terms"
-                    value={termsOfServiceInputValue}
-                    disabled={loading}
-                    onChange={(event) => {
-                      markDirty('termsOfServiceUrl');
-                      setTermsOfServiceUrl(event.currentTarget.value);
-                      setPolicyError(null);
-                    }}
-                    type="url"
-                    aria-invalid={Boolean(policyError) && !effectiveTermsOfServiceUrl}
-                    aria-describedby={policyError ? 'policy-required-error' : undefined}
-                  />
-                )}
-              </div>
+              <div className="flex min-w-0 flex-col gap-4">{policyFields}</div>
             </>
           )}
           {policyError && (
@@ -1080,20 +894,18 @@ function DomainSettingsPanel({
         </SettingsSection>
 
         <SettingsSection title={t('boarding_section')}>
-          <div className="flex items-center gap-2">
-            <Switch
-              id={boardingToggleId}
-              checked={effectiveBoardingEnabled}
-              disabled={loading}
-              onCheckedChange={(checked) => {
-                markDirty('boardingEnabled');
-                setBoardingEnabled(checked);
-                setBoardingUrlError(null);
-                setPolicyError(null);
-              }}
-            />
-            <Label htmlFor={boardingToggleId}>{t('boarding_enable_toggle')}</Label>
-          </div>
+          <PortalSwitchRow
+            id={boardingToggleId}
+            checked={effectiveBoardingEnabled}
+            disabled={loading}
+            label={t('boarding_enable_toggle')}
+            onCheckedChange={(checked) => {
+              markDirty('boardingEnabled');
+              setBoardingEnabled(checked);
+              setBoardingUrlError(null);
+              setPolicyError(null);
+            }}
+          />
 
           {effectiveBoardingEnabled && (
             <PortalHttpsField

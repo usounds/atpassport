@@ -5,40 +5,31 @@ import remarkGfm from 'remark-gfm';
 import Script from 'next/script';
 import { BlueskyEmbedManager } from '@/components/BlueskyEmbedManager';
 import { setRequestLocale } from 'next-intl/server';
-import { contentLocales, createPageMetadata, serializeJsonLd } from '@/lib/seo';
+import { serializeJsonLd } from '@/lib/seo';
 import { StaticArticle } from '@/components/StaticArticle';
+import { TableOfContents } from '@/components/TableOfContents';
 import { createMarkdownComponents } from '@/components/markdown/MarkdownProse';
 import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
+import { extractMarkdownToc } from '@/lib/markdown-toc';
+import {
+  createStaticContentMetadata,
+  generateStaticContentParams,
+} from '@/lib/static-page';
 
 const descriptions: Record<string, string> = {
   en: 'atpassport removes repeated atproto handle entry by letting users register handles once and reuse them across supported apps and browser extensions.',
   ja: 'atpassport は、atproto サービスで毎回ハンドルを入力する手間を減らすための、ハンドル管理・認証アシスタントです。',
 };
 
-export async function generateStaticParams() {
-  return contentLocales.map((locale) => ({ locale }));
-}
+export const generateStaticParams = generateStaticContentParams;
 
 export const dynamicParams = false;
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ locale: string }>;
-}) {
-  const { locale } = await params;
-  const { data } = await getMarkdownContent('about', locale);
-  const hasLocalizedContent = contentLocales.includes(locale as (typeof contentLocales)[number]);
-
-  return createPageMetadata({
-    locale,
-    path: '/about',
-    title: data.title,
-    description: descriptions[locale] ?? descriptions.en,
-    index: hasLocalizedContent,
-    alternateLocales: contentLocales,
-  });
-}
+export const generateMetadata = createStaticContentMetadata({
+  slug: 'about',
+  path: '/about',
+  descriptions,
+});
 
 function BlueskyEmbed({ raw }: { raw: string }) {
   const uriMatch = raw.match(/data-bluesky-uri="([^"]+)"/);
@@ -110,9 +101,13 @@ function BlueskyEmbed({ raw }: { raw: string }) {
   );
 }
 
+const ABOUT_HEADING_FOCUS_CLASS =
+  'rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
 const H2_CLASS =
   'mt-8 mb-3 scroll-mt-24 font-heading text-xl leading-[1.4] font-bold first:mt-0';
 const H3_CLASS = 'mt-6 mb-2 text-lg leading-normal font-semibold first:mt-0';
+const H2_WITH_ID_CLASS = `${H2_CLASS} ${ABOUT_HEADING_FOCUS_CLASS}`;
+const H3_WITH_ID_CLASS = `${H3_CLASS} scroll-mt-24 ${ABOUT_HEADING_FOCUS_CLASS}`;
 const TABLE_CELL_CLASS =
   'whitespace-normal px-3 py-2 align-top text-sm [overflow-wrap:anywhere]';
 
@@ -133,63 +128,90 @@ function isHeaderRow(node: unknown): boolean {
   });
 }
 
-const markdownComponents = createMarkdownComponents(
-  {
-    h1: ({ children }) => <h2 className={H2_CLASS}>{children}</h2>,
-    h2: ({ children }) => <h3 className={H3_CLASS}>{children}</h3>,
-    h3: ({ children }) => <h3 className={H3_CLASS}>{children}</h3>,
-    table: ({ children }) => (
-      <Table
-        containerClassName="mb-4 rounded-lg border border-border focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-        containerProps={{ tabIndex: 0 }}
-        className="min-w-lg"
-      >
-        {children}
-      </Table>
-    ),
-    tr: ({ children, node }) => {
-      if (isHeaderRow(node)) {
-        return <TableRow>{children}</TableRow>;
-      }
+function createAboutMarkdownComponents(headingIds: Map<number, string>) {
+  return createMarkdownComponents(
+    {
+      h1: ({ children, node }) => {
+        const line = node?.position?.start?.line;
+        const id = line === undefined ? undefined : headingIds.get(line);
+        return (
+          <h2
+            id={id}
+            tabIndex={id ? -1 : undefined}
+            className={id ? H2_WITH_ID_CLASS : H2_CLASS}
+          >
+            {children}
+          </h2>
+        );
+      },
+      h2: ({ children, node }) => {
+        const line = node?.position?.start?.line;
+        const id = line === undefined ? undefined : headingIds.get(line);
+        return (
+          <h3
+            id={id}
+            tabIndex={id ? -1 : undefined}
+            className={id ? H3_WITH_ID_CLASS : H3_CLASS}
+          >
+            {children}
+          </h3>
+        );
+      },
+      h3: ({ children }) => <h3 className={H3_CLASS}>{children}</h3>,
+      table: ({ children }) => (
+        <Table
+          containerClassName="mb-4 rounded-lg border border-border focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          containerProps={{ tabIndex: 0 }}
+          className="min-w-lg"
+        >
+          {children}
+        </Table>
+      ),
+      tr: ({ children, node }) => {
+        if (isHeaderRow(node)) {
+          return <TableRow>{children}</TableRow>;
+        }
 
-      const cells = React.Children.toArray(children);
-      return (
-        <TableRow>
-          {cells.map((cell, index) => {
-            if (index !== 0 || !React.isValidElement(cell)) {
-              return cell;
-            }
-            const cellChildren = (cell.props as { children?: React.ReactNode }).children;
-            return (
-              <th key={index} scope="row" className={TABLE_CELL_CLASS}>
-                {cellChildren}
-              </th>
-            );
-          })}
-        </TableRow>
-      );
+        const cells = React.Children.toArray(children);
+        return (
+          <TableRow>
+            {cells.map((cell, index) => {
+              if (index !== 0 || !React.isValidElement(cell)) {
+                return cell;
+              }
+              const cellChildren = (cell.props as { children?: React.ReactNode }).children;
+              return (
+                <th key={index} scope="row" className={TABLE_CELL_CLASS}>
+                  {cellChildren}
+                </th>
+              );
+            })}
+          </TableRow>
+        );
+      },
+      th: ({ children }) => (
+        <TableHead
+          scope="col"
+          className="h-auto whitespace-normal px-3 py-2 align-top text-xs font-medium text-muted-foreground"
+        >
+          {children}
+        </TableHead>
+      ),
+      td: ({ children }) => (
+        <TableCell className={TABLE_CELL_CLASS}>{children}</TableCell>
+      ),
+      blockquote: ({ children }) => (
+        <blockquote className="mb-4 rounded-lg border border-primary/20 bg-primary/5 p-4 text-base leading-[1.8] [&_p]:mb-2 [&_p:last-child]:mb-0">
+          {children}
+        </blockquote>
+      ),
     },
-    th: ({ children }) => (
-      <TableHead
-        scope="col"
-        className="h-auto whitespace-normal px-3 py-2 align-top text-xs font-medium text-muted-foreground"
-      >
-        {children}
-      </TableHead>
-    ),
-    td: ({ children }) => (
-      <TableCell className={TABLE_CELL_CLASS}>{children}</TableCell>
-    ),
-    blockquote: ({ children }) => (
-      <blockquote className="mb-4 rounded-lg border border-primary/20 bg-primary/5 p-4 text-base leading-[1.8] [&_p]:mb-2 [&_p:last-child]:mb-0">
-        {children}
-      </blockquote>
-    ),
-  },
-  {
-    renderBlueskyEmbed: (raw) => <BlueskyEmbed raw={raw} />,
-  }
-);
+    {
+      headingIds,
+      renderBlueskyEmbed: (raw) => <BlueskyEmbed raw={raw} />,
+    }
+  );
+}
 
 export default async function AboutPage({
   params,
@@ -199,6 +221,10 @@ export default async function AboutPage({
   const { locale } = await params;
   setRequestLocale(locale);
   const { data, content } = await getMarkdownContent('about', locale);
+  const { items: tocItems, headingIdsByLine } = extractMarkdownToc(content, {
+    depthMap: { 1: 2, 2: 3 },
+  });
+  const markdownComponents = createAboutMarkdownComponents(headingIdsByLine);
 
   return (
     <>
@@ -206,6 +232,14 @@ export default async function AboutPage({
         title={data.title || 'Untitled'}
         lastUpdated={data.last_updated}
         locale={locale}
+        toc={
+          tocItems.length > 0 ? (
+            <TableOfContents
+              items={tocItems}
+              title={locale === 'ja' ? '目次' : 'On this page'}
+            />
+          ) : undefined
+        }
       >
         <BlueskyEmbedManager />
         <Script src="https://embed.bsky.app/static/embed.js" strategy="lazyOnload" />

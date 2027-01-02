@@ -200,6 +200,56 @@ if (
  * AWS に接続できない場合にインメモリで動作をシミュレートします
  */
 type StubCommand = PutCommand | GetCommand | DeleteCommand | QueryCommand | UpdateCommand | TransactWriteCommand;
+type StoredItem = Record<string, unknown>;
+
+const KEY_FIELDS = ["uuid", "did", "token", "domain"];
+
+function conditionalCheckFailed(): Error {
+  return Object.assign(new Error("The conditional request failed"), {
+    name: "ConditionalCheckFailedException",
+  });
+}
+
+function transactionCancelled(): Error {
+  return Object.assign(new Error("Transaction cancelled"), {
+    name: "TransactionCanceledException",
+  });
+}
+
+function getMemoryTable(tableName: string): StoredItem[] {
+  return memoryTables[tableName] || (memoryTables[tableName] = []);
+}
+
+function matchesKey(row: StoredItem, key: StoredItem): boolean {
+  return Object.keys(key).every((field) => row[field] === key[field]);
+}
+
+function findItemIndex(table: StoredItem[], key: StoredItem): number {
+  return table.findIndex((row) => matchesKey(row, key));
+}
+
+function findItem(table: StoredItem[], key: StoredItem): StoredItem | undefined {
+  return table.find((row) => matchesKey(row, key));
+}
+
+function putItemKey(item: StoredItem): StoredItem {
+  const key: StoredItem = {};
+  for (const field of KEY_FIELDS) {
+    if (item[field]) key[field] = item[field];
+  }
+  return key;
+}
+
+function assertCondition(
+  existing: StoredItem | undefined,
+  condition: string | undefined,
+  values: Record<string, unknown> | undefined,
+  createError: () => Error,
+): void {
+  if (!stubConditionSatisfied(existing, condition || "", values || {})) {
+    throw createError();
+  }
+}
 
 function stubConditionSatisfied(
   existing: Record<string, unknown> | undefined,
@@ -256,7 +306,7 @@ async function handleStubCommand(command: StubCommand) {
           throw new Error('Unsupported transaction');
         }
         const key = Update.Key;
-        const row = memoryTables[SESSION_TABLE_NAME].find(item => item.uuid === key.uuid && item.did === key.did);
+        const row = findItem(memoryTables[SESSION_TABLE_NAME], { uuid: key.uuid, did: key.did });
         if (!row || row.sortOrder !== values[':current']) throw new Error('Handle order changed');
         return { row, position: values[':next'] };
       });
@@ -270,38 +320,29 @@ async function handleStubCommand(command: StubCommand) {
         !Update && Boolean(ConditionCheck || Delete || Put)
       ))
     ) {
-      const cancelled = () => Object.assign(new Error("Transaction cancelled"), {
-        name: "TransactionCanceledException",
-      });
-      const deletions = new Map<Record<string, unknown>[], number[]>();
-      const puts: Array<{ table: Record<string, unknown>[]; item: Record<string, unknown> }> = [];
+      const deletions = new Map<StoredItem[], number[]>();
+      const puts: Array<{ table: StoredItem[]; item: StoredItem }> = [];
       for (const { ConditionCheck, Delete, Put } of transactItems) {
         if (ConditionCheck) {
-          if (!ConditionCheck.TableName) throw cancelled();
-          const table = memoryTables[ConditionCheck.TableName] || (memoryTables[ConditionCheck.TableName] = []);
-          const key = ConditionCheck.Key || {};
-          const existing = table.find(row => Object.keys(key).every(k => row[k] === key[k]));
-          if (!stubConditionSatisfied(
-            existing,
-            ConditionCheck.ConditionExpression || "",
-            ConditionCheck.ExpressionAttributeValues || {},
-          )) {
-            throw cancelled();
-          }
+          if (!ConditionCheck.TableName) throw transactionCancelled();
+          const table = getMemoryTable(ConditionCheck.TableName);
+          assertCondition(
+            findItem(table, ConditionCheck.Key || {}),
+            ConditionCheck.ConditionExpression,
+            ConditionCheck.ExpressionAttributeValues,
+            transactionCancelled,
+          );
         }
         if (Delete) {
-          if (!Delete.TableName) throw cancelled();
-          const table = memoryTables[Delete.TableName] || (memoryTables[Delete.TableName] = []);
-          const key = Delete.Key || {};
-          const idx = table.findIndex(row => Object.keys(key).every(k => row[k] === key[k]));
-          const existing = idx >= 0 ? table[idx] : undefined;
-          if (!stubConditionSatisfied(
-            existing,
-            Delete.ConditionExpression || "",
-            Delete.ExpressionAttributeValues || {},
-          )) {
-            throw cancelled();
-          }
+          if (!Delete.TableName) throw transactionCancelled();
+          const table = getMemoryTable(Delete.TableName);
+          const idx = findItemIndex(table, Delete.Key || {});
+          assertCondition(
+            idx >= 0 ? table[idx] : undefined,
+            Delete.ConditionExpression,
+            Delete.ExpressionAttributeValues,
+            transactionCancelled,
+          );
           if (idx >= 0) {
             const indices = deletions.get(table) || [];
             indices.push(idx);
@@ -309,21 +350,15 @@ async function handleStubCommand(command: StubCommand) {
           }
         }
         if (Put) {
-          if (!Put.TableName || !Put.Item) throw cancelled();
-          const table = memoryTables[Put.TableName] || (memoryTables[Put.TableName] = []);
-          const item = Put.Item as Record<string, unknown>;
-          const keyFields = ["uuid", "did", "token", "domain"];
-          const existingIdx = table.findIndex(row => (
-            keyFields.filter(k => item[k]).every(k => row[k] === item[k])
-          ));
-          const existing = existingIdx >= 0 ? table[existingIdx] : undefined;
-          if (!stubConditionSatisfied(
-            existing,
-            Put.ConditionExpression || "",
-            Put.ExpressionAttributeValues || {},
-          )) {
-            throw cancelled();
-          }
+          if (!Put.TableName || !Put.Item) throw transactionCancelled();
+          const table = getMemoryTable(Put.TableName);
+          const item = Put.Item as StoredItem;
+          assertCondition(
+            findItem(table, putItemKey(item)),
+            Put.ConditionExpression,
+            Put.ExpressionAttributeValues,
+            transactionCancelled,
+          );
           puts.push({ table, item });
         }
       }
@@ -331,9 +366,7 @@ async function handleStubCommand(command: StubCommand) {
         indices.sort((a, b) => b - a).forEach(idx => table.splice(idx, 1));
       }
       for (const { table, item } of puts) {
-        const currentIdx = table.findIndex(row => (
-          ["uuid", "did", "token", "domain"].filter(k => item[k]).every(k => row[k] === item[k])
-        ));
+        const currentIdx = findItemIndex(table, putItemKey(item));
         if (currentIdx >= 0) table[currentIdx] = { ...item };
         else table.push({ ...item });
       }
@@ -345,17 +378,14 @@ async function handleStubCommand(command: StubCommand) {
   const tableName = (command.input as { TableName?: string }).TableName;
   if (!tableName) return { Items: [], Item: null };
 
-  const table = memoryTables[tableName] || (memoryTables[tableName] = []);
+  const table = getMemoryTable(tableName);
 
   if (command instanceof PutCommand) {
     const input = command.input as PutCommandInput;
     if (!input.Item) return {};
     const itemToPut = input.Item;
     // 重複チェック用のキーを特定
-    const keyFields = ["uuid", "did", "token", "domain"];
-    const existingIdx = table.findIndex(item => 
-      keyFields.filter(k => itemToPut[k]).every(k => item[k] === itemToPut[k])
-    );
+    const existingIdx = findItemIndex(table, putItemKey(itemToPut));
     // Mirror DynamoDB PutItem semantics by replacing the full item so omitted attributes are removed.
     if (existingIdx >= 0) table[existingIdx] = { ...itemToPut };
     else table.push({ ...itemToPut });
@@ -365,29 +395,20 @@ async function handleStubCommand(command: StubCommand) {
   if (command instanceof GetCommand) {
     const input = command.input as GetCommandInput;
     if (!input.Key) return { Item: null };
-    const keyToGet = input.Key;
-    const item = table.find(item => 
-      Object.keys(keyToGet).every(k => item[k] === keyToGet[k])
-    );
+    const item = findItem(table, input.Key);
     return { Item: item ? { ...item } : undefined };
   }
 
   if (command instanceof DeleteCommand) {
     const input = command.input as DeleteCommandInput;
     if (!input.Key) return {};
-    const keyToDelete = input.Key;
-    const idx = table.findIndex(item => 
-      Object.keys(keyToDelete).every(k => item[k] === keyToDelete[k])
+    const idx = findItemIndex(table, input.Key);
+    assertCondition(
+      idx >= 0 ? table[idx] : undefined,
+      input.ConditionExpression,
+      input.ExpressionAttributeValues,
+      conditionalCheckFailed,
     );
-
-    const condition = input.ConditionExpression || "";
-    const values = input.ExpressionAttributeValues || {};
-    const existing = idx >= 0 ? table[idx] : undefined;
-    if (!stubConditionSatisfied(existing, condition, values)) {
-      throw Object.assign(new Error("The conditional request failed"), {
-        name: "ConditionalCheckFailedException",
-      });
-    }
 
     if (idx >= 0) {
       const [deleted] = table.splice(idx, 1);
@@ -435,42 +456,26 @@ async function handleStubCommand(command: StubCommand) {
     const input = command.input as UpdateCommandInput;
     const { Key, ExpressionAttributeValues, ExpressionAttributeNames } = input;
     if (!Key) return {};
-    const item = table.find(item => 
-      Object.keys(Key).every(k => item[k] === Key[k])
-    );
+    const item = findItem(table, Key);
 
     const condition = input.ConditionExpression || "";
     const values = ExpressionAttributeValues || {};
     const names = ExpressionAttributeNames || {};
-    if (condition.includes("attribute_exists") && !item) {
-      throw Object.assign(new Error("The conditional request failed"), {
-        name: "ConditionalCheckFailedException",
-      });
-    }
     const expiryThreshold = condition.includes("expiresAt > :renewAfter")
       ? values[":renewAfter"]
       : condition.includes("expiresAt > :now")
         ? values[":now"]
         : undefined;
-    if (expiryThreshold !== undefined
-      && (typeof item?.expiresAt !== "number" || item.expiresAt <= (expiryThreshold as number))) {
-      throw Object.assign(new Error("The conditional request failed"), {
-        name: "ConditionalCheckFailedException",
-      });
-    }
-    if (condition.includes("= :expectedDid")) {
-      if (!item || item.verifiedByDid !== values[":expectedDid"]) {
-        throw Object.assign(new Error("The conditional request failed"), {
-          name: "ConditionalCheckFailedException",
-        });
-      }
-    }
-    if (condition.includes("= :expectedVerifiedAt")) {
-      if (!item || item.verifiedAt !== values[":expectedVerifiedAt"]) {
-        throw Object.assign(new Error("The conditional request failed"), {
-          name: "ConditionalCheckFailedException",
-        });
-      }
+    const conditionFailed =
+      (condition.includes("attribute_exists") && !item)
+      || (expiryThreshold !== undefined
+        && (typeof item?.expiresAt !== "number" || item.expiresAt <= (expiryThreshold as number)))
+      || (condition.includes("= :expectedDid")
+        && (!item || item.verifiedByDid !== values[":expectedDid"]))
+      || (condition.includes("= :expectedVerifiedAt")
+        && (!item || item.verifiedAt !== values[":expectedVerifiedAt"]));
+    if (conditionFailed) {
+      throw conditionalCheckFailed();
     }
 
     if (item && input.UpdateExpression) {

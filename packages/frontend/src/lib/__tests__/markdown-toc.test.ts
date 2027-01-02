@@ -135,6 +135,37 @@ describe('extractMarkdownToc', () => {
     expect(headingIdsByLine.get(5)).toBe('two');
     expect(headingIdsByLine.get(9)).toBe('one-2');
   });
+
+  it('maps H1 to level 2 and H2 to level 3 when depthMap is specified', () => {
+    const content = [
+      '# Top',
+      '',
+      '## Middle',
+      '',
+      '### Deep',
+      '',
+      '#### Deeper',
+      '',
+      '## Another Middle',
+    ].join('\n');
+
+    const { items, headingIdsByLine } = extractMarkdownToc(content, {
+      depthMap: { 1: 2, 2: 3 },
+    });
+
+    expect(items).toEqual([
+      { id: 'top', text: 'Top', level: 2, line: 1 },
+      { id: 'middle', text: 'Middle', level: 3, line: 3 },
+      { id: 'another-middle', text: 'Another Middle', level: 3, line: 9 },
+    ]);
+    expect(headingIdsByLine).toEqual(
+      new Map([
+        [1, 'top'],
+        [3, 'middle'],
+        [9, 'another-middle'],
+      ])
+    );
+  });
 });
 
 describe('extractMarkdownToc with real developers-guide content', () => {
@@ -179,6 +210,69 @@ describe('extractMarkdownToc with real developers-guide content', () => {
       expect(ids).not.toContain('developers-guide-note-title');
       expect(items.some((item) => item.text === noteTitle)).toBe(false);
       expect(items.some((item) => item.text === h4Sample)).toBe(false);
+      expect(headingIdsByLine.size).toBe(items.length);
+      for (const item of items) {
+        expect(headingIdsByLine.get(item.line)).toBe(item.id);
+      }
+    }
+  );
+});
+
+describe('extractMarkdownToc with real about content', () => {
+  it.each([
+    {
+      locale: 'ja',
+      expectedH2: ['2つの連携・利用方法', '使い方', '開発者の方へ', 'よくある質問 (FAQ)'],
+      expectedH3: [
+        'ハンドルの登録',
+        'エクスプレスパス',
+        'デバイス間で共有',
+        'ブラウザ拡張機能の導入',
+        'メタデータ更新',
+      ],
+    },
+    {
+      locale: 'en',
+      expectedH2: [
+        'Two Ways to Use atpassport',
+        'How to Use',
+        'For Developers',
+        'Frequently Asked Questions (FAQ)',
+      ],
+      expectedH3: [
+        'Registering a Handle',
+        'Express Pass',
+        'Share with Other Devices',
+        'Installing the Browser Extension',
+        'Updating Metadata',
+      ],
+    },
+  ])(
+    'extracts 9 unique headings and excludes FAQ questions ($locale)',
+    async ({ locale, expectedH2, expectedH3 }) => {
+      const { content } = await getMarkdownContent('about', locale);
+
+      const { items, headingIdsByLine } = extractMarkdownToc(content, {
+        depthMap: { 1: 2, 2: 3 },
+      });
+
+      expect(items).toHaveLength(9);
+      expect(items.filter((item) => item.level === 2).map((item) => item.text)).toEqual(
+        expectedH2
+      );
+      expect(items.filter((item) => item.level === 3).map((item) => item.text)).toEqual(
+        expectedH3
+      );
+
+      const ids = items.map((item) => item.id);
+      expect(new Set(ids).size).toBe(9);
+
+      // FAQ question headings (`###`) are excluded from the TOC.
+      expect(items.some((item) => item.text.startsWith('Q:'))).toBe(false);
+      expect(ids.some((id) => id.startsWith('q-'))).toBe(false);
+      expect(ids).not.toContain('q-無料で利用できますか');
+      expect(ids).not.toContain('q-is-it-free-to-use');
+
       expect(headingIdsByLine.size).toBe(items.length);
       for (const item of items) {
         expect(headingIdsByLine.get(item.line)).toBe(item.id);

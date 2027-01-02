@@ -57,16 +57,17 @@ export function normalizeAppOrigin(value: string): string | null {
   }
 }
 
+function hasUnsupportedUrlComponents(url: URL): boolean {
+  return Boolean(url.username || url.password || url.hash || hasReservedBoardingParam(url));
+}
+
 function normalizeRegisteredCallbackUrl(value: string): string | null {
   try {
     const url = new URL(value);
     if (
       !isAllowedCallbackUrl(url.href)
       || !normalizeAppOrigin(url.href)
-      || url.username
-      || url.password
-      || url.hash
-      || hasReservedBoardingParam(url)
+      || hasUnsupportedUrlComponents(url)
     ) {
       return null;
     }
@@ -91,10 +92,7 @@ export function isRegisteredCallbackUrl(callback: string, registeredCallback: st
     if (
       normalizeAppOrigin(actual.href) !== normalizeAppOrigin(registered.href)
       || actual.pathname !== registered.pathname
-      || actual.username
-      || actual.password
-      || actual.hash
-      || hasReservedBoardingParam(actual)
+      || hasUnsupportedUrlComponents(actual)
     ) {
       return false;
     }
@@ -166,6 +164,50 @@ export async function confirmAppAccess(uuid: string, rawAppOrigin: string): Prom
   return { appOrigin, confirmedAt };
 }
 
+function isBoardingTransactionCancelled(error: unknown): boolean {
+  return (
+    error instanceof Error
+    && (error.name === "TransactionCanceledException" || error.name === "ConditionalCheckFailedException")
+  );
+}
+
+function activeVerifiedDomainCondition(domain: string, registeredCallbackUrl: string) {
+  return {
+    ConditionCheck: {
+      TableName: VERIFIED_DOMAINS_TABLE_NAME,
+      Key: { domain },
+      ConditionExpression: "attribute_exists(#domain) AND #status = :approved AND boardingUrl = :registeredCallbackUrl",
+      ExpressionAttributeNames: {
+        "#domain": "domain",
+        "#status": "status",
+      },
+      ExpressionAttributeValues: {
+        ":approved": "approved",
+        ":registeredCallbackUrl": registeredCallbackUrl,
+      },
+    },
+  };
+}
+
+function associationCondition(
+  uuid: string,
+  targetDid: string,
+  targetHandle: string,
+  targetPdsUrl: string,
+) {
+  return {
+    ConditionCheck: {
+      TableName: SESSION_TABLE_NAME,
+      Key: { uuid, did: targetDid },
+      ConditionExpression: "attribute_exists(did) AND handle = :targetHandle AND pdsUrl = :targetPdsUrl",
+      ExpressionAttributeValues: {
+        ":targetHandle": targetHandle,
+        ":targetPdsUrl": targetPdsUrl,
+      },
+    },
+  };
+}
+
 export async function createBoardingToken(
   uuid: string,
   targetDid: string,
@@ -201,32 +243,8 @@ export async function createBoardingToken(
   try {
     await db.send(new TransactWriteCommand({
       TransactItems: [
-        {
-          ConditionCheck: {
-            TableName: VERIFIED_DOMAINS_TABLE_NAME,
-            Key: { domain: registeredDomain },
-            ConditionExpression: "attribute_exists(#domain) AND #status = :approved AND boardingUrl = :registeredCallbackUrl",
-            ExpressionAttributeNames: {
-              "#domain": "domain",
-              "#status": "status",
-            },
-            ExpressionAttributeValues: {
-              ":approved": "approved",
-              ":registeredCallbackUrl": registeredCallbackUrl,
-            },
-          },
-        },
-        {
-          ConditionCheck: {
-            TableName: SESSION_TABLE_NAME,
-            Key: { uuid, did: targetDid },
-            ConditionExpression: "attribute_exists(did) AND handle = :targetHandle AND pdsUrl = :targetPdsUrl",
-            ExpressionAttributeValues: {
-              ":targetHandle": targetHandle,
-              ":targetPdsUrl": targetPdsUrl,
-            },
-          },
-        },
+        activeVerifiedDomainCondition(registeredDomain, registeredCallbackUrl),
+        associationCondition(uuid, targetDid, targetHandle, targetPdsUrl),
         {
           Put: {
             TableName: SESSION_TABLE_NAME,
@@ -238,12 +256,7 @@ export async function createBoardingToken(
     }));
     return token;
   } catch (error) {
-    if (
-      error instanceof Error
-      && (error.name === "TransactionCanceledException" || error.name === "ConditionalCheckFailedException")
-    ) {
-      return null;
-    }
+    if (isBoardingTransactionCancelled(error)) return null;
     throw error;
   }
 }
@@ -313,32 +326,8 @@ export async function consumeBoardingToken({
   try {
     await db.send(new TransactWriteCommand({
       TransactItems: [
-        {
-          ConditionCheck: {
-            TableName: VERIFIED_DOMAINS_TABLE_NAME,
-            Key: { domain: registeredDomain },
-            ConditionExpression: "attribute_exists(#domain) AND #status = :approved AND boardingUrl = :registeredCallbackUrl",
-            ExpressionAttributeNames: {
-              "#domain": "domain",
-              "#status": "status",
-            },
-            ExpressionAttributeValues: {
-              ":approved": "approved",
-              ":registeredCallbackUrl": registeredCallbackUrl,
-            },
-          },
-        },
-        {
-          ConditionCheck: {
-            TableName: SESSION_TABLE_NAME,
-            Key: { uuid, did: targetDid },
-            ConditionExpression: "attribute_exists(did) AND handle = :targetHandle AND pdsUrl = :targetPdsUrl",
-            ExpressionAttributeValues: {
-              ":targetHandle": targetHandle,
-              ":targetPdsUrl": targetPdsUrl,
-            },
-          },
-        },
+        activeVerifiedDomainCondition(registeredDomain, registeredCallbackUrl),
+        associationCondition(uuid, targetDid, targetHandle, targetPdsUrl),
         {
           Delete: {
             TableName: SESSION_TABLE_NAME,
@@ -358,12 +347,7 @@ export async function consumeBoardingToken({
     }));
     return { targetDid, registeredCallbackUrl, appOrigin };
   } catch (error) {
-    if (
-      error instanceof Error
-      && (error.name === "TransactionCanceledException" || error.name === "ConditionalCheckFailedException")
-    ) {
-      return null;
-    }
+    if (isBoardingTransactionCancelled(error)) return null;
     throw error;
   }
 }

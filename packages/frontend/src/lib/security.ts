@@ -37,48 +37,6 @@ export interface ExternalAppInfoFieldSources {
   screenshotUrls?: ExternalAppInfoSource;
 }
 
-export interface VerifiedDomain {
-  domain: string;
-  verifiedByDid: string;
-  status: 'approved';
-  verifiedAt: string;
-  isPublic?: string; // "true" or "false"
-  method?: 'oauth' | 'file' | 'dns';
-  privacyPolicyUrl?: string | null;
-  termsOfServiceUrl?: string | null;
-  oauthClientId?: string | null;
-  appName?: string | null;
-  appUrl?: string | null;
-  description?: string | null;
-  categorySlugs?: string[] | null;
-  appInfoSources?: AppInfoSource[];
-  externalAppInfoCheckedAt?: number;
-  externalAppInfoSourcesKey?: string | null;
-  atstoreOAuthClientId?: string | null;
-  atstoreOAuthSyncedAt?: string | null;
-  oauthMetadataRetryAt?: number | null;
-  atstoreOAuthRetryAt?: number | null;
-  externalAppInfoName?: string | null;
-  externalAppInfoUrl?: string | null;
-  atstorePrivacyPolicyUrl?: string | null;
-  atstoreTermsOfServiceUrl?: string | null;
-  externalAppInfoDescription?: string | null;
-  externalAppInfoFullDescription?: string | null;
-  externalAppInfoIconUrl?: string | null;
-  externalAppInfoHeroImageUrl?: string | null;
-  externalAppInfoScreenshotUrls?: string[] | null;
-  externalAppInfoLocalized?: Record<string, LocalizedAppMetadata> | null;
-  externalAppInfoFieldSources?: ExternalAppInfoFieldSources | null;
-  atstorePublishedByDeveloper?: boolean | null;
-  tokimekiVerifiedByDeveloper?: boolean | null;
-  externalVerificationsCheckedAt?: number | null;
-  externalAppInfoCategorySlugs?: string[] | null;
-  externalAppInfoAppTags?: string[] | null;
-  externalAppInfoCategoriesCheckedAt?: number;
-  boardingUrl?: string | null;
-  metadataSyncedAt?: string | null;
-}
-
 export interface VerifiedDomainMetadata {
   appInfoSources?: AppInfoSource[];
   externalAppInfoCheckedAt?: number | null;
@@ -113,6 +71,18 @@ export interface VerifiedDomainMetadata {
   categorySlugs?: string[] | null;
   boardingUrl?: string | null;
   metadataSyncedAt?: string | null;
+}
+
+export interface VerifiedDomain
+  extends Omit<VerifiedDomainMetadata, "externalAppInfoCheckedAt" | "externalAppInfoCategoriesCheckedAt"> {
+  domain: string;
+  verifiedByDid: string;
+  status: 'approved';
+  verifiedAt: string;
+  isPublic?: string; // "true" or "false"
+  method?: 'oauth' | 'file' | 'dns';
+  externalAppInfoCheckedAt?: number;
+  externalAppInfoCategoriesCheckedAt?: number;
 }
 
 // List of domains that are explicitly banned
@@ -159,47 +129,62 @@ export async function findVerifiedDomainForHostname(hostname: string): Promise<V
   return null;
 }
 
-/**
- * Fetches all publicly listed verified domains
- */
-export async function getPublicVerifiedDomains(): Promise<VerifiedDomain[]> {
+async function queryVerifiedDomains(
+  indexName: string,
+  keyConditionExpression: string,
+  expressionAttributeValues: Record<string, string>,
+  errorMessage: string,
+): Promise<VerifiedDomain[]> {
   try {
     const response = (await db.send(new QueryCommand({
       TableName: VERIFIED_DOMAINS_TABLE_NAME,
-      IndexName: "PublicVerifiedIndex",
-      KeyConditionExpression: "isPublic = :true",
-      ExpressionAttributeValues: {
-        ":true": "true"
-      },
+      IndexName: indexName,
+      KeyConditionExpression: keyConditionExpression,
+      ExpressionAttributeValues: expressionAttributeValues,
       ScanIndexForward: false // Newest first
     }))) as { Items: VerifiedDomain[] };
     return response.Items || [];
   } catch (error) {
-    console.error("Error fetching public verified domains:", error);
+    console.error(errorMessage, error);
     return [];
   }
+}
+
+/**
+ * Fetches all publicly listed verified domains
+ */
+export async function getPublicVerifiedDomains(): Promise<VerifiedDomain[]> {
+  return queryVerifiedDomains(
+    "PublicVerifiedIndex",
+    "isPublic = :true",
+    { ":true": "true" },
+    "Error fetching public verified domains:",
+  );
 }
 
 /**
  * Fetches all verified domains belonging to a specific DID
  */
 export async function getVerifiedDomainsByDid(did: string): Promise<VerifiedDomain[]> {
-  try {
-    const response = (await db.send(new QueryCommand({
-      TableName: VERIFIED_DOMAINS_TABLE_NAME,
-      IndexName: "VerifiedByDidIndex",
-      KeyConditionExpression: "verifiedByDid = :did",
-      ExpressionAttributeValues: {
-        ":did": did
-      },
-      ScanIndexForward: false
-    }))) as { Items: VerifiedDomain[] };
-    return response.Items || [];
-  } catch (error) {
-    console.error("Error fetching verified domains by DID:", error);
-    return [];
-  }
+  return queryVerifiedDomains(
+    "VerifiedByDidIndex",
+    "verifiedByDid = :did",
+    { ":did": did },
+    "Error fetching verified domains by DID:",
+  );
 }
+
+const PUT_METADATA_FIELDS = [
+  "privacyPolicyUrl",
+  "termsOfServiceUrl",
+  "oauthClientId",
+  "appName",
+  "appUrl",
+  "description",
+  "categorySlugs",
+  "boardingUrl",
+  "metadataSyncedAt",
+] as const satisfies readonly (keyof VerifiedDomainMetadata)[];
 
 /**
  * Marks a domain as verified in DynamoDB by a specific DID
@@ -222,15 +207,10 @@ export async function verifyDomainInDb(
   };
 
   // Omit null/undefined optional attributes so DynamoDB PutItem deletes cleared fields.
-  if (metadata.privacyPolicyUrl != null) item.privacyPolicyUrl = metadata.privacyPolicyUrl;
-  if (metadata.termsOfServiceUrl != null) item.termsOfServiceUrl = metadata.termsOfServiceUrl;
-  if (metadata.oauthClientId != null) item.oauthClientId = metadata.oauthClientId;
-  if (metadata.appName != null) item.appName = metadata.appName;
-  if (metadata.appUrl != null) item.appUrl = metadata.appUrl;
-  if (metadata.description != null) item.description = metadata.description;
-  if (metadata.categorySlugs != null) item.categorySlugs = metadata.categorySlugs;
-  if (metadata.boardingUrl != null) item.boardingUrl = metadata.boardingUrl;
-  if (metadata.metadataSyncedAt != null) item.metadataSyncedAt = metadata.metadataSyncedAt;
+  for (const field of PUT_METADATA_FIELDS) {
+    const value = metadata[field];
+    if (value != null) item[field] = value;
+  }
 
   await db.send(new PutCommand({
     TableName: VERIFIED_DOMAINS_TABLE_NAME,
@@ -263,15 +243,7 @@ const METADATA_FIELDS = [
   "atstoreOAuthSyncedAt",
   "oauthMetadataRetryAt",
   "atstoreOAuthRetryAt",
-  "privacyPolicyUrl",
-  "termsOfServiceUrl",
-  "oauthClientId",
-  "appName",
-  "appUrl",
-  "description",
-  "categorySlugs",
-  "boardingUrl",
-  "metadataSyncedAt",
+  ...PUT_METADATA_FIELDS,
 ] as const satisfies readonly (keyof VerifiedDomainMetadata)[];
 
 /**

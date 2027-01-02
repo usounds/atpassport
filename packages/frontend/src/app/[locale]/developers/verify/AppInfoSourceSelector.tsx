@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { cn } from 'cn';
 import { IconLoader2 } from '@tabler/icons-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
@@ -158,14 +159,14 @@ export function AppInfoSourceSelector({
   const switchDisabled = Boolean(disabled) || anyChecking || !hasDomain;
 
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <div className="flex min-w-0 items-start gap-2">
+    <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className="relative flex min-w-0 items-center ps-3.5">
         <Switch
           id={switchId}
           checked={externalEnabled}
           disabled={switchDisabled}
           aria-labelledby={switchLabelId}
-          className="mt-0.5 shrink-0 focus-visible:outline-hidden"
+          className="relative z-10 shrink-0"
           onCheckedChange={(checked) => {
             handleToggleExternal(checked === true);
           }}
@@ -173,7 +174,7 @@ export function AppInfoSourceSelector({
         <Label
           id={switchLabelId}
           htmlFor={switchId}
-          className="min-w-0 cursor-pointer leading-[1.5] [overflow-wrap:anywhere]"
+          className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center py-2.5 pe-3.5 ps-3 text-sm font-medium leading-[1.5] text-foreground [overflow-wrap:anywhere] before:absolute before:inset-0 before:content-[''] peer-disabled:cursor-not-allowed peer-disabled:opacity-60"
         >
           {t('app_info_external_toggle')}
         </Label>
@@ -183,7 +184,7 @@ export function AppInfoSourceSelector({
           role="group"
           aria-labelledby={switchLabelId}
           aria-describedby={validationError ? validationErrorId : undefined}
-          className="flex min-w-0 flex-col gap-2 ps-4"
+          className="flex min-w-0 flex-col gap-2 border-t border-border bg-muted/25 p-3 dark:bg-muted/15"
         >
           {EXTERNAL_APP_INFO_SOURCES.map((source) => {
             const checking = Boolean(checkingMap[source]);
@@ -195,6 +196,8 @@ export function AppInfoSourceSelector({
               : undefined;
             const checkboxId = `${baseId}-${source}`;
             const errorId = `${baseId}-${source}-error`;
+            const checked = selectedSources.includes(source);
+            const rowDisabled = Boolean(disabled) || checking || !hasDomain;
             const describedBy = [
               errorMessage ? errorId : undefined,
               validationError ? validationErrorId : undefined,
@@ -202,23 +205,33 @@ export function AppInfoSourceSelector({
               .filter(Boolean)
               .join(' ');
             return (
-              <div key={source} className="flex min-w-0 flex-col gap-1">
-                <div className="flex min-w-0 items-start gap-2">
+              <div
+                key={source}
+                className={cn(
+                  'rounded-md border transition-colors duration-150 motion-reduce:transition-none',
+                  errorMessage
+                    ? 'border-destructive-border bg-destructive-subtle/40'
+                    : checked
+                      ? 'border-primary/40 bg-primary/5 dark:bg-primary/10'
+                      : 'border-border bg-background hover:bg-accent/50',
+                )}
+              >
+                <div className="relative flex min-w-0 items-center ps-3">
                   <Checkbox
                     id={checkboxId}
-                    checked={selectedSources.includes(source)}
-                    disabled={Boolean(disabled) || checking || !hasDomain}
+                    checked={checked}
+                    disabled={rowDisabled}
                     aria-busy={checking || undefined}
                     aria-invalid={errorMessage ? true : undefined}
                     aria-describedby={describedBy || undefined}
-                    className="mt-0.5"
-                    onCheckedChange={(checked) => {
-                      void handleToggleSource(source, checked === true);
+                    className="relative z-10 shrink-0"
+                    onCheckedChange={(nextChecked) => {
+                      void handleToggleSource(source, nextChecked === true);
                     }}
                   />
                   <Label
                     htmlFor={checkboxId}
-                    className="min-w-0 cursor-pointer font-normal leading-[1.5] [overflow-wrap:anywhere]"
+                    className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center py-2.5 pe-3 ps-3 text-sm font-medium leading-[1.5] text-foreground [overflow-wrap:anywhere] before:absolute before:inset-0 before:content-[''] peer-disabled:cursor-not-allowed peer-disabled:opacity-60"
                   >
                     {sourceLabel(source)}
                   </Label>
@@ -226,7 +239,7 @@ export function AppInfoSourceSelector({
                     <span
                       role="status"
                       aria-live="polite"
-                      className="mt-0.5 inline-flex shrink-0 items-center"
+                      className="relative z-10 inline-flex shrink-0 items-center pe-3"
                     >
                       <IconLoader2
                         size={16}
@@ -239,7 +252,11 @@ export function AppInfoSourceSelector({
                   ) : null}
                 </div>
                 {errorMessage ? (
-                  <p id={errorId} role="alert" className={FIELD_ERROR_CLASS}>
+                  <p
+                    id={errorId}
+                    role="alert"
+                    className={cn(FIELD_ERROR_CLASS, 'border-t border-destructive-border/60 px-3 py-2')}
+                  >
                     {errorMessage}
                   </p>
                 ) : null}

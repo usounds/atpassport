@@ -2,9 +2,7 @@ import { IconCode, IconExternalLink } from '@tabler/icons-react';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-
-const PAGE_FRAME =
-  'box-border mx-auto w-full max-w-[62.5rem] px-4 py-8 sm:px-6 sm:py-14';
+import { PAGE_CONTAINER_COMPACT } from '@/lib/page-layout';
 
 const HEADER_LINK =
   'inline-flex items-center gap-1.5 rounded-sm text-sm font-semibold text-primary no-underline hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
@@ -16,7 +14,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex-1 bg-background text-foreground">
-      <div className={PAGE_FRAME}>
+      <div className={PAGE_CONTAINER_COMPACT}>
         <div className="flex flex-col gap-6">
           <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
             <div className="flex items-center gap-3">

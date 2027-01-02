@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
+import { PAGE_CONTAINER_DEFAULT, PAGE_PROSE_CARD } from '@/lib/page-layout';
 
 export function StaticArticle({
   title,
@@ -19,7 +20,7 @@ export function StaticArticle({
       className={
         toc
           ? 'mx-auto w-full max-w-3xl lg:order-1 lg:mx-0 lg:max-w-none'
-          : 'mx-auto w-full max-w-3xl'
+          : PAGE_PROSE_CARD
       }
     >
       <Card className="gap-0 py-0 shadow-none">
@@ -43,10 +44,12 @@ export function StaticArticle({
 
   return (
     <div className="flex-1 bg-background">
-      <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 md:py-20">
+      <div className={PAGE_CONTAINER_DEFAULT}>
         {toc ? (
-          <div className="lg:grid lg:grid-cols-[minmax(0,48rem)_16rem] lg:justify-center lg:gap-10">
-            <aside className="hidden lg:order-2 lg:block">{toc}</aside>
+          <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:gap-10">
+            <aside className="mx-auto mb-6 w-full max-w-3xl lg:order-2 lg:mx-0 lg:mb-0 lg:max-w-none">
+              {toc}
+            </aside>
             {article}
           </div>
         ) : (

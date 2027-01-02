@@ -6,8 +6,8 @@ import DirectoryClient from './DirectoryClient';
 import { scheduleAtStoreCategoryRefresh } from '@/lib/atstore-category-cache';
 import { normalizeCategorySlugs } from '@/lib/atstore-category-types';
 import { normalizeSelectedTags } from './directory-filters';
+import { PAGE_CONTAINER_COMPACT } from '@/lib/page-layout';
 
-const PAGE_FRAME = 'box-border mx-auto w-full max-w-[62.5rem] px-4 py-8 sm:px-6 sm:py-14';
 const SOURCE_LINK =
   'flex min-h-[92px] min-w-0 items-center justify-between gap-1 rounded-xl border border-border bg-card p-3 text-card-foreground transition-[border-color,box-shadow] duration-150 hover:border-primary/40 hover:shadow-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card motion-reduce:transition-none sm:gap-3 sm:px-5 sm:py-4';
 
@@ -51,7 +51,7 @@ export default async function DirectoryPage({
 
   return (
     <div className="flex min-h-full flex-1 flex-col bg-background text-foreground">
-      <div className={PAGE_FRAME}>
+      <div className={PAGE_CONTAINER_COMPACT}>
         <header className="mb-6">
           <div className="flex items-center gap-3">
             <span

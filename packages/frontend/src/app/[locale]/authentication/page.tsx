@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { IconAlertCircle } from '@tabler/icons-react';
+import { cn } from 'cn';
 import { Alert } from '@/components/ui/alert';
 import { AuthAccountList, type AuthBoardingConfig } from '@/components/AuthAccountList';
 import { getSessionAssociationsAndSettings, type AssociationWithProfile, type ExpressDelay } from '@/lib/models';
@@ -10,6 +11,7 @@ import { resolveDomainDisplay } from '@/lib/domain-display';
 import { buildSuccessCallbackUrl, getCallbackUrlError, getCancelCallbackUrl } from '@/lib/callback-url';
 import { domainSchema } from '@/lib/schemas';
 import { noIndexMetadata } from '@/lib/seo';
+import { PAGE_CONTAINER_BASE, PAGE_FOCUSED_CARD } from '@/lib/page-layout';
 import {
   consumeBoardingToken,
   isAppAccessConfirmed,
@@ -21,14 +23,16 @@ export const metadata = noIndexMetadata;
 
 function AuthErrorView({ message }: { message: string }) {
   return (
-    <div className="flex min-h-[60svh] flex-1 items-center justify-center bg-background text-foreground">
-      <div className="box-border w-full max-w-[568px] px-4 py-8 sm:py-12">
-        <Alert variant="destructive">
-          <IconAlertCircle size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />
-          <h1 className="col-start-2 m-0 min-w-0 text-start font-sans text-sm leading-relaxed font-semibold [overflow-wrap:anywhere]">
-            {message}
-          </h1>
-        </Alert>
+    <div className="flex min-h-[60svh] flex-1 flex-col justify-center bg-background text-foreground">
+      <div className={cn(PAGE_CONTAINER_BASE, 'py-8 sm:py-12')}>
+        <div className={PAGE_FOCUSED_CARD}>
+          <Alert variant="destructive">
+            <IconAlertCircle size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />
+            <h1 className="col-start-2 m-0 min-w-0 text-start font-sans text-sm leading-relaxed font-semibold [overflow-wrap:anywhere]">
+              {message}
+            </h1>
+          </Alert>
+        </div>
       </div>
     </div>
   );
@@ -200,26 +204,28 @@ export default async function AuthPage({
 
   return (
     <div className="flex flex-1 flex-col bg-background text-foreground">
-      <div className="mx-auto box-border w-full max-w-[568px] px-4 py-[clamp(2rem,6vw,4.5rem)]">
-        <AuthAccountList
-          key={`${domain}|${callback}|${atpstate ?? ''}|${boardingConfig?.domain ?? ''}`}
-          initialItems={items}
-          callback={callback}
-          atpstate={atpstate}
-          domain={domain}
-          isVerified={verified}
-          isLoopback={isLoopback}
-          expressLogin={expressLogin && !requiresAppConfirmation && !isDirectLoginReturn}
-          expressTargetDid={expressTargetDid}
-          expressDelay={expressDelay}
-          appOrigin={appOrigin}
-          requiresConfirmation={requiresAppConfirmation}
-          secureCompletion={secureCompletion}
-          cancelUrl={cancelUrl}
-          boarding={boardingConfig}
-          termsOfServiceUrl={termsOfServiceUrl}
-          privacyPolicyUrl={privacyPolicyUrl}
-        />
+      <div className={cn(PAGE_CONTAINER_BASE, 'py-[clamp(2rem,6vw,4.5rem)]')}>
+        <div className={PAGE_FOCUSED_CARD}>
+          <AuthAccountList
+            key={`${domain}|${callback}|${atpstate ?? ''}|${boardingConfig?.domain ?? ''}`}
+            initialItems={items}
+            callback={callback}
+            atpstate={atpstate}
+            domain={domain}
+            isVerified={verified}
+            isLoopback={isLoopback}
+            expressLogin={expressLogin && !requiresAppConfirmation && !isDirectLoginReturn}
+            expressTargetDid={expressTargetDid}
+            expressDelay={expressDelay}
+            appOrigin={appOrigin}
+            requiresConfirmation={requiresAppConfirmation}
+            secureCompletion={secureCompletion}
+            cancelUrl={cancelUrl}
+            boarding={boardingConfig}
+            termsOfServiceUrl={termsOfServiceUrl}
+            privacyPolicyUrl={privacyPolicyUrl}
+          />
+        </div>
       </div>
     </div>
   );

@@ -102,9 +102,14 @@ function expectBodyHeadingSpacing(
   if (options.hasHeadingIds) {
     expect(h2.id).toBeTruthy();
     expect(h3.id).toBeTruthy();
+    // TOC-target headings are programmatically focusable.
+    expect(h2).toHaveAttribute('tabindex', '-1');
+    expect(h3).toHaveAttribute('tabindex', '-1');
   } else {
     expect(h2).not.toHaveAttribute('id');
     expect(h3).not.toHaveAttribute('id');
+    expect(h2).not.toHaveAttribute('tabindex');
+    expect(h3).not.toHaveAttribute('tabindex');
   }
 
   if (options.h3HasScrollMargin) {
@@ -187,7 +192,7 @@ describe('Static markdown pages (Privacy, Terms, Developers Guide)', () => {
     }
   });
 
-  it('keeps normalized heading classes on AboutPage', async () => {
+  it('adds TOC ids, focus targets and headings classes on AboutPage', async () => {
     vi.mocked(getMarkdownContent).mockReset();
     vi.mocked(getMarkdownContent).mockResolvedValueOnce({
       data: { title: 'About', last_updated: '2026-12-28' },
@@ -197,20 +202,26 @@ describe('Static markdown pages (Privacy, Terms, Developers Guide)', () => {
     const ui = await AboutPage({ params: Promise.resolve({ locale: 'ja' }) });
     const { unmount } = render(ui);
 
+    const headingFocusClass =
+      'rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
+
     const first = screen.getByRole('heading', { name: 'First Section' });
     expect(first.tagName).toBe('H2');
     expect(first.className).toBe(
-      'mt-8 mb-3 scroll-mt-24 font-heading text-xl leading-[1.4] font-bold first:mt-0'
+      `mt-8 mb-3 scroll-mt-24 font-heading text-xl leading-[1.4] font-bold first:mt-0 ${headingFocusClass}`
     );
-    expect(first).not.toHaveAttribute('id');
+    expect(first).toHaveAttribute('id', 'first-section');
+    expect(first).toHaveClass('scroll-mt-24');
+    expect(first).toHaveAttribute('tabindex', '-1');
 
     const sub = screen.getByRole('heading', { name: 'Sub Section' });
     expect(sub.tagName).toBe('H3');
     expect(sub.className).toBe(
-      'mt-6 mb-2 text-lg leading-normal font-semibold first:mt-0'
+      `mt-6 mb-2 text-lg leading-normal font-semibold first:mt-0 scroll-mt-24 ${headingFocusClass}`
     );
-    expect(sub).not.toHaveClass('scroll-mt-24');
-    expect(sub).not.toHaveAttribute('id');
+    expect(sub).toHaveAttribute('id', 'sub-section');
+    expect(sub).toHaveClass('scroll-mt-24');
+    expect(sub).toHaveAttribute('tabindex', '-1');
 
     const faq = screen.getByRole('heading', { name: 'FAQ Question' });
     expect(faq.tagName).toBe('H3');
@@ -219,8 +230,16 @@ describe('Static markdown pages (Privacy, Terms, Developers Guide)', () => {
     );
     expect(faq).not.toHaveClass('scroll-mt-24');
     expect(faq).not.toHaveAttribute('id');
+    expect(faq).not.toHaveAttribute('tabindex');
 
-    expect(screen.queryByRole('navigation')).toBeNull();
+    const nav = screen.getByRole('navigation', { name: '目次' });
+    expect(nav).toBeInTheDocument();
+    const tocLinks = within(nav).getAllByRole('link');
+    expect(tocLinks.map((link) => link.getAttribute('href'))).toEqual([
+      '#first-section',
+      '#sub-section',
+    ]);
+    expect(within(nav).queryByText('FAQ Question')).toBeNull();
 
     unmount();
   });

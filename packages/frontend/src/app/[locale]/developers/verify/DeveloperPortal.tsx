@@ -20,6 +20,11 @@ import {
   type RestoreSessionResult,
 } from '@/lib/developer-portal-store';
 import { VerifyDomainStepper } from './VerifyDomainStepper';
+import {
+  extractPortalErrorKey,
+  resolvePortalBaseErrorMessage,
+  type PortalRequestError,
+} from './portal-shared';
 import { toast } from 'sonner';
 import { AtPassport, setAtpstateCookie } from '@atpassport/client/core';
 import { AtPassportIcon } from '@atpassport/client/ui';
@@ -63,6 +68,8 @@ type PendingFocusTarget =
   | 'passportLogin'
   | 'manualLogin'
   | 'logout';
+
+type PortalToastId = ReturnType<typeof toast.loading>;
 
 export function DeveloperPortal({ 
   locale, categories = []
@@ -173,6 +180,58 @@ export function DeveloperPortal({
     setSelectedDomainName(null);
     setIsAdding(false);
   }, [session, markUnauthenticated, requestFocus]);
+
+  const resolveVerifyErrorMessage = useCallback((errorKey: string | undefined, baseMessage: string, appInfoSources: AppInfoSource[]) => {
+    if (!errorKey) return baseMessage;
+    try {
+      const label = appInfoSources.includes('tokimeki') ? t('source_tokimeki') : 'at-store';
+      const translated = (errorKey === 'app_info_not_found' || errorKey === 'app_info_lookup_failed')
+        ? t(errorKey as 'app_info_not_found' | 'app_info_lookup_failed', { source: label })
+        : t(errorKey as Parameters<typeof t>[0]);
+      if (translated && translated !== errorKey) {
+        return translated;
+      }
+      if (errorKey === 'verification_mismatch') return t('verification_mismatch');
+      if (errorKey === 'unreachable_url') return t('unreachable_url');
+      if (errorKey === 'connection_failed') return t('connection_failed');
+      return baseMessage;
+    } catch {
+      if (errorKey === 'verification_mismatch') return t('verification_mismatch');
+      if (errorKey === 'unreachable_url') return t('unreachable_url');
+      if (errorKey === 'connection_failed') return t('connection_failed');
+      return errorKey.includes('_') ? errorKey : baseMessage;
+    }
+  }, [t]);
+
+  const resolveWithdrawErrorMessage = useCallback((errorKey: string | undefined, baseMessage: string) => {
+    if (!errorKey) return baseMessage;
+    try {
+      const translated = t(errorKey as Parameters<typeof t>[0]);
+      return translated && translated !== errorKey ? translated : baseMessage;
+    } catch {
+      return errorKey.includes('_') ? errorKey : baseMessage;
+    }
+  }, [t]);
+
+  const showPortalErrorToast = useCallback(async (
+    error: unknown,
+    id: PortalToastId,
+    logTag: string,
+    resolveDisplayMessage: (errorKey: string | undefined, baseMessage: string) => string,
+  ) => {
+    console.error(logTag, error);
+    if (isSessionExpiredError(error)) {
+      await handleLogout();
+      toast.error(t('error_title'), { id, description: t('session_expired'), duration: 5000, dismissible: true, closeButton: true });
+      return;
+    }
+
+    const err = error as PortalRequestError | undefined;
+    const errorKey = extractPortalErrorKey(err);
+    const baseMessage = resolvePortalBaseErrorMessage(err, errorKey, t('failed'));
+    const displayMessage = resolveDisplayMessage(errorKey, baseMessage);
+    toast.error(t('error_title'), { id, description: displayMessage, duration: 5000, dismissible: true, closeButton: true });
+  }, [handleLogout, t]);
 
   const fetchData = useCallback(async (s: Session, options: { silentList?: boolean } = {}) => {
     const silentList = options.silentList ?? false;
@@ -450,54 +509,13 @@ export function DeveloperPortal({
       setSelectedDomainName(domain);
       setIsAdding(false);
     } catch (error: unknown) {
-      console.error('[Verify Proxy] Error:', error);
-      if (isSessionExpiredError(error)) {
-        await handleLogout();
-        toast.error(t('error_title'), { id, description: t('session_expired'), duration: 5000, dismissible: true, closeButton: true });
-        return;
-      }
-      const err = error as { message?: string; kind?: string; error?: string };
-      
-      // Extract error key - handle both XRPCError and our custom error throw above
-      let errorKey = err?.kind || err?.error;
-      
-      // Handle qualified error names like 'net.atpassport.verify.submit#unreachable_url'
-      if (errorKey?.includes('#')) {
-        errorKey = errorKey.split('#')[1];
-      }
-
-      let displayMessage = (err?.message !== 'Invalid Request' && err?.message && err.message !== errorKey) 
-        ? err.message 
-        : t('failed');
-
-      if (errorKey) {
-        try {
-          const label = appInfoSources.includes('tokimeki') ? t('source_tokimeki') : 'at-store';
-          const translated = (errorKey === 'app_info_not_found' || errorKey === 'app_info_lookup_failed')
-            ? t(errorKey as 'app_info_not_found' | 'app_info_lookup_failed', { source: label })
-            : t(errorKey as Parameters<typeof t>[0]);
-          if (translated && translated !== errorKey) {
-            displayMessage = translated;
-          } else {
-            // Fallback for specific keys if t() returns the key itself
-            if (errorKey === 'verification_mismatch') displayMessage = t('verification_mismatch');
-            else if (errorKey === 'unreachable_url') displayMessage = t('unreachable_url');
-            else if (errorKey === 'connection_failed') displayMessage = t('connection_failed');
-          }
-        } catch {
-          // Final fallbacks
-          if (errorKey === 'verification_mismatch') displayMessage = t('verification_mismatch');
-          else if (errorKey === 'unreachable_url') displayMessage = t('unreachable_url');
-          else if (errorKey === 'connection_failed') displayMessage = t('connection_failed');
-          else if (errorKey.includes('_')) displayMessage = errorKey; // Show key if it looks like one
-        }
-      }
-      
-      toast.error(t('error_title'), { id, description: displayMessage, duration: 5000, dismissible: true, closeButton: true });
+      await showPortalErrorToast(error, id, '[Verify Proxy] Error:', (errorKey, baseMessage) =>
+        resolveVerifyErrorMessage(errorKey, baseMessage, appInfoSources),
+      );
     } finally {
       setActionLoading(false);
     }
-  }, [session, profile, getProxyClient, fetchData, handleLogout, t]);
+  }, [session, profile, getProxyClient, fetchData, showPortalErrorToast, resolveVerifyErrorMessage, t]);
 
   const handleVerifyFile = useCallback(async (domain: string, isPublic: boolean, appInfoSources: AppInfoSource[], boardingUrl?: `https://${string}`, method: 'file' | 'dns' = 'file', manualInfo?: { appName?: string; description?: string }) => {
     if (!session) return;
@@ -529,49 +547,13 @@ export function DeveloperPortal({
       setSelectedDomainName(domain.trim().toLowerCase());
       setIsAdding(false);
     } catch (error: unknown) {
-      console.error('[Verify File] Error:', error);
-      if (isSessionExpiredError(error)) {
-        await handleLogout();
-        toast.error(t('error_title'), { id, description: t('session_expired'), duration: 5000, dismissible: true, closeButton: true });
-        return;
-      }
-      const err = error as { message?: string; kind?: string; error?: string };
-      
-      let errorKey = err?.kind || err?.error;
-      if (errorKey?.includes('#')) {
-        errorKey = errorKey.split('#')[1];
-      }
-
-      let displayMessage = (err?.message !== 'Invalid Request' && err?.message && err.message !== errorKey) 
-        ? err.message 
-        : t('failed');
-
-      if (errorKey) {
-        try {
-          const label = appInfoSources.includes('tokimeki') ? t('source_tokimeki') : 'at-store';
-          const translated = (errorKey === 'app_info_not_found' || errorKey === 'app_info_lookup_failed')
-            ? t(errorKey as 'app_info_not_found' | 'app_info_lookup_failed', { source: label })
-            : t(errorKey as Parameters<typeof t>[0]);
-          if (translated && translated !== errorKey) {
-            displayMessage = translated;
-          } else {
-            if (errorKey === 'verification_mismatch') displayMessage = t('verification_mismatch');
-            else if (errorKey === 'unreachable_url') displayMessage = t('unreachable_url');
-            else if (errorKey === 'connection_failed') displayMessage = t('connection_failed');
-          }
-        } catch {
-          if (errorKey === 'verification_mismatch') displayMessage = t('verification_mismatch');
-          else if (errorKey === 'unreachable_url') displayMessage = t('unreachable_url');
-          else if (errorKey === 'connection_failed') displayMessage = t('connection_failed');
-          else if (errorKey.includes('_')) displayMessage = errorKey;
-        }
-      }
-      
-      toast.error(t('error_title'), { id, description: displayMessage, duration: 5000, dismissible: true, closeButton: true });
+      await showPortalErrorToast(error, id, '[Verify File] Error:', (errorKey, baseMessage) =>
+        resolveVerifyErrorMessage(errorKey, baseMessage, appInfoSources),
+      );
     } finally {
       setActionLoading(false);
     }
-  }, [session, getProxyClient, fetchData, handleLogout, t]);
+  }, [session, getProxyClient, fetchData, showPortalErrorToast, resolveVerifyErrorMessage, t]);
 
   const handleWithdraw = async (domain: string) => {
     if (!session) return;
@@ -586,35 +568,7 @@ export function DeveloperPortal({
       await fetchData(session, { silentList: true });
       toast.success(t('success_title'), { id, description: t('withdraw_success'), duration: 4000, dismissible: true, closeButton: true });
     } catch (error: unknown) {
-      console.error('[Withdraw Proxy] Error:', error);
-      if (isSessionExpiredError(error)) {
-        await handleLogout();
-        toast.error(t('error_title'), { id, description: t('session_expired'), duration: 5000, dismissible: true, closeButton: true });
-        return;
-      }
-      const err = error as { message?: string; kind?: string; error?: string };
-      
-      let errorKey = err?.kind || err?.error;
-      if (errorKey?.includes('#')) {
-        errorKey = errorKey.split('#')[1];
-      }
-
-      let displayMessage = (err?.message !== 'Invalid Request' && err?.message && err.message !== errorKey) 
-        ? err.message 
-        : t('failed');
-
-      if (errorKey) {
-        try {
-          const translated = t(errorKey as Parameters<typeof t>[0]);
-          if (translated && translated !== errorKey) {
-            displayMessage = translated;
-          }
-        } catch {
-          if (errorKey.includes('_')) displayMessage = errorKey;
-        }
-      }
-      
-      toast.error(t('error_title'), { id, description: displayMessage, duration: 5000, dismissible: true, closeButton: true });
+      await showPortalErrorToast(error, id, '[Withdraw Proxy] Error:', resolveWithdrawErrorMessage);
     } finally {
       setActionLoading(false);
     }
@@ -993,7 +947,7 @@ export function DeveloperPortal({
               <h2
                 id="new-app-registration-heading"
                 tabIndex={-1}
-                className="m-0 min-w-0 font-heading text-xl leading-[1.3] font-bold [overflow-wrap:anywhere]"
+                className="m-0 min-w-0 scroll-mt-24 rounded-sm font-heading text-xl leading-[1.3] font-bold [overflow-wrap:anywhere] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
               >
                 {t('new_app_registration')}
               </h2>

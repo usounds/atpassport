@@ -27,8 +27,16 @@ export type PinnedJsonFetchResult =
       message: string;
     };
 
+function isValidIPv4Parts(parts: number[]): boolean {
+  return parts.length === 4 && parts.every((p) => !Number.isNaN(p) && p >= 0 && p <= 255);
+}
+
+function ipv4FromWords(high: number, low: number): number[] {
+  return [high >> 8, high & 0xff, low >> 8, low & 0xff];
+}
+
 function isUnsafeIPv4(parts: number[]): boolean {
-  if (parts.length !== 4 || parts.some((p) => Number.isNaN(p) || p < 0 || p > 255)) {
+  if (!isValidIPv4Parts(parts)) {
     return true;
   }
   const [first, second, third] = parts;
@@ -50,6 +58,12 @@ function isUnsafeIPv4(parts: number[]): boolean {
   );
 }
 
+function parseIPv6Groups(segment: string): number[] | null {
+  if (!segment) return [];
+  const words = segment.split(":").map((s) => Number.parseInt(s, 16));
+  return words.some((w) => Number.isNaN(w) || w < 0 || w > 0xffff) ? null : words;
+}
+
 function parseIPv6Words(ip: string): number[] | null {
   let cleanIp = ip.toLowerCase();
   const zoneIndex = cleanIp.indexOf("%");
@@ -63,7 +77,7 @@ function parseIPv6Words(ip: string): number[] | null {
     const tail = cleanIp.slice(lastColon + 1);
     if (tail.includes(".")) {
       const parts = tail.split(".").map(Number);
-      if (parts.length !== 4 || parts.some((p) => Number.isNaN(p) || p < 0 || p > 255)) {
+      if (!isValidIPv4Parts(parts)) {
         return null;
       }
       embeddedIpv4Words = [
@@ -80,22 +94,16 @@ function parseIPv6Words(ip: string): number[] | null {
   let words: number[] = [];
   if (doubleColonCount === 1) {
     const [leftStr, rightStr] = cleanIp.split("::");
-    const left = leftStr ? leftStr.split(":").map((s) => Number.parseInt(s, 16)) : [];
-    const right = rightStr ? rightStr.split(":").map((s) => Number.parseInt(s, 16)) : [];
-    if (
-      left.some((w) => Number.isNaN(w) || w < 0 || w > 0xffff) ||
-      right.some((w) => Number.isNaN(w) || w < 0 || w > 0xffff)
-    ) {
-      return null;
-    }
+    const left = parseIPv6Groups(leftStr);
+    const right = parseIPv6Groups(rightStr);
+    if (!left || !right) return null;
     const missing = 8 - (left.length + right.length);
     if (missing < 0) return null;
     words = [...left, ...new Array(missing).fill(0), ...right];
   } else {
-    words = cleanIp.split(":").map((s) => Number.parseInt(s, 16));
-    if (words.length !== 8 || words.some((w) => Number.isNaN(w) || w < 0 || w > 0xffff)) {
-      return null;
-    }
+    const parsedWords = parseIPv6Groups(cleanIp);
+    if (!parsedWords || parsedWords.length !== 8) return null;
+    words = parsedWords;
   }
 
   if (embeddedIpv4Words) {
@@ -124,17 +132,17 @@ export function isUnsafeIp(ip: string): boolean {
 
     // 3. IPv4-mapped (::ffff:x.x.x.x)
     if (words.slice(0, 5).every((w) => w === 0) && words[5] === 0xffff) {
-      return isUnsafeIPv4([words[6] >> 8, words[6] & 0xff, words[7] >> 8, words[7] & 0xff]);
+      return isUnsafeIPv4(ipv4FromWords(words[6], words[7]));
     }
 
     // 4. IPv4-translated (::ffff:0:x.x.x.x)
     if (words.slice(0, 4).every((w) => w === 0) && words[4] === 0xffff && words[5] === 0) {
-      return isUnsafeIPv4([words[6] >> 8, words[6] & 0xff, words[7] >> 8, words[7] & 0xff]);
+      return isUnsafeIPv4(ipv4FromWords(words[6], words[7]));
     }
 
     // 5. NAT64 well-known prefix (64:ff9b::/96)
     if (words[0] === 0x64 && words[1] === 0xff9b && words.slice(2, 6).every((w) => w === 0)) {
-      return isUnsafeIPv4([words[6] >> 8, words[6] & 0xff, words[7] >> 8, words[7] & 0xff]);
+      return isUnsafeIPv4(ipv4FromWords(words[6], words[7]));
     }
 
     // 6. NAT64 local prefix (64:ff9b:1::/48)
@@ -142,7 +150,7 @@ export function isUnsafeIp(ip: string): boolean {
 
     // 7. 6to4 (2002::/16)
     if (words[0] === 0x2002) {
-      return isUnsafeIPv4([words[1] >> 8, words[1] & 0xff, words[2] >> 8, words[2] & 0xff]);
+      return isUnsafeIPv4(ipv4FromWords(words[1], words[2]));
     }
 
     // 8. Unique Local Address (fc00::/7)
@@ -165,7 +173,7 @@ export function isUnsafeIp(ip: string): boolean {
 
     // 14. Deprecated IPv4-compatible (::x.x.x.x)
     if (words.slice(0, 6).every((w) => w === 0) && words[7] > 1) {
-      return isUnsafeIPv4([words[6] >> 8, words[6] & 0xff, words[7] >> 8, words[7] & 0xff]);
+      return isUnsafeIPv4(ipv4FromWords(words[6], words[7]));
     }
 
     return false;
@@ -182,11 +190,7 @@ export async function safeFetch(
   const parsed = new URL(urlString);
 
   const isDev = process.env.NODE_ENV === "development" || process.env.E2E_TEST === "true";
-  const isLoopback =
-    parsed.hostname === "localhost" ||
-    parsed.hostname === "127.0.0.1" ||
-    parsed.hostname === "[::1]" ||
-    parsed.hostname.endsWith(".localhost");
+  const isLoopback = isLoopbackHostname(parsed.hostname);
 
   if (parsed.protocol !== "https:") {
     if (!(isDev && parsed.protocol === "http:" && isLoopback)) {
@@ -215,34 +219,50 @@ export async function safeFetch(
   });
 }
 
-function requestPinnedVerificationFile(domain: string, address: string, protocol: "http" | "https", timeoutMs: number): Promise<VerificationFetchResult> {
-  const client = protocol === "https" ? https : http;
+type PinnedResponseRejection<E extends string> = { ok: false; error: E; message: string };
+
+type PinnedResponseResult<E extends string> =
+  | { ok: true; body: Buffer }
+  | { ok: false; error: E | "response_too_large" | "connection_failed"; message: string };
+
+interface PinnedRequestOptions<E extends string> {
+  protocol: "http" | "https";
+  hostname: string;
+  port: number;
+  path: string;
+  servername: string;
+  hostHeader: string;
+  accept: string;
+  timeoutMs: number;
+  tooLargeMessage: string;
+  validateResponse: (statusCode: number, mediaType: string) => PinnedResponseRejection<E> | null;
+}
+
+function requestPinned<E extends string>(options: PinnedRequestOptions<E>): Promise<PinnedResponseResult<E>> {
+  const client = options.protocol === "https" ? https : http;
 
   return new Promise((resolve) => {
     const req = client.request({
-      protocol: `${protocol}:`,
-      hostname: address,
-      port: protocol === "https" ? 443 : 80,
-      path: "/.well-known/atpassport",
+      protocol: `${options.protocol}:`,
+      hostname: options.hostname,
+      port: options.port,
+      path: options.path,
       method: "GET",
-      servername: domain,
+      servername: options.servername,
       headers: {
-        Host: domain,
-        Accept: "text/plain,*/*;q=0.8",
+        Host: options.hostHeader,
+        Accept: options.accept,
       },
-      timeout: timeoutMs,
+      timeout: options.timeoutMs,
     }, (res) => {
       const statusCode = res.statusCode ?? 0;
-
-      if (statusCode >= 300 && statusCode < 400) {
+      const rawContentType = res.headers?.["content-type"];
+      const contentType = Array.isArray(rawContentType) ? rawContentType[0] : rawContentType;
+      const mediaType = typeof contentType === "string" ? contentType.split(";")[0]?.trim().toLowerCase() : "";
+      const rejection = options.validateResponse(statusCode, mediaType);
+      if (rejection) {
         res.resume();
-        resolve({ ok: false, error: "redirect_not_allowed", message: "Redirects are not allowed." });
-        return;
-      }
-
-      if (statusCode < 200 || statusCode >= 300) {
-        res.resume();
-        resolve({ ok: false, error: "unreachable_url", message: `Verification file returned HTTP ${statusCode}.` });
+        resolve(rejection);
         return;
       }
 
@@ -260,7 +280,7 @@ function requestPinnedVerificationFile(domain: string, address: string, protocol
       });
 
       res.on("end", () => {
-        resolve({ ok: true, content: Buffer.concat(chunks).toString("utf8") });
+        resolve({ ok: true, body: Buffer.concat(chunks) });
       });
     });
 
@@ -270,7 +290,7 @@ function requestPinnedVerificationFile(domain: string, address: string, protocol
 
     req.on("error", (error) => {
       if (error.message === "response_too_large") {
-        resolve({ ok: false, error: "response_too_large", message: "Verification file is too large." });
+        resolve({ ok: false, error: "response_too_large", message: options.tooLargeMessage });
         return;
       }
       resolve({ ok: false, error: "connection_failed", message: error.message || "Connection failed." });
@@ -280,28 +300,79 @@ function requestPinnedVerificationFile(domain: string, address: string, protocol
   });
 }
 
-export async function fetchVerificationFile(domain: string, protocol: "http" | "https" = "https", timeoutMs = 10000): Promise<VerificationFetchResult> {
+async function requestPinnedVerificationFile(
+  domain: string,
+  address: string,
+  protocol: "http" | "https",
+  timeoutMs: number,
+): Promise<VerificationFetchResult> {
+  const result = await requestPinned<"redirect_not_allowed" | "unreachable_url">({
+    protocol,
+    hostname: address,
+    port: protocol === "https" ? 443 : 80,
+    path: "/.well-known/atpassport",
+    servername: domain,
+    hostHeader: domain,
+    accept: "text/plain,*/*;q=0.8",
+    timeoutMs,
+    tooLargeMessage: "Verification file is too large.",
+    validateResponse: (statusCode) => {
+      if (statusCode >= 300 && statusCode < 400) {
+        return { ok: false, error: "redirect_not_allowed", message: "Redirects are not allowed." };
+      }
+
+      if (statusCode < 200 || statusCode >= 300) {
+        return { ok: false, error: "unreachable_url", message: `Verification file returned HTTP ${statusCode}.` };
+      }
+
+      return null;
+    },
+  });
+  if (!result.ok) return result;
+  return { ok: true, content: result.body.toString("utf8") };
+}
+
+type SafeAddressResolution =
+  | { ok: true; addresses: LookupAddress[] }
+  | { ok: false; error: "dns_failed" | "private_ip"; message: string };
+
+async function resolvePublicAddresses(hostname: string): Promise<SafeAddressResolution> {
   let addresses: LookupAddress[];
   try {
-    addresses = await dns.lookup(domain, { all: true, verbatim: true });
+    addresses = await dns.lookup(hostname, { all: true, verbatim: true });
   } catch (error) {
-    console.warn('[verification-fetch] DNS lookup failed for %s:', domain, error);
+    console.warn('[verification-fetch] DNS lookup failed for %s:', hostname, error);
     return { ok: false, error: "dns_failed", message: "Could not resolve domain name." };
   }
 
   if (addresses.length === 0 || addresses.some((addr) => isUnsafeIp(addr.address))) {
-    console.warn('[verification-fetch] Unsafe address blocked for %s:', domain, addresses.map((addr) => addr.address).join(", "));
+    console.warn('[verification-fetch] Unsafe address blocked for %s:', hostname, addresses.map((addr) => addr.address).join(", "));
     return { ok: false, error: "private_ip", message: "Access to private or reserved network addresses is not allowed." };
   }
 
-  let lastError: VerificationFetchResult | null = null;
+  return { ok: true, addresses };
+}
+
+async function firstSuccessfulAddress<T extends { ok: boolean }>(
+  addresses: LookupAddress[],
+  request: (address: string) => Promise<T>,
+): Promise<T | null> {
+  let lastError: T | null = null;
   for (const { address } of addresses) {
-    const result = await requestPinnedVerificationFile(domain, address, protocol, timeoutMs);
+    const result = await request(address);
     if (result.ok) return result;
     lastError = result;
   }
+  return lastError;
+}
 
-  return lastError ?? { ok: false, error: "connection_failed", message: "Connection failed." };
+export async function fetchVerificationFile(domain: string, protocol: "http" | "https" = "https", timeoutMs = 10000): Promise<VerificationFetchResult> {
+  const resolved = await resolvePublicAddresses(domain);
+  if (!resolved.ok) return resolved;
+
+  const result = await firstSuccessfulAddress(resolved.addresses, (address) =>
+    requestPinnedVerificationFile(domain, address, protocol, timeoutMs));
+  return result ?? { ok: false, error: "connection_failed", message: "Connection failed." };
 }
 
 function isLoopbackHostname(hostname: string): boolean {
@@ -314,91 +385,47 @@ function isLoopbackHostname(hostname: string): boolean {
   );
 }
 
-function requestPinnedJson(
+async function requestPinnedJson(
   url: URL,
   address: string,
   protocol: "http" | "https",
   timeoutMs: number,
 ): Promise<PinnedJsonFetchResult> {
-  const client = protocol === "https" ? https : http;
   const port = url.port ? Number.parseInt(url.port, 10) : protocol === "https" ? 443 : 80;
-  const path = `${url.pathname}${url.search}`;
-
-  return new Promise((resolve) => {
-    const req = client.request({
-      protocol: `${protocol}:`,
-      hostname: address,
-      port,
-      path,
-      method: "GET",
-      servername: url.hostname,
-      headers: {
-        Host: url.host,
-        Accept: "application/json",
-      },
-      timeout: timeoutMs,
-    }, (res) => {
-      const statusCode = res.statusCode ?? 0;
-
+  const result = await requestPinned<"redirect_not_allowed" | "unreachable_url" | "invalid_content_type">({
+    protocol,
+    hostname: address,
+    port,
+    path: `${url.pathname}${url.search}`,
+    servername: url.hostname,
+    hostHeader: url.host,
+    accept: "application/json",
+    timeoutMs,
+    tooLargeMessage: "Response body is too large.",
+    validateResponse: (statusCode, mediaType) => {
       if (statusCode >= 300 && statusCode < 400) {
-        res.resume();
-        resolve({ ok: false, error: "redirect_not_allowed", message: "Redirects are not allowed." });
-        return;
+        return { ok: false, error: "redirect_not_allowed", message: "Redirects are not allowed." };
       }
 
       if (statusCode !== 200) {
-        res.resume();
-        resolve({ ok: false, error: "unreachable_url", message: `Endpoint returned HTTP ${statusCode}.` });
-        return;
+        return { ok: false, error: "unreachable_url", message: `Endpoint returned HTTP ${statusCode}.` };
       }
 
-      const rawContentType = res.headers?.["content-type"];
-      const contentType = Array.isArray(rawContentType) ? rawContentType[0] : rawContentType;
-      const mediaType = typeof contentType === "string" ? contentType.split(";")[0]?.trim().toLowerCase() : "";
       if (mediaType !== "application/json") {
-        res.resume();
-        resolve({ ok: false, error: "invalid_content_type", message: "Response Content-Type must be application/json." });
-        return;
+        return { ok: false, error: "invalid_content_type", message: "Response Content-Type must be application/json." };
       }
 
-      const chunks: Buffer[] = [];
-      let size = 0;
-
-      res.on("data", (chunk: Buffer | string) => {
-        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-        size += buffer.length;
-        if (size > MAX_VERIFICATION_BYTES) {
-          req.destroy(new Error("response_too_large"));
-          return;
-        }
-        chunks.push(buffer);
-      });
-
-      res.on("end", () => {
-        try {
-          const text = Buffer.concat(chunks).toString("utf8");
-          const data: unknown = JSON.parse(text);
-          resolve({ ok: true, data });
-        } catch {
-          resolve({ ok: false, error: "invalid_json", message: "Response body is not valid JSON." });
-        }
-      });
-    });
-
-    req.on("timeout", () => {
-      req.destroy(new Error("Request timed out"));
-    });
-
-    req.on("error", (error) => {
-      if (error.message === "response_too_large") {
-        resolve({ ok: false, error: "response_too_large", message: "Response body is too large." });
-        return;
-      }
-      resolve({ ok: false, error: "connection_failed", message: error.message || "Connection failed." });
-    });
-
-    req.end();
+      return null;
+    },
   });
+  if (!result.ok) return result;
+
+  try {
+    const data: unknown = JSON.parse(result.body.toString("utf8"));
+    return { ok: true, data };
+  } catch {
+    return { ok: false, error: "invalid_json", message: "Response body is not valid JSON." };
+  }
 }
 
 export async function fetchPinnedJson(
@@ -445,25 +472,12 @@ export async function fetchPinnedJson(
   if (allowDevLoopback && isLoopback) {
     addresses = [{ address: "127.0.0.1", family: 4 }];
   } else {
-    try {
-      addresses = await dns.lookup(rawHostname, { all: true, verbatim: true });
-    } catch (error) {
-      console.warn('[verification-fetch] DNS lookup failed for %s:', rawHostname, error);
-      return { ok: false, error: "dns_failed", message: "Could not resolve domain name." };
-    }
-
-    if (addresses.length === 0 || addresses.some((addr) => isUnsafeIp(addr.address))) {
-      console.warn('[verification-fetch] Unsafe address blocked for %s:', rawHostname, addresses.map((addr) => addr.address).join(", "));
-      return { ok: false, error: "private_ip", message: "Access to private or reserved network addresses is not allowed." };
-    }
+    const resolved = await resolvePublicAddresses(rawHostname);
+    if (!resolved.ok) return resolved;
+    addresses = resolved.addresses;
   }
 
-  let lastError: PinnedJsonFetchResult | null = null;
-  for (const { address } of addresses) {
-    const result = await requestPinnedJson(parsed, address, protocol, timeoutMs);
-    if (result.ok) return result;
-    lastError = result;
-  }
-
-  return lastError ?? { ok: false, error: "connection_failed", message: "Connection failed." };
+  const result = await firstSuccessfulAddress(addresses, (address) =>
+    requestPinnedJson(parsed, address, protocol, timeoutMs));
+  return result ?? { ok: false, error: "connection_failed", message: "Connection failed." };
 }

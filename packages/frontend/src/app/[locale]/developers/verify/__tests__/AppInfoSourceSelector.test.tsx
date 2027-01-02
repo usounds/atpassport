@@ -374,4 +374,132 @@ describe('AppInfoSourceSelector', () => {
     expect(onSelectedSourcesChange).not.toHaveBeenCalled();
     expect(onAtStoreOAuthAvailability).not.toHaveBeenCalled();
   });
+
+  it('gives switch and checkbox labels min-h-11 full-row hit areas linked to their controls', () => {
+    renderSelector({ selectedSources: ['atstore'] });
+
+    const toggle = screen.getByRole('switch', { name: 'app_info_external_toggle' });
+    const switchLabel = screen.getByText('app_info_external_toggle');
+    expect(switchLabel.tagName).toBe('LABEL');
+    expect(switchLabel).toHaveAttribute('for', toggle.id);
+    expect(switchLabel).toHaveClass('min-h-11', 'py-2.5', 'before:absolute', 'before:inset-0');
+    expect(switchLabel.parentElement).toHaveClass('relative');
+    expect(toggle).toHaveClass('relative', 'z-10');
+
+    for (const name of ['at-store', 'source_tokimeki']) {
+      const checkbox = screen.getByRole('checkbox', { name });
+      const label = screen.getByText(name);
+      expect(label.tagName).toBe('LABEL');
+      expect(label).toHaveAttribute('for', checkbox.id);
+      expect(label).toHaveClass('min-h-11', 'py-2.5', 'before:absolute', 'before:inset-0');
+      expect(label.parentElement).toHaveClass('relative');
+      expect(checkbox).toHaveClass('relative', 'z-10');
+    }
+  });
+
+  it('toggles the switch and checkboxes through their labels', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => Promise.resolve(Response.json({ found: true })));
+
+    const { rerender } = renderSelector({ externalEnabled: false, selectedSources: [] });
+    fireEvent.click(screen.getByText('app_info_external_toggle'));
+    expect(onExternalEnabledChange).toHaveBeenLastCalledWith(true);
+
+    rerender(<AppInfoSourceSelector {...defaultProps} externalEnabled selectedSources={[]} />);
+
+    fireEvent.click(screen.getByText('at-store'));
+    await waitFor(() => expect(onSelectedSourcesChange).toHaveBeenCalledWith(['atstore']));
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByText('source_tokimeki'));
+    await waitFor(() =>
+      expect(onSelectedSourcesChange).toHaveBeenLastCalledWith(['atstore', 'tokimeki']),
+    );
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByText('app_info_external_toggle'));
+    expect(onExternalEnabledChange).toHaveBeenLastCalledWith(false);
+    expect(onSelectedSourcesChange).toHaveBeenLastCalledWith([]);
+  });
+
+  it('ignores label clicks when disabled, checking, or the domain is empty', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const { rerender } = renderSelector({ disabled: true, externalEnabled: true, selectedSources: [] });
+    fireEvent.click(screen.getByText('app_info_external_toggle'));
+    fireEvent.click(screen.getByText('at-store'));
+    fireEvent.click(screen.getByText('source_tokimeki'));
+    expect(onExternalEnabledChange).not.toHaveBeenCalled();
+    expect(onSelectedSourcesChange).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    rerender(
+      <AppInfoSourceSelector {...defaultProps} domain="   " externalEnabled selectedSources={[]} />,
+    );
+    fireEvent.click(screen.getByText('app_info_external_toggle'));
+    fireEvent.click(screen.getByText('at-store'));
+    expect(onExternalEnabledChange).not.toHaveBeenCalled();
+    expect(onSelectedSourcesChange).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const pending = deferred<Response>();
+    fetchSpy.mockImplementation(() => pending.promise);
+    rerender(
+      <AppInfoSourceSelector {...defaultProps} domain="app.example" externalEnabled selectedSources={[]} />,
+    );
+    const atstore = screen.getByRole('checkbox', { name: 'at-store' });
+    fireEvent.click(atstore);
+    await waitFor(() => expect(atstore).toHaveAttribute('aria-busy', 'true'));
+    expect(atstore).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'app_info_external_toggle' })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('fetching');
+
+    fireEvent.click(screen.getByText('app_info_external_toggle'));
+    fireEvent.click(screen.getByText('at-store'));
+    expect(onExternalEnabledChange).not.toHaveBeenCalled();
+    expect(onSelectedSourcesChange).not.toHaveBeenCalled();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      pending.resolve(Response.json({ found: true }));
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(onSelectedSourcesChange).toHaveBeenCalledWith(['atstore']));
+    expect(screen.getByRole('switch', { name: 'app_info_external_toggle' })).toBeEnabled();
+  });
+
+  it('preserves aria-busy, aria-invalid, aria-describedby, role alert, and role status contracts', async () => {
+    const pending = deferred<Response>();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => pending.promise);
+    renderSelector({ validationError: 'app_info_source_required', selectedSources: [] });
+
+    const group = screen.getByRole('group', { name: 'app_info_external_toggle' });
+    const validationAlert = screen.getByRole('alert');
+    expect(validationAlert).toHaveTextContent('app_info_source_required');
+    expect(group).toHaveAttribute('aria-describedby', validationAlert.id);
+
+    const atstore = screen.getByRole('checkbox', { name: 'at-store' });
+    expect(atstore).toHaveAttribute('aria-describedby', validationAlert.id);
+
+    fireEvent.click(atstore);
+    await waitFor(() => expect(atstore).toHaveAttribute('aria-busy', 'true'));
+    expect(screen.getByRole('status')).toHaveTextContent('fetching');
+    expect(atstore).toBeDisabled();
+
+    await act(async () => {
+      pending.resolve(new Response(JSON.stringify({}), { status: 400 }));
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(atstore).toHaveAttribute('aria-invalid', 'true'));
+    expect(screen.getByText('invalid_domain_format')).toHaveAttribute('role', 'alert');
+    const describedBy = (atstore.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .filter(Boolean);
+    expect(describedBy).toHaveLength(2);
+    expect(describedBy.map((id) => document.getElementById(id)?.textContent)).toEqual([
+      'invalid_domain_format',
+      'app_info_source_required',
+    ]);
+  });
 });

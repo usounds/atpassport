@@ -3,6 +3,7 @@ import { PassportMark } from './PassportMark';
 import { Badge } from '@/components/ui/badge';
 import type { ReactNode } from 'react';
 import { MAX_HANDLES } from '@/lib/handle-limit';
+import { PAGE_CONTAINER_DEFAULT, PAGE_FOCUSED_CARD } from '@/lib/page-layout';
 import bookStyles from './PassportBook.module.css';
 
 export function PassportBook({ title, destination, count, children }: {
@@ -48,8 +49,8 @@ export function PassportPage({
 }) {
   return (
     <div className="flex flex-1 flex-col bg-background">
-      <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 md:py-20">
-        <div className="mx-auto max-w-xl">
+      <div className={PAGE_CONTAINER_DEFAULT}>
+        <div className={PAGE_FOCUSED_CARD}>
           <PassportBook title={title}>
             <div className="relative z-10 bg-brand-paper p-5 [overflow-wrap:anywhere] sm:p-6 dark:bg-card">
               {children}

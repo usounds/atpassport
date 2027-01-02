@@ -20,9 +20,14 @@ const PAGES = [
   { name: 'not found', path: '/ja/no-such-page' },
 ];
 
+const THEME_CLASS: Record<'light' | 'dark', RegExp> = {
+  light: /\blight\b/,
+  dark: /\bdark\b/,
+};
+
 /** Waits for the seeded theme and its color transition to settle before axe runs. */
 async function settleTheme(page: Page, scheme: 'light' | 'dark') {
-  await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${scheme}\\b`));
+  await expect(page.locator('html')).toHaveClass(THEME_CLASS[scheme]);
   await page.evaluate(() =>
     Promise.all(
       document

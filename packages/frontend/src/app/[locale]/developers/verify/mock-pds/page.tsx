@@ -7,9 +7,7 @@ import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-
-const PAGE_CONTAINER_CLASS =
-  'mx-auto box-border w-full max-w-3xl px-4 py-12 sm:px-6 md:py-20';
+import { PAGE_CONTAINER_DEFAULT } from '@/lib/page-layout';
 
 // Subscribe never changes; this only distinguishes the server/hydration render
 // (false) from the post-mount client render (true).
@@ -70,7 +68,7 @@ function MockPDSContent() {
   };
 
   return (
-    <div className={PAGE_CONTAINER_CLASS}>
+    <div className={PAGE_CONTAINER_DEFAULT}>
       <Card className="mx-auto w-full max-w-lg gap-4">
         <CardHeader className="items-center gap-2 px-4 text-center sm:px-6">
           <div className="flex items-center justify-center gap-2">
@@ -175,7 +173,7 @@ export default function MockPDSPage() {
   return (
     <Suspense
       fallback={
-        <div className={PAGE_CONTAINER_CLASS}>
+        <div className={PAGE_CONTAINER_DEFAULT}>
           <div role="status" className="text-sm text-muted-foreground">
             Loading Mock PDS...
           </div>

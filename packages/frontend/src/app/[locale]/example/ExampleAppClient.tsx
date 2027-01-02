@@ -34,6 +34,7 @@ import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { atpstateCookieOptions } from '@/lib/atpstate-cookie';
+import { PAGE_CONTAINER_DEFAULT, PAGE_FOCUSED_CARD } from '@/lib/page-layout';
 
 interface AuthResult {
   username: string | null;
@@ -423,115 +424,95 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
   ) : null;
 
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-12 sm:px-6 md:py-20">
-      <header className="flex min-w-0 flex-col gap-2">
-        <h1
-          id={pageTitleId}
-          className="font-heading text-[clamp(1.75rem,4.6vw,3rem)] leading-[1.3] font-bold"
-        >
-          {t('title')}
-        </h1>
-        <p className="text-sm leading-relaxed text-muted-foreground">{t('description')}</p>
-      </header>
-
-      {!result ? (
-        <div className="min-w-0">
-          <div role="status" aria-live="polite" aria-atomic="true">
-            {callbackError && isCancelled ? callbackAlert : null}
-          </div>
-          <div role="alert" aria-live="assertive" aria-atomic="true">
-            {callbackError && !isCancelled ? callbackAlert : null}
-          </div>
-
-          <Tabs
-            value={activeTab}
-            onValueChange={handleTabChange}
-            activationMode="automatic"
-            className="gap-4"
+    <div className={PAGE_CONTAINER_DEFAULT}>
+      <div className={cn(PAGE_FOCUSED_CARD, 'flex flex-col gap-6')}>
+        <header className="flex min-w-0 flex-col gap-2">
+          <h1
+            id={pageTitleId}
+            className="font-heading text-[clamp(1.75rem,4.6vw,3rem)] leading-[1.3] font-bold"
           >
-            <TabsList
-              aria-labelledby={pageTitleId}
-              loop
-              className="grid w-full grid-cols-2 items-stretch gap-1 bg-muted p-1 group-data-[orientation=horizontal]/tabs:h-auto"
+            {t('title')}
+          </h1>
+          <p className="text-sm leading-relaxed text-muted-foreground">{t('description')}</p>
+        </header>
+
+        {!result ? (
+          <div className="min-w-0">
+            <div role="status" aria-live="polite" aria-atomic="true">
+              {callbackError && isCancelled ? callbackAlert : null}
+            </div>
+            <div role="alert" aria-live="assertive" aria-atomic="true">
+              {callbackError && !isCancelled ? callbackAlert : null}
+            </div>
+
+            <Tabs
+              value={activeTab}
+              onValueChange={handleTabChange}
+              activationMode="automatic"
+              className="gap-4"
             >
-              <TabsTrigger ref={authTabRef} value="auth" className={TAB_TRIGGER_CLASS}>
-                <IconUserCircle size={16} strokeWidth={1.75} aria-hidden="true" className="size-4" />
-                <span className="min-w-0 [overflow-wrap:anywhere]">{t('tab_auth')}</span>
-              </TabsTrigger>
-              <TabsTrigger ref={addTabRef} value="add" className={TAB_TRIGGER_CLASS}>
-                <IconUserPlus size={16} strokeWidth={1.75} aria-hidden="true" className="size-4" />
-                <span className="min-w-0 [overflow-wrap:anywhere]">{t('tab_add')}</span>
-              </TabsTrigger>
-            </TabsList>
+              <TabsList
+                aria-labelledby={pageTitleId}
+                loop
+                className="grid w-full grid-cols-2 items-stretch gap-1 bg-muted p-1 group-data-[orientation=horizontal]/tabs:h-auto"
+              >
+                <TabsTrigger ref={authTabRef} value="auth" className={TAB_TRIGGER_CLASS}>
+                  <IconUserCircle size={16} strokeWidth={1.75} aria-hidden="true" className="size-4" />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{t('tab_auth')}</span>
+                </TabsTrigger>
+                <TabsTrigger ref={addTabRef} value="add" className={TAB_TRIGGER_CLASS}>
+                  <IconUserPlus size={16} strokeWidth={1.75} aria-hidden="true" className="size-4" />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{t('tab_add')}</span>
+                </TabsTrigger>
+              </TabsList>
 
-            <TabsContent
-              value="auth"
-              forceMount
-              hidden={activeTab !== 'auth'}
-              className={TAB_PANEL_CLASS}
-            >
-              <Card className="min-w-0 border-border py-4 sm:py-6">
-                <CardHeader className="min-w-0 px-4 sm:px-6">
-                  <h2 className="font-heading text-2xl font-bold leading-[1.4]">
-                    {t('auth_flow_title')}
-                  </h2>
-                  <p className="text-sm leading-relaxed text-muted-foreground">
-                    {t('auth_flow_description')}
-                  </p>
-                </CardHeader>
-                <CardContent className="min-w-0 px-4 sm:px-6">
-                  <div className="flex min-w-0 flex-col gap-6">
-                    <div className="flex min-w-0 flex-col gap-4">
-                      <div className="flex min-w-0 flex-col gap-2">
-                        <Label htmlFor={fedcmInputId} className="leading-snug">
-                          {t('fedcm_input_label')}
-                        </Label>
-                        <Input
-                          ref={assistedHandleRef}
-                          id={fedcmInputId}
-                          placeholder="example.bsky.social"
-                          value={assistedHandle}
-                          onChange={(event) => setAssistedHandle(event.currentTarget.value)}
-                          aria-describedby={fedcmDescriptionId}
-                          autoCapitalize="none"
-                          autoCorrect="off"
-                          spellCheck={false}
-                          className={INPUT_CLASS}
-                        />
-                        <p
-                          id={fedcmDescriptionId}
-                          className="text-xs leading-relaxed text-muted-foreground"
-                        >
-                          {t('fedcm_input_description')}
-                        </p>
-                      </div>
+              <TabsContent
+                value="auth"
+                forceMount
+                hidden={activeTab !== 'auth'}
+                className={TAB_PANEL_CLASS}
+              >
+                <Card className="min-w-0 border-border py-4 sm:py-6">
+                  <CardHeader className="min-w-0 px-4 sm:px-6">
+                    <h2 className="font-heading text-2xl font-bold leading-[1.4]">
+                      {t('auth_flow_title')}
+                    </h2>
+                    <p className="text-sm leading-relaxed text-muted-foreground">
+                      {t('auth_flow_description')}
+                    </p>
+                  </CardHeader>
+                  <CardContent className="min-w-0 px-4 sm:px-6">
+                    <div className="flex min-w-0 flex-col gap-6">
+                      <div className="flex min-w-0 flex-col gap-4">
+                        <div className="flex min-w-0 flex-col gap-2">
+                          <Label htmlFor={fedcmInputId} className="leading-snug">
+                            {t('fedcm_input_label')}
+                          </Label>
+                          <Input
+                            ref={assistedHandleRef}
+                            id={fedcmInputId}
+                            placeholder="example.bsky.social"
+                            value={assistedHandle}
+                            onChange={(event) => setAssistedHandle(event.currentTarget.value)}
+                            aria-describedby={fedcmDescriptionId}
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            spellCheck={false}
+                            className={INPUT_CLASS}
+                          />
+                          <p
+                            id={fedcmDescriptionId}
+                            className="text-xs leading-relaxed text-muted-foreground"
+                          >
+                            {t('fedcm_input_description')}
+                          </p>
+                        </div>
 
-                      <Button
-                        variant="secondary"
-                        size="lg"
-                        type="button"
-                        onClick={handleInputAssist}
-                        className="h-auto min-h-10 w-full whitespace-normal py-2 leading-tight"
-                      >
-                        <AtPassportIcon
-                          size={18}
-                          aria-hidden="true"
-                          className="size-[18px] shrink-0"
-                        />
-                        <span className="min-w-0">{t('fedcm_input_button')}</span>
-                      </Button>
-
-                      <div
-                        role="group"
-                        aria-labelledby={redirectLabelId}
-                        className="flex min-w-0 flex-col gap-4"
-                      >
-                        <DividerLabel id={redirectLabelId}>{t('redirect_fallback')}</DividerLabel>
                         <Button
-                          variant="default"
+                          variant="secondary"
                           size="lg"
                           type="button"
-                          onClick={handleLogin}
+                          onClick={handleInputAssist}
                           className="h-auto min-h-10 w-full whitespace-normal py-2 leading-tight"
                         >
                           <AtPassportIcon
@@ -539,220 +520,242 @@ export function ExampleAppClient({ locale, initialResult, initialError = null }:
                             aria-hidden="true"
                             className="size-[18px] shrink-0"
                           />
-                          <span className="min-w-0">{uiTexts.title}</span>
+                          <span className="min-w-0">{t('fedcm_input_button')}</span>
+                        </Button>
+
+                        <div
+                          role="group"
+                          aria-labelledby={redirectLabelId}
+                          className="flex min-w-0 flex-col gap-4"
+                        >
+                          <DividerLabel id={redirectLabelId}>{t('redirect_fallback')}</DividerLabel>
+                          <Button
+                            variant="default"
+                            size="lg"
+                            type="button"
+                            onClick={handleLogin}
+                            className="h-auto min-h-10 w-full whitespace-normal py-2 leading-tight"
+                          >
+                            <AtPassportIcon
+                              size={18}
+                              aria-hidden="true"
+                              className="size-[18px] shrink-0"
+                            />
+                            <span className="min-w-0">{uiTexts.title}</span>
+                          </Button>
+                        </div>
+
+                        {demoPassport && (
+                          <div
+                            role="group"
+                            aria-labelledby={sdkLabelId}
+                            className="flex min-w-0 flex-col gap-4"
+                          >
+                            <DividerLabel id={sdkLabelId}>{t('v11_button_label')}</DividerLabel>
+                            <AtPassportButton
+                              passport={demoPassport}
+                              customParams={getParamsObj()}
+                              onSelect={(picked) => setAssistedHandle(picked.username)}
+                              onError={(err) => {
+                                if (err instanceof AtPassportError) {
+                                  setBoardingError(err.code);
+                                }
+                              }}
+                              aria-describedby={sdkNoteId}
+                              className={cn('w-full min-w-0 whitespace-normal', FOCUS_RING)}
+                            />
+                            <p
+                              id={sdkNoteId}
+                              className="text-xs leading-relaxed text-muted-foreground"
+                            >
+                              {t('boarding_demo_note')}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+
+                      <Separator />
+
+                      <CustomParamsEditor
+                        idPrefix={authParamsIdPrefix}
+                        params={customParams}
+                        onAdd={() => addParam('auth')}
+                        onRemove={(index) => removeParam('auth', index)}
+                        onUpdate={updateParam}
+                      />
+                    </div>
+                  </CardContent>
+                </Card>
+              </TabsContent>
+
+              <TabsContent
+                value="add"
+                forceMount
+                hidden={activeTab !== 'add'}
+                className={TAB_PANEL_CLASS}
+              >
+                <Card className="min-w-0 border-border py-4 sm:py-6">
+                  <CardHeader className="min-w-0 px-4 sm:px-6">
+                    <h2 className="font-heading text-2xl font-bold leading-[1.4]">
+                      {t('add_flow_title')}
+                    </h2>
+                    <p className="text-sm leading-relaxed text-muted-foreground">
+                      {t('add_flow_description')}
+                    </p>
+                  </CardHeader>
+                  <CardContent className="min-w-0 px-4 sm:px-6">
+                    <div className="flex min-w-0 flex-col gap-6">
+                      <div className="flex min-w-0 flex-col gap-4">
+                        <div className="flex min-w-0 flex-col gap-2">
+                          <Label htmlFor={registerInputId} className="leading-snug">
+                            {t('register_handle')}
+                          </Label>
+                          <Input
+                            id={registerInputId}
+                            placeholder="example.bsky.social"
+                            value={suggestHandle}
+                            onChange={(event) => setSuggestHandle(event.currentTarget.value)}
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+
+                        <Button
+                          variant="outline"
+                          size="lg"
+                          type="button"
+                          onClick={handleAdd}
+                          disabled={!suggestHandle}
+                          className="h-auto min-h-10 w-full whitespace-normal py-2 leading-tight"
+                        >
+                          <span className="min-w-0">{uiTexts.add}</span>
                         </Button>
                       </div>
 
-                      {demoPassport && (
-                        <div
-                          role="group"
-                          aria-labelledby={sdkLabelId}
-                          className="flex min-w-0 flex-col gap-4"
-                        >
-                          <DividerLabel id={sdkLabelId}>{t('v11_button_label')}</DividerLabel>
-                          <AtPassportButton
-                            passport={demoPassport}
-                            customParams={getParamsObj()}
-                            onSelect={(picked) => setAssistedHandle(picked.username)}
-                            onError={(err) => {
-                              if (err instanceof AtPassportError) {
-                                setBoardingError(err.code);
-                              }
-                            }}
-                            aria-describedby={sdkNoteId}
-                            className={cn('w-full min-w-0 whitespace-normal', FOCUS_RING)}
-                          />
-                          <p
-                            id={sdkNoteId}
-                            className="text-xs leading-relaxed text-muted-foreground"
+                      <Separator />
+
+                      <CustomParamsEditor
+                        idPrefix={addParamsIdPrefix}
+                        params={customParams}
+                        onAdd={() => addParam('add')}
+                        onRemove={(index) => removeParam('add', index)}
+                        onUpdate={updateParam}
+                      />
+                    </div>
+                  </CardContent>
+                </Card>
+              </TabsContent>
+            </Tabs>
+          </div>
+        ) : (
+          <Card className="min-w-0 border-border py-4 sm:py-6">
+            <CardHeader className="min-w-0 px-4 sm:px-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2
+                  id={resultTitleId}
+                  className="font-heading text-2xl font-bold leading-[1.4]"
+                >
+                  {t('result')}
+                </h2>
+                <Badge variant="info">{t('callback_received')}</Badge>
+              </div>
+            </CardHeader>
+            <CardContent className="flex min-w-0 flex-col gap-6 px-4 sm:px-6">
+              <Separator />
+
+              <div className="flex min-w-0 flex-col gap-6">
+                <Table className="w-full table-fixed" aria-labelledby={resultTitleId}>
+                  <TableBody>
+                    <TableRow>
+                      <TableHead scope="row" className={RESULT_ROW_HEAD_CLASS}>
+                        username
+                      </TableHead>
+                      <TableCell className={RESULT_CELL_CLASS}>
+                        <span className="font-mono text-sm">{result.username}</span>
+                      </TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableHead scope="row" className={RESULT_ROW_HEAD_CLASS}>
+                        did
+                      </TableHead>
+                      <TableCell className={RESULT_CELL_CLASS}>
+                        <span className="font-mono text-sm">{result.did}</span>
+                      </TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableHead scope="row" className={RESULT_ROW_HEAD_CLASS}>
+                        pdsurl
+                      </TableHead>
+                      <TableCell className={RESULT_CELL_CLASS}>
+                        <span className="font-mono text-sm">{result.pdsUrl}</span>
+                      </TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableHead scope="row" className={RESULT_ROW_HEAD_CLASS}>
+                        atpstate
+                      </TableHead>
+                      <TableCell className={RESULT_CELL_CLASS}>
+                        <span className="font-mono text-sm">{result.atpstate}</span>
+                      </TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+
+                {Object.keys(result.customParams).length > 0 && (
+                  <div className="flex min-w-0 flex-col gap-3">
+                    <h3 id={returnedParamsId} className="text-base font-semibold">
+                      {t('returned_params')}
+                    </h3>
+                    <Table className="w-full table-fixed" aria-labelledby={returnedParamsId}>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead
+                            scope="col"
+                            className={cn(RESULT_COL_HEAD_CLASS, 'w-1/2')}
                           >
-                            {t('boarding_demo_note')}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-
-                    <Separator />
-
-                    <CustomParamsEditor
-                      idPrefix={authParamsIdPrefix}
-                      params={customParams}
-                      onAdd={() => addParam('auth')}
-                      onRemove={(index) => removeParam('auth', index)}
-                      onUpdate={updateParam}
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
-
-            <TabsContent
-              value="add"
-              forceMount
-              hidden={activeTab !== 'add'}
-              className={TAB_PANEL_CLASS}
-            >
-              <Card className="min-w-0 border-border py-4 sm:py-6">
-                <CardHeader className="min-w-0 px-4 sm:px-6">
-                  <h2 className="font-heading text-2xl font-bold leading-[1.4]">
-                    {t('add_flow_title')}
-                  </h2>
-                  <p className="text-sm leading-relaxed text-muted-foreground">
-                    {t('add_flow_description')}
-                  </p>
-                </CardHeader>
-                <CardContent className="min-w-0 px-4 sm:px-6">
-                  <div className="flex min-w-0 flex-col gap-6">
-                    <div className="flex min-w-0 flex-col gap-4">
-                      <div className="flex min-w-0 flex-col gap-2">
-                        <Label htmlFor={registerInputId} className="leading-snug">
-                          {t('register_handle')}
-                        </Label>
-                        <Input
-                          id={registerInputId}
-                          placeholder="example.bsky.social"
-                          value={suggestHandle}
-                          onChange={(event) => setSuggestHandle(event.currentTarget.value)}
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-
-                      <Button
-                        variant="outline"
-                        size="lg"
-                        type="button"
-                        onClick={handleAdd}
-                        disabled={!suggestHandle}
-                        className="h-auto min-h-10 w-full whitespace-normal py-2 leading-tight"
-                      >
-                        <span className="min-w-0">{uiTexts.add}</span>
-                      </Button>
-                    </div>
-
-                    <Separator />
-
-                    <CustomParamsEditor
-                      idPrefix={addParamsIdPrefix}
-                      params={customParams}
-                      onAdd={() => addParam('add')}
-                      onRemove={(index) => removeParam('add', index)}
-                      onUpdate={updateParam}
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
-          </Tabs>
-        </div>
-      ) : (
-        <Card className="min-w-0 border-border py-4 sm:py-6">
-          <CardHeader className="min-w-0 px-4 sm:px-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2
-                id={resultTitleId}
-                className="font-heading text-2xl font-bold leading-[1.4]"
-              >
-                {t('result')}
-              </h2>
-              <Badge variant="info">{t('callback_received')}</Badge>
-            </div>
-          </CardHeader>
-          <CardContent className="flex min-w-0 flex-col gap-6 px-4 sm:px-6">
-            <Separator />
-
-            <div className="flex min-w-0 flex-col gap-6">
-              <Table className="w-full table-fixed" aria-labelledby={resultTitleId}>
-                <TableBody>
-                  <TableRow>
-                    <TableHead scope="row" className={RESULT_ROW_HEAD_CLASS}>
-                      username
-                    </TableHead>
-                    <TableCell className={RESULT_CELL_CLASS}>
-                      <span className="font-mono text-sm">{result.username}</span>
-                    </TableCell>
-                  </TableRow>
-                  <TableRow>
-                    <TableHead scope="row" className={RESULT_ROW_HEAD_CLASS}>
-                      did
-                    </TableHead>
-                    <TableCell className={RESULT_CELL_CLASS}>
-                      <span className="font-mono text-sm">{result.did}</span>
-                    </TableCell>
-                  </TableRow>
-                  <TableRow>
-                    <TableHead scope="row" className={RESULT_ROW_HEAD_CLASS}>
-                      pdsurl
-                    </TableHead>
-                    <TableCell className={RESULT_CELL_CLASS}>
-                      <span className="font-mono text-sm">{result.pdsUrl}</span>
-                    </TableCell>
-                  </TableRow>
-                  <TableRow>
-                    <TableHead scope="row" className={RESULT_ROW_HEAD_CLASS}>
-                      atpstate
-                    </TableHead>
-                    <TableCell className={RESULT_CELL_CLASS}>
-                      <span className="font-mono text-sm">{result.atpstate}</span>
-                    </TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
-
-              {Object.keys(result.customParams).length > 0 && (
-                <div className="flex min-w-0 flex-col gap-3">
-                  <h3 id={returnedParamsId} className="text-base font-semibold">
-                    {t('returned_params')}
-                  </h3>
-                  <Table className="w-full table-fixed" aria-labelledby={returnedParamsId}>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead
-                          scope="col"
-                          className={cn(RESULT_COL_HEAD_CLASS, 'w-1/2')}
-                        >
-                          {t('param_key')}
-                        </TableHead>
-                        <TableHead scope="col" className={RESULT_COL_HEAD_CLASS}>
-                          {t('param_value')}
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {Object.entries(result.customParams).map(([k, v]) => (
-                        <TableRow key={k}>
-                          <TableCell className={cn(RESULT_CELL_CLASS, 'w-1/2 font-medium')}>
-                            {k}
-                          </TableCell>
-                          <TableCell className={RESULT_CELL_CLASS}>
-                            <span className="font-mono text-sm">{v}</span>
-                          </TableCell>
+                            {t('param_key')}
+                          </TableHead>
+                          <TableHead scope="col" className={RESULT_COL_HEAD_CLASS}>
+                            {t('param_value')}
+                          </TableHead>
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
-            </div>
+                      </TableHeader>
+                      <TableBody>
+                        {Object.entries(result.customParams).map(([k, v]) => (
+                          <TableRow key={k}>
+                            <TableCell className={cn(RESULT_CELL_CLASS, 'w-1/2 font-medium')}>
+                              {k}
+                            </TableCell>
+                            <TableCell className={RESULT_CELL_CLASS}>
+                              <span className="font-mono text-sm">{v}</span>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </div>
 
-            <Separator />
+              <Separator />
 
-            <Button
-              variant="secondary"
-              type="button"
-              onClick={handleRetry}
-              className="h-auto min-h-9 w-full whitespace-normal py-2 leading-tight"
-            >
-              <IconRefresh
-                size={18}
-                strokeWidth={1.75}
-                aria-hidden="true"
-                className="size-[18px] shrink-0"
-              />
-              <span className="min-w-0">{t('try_another')}</span>
-            </Button>
-          </CardContent>
-        </Card>
-      )}
+              <Button
+                variant="secondary"
+                type="button"
+                onClick={handleRetry}
+                className="h-auto min-h-9 w-full whitespace-normal py-2 leading-tight"
+              >
+                <IconRefresh
+                  size={18}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="size-[18px] shrink-0"
+                />
+                <span className="min-w-0">{t('try_another')}</span>
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+      </div>
     </div>
   );
 }

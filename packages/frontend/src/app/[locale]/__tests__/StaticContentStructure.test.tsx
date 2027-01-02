@@ -108,6 +108,53 @@ const GUIDE_TOC_CASES = [
   },
 ] as const;
 
+const ABOUT_TOC_CASES = [
+  {
+    locale: 'ja',
+    tocTitle: '目次',
+    groups: [
+      { id: '2つの連携利用方法', text: '2つの連携・利用方法', children: [] },
+      {
+        id: '使い方',
+        text: '使い方',
+        children: [
+          { id: 'ハンドルの登録', text: 'ハンドルの登録' },
+          { id: 'エクスプレスパス', text: 'エクスプレスパス' },
+          { id: 'デバイス間で共有', text: 'デバイス間で共有' },
+          { id: 'ブラウザ拡張機能の導入', text: 'ブラウザ拡張機能の導入' },
+          { id: 'メタデータ更新', text: 'メタデータ更新' },
+        ],
+      },
+      { id: '開発者の方へ', text: '開発者の方へ', children: [] },
+      { id: 'よくある質問-faq', text: 'よくある質問 (FAQ)', children: [] },
+    ],
+  },
+  {
+    locale: 'en',
+    tocTitle: 'On this page',
+    groups: [
+      { id: 'two-ways-to-use-atpassport', text: 'Two Ways to Use atpassport', children: [] },
+      {
+        id: 'how-to-use',
+        text: 'How to Use',
+        children: [
+          { id: 'registering-a-handle', text: 'Registering a Handle' },
+          { id: 'express-pass', text: 'Express Pass' },
+          { id: 'share-with-other-devices', text: 'Share with Other Devices' },
+          { id: 'installing-the-browser-extension', text: 'Installing the Browser Extension' },
+          { id: 'updating-metadata', text: 'Updating Metadata' },
+        ],
+      },
+      { id: 'for-developers', text: 'For Developers', children: [] },
+      {
+        id: 'frequently-asked-questions-faq',
+        text: 'Frequently Asked Questions (FAQ)',
+        children: [],
+      },
+    ],
+  },
+] as const;
+
 describe('Static content structure (real markdown content)', () => {
   it('generates en and ja static params for every static content page', async () => {
     const expected = [{ locale: 'en' }, { locale: 'ja' }];
@@ -270,14 +317,32 @@ describe('Static content structure (real markdown content)', () => {
       expect(within(nav).queryByText(testCase.h4SampleText)).toBeNull();
       expect(nav.querySelector(`a[href="#${testCase.noteHeadingId}"]`)).toBeNull();
 
-      // Two-pane layout: sticky-free aside on the right at lg, article on the left.
+      // Two-pane layout: mobile collapsible aside on the right at lg, article on the left.
       const aside = container.querySelector('aside');
       expect(aside).not.toBeNull();
-      expect(aside).toHaveClass('hidden', 'lg:order-2', 'lg:block');
+      expect(aside?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining([
+          'mx-auto',
+          'mb-6',
+          'w-full',
+          'max-w-3xl',
+          'lg:order-2',
+          'lg:mx-0',
+          'lg:mb-0',
+          'lg:max-w-none',
+        ])
+      );
+      expect(aside).not.toHaveClass('hidden');
       expect(aside?.contains(nav)).toBe(true);
       const grid = aside?.parentElement;
       expect(grid).not.toBeNull();
-      expect(grid?.classList.contains('lg:grid')).toBe(true);
+      expect(grid?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining([
+          'lg:grid',
+          'lg:grid-cols-[minmax(0,1fr)_16rem]',
+          'lg:gap-10',
+        ])
+      );
       const articleWrapper = Array.from(grid?.children ?? []).find((child) => child !== aside);
       expect(articleWrapper).toBeDefined();
       expect(articleWrapper?.classList.contains('lg:order-1')).toBe(true);
@@ -388,9 +453,133 @@ describe('Static content structure (real markdown content)', () => {
     }
   });
 
-  it('does not render a table of contents or two-pane layout on about, terms, and privacy pages', async () => {
+  it('renders an about table of contents wired to headings and two-pane layout for ja and en', async () => {
+    for (const testCase of ABOUT_TOC_CASES) {
+      const ui = await AboutPage({ params: Promise.resolve({ locale: testCase.locale }) });
+      const { container, unmount } = render(ui);
+
+      // Heading hierarchy: h1 1 / h2 4 (mapped from #) / h3 15 (mapped ## 5 + ### FAQ 10).
+      expect(container.querySelectorAll('h1')).toHaveLength(1);
+      expect(container.querySelectorAll('h2')).toHaveLength(4);
+      expect(container.querySelectorAll('h3')).toHaveLength(15);
+      expect(container.querySelectorAll('h4')).toHaveLength(0);
+
+      // The TOC is a single nav landmark named by its visible title and contains no headings.
+      const nav = screen.getByRole('navigation', { name: testCase.tocTitle });
+      expect(nav.tagName).toBe('NAV');
+      const labelledBy = nav.getAttribute('aria-labelledby');
+      expect(labelledBy).toBeTruthy();
+      expect(document.getElementById(labelledBy ?? '')).toHaveTextContent(testCase.tocTitle);
+      expect(within(nav).queryAllByRole('heading')).toHaveLength(0);
+
+      // All 9 TOC links (4 H2 + 5 H3) are rendered; FAQ questions are excluded.
+      const allLinks = Array.from(nav.querySelectorAll('a'));
+      expect(allLinks).toHaveLength(9);
+      expect(allLinks.some((link) => (link.textContent ?? '').startsWith('Q:'))).toBe(false);
+
+      const topOl = nav.querySelector('ol');
+      expect(topOl).not.toBeNull();
+      const topItems = Array.from(topOl?.children ?? []).filter((child) => child.tagName === 'LI');
+      expect(topItems).toHaveLength(4);
+
+      let nestedCount = 0;
+      for (const [groupIndex, group] of testCase.groups.entries()) {
+        const item = topItems[groupIndex];
+        expect(item).toBeDefined();
+        if (!item) continue;
+        const directChildren = Array.from(item.children);
+        const link = directChildren.find((child) => child.tagName === 'A');
+        expect(link).toBeDefined();
+        expect(link?.getAttribute('href')).toBe(`#${group.id}`);
+        expect(link?.textContent).toBe(group.text);
+
+        const heading = document.getElementById(group.id);
+        expect(heading).not.toBeNull();
+        expect(container.contains(heading)).toBe(true);
+        expect(heading?.tagName).toBe('H2');
+        expect(heading?.textContent).toBe(group.text);
+
+        const nestedOl = directChildren.find((child) => child.tagName === 'OL') ?? null;
+        if (group.children.length === 0) {
+          expect(nestedOl).toBeNull();
+          continue;
+        }
+        expect(nestedOl).not.toBeNull();
+        const nestedItems = Array.from(nestedOl?.children ?? []).filter(
+          (child) => child.tagName === 'LI'
+        );
+        expect(nestedItems).toHaveLength(group.children.length);
+        for (const [childIndex, child] of group.children.entries()) {
+          const childItem = nestedItems[childIndex];
+          expect(childItem).toBeDefined();
+          const childLink = Array.from(childItem?.children ?? []).find(
+            (nestedChild) => nestedChild.tagName === 'A'
+          );
+          expect(childLink).toBeDefined();
+          expect(childLink?.getAttribute('href')).toBe(`#${child.id}`);
+          expect(childLink?.textContent).toBe(child.text);
+          nestedCount += 1;
+
+          const childHeading = document.getElementById(child.id);
+          expect(childHeading).not.toBeNull();
+          expect(container.contains(childHeading)).toBe(true);
+          expect(childHeading?.tagName).toBe('H3');
+          expect(childHeading?.textContent).toBe(child.text);
+        }
+      }
+      expect(nestedCount).toBe(5);
+
+      // Every TOC anchor resolves to a heading inside the rendered page.
+      for (const link of allLinks) {
+        const href = link.getAttribute('href') ?? '';
+        expect(href.startsWith('#')).toBe(true);
+        let fragmentId = href.slice(1);
+        try {
+          fragmentId = decodeURIComponent(fragmentId);
+        } catch {
+          // Keep the raw fragment when percent-decoding fails.
+        }
+        const target = document.getElementById(fragmentId);
+        expect(target, href).not.toBeNull();
+        expect(container.contains(target)).toBe(true);
+        expect(['H2', 'H3']).toContain(target?.tagName);
+        expect(target?.textContent).toBe(link.textContent);
+      }
+
+      // Two-pane layout with the responsive collapsible aside wrapper.
+      const aside = container.querySelector('aside');
+      expect(aside).not.toBeNull();
+      expect(aside?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining([
+          'mx-auto',
+          'mb-6',
+          'w-full',
+          'max-w-3xl',
+          'lg:order-2',
+          'lg:mx-0',
+          'lg:mb-0',
+          'lg:max-w-none',
+        ])
+      );
+      expect(aside).not.toHaveClass('hidden');
+      expect(aside?.contains(nav)).toBe(true);
+
+      const grid = aside?.parentElement;
+      expect(grid).not.toBeNull();
+      expect(grid?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(['lg:grid', 'lg:grid-cols-[minmax(0,1fr)_16rem]', 'lg:gap-10'])
+      );
+      const articleWrapper = Array.from(grid?.children ?? []).find((child) => child !== aside);
+      expect(articleWrapper).toBeDefined();
+      expect(articleWrapper?.classList.contains('lg:order-1')).toBe(true);
+      expect(articleWrapper?.classList.contains('max-w-3xl')).toBe(true);
+
+      unmount();
+    }
+  });
+
+  it('does not render a table of contents or two-pane layout on terms and privacy pages', async () => {
     const pages = [
-      { name: 'about', renderPage: (locale: string) => AboutPage({ params: Promise.resolve({ locale }) }) },
       { name: 'terms', renderPage: (locale: string) => TermsPage({ params: Promise.resolve({ locale }) }) },
       { name: 'privacy', renderPage: (locale: string) => PrivacyPage({ params: Promise.resolve({ locale }) }) },
     ];
@@ -417,6 +606,13 @@ describe('Static content structure (real markdown content)', () => {
           elements.some((element) => element.classList.contains('lg:order-2')),
           page.name
         ).toBe(false);
+
+        // Legal prose pages keep the single-column max-w-3xl article width.
+        const proseWrapper = container.querySelector<HTMLElement>('.max-w-3xl');
+        expect(proseWrapper, page.name).not.toBeNull();
+        expect(proseWrapper?.className.split(/\s+/), page.name).toEqual(
+          expect.arrayContaining(['mx-auto', 'w-full', 'max-w-3xl'])
+        );
 
         unmount();
       }

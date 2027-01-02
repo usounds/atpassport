@@ -6,8 +6,7 @@ import { createPageMetadata, noIndexMetadata } from '@/lib/seo';
 import { resolveLocalizedCardText } from '@/lib/directory-display';
 import { scheduleAtStoreCategoryRefresh } from '@/lib/atstore-category-cache';
 import DirectoryClient from '../DirectoryClient';
-
-const PAGE_FRAME = 'box-border mx-auto w-full max-w-[62.5rem] px-4 py-8 sm:px-6 sm:py-14';
+import { PAGE_CONTAINER_COMPACT } from '@/lib/page-layout';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,7 +41,7 @@ export default async function DirectoryDetailPage({ params }: DetailPageProps) {
 
   return (
     <div className="flex min-h-full flex-1 flex-col bg-background text-foreground">
-      <div className={PAGE_FRAME}>
+      <div className={PAGE_CONTAINER_COMPACT}>
         <DirectoryClient locale={locale} initialDomains={[app]} detail />
       </div>
     </div>

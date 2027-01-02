@@ -1,6 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+} from 'react';
+import { IconChevronDown } from '@tabler/icons-react';
+import { cn } from 'cn';
 
 export type TableOfContentsItem = {
   id: string;
@@ -124,10 +134,17 @@ function groupTocItems(items: TableOfContentsItem[]): TocGroup[] {
 
 export function TableOfContents({ items, title }: TableOfContentsProps) {
   const [activeId, setActiveId] = useState<string | null>(() => items[0]?.id ?? null);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const toggleButtonRef = useRef<HTMLButtonElement | null>(null);
   const pinnedRef = useRef<PinnedState | null>(null);
   const pinSeqRef = useRef(0);
   const startPinRef = useRef<((id: string) => void) | null>(null);
+  const mobileOpenRef = useRef(mobileOpen);
+  const previousMobileOpenRef = useRef(mobileOpen);
+  const syncMobileOpenRef = useRef<((open: boolean) => void) | null>(null);
+  const titleId = useId();
+  const listId = useId();
 
   const setActive = useCallback((id: string | null) => {
     setActiveId((previous) => (previous === id ? previous : id));
@@ -141,8 +158,8 @@ export function TableOfContents({ items, title }: TableOfContentsProps) {
     const ids = items.map((item) => item.id);
     const idSet = new Set(ids);
     const desktopMql = window.matchMedia(DESKTOP_MEDIA_QUERY);
-    const isDesktop = desktopMql.matches;
-    let listenersAttached = false;
+    let isDesktop = desktopMql.matches;
+    let scrollListenersAttached = false;
     let scrollRafId: number | null = null;
     let mountRafId: number | null = null;
     let landingRafIds: number[] = [];
@@ -181,6 +198,34 @@ export function TableOfContents({ items, title }: TableOfContentsProps) {
         threshold: getAnchorTop() + 16,
       });
       setActive(nextId);
+    };
+
+    const reevaluatePinAndSync = () => {
+      const pinned = pinnedRef.current;
+      if (pinned) {
+        if (pinned.pending) {
+          // ハッシュ遷移直後の 2-rAF / scrollend 着地確定待ちは finalizeLanding へ委ねる
+          return;
+        }
+        const target = document.getElementById(pinned.id);
+        if (target) {
+          const top = target.getBoundingClientRect().top;
+          const scrollUnchanged =
+            pinned.landingY !== null && !shouldReleasePin(window.scrollY, pinned.landingY);
+          const stillPinnable = isHeadingPinnable(
+            top,
+            window.innerHeight,
+            isAtBottom(),
+            getAnchorTop()
+          );
+          if (scrollUnchanged && stillPinnable) {
+            return;
+          }
+        }
+        // 対象見出し消失・scrollY 移動・または現在見出し座標がピン範囲外 → ピン解除
+        pinnedRef.current = null;
+      }
+      updateActiveFromScroll();
     };
 
     const finalizeLanding = (token: number, source: 'raf' | 'scrollend') => {
@@ -267,10 +312,7 @@ export function TableOfContents({ items, title }: TableOfContentsProps) {
     };
 
     const handleResize = () => {
-      if (pinnedRef.current) {
-        return;
-      }
-      updateActiveFromScroll();
+      reevaluatePinAndSync();
     };
 
     const handleHashChange = () => {
@@ -296,51 +338,79 @@ export function TableOfContents({ items, title }: TableOfContentsProps) {
       finalizeLanding(pinned.token, 'scrollend');
     };
 
-    const attachListeners = () => {
-      if (listenersAttached) {
+    const attachScrollListeners = () => {
+      if (scrollListenersAttached) {
         return;
       }
-      listenersAttached = true;
+      scrollListenersAttached = true;
       window.addEventListener('scroll', handleScroll, { passive: true });
       window.addEventListener('resize', handleResize);
-      window.addEventListener('hashchange', handleHashChange);
       if (supportsScrollEnd) {
         window.addEventListener('scrollend', handleScrollEnd);
       }
     };
 
-    const detachListeners = () => {
-      if (!listenersAttached) {
+    const detachScrollListeners = () => {
+      if (!scrollListenersAttached) {
         return;
       }
-      listenersAttached = false;
+      scrollListenersAttached = false;
       window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('resize', handleResize);
-      window.removeEventListener('hashchange', handleHashChange);
       if (supportsScrollEnd) {
         window.removeEventListener('scrollend', handleScrollEnd);
       }
     };
 
-    const handleMediaChange = (event: MediaQueryListEvent) => {
-      if (event.matches) {
-        attachListeners();
-        if (!pinnedRef.current) {
-          updateActiveFromScroll();
+    const handleMobileOpenChange = (open: boolean) => {
+      if (isDesktop) {
+        if (!open) {
+          // 幅切替直後のコミット済み DOM に対して現在の見出し座標でピンを再評価する
+          reevaluatePinAndSync();
         }
         return;
       }
-      detachListeners();
+      if (open) {
+        attachScrollListeners();
+        // 展開 DOM コミット後に現在の見出し座標でピンを再評価して現在位置を同期する
+        reevaluatePinAndSync();
+        return;
+      }
+      cancelScrollRaf();
+      detachScrollListeners();
+    };
+    syncMobileOpenRef.current = handleMobileOpenChange;
+
+    const handleMediaChange = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        isDesktop = true;
+        cancelScrollRaf();
+        cancelMountRaf();
+        attachScrollListeners();
+        if (mobileOpenRef.current) {
+          setMobileOpen(false);
+          return;
+        }
+        reevaluatePinAndSync();
+        return;
+      }
+      isDesktop = false;
       cancelScrollRaf();
       cancelMountRaf();
       cancelLandingRafs();
-      pinnedRef.current = null;
+      if (!mobileOpenRef.current) {
+        detachScrollListeners();
+        pinnedRef.current = null;
+        return;
+      }
+      reevaluatePinAndSync();
     };
 
     desktopMql.addEventListener('change', handleMediaChange);
+    window.addEventListener('hashchange', handleHashChange);
 
-    if (isDesktop) {
-      attachListeners();
+    if (isDesktop || mobileOpenRef.current) {
+      attachScrollListeners();
     }
 
     const initialHashId = decodeHashFragment(window.location.hash);
@@ -351,25 +421,88 @@ export function TableOfContents({ items, title }: TableOfContentsProps) {
         mountRafId = null;
         updateActiveFromScroll();
       });
+    } else if (mobileOpenRef.current) {
+      reevaluatePinAndSync();
     }
 
     return () => {
       desktopMql.removeEventListener('change', handleMediaChange);
-      detachListeners();
+      window.removeEventListener('hashchange', handleHashChange);
+      detachScrollListeners();
       cancelScrollRaf();
       cancelMountRaf();
       cancelLandingRafs();
       if (startPinRef.current === startPin) {
         startPinRef.current = null;
       }
+      if (syncMobileOpenRef.current === handleMobileOpenChange) {
+        syncMobileOpenRef.current = null;
+      }
     };
   }, [items, setActive]);
+
+  useEffect(() => {
+    mobileOpenRef.current = mobileOpen;
+    if (previousMobileOpenRef.current === mobileOpen) {
+      return;
+    }
+    previousMobileOpenRef.current = mobileOpen;
+    syncMobileOpenRef.current?.(mobileOpen);
+  }, [mobileOpen]);
 
   if (items.length === 0) {
     return null;
   }
 
   const groups = groupTocItems(items);
+
+  const handleLinkClick = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    // Do not preventDefault: let the browser update the hash and scroll natively.
+    const startPin = startPinRef.current;
+    if (startPin) {
+      startPin(id);
+    } else {
+      setActive(id);
+    }
+
+    if (!window.matchMedia(DESKTOP_MEDIA_QUERY).matches && mobileOpen) {
+      setMobileOpen(false);
+      requestAnimationFrame(() => {
+        const target = document.getElementById(id);
+        if (!target) {
+          return;
+        }
+        if (typeof target.scrollIntoView === 'function') {
+          target.scrollIntoView({ block: 'start' });
+        }
+        if (!target.hasAttribute('tabindex')) {
+          target.setAttribute('tabindex', '-1');
+        }
+        target.focus({ preventScroll: true });
+      });
+    }
+  };
+
+  const handleNavKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (
+      event.key === 'Escape' &&
+      mobileOpen &&
+      !window.matchMedia(DESKTOP_MEDIA_QUERY).matches
+    ) {
+      event.preventDefault();
+      setMobileOpen(false);
+      toggleButtonRef.current?.focus();
+    }
+  };
 
   const renderLink = (item: TableOfContentsItem) => {
     const isActive = activeId === item.id;
@@ -380,24 +513,7 @@ export function TableOfContents({ items, title }: TableOfContentsProps) {
         className={`${TOC_LINK_BASE_CLASS} ${
           isActive ? TOC_LINK_ACTIVE_CLASS : TOC_LINK_INACTIVE_CLASS
         }`}
-        onClick={(event) => {
-          if (
-            event.button !== 0 ||
-            event.metaKey ||
-            event.ctrlKey ||
-            event.shiftKey ||
-            event.altKey
-          ) {
-            return;
-          }
-          // Do not preventDefault: let the browser update the hash and scroll natively.
-          const startPin = startPinRef.current;
-          if (startPin) {
-            startPin(item.id);
-          } else {
-            setActive(item.id);
-          }
-        }}
+        onClick={(event) => handleLinkClick(event, item.id)}
       >
         {item.text}
       </a>
@@ -405,18 +521,48 @@ export function TableOfContents({ items, title }: TableOfContentsProps) {
   };
 
   return (
-    <nav aria-labelledby="toc-title" className="sticky top-24">
+    <nav
+      aria-labelledby={titleId}
+      className="lg:sticky lg:top-24"
+      onKeyDown={handleNavKeyDown}
+    >
       <div
         ref={scrollContainerRef}
         className="max-h-[calc(100dvh-8rem)] overflow-y-auto overscroll-contain rounded-xl border border-border bg-card p-4 shadow-none"
       >
         <p
-          id="toc-title"
-          className="border-b border-border pb-2 text-sm leading-[1.4] font-semibold text-foreground"
+          id={titleId}
+          className="hidden border-b border-border pb-2 text-sm leading-[1.4] font-semibold text-foreground lg:block"
         >
           {title}
         </p>
-        <ol className="mt-3 flex flex-col gap-0.5">
+        <button
+          ref={toggleButtonRef}
+          type="button"
+          aria-expanded={mobileOpen}
+          aria-controls={listId}
+          onClick={() => setMobileOpen((prev) => !prev)}
+          className="flex min-h-11 w-full items-center justify-between gap-2 rounded-sm text-left text-sm leading-[1.4] font-semibold text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background lg:hidden"
+        >
+          <span>{title}</span>
+          <IconChevronDown
+            size={16}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className={cn(
+              'size-4 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none',
+              mobileOpen && 'rotate-180'
+            )}
+          />
+        </button>
+        <ol
+          id={listId}
+          className={
+            mobileOpen
+              ? 'mt-3 flex flex-col gap-0.5 border-t border-border pt-3 lg:border-t-0 lg:pt-0'
+              : 'hidden flex-col gap-0.5 lg:mt-3 lg:flex'
+          }
+        >
           {groups.map((group) => (
             <li key={group.item.id}>
               {renderLink(group.item)}

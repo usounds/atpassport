@@ -19,6 +19,9 @@ export type MarkdownProseOptions = {
 const LINK_CLASS =
   'rounded-sm font-medium text-primary underline underline-offset-4 hover:text-primary/80 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
 
+const HEADING_FOCUS_CLASS =
+  'rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
+
 const BLUESKY_EMBED_LANGUAGE_CLASS = 'language-bluesky-embed';
 
 function hasClassToken(className: string | undefined, token: string): boolean {
@@ -87,7 +90,12 @@ export function createMarkdownComponents(
       return (
         <h2
           id={id}
-          className="mt-8 mb-3 scroll-mt-24 font-heading text-xl leading-[1.4] font-bold first:mt-0"
+          tabIndex={id ? -1 : undefined}
+          className={
+            id
+              ? `mt-8 mb-3 scroll-mt-24 font-heading text-xl leading-[1.4] font-bold first:mt-0 ${HEADING_FOCUS_CLASS}`
+              : 'mt-8 mb-3 scroll-mt-24 font-heading text-xl leading-[1.4] font-bold first:mt-0'
+          }
         >
           {children}
         </h2>
@@ -99,9 +107,10 @@ export function createMarkdownComponents(
       return (
         <h3
           id={id}
+          tabIndex={id ? -1 : undefined}
           className={
             id
-              ? 'mt-6 mb-2 text-lg leading-normal font-semibold first:mt-0 scroll-mt-24'
+              ? `mt-6 mb-2 text-lg leading-normal font-semibold first:mt-0 scroll-mt-24 ${HEADING_FOCUS_CLASS}`
               : 'mt-6 mb-2 text-lg leading-normal font-semibold first:mt-0'
           }
         >

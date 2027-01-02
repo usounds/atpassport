@@ -1,6 +1,13 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import { useTranslations } from 'next-intl';
 import { cn } from 'cn';
 import {
@@ -9,6 +16,7 @@ import {
   IconFileCheck,
   IconInfoCircle,
   IconLoader2,
+  IconMinus,
   IconServer,
 } from '@tabler/icons-react';
 import { Alert } from '@/components/ui/alert';
@@ -42,9 +50,22 @@ interface VerifyDomainStepperProps {
 type Method = 'oauth' | 'file' | 'dns';
 
 const STEP_HEADING_CLASS =
-  'm-0 min-w-0 rounded-sm font-heading text-lg leading-[1.35] font-bold [overflow-wrap:anywhere] focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background';
+  'm-0 min-w-0 scroll-mt-24 rounded-sm font-heading text-lg leading-[1.35] font-bold [overflow-wrap:anywhere] focus:outline-hidden data-[focus-ring=visible]:ring-2 data-[focus-ring=visible]:ring-ring data-[focus-ring=visible]:ring-offset-2 data-[focus-ring=visible]:ring-offset-background data-[focus-ring=visible]:forced-colors:outline-2 data-[focus-ring=visible]:forced-colors:outline-offset-2 data-[focus-ring=visible]:forced-colors:outline-[Highlight]';
 
 const FIELD_ERROR_CLASS = 'm-0 text-sm leading-relaxed text-destructive-subtle-foreground';
+
+const DEFAULT_HEADING_ANCHOR_TOP = 96;
+
+function getHeadingAnchorTop(): number {
+  if (typeof document === 'undefined') return DEFAULT_HEADING_ANCHOR_TOP;
+  const fontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const rootFontSize = Number.isFinite(fontSize) && fontSize > 0 ? fontSize : 16;
+  return rootFontSize * 6;
+}
+
+type StepState = 'current' | 'completed' | 'skipped' | 'upcoming';
+
+const MODALITY_KEYS = ['Tab', 'Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
 export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVerifyOAuth, onVerifyFile, loading }: VerifyDomainStepperProps) {
   const t = useTranslations('Developers');
@@ -62,11 +83,14 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
   const [boardingEnabled, setBoardingEnabled] = useState(false);
   const [boardingUrl, setBoardingUrl] = useState('');
   const [boardingError, setBoardingError] = useState<string | null>(null);
+  const [visibleFocusStep, setVisibleFocusStep] = useState<number | null>(null);
+  const [visitedAppInfo, setVisitedAppInfo] = useState(false);
 
   const stepHeadingRefs = useRef<Array<HTMLHeadingElement | null>>([null, null, null]);
   const reviewHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const boardingInputRef = useRef<HTMLInputElement | null>(null);
-  const pendingFocusRef = useRef<number | null>(null);
+  const pendingFocusRef = useRef<{ target: number; showFocusRing: boolean } | null>(null);
+  const lastInputModalityRef = useRef<'keyboard' | 'pointer'>('keyboard');
 
   const stepIds = [`${uid}-step-verify`, `${uid}-step-app-info`, `${uid}-step-boarding`];
   const reviewHeadingId = `${uid}-review`;
@@ -84,19 +108,50 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
   const boardingUrlInputId = `${uid}-boarding-url`;
 
   useEffect(() => {
-    const target = pendingFocusRef.current;
-    if (target === null) return;
+    const pending = pendingFocusRef.current;
+    if (pending === null) return;
     pendingFocusRef.current = null;
+    const { target, showFocusRing } = pending;
+    setVisibleFocusStep(showFocusRing ? target : null);
+    if (target === 1) setVisitedAppInfo(true);
     const heading = target === 3
       ? reviewHeadingRef.current
       : stepHeadingRefs.current[target] ?? null;
-    heading?.focus({ preventScroll: true });
+    if (!heading) return;
+    const rect = heading.getBoundingClientRect();
+    const anchorTop = getHeadingAnchorTop();
+    const isOutOfView =
+      rect.height > 0 && (rect.top < anchorTop || rect.bottom > window.innerHeight);
+    if (isOutOfView && typeof heading.scrollIntoView === 'function') {
+      const prefersReducedMotion =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      heading.scrollIntoView({
+        block: 'start',
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      });
+    }
+    heading.focus({ preventScroll: true });
   }, [active]);
 
-  const goTo = (target: number) => {
+  const goTo = (target: number, event?: ReactMouseEvent<HTMLButtonElement>) => {
     if (target === active) return;
-    pendingFocusRef.current = target;
+    const modality: 'keyboard' | 'pointer' = event
+      ? (event.detail === 0 ? 'keyboard' : 'pointer')
+      : lastInputModalityRef.current;
+    pendingFocusRef.current = { target, showFocusRing: modality === 'keyboard' };
     setActive(target);
+  };
+
+  const handleRootPointerDownCapture = () => {
+    lastInputModalityRef.current = 'pointer';
+    setVisibleFocusStep(null);
+  };
+
+  const handleRootKeyDownCapture = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (MODALITY_KEYS.includes(event.key)) {
+      lastInputModalityRef.current = 'keyboard';
+    }
   };
 
   const resetSources = () => {
@@ -128,14 +183,14 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
     normalizedDomain && !validDomain ? t('invalid_domain_format') : undefined;
 
   const canContinue = !!method && validDomain && !alreadyVerified && (method !== 'oauth' || isOwnDomain) && !checkingSource;
-  const continueToBoarding = () => {
+  const continueToBoarding = (event?: ReactMouseEvent<HTMLButtonElement>) => {
     if (!canContinue) return;
     if (isPublic && externalEnabled && selectedSources.length === 0) {
       setSourceError(t('app_info_source_required'));
       return;
     }
     setBoardingError(null);
-    goTo(isPublic ? 2 : 3);
+    goTo(isPublic ? 2 : 3, event);
   };
   const validateBoarding = () => {
     if (!canContinue || (isPublic && externalEnabled && selectedSources.length === 0)) return false;
@@ -170,10 +225,32 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
     return index < active;
   };
 
-  const handleSelectStep = (index: number) => {
+  const handleSelectStep = (index: number, event?: ReactMouseEvent<HTMLButtonElement>) => {
     if (loading || index === active || !canSelectStep(index)) return;
-    goTo(index);
+    goTo(index, event);
   };
+
+  const isStep0Valid = Boolean(method) && validDomain && !alreadyVerified && (method !== 'oauth' || isOwnDomain);
+  const isStep1Valid = !isPublic || !externalEnabled || selectedSources.length > 0;
+  const stepStates: StepState[] = [
+    active === 0
+      ? 'current'
+      : active > 0 && isStep0Valid
+        ? 'completed'
+        : 'upcoming',
+    active === 1
+      ? 'current'
+      : active > 1 && isStep0Valid && visitedAppInfo && isStep1Valid
+        ? 'completed'
+        : 'upcoming',
+    !isPublic
+      ? 'skipped'
+      : active === 2
+        ? 'current'
+        : active > 2 && isPublic && isStep0Valid && isStep1Valid
+          ? 'completed'
+          : 'upcoming',
+  ];
 
   const methodOptions: Array<{
     key: Method;
@@ -228,44 +305,108 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
     [t('boarding_section'), isPublic && boardingEnabled ? toHttpsUrl(boardingUrl) : t('boarding_not_configured')],
   ];
 
+  const connectorClass = (stepIndex: number, orientation: 'horizontal' | 'vertical') => {
+    if (stepIndex === 1 && stepStates[2] === 'skipped') {
+      return orientation === 'horizontal'
+        ? 'border-t-2 border-dashed border-border bg-transparent'
+        : 'border-l-2 border-dashed border-border bg-transparent';
+    }
+    const completedConnector = stepIndex === 0
+      ? stepStates[0] === 'completed'
+      : stepStates[1] === 'completed' && stepStates[2] !== 'skipped';
+    return completedConnector ? 'bg-primary' : 'bg-border';
+  };
+
   return (
-    <div className="@container flex min-w-0 flex-col gap-6">
+    <div
+      className="@container flex min-w-0 flex-col gap-6"
+      onPointerDownCapture={handleRootPointerDownCapture}
+      onKeyDownCapture={handleRootKeyDownCapture}
+    >
       <TooltipProvider delayDuration={0}>
-        <ol className="m-0 grid list-none grid-cols-1 gap-3 p-0 @md:grid-cols-3">
+        <ol className="m-0 grid list-none grid-cols-1 gap-2 border-b border-border pb-5 p-0 @md:grid-cols-3 @md:gap-0">
           {stepLabels.map((label, index) => {
+            const stepState = stepStates[index];
             const isCurrent = active === index;
-            const completed = index === 2 ? isPublic && active > 2 : index < active;
+            const isCompleted = stepState === 'completed';
+            const isSkipped = stepState === 'skipped';
+            const isDisabled = Boolean(loading) || !(isCurrent || canSelectStep(index));
             const selectable = isCurrent || canSelectStep(index);
             return (
-              <li key={label} className="m-0 min-w-0 list-none p-0">
+              <li key={label} className="relative m-0 min-w-0 list-none p-0">
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   aria-current={isCurrent ? 'step' : undefined}
                   disabled={loading || !selectable}
-                  onClick={() => handleSelectStep(index)}
+                  data-step-state={stepState}
+                  onClick={(event) => handleSelectStep(index, event)}
                   className={cn(
-                    'box-border flex h-auto min-h-11 w-full items-center justify-start gap-2.5 rounded-lg border bg-card px-3 py-2.5 text-left text-sm font-medium whitespace-normal text-foreground',
-                    isCurrent ? 'border-primary bg-primary/5 font-semibold' : 'border-input',
+                    'group relative box-border flex h-auto min-h-11 w-full items-center justify-start gap-3 rounded-lg bg-transparent px-3 py-2 text-left text-sm font-medium whitespace-normal text-foreground @md:flex-col @md:items-center @md:justify-start @md:gap-2 @md:px-2 @md:py-1.5 @md:text-center',
+                    loading ? 'disabled:opacity-60' : 'disabled:opacity-100',
+                    isCurrent && 'bg-primary/5 @md:bg-transparent',
                   )}
                 >
                   <span
                     aria-hidden="true"
                     className={cn(
-                      'inline-flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold',
-                      completed
-                        ? 'border-primary bg-primary text-primary-foreground'
+                      'inline-flex size-7 shrink-0 items-center justify-center rounded-full @md:size-8',
+                      isCompleted
+                        ? 'border border-primary bg-primary text-primary-foreground'
                         : isCurrent
-                          ? 'border-primary text-primary'
-                          : 'border-input text-muted-foreground',
+                          ? 'border-2 border-primary bg-primary/10 font-mono text-xs font-bold tabular-nums text-primary ring-4 ring-primary/15'
+                          : isSkipped
+                            ? 'border border-dashed border-border bg-muted/50 text-muted-foreground'
+                            : cn(
+                                'border border-border font-mono text-xs font-medium tabular-nums text-muted-foreground',
+                                isDisabled ? 'bg-muted/40' : 'bg-background',
+                              ),
                     )}
                   >
-                    {completed
-                      ? <IconCheck size={16} strokeWidth={1.75} aria-hidden="true" />
-                      : index + 1}
+                    {isCompleted ? (
+                      <IconCheck size={15} strokeWidth={2.25} aria-hidden="true" />
+                    ) : isSkipped ? (
+                      <IconMinus size={14} strokeWidth={2} aria-hidden="true" />
+                    ) : (
+                      index + 1
+                    )}
                   </span>
-                  <span className="min-w-0 leading-snug break-words [overflow-wrap:anywhere]">{label}</span>
+                  <span
+                    className={cn(
+                      'min-w-0 text-sm leading-snug break-words [overflow-wrap:anywhere]',
+                      isCompleted
+                        ? 'font-medium text-foreground'
+                        : isCurrent
+                          ? 'font-semibold text-primary'
+                          : isSkipped
+                            ? 'font-normal text-muted-foreground'
+                            : cn(
+                                'font-medium text-muted-foreground',
+                                !isDisabled && 'group-hover:text-foreground',
+                              ),
+                    )}
+                  >
+                    {label}
+                  </span>
                 </Button>
+                {index < stepLabels.length - 1 && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'pointer-events-none absolute top-[1.375rem] left-[calc(50%+1.375rem)] right-[calc(-50%+1.375rem)] hidden h-[2px] @md:block',
+                        connectorClass(index, 'horizontal'),
+                      )}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'pointer-events-none absolute top-10 bottom-[-0.5rem] left-[1.625rem] w-[2px] @md:hidden',
+                        connectorClass(index, 'vertical'),
+                      )}
+                    />
+                  </>
+                )}
               </li>
             );
           })}
@@ -277,6 +418,8 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
               id={stepIds[0]}
               ref={(node) => { stepHeadingRefs.current[0] = node; }}
               tabIndex={-1}
+              data-focus-ring={visibleFocusStep === 0 ? 'visible' : undefined}
+              onBlur={() => setVisibleFocusStep(null)}
               className={STEP_HEADING_CLASS}
             >
               {t('step_verify')}
@@ -411,7 +554,7 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
             ))}
 
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <Button type="button" onClick={() => goTo(1)} disabled={loading || !canContinue}>
+              <Button type="button" onClick={(event) => goTo(1, event)} disabled={loading || !canContinue}>
                 {t('next_step')}
               </Button>
             </div>
@@ -424,35 +567,39 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
               id={stepIds[1]}
               ref={(node) => { stepHeadingRefs.current[1] = node; }}
               tabIndex={-1}
+              data-focus-ring={visibleFocusStep === 1 ? 'visible' : undefined}
+              onBlur={() => setVisibleFocusStep(null)}
               className={STEP_HEADING_CLASS}
             >
               {t('step_app_info')}
             </h3>
 
-            <div className="flex min-w-0 items-center gap-2">
-              <Switch
-                id={listSwitchId}
-                checked={isPublic}
-                disabled={loading}
-                aria-labelledby={listSwitchLabelId}
-                className="shrink-0"
-                onCheckedChange={(checked) => {
-                  setIsPublic(checked);
-                  if (!checked) {
-                    resetSources();
-                    setBoardingEnabled(false);
-                    setBoardingUrl('');
-                    setBoardingError(null);
-                  }
-                }}
-              />
-              <Label
-                id={listSwitchLabelId}
-                htmlFor={listSwitchId}
-                className="min-w-0 cursor-pointer text-sm font-medium leading-[1.5] [overflow-wrap:anywhere]"
-              >
-                {t('list_in_directory')}
-              </Label>
+            <div className="overflow-hidden rounded-lg border border-border bg-card">
+              <div className="relative flex min-w-0 items-center ps-3.5">
+                <Switch
+                  id={listSwitchId}
+                  checked={isPublic}
+                  disabled={loading}
+                  aria-labelledby={listSwitchLabelId}
+                  className="relative z-10 shrink-0"
+                  onCheckedChange={(checked) => {
+                    setIsPublic(checked);
+                    if (!checked) {
+                      resetSources();
+                      setBoardingEnabled(false);
+                      setBoardingUrl('');
+                      setBoardingError(null);
+                    }
+                  }}
+                />
+                <Label
+                  id={listSwitchLabelId}
+                  htmlFor={listSwitchId}
+                  className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center py-2.5 pe-3.5 ps-3 text-sm font-medium leading-[1.5] text-foreground [overflow-wrap:anywhere] before:absolute before:inset-0 before:content-[''] peer-disabled:cursor-not-allowed peer-disabled:opacity-60"
+                >
+                  {t('list_in_directory')}
+                </Label>
+              </div>
             </div>
 
             {isPublic && (
@@ -504,10 +651,10 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
             )}
 
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <Button type="button" variant="ghost" disabled={loading} onClick={() => goTo(0)}>
+              <Button type="button" variant="ghost" disabled={loading} onClick={(event) => goTo(0, event)}>
                 {t('go_back')}
               </Button>
-              <Button type="button" onClick={continueToBoarding} disabled={loading || !canContinue}>
+              <Button type="button" onClick={(event) => continueToBoarding(event)} disabled={loading || !canContinue}>
                 {t('next_step')}
               </Button>
             </div>
@@ -520,30 +667,34 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
               id={stepIds[2]}
               ref={(node) => { stepHeadingRefs.current[2] = node; }}
               tabIndex={-1}
+              data-focus-ring={visibleFocusStep === 2 ? 'visible' : undefined}
+              onBlur={() => setVisibleFocusStep(null)}
               className={STEP_HEADING_CLASS}
             >
               {t('boarding_section')}
             </h3>
 
-            <div className="flex min-w-0 items-center gap-2">
-              <Switch
-                id={boardingSwitchId}
-                checked={boardingEnabled}
-                disabled={loading}
-                aria-labelledby={boardingSwitchLabelId}
-                className="shrink-0"
-                onCheckedChange={(checked) => {
-                  setBoardingEnabled(checked);
-                  setBoardingError(null);
-                }}
-              />
-              <Label
-                id={boardingSwitchLabelId}
-                htmlFor={boardingSwitchId}
-                className="min-w-0 cursor-pointer text-sm font-medium leading-[1.5] [overflow-wrap:anywhere]"
-              >
-                {t('boarding_enable_toggle')}
-              </Label>
+            <div className="overflow-hidden rounded-lg border border-border bg-card">
+              <div className="relative flex min-w-0 items-center ps-3.5">
+                <Switch
+                  id={boardingSwitchId}
+                  checked={boardingEnabled}
+                  disabled={loading}
+                  aria-labelledby={boardingSwitchLabelId}
+                  className="relative z-10 shrink-0"
+                  onCheckedChange={(checked) => {
+                    setBoardingEnabled(checked);
+                    setBoardingError(null);
+                  }}
+                />
+                <Label
+                  id={boardingSwitchLabelId}
+                  htmlFor={boardingSwitchId}
+                  className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center py-2.5 pe-3.5 ps-3 text-sm font-medium leading-[1.5] text-foreground [overflow-wrap:anywhere] before:absolute before:inset-0 before:content-[''] peer-disabled:cursor-not-allowed peer-disabled:opacity-60"
+                >
+                  {t('boarding_enable_toggle')}
+                </Label>
+              </div>
             </div>
 
             {boardingEnabled && (
@@ -569,13 +720,13 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
             )}
 
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <Button type="button" variant="ghost" disabled={loading} onClick={() => goTo(1)}>
+              <Button type="button" variant="ghost" disabled={loading} onClick={(event) => goTo(1, event)}>
                 {t('go_back')}
               </Button>
               <Button
                 type="button"
-                onClick={() => {
-                  if (validateBoarding()) goTo(3);
+                onClick={(event) => {
+                  if (validateBoarding()) goTo(3, event);
                   else boardingInputRef.current?.focus({ preventScroll: true });
                 }}
                 disabled={loading || !canContinue}
@@ -592,6 +743,8 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
               id={reviewHeadingId}
               ref={reviewHeadingRef}
               tabIndex={-1}
+              data-focus-ring={visibleFocusStep === 3 ? 'visible' : undefined}
+              onBlur={() => setVisibleFocusStep(null)}
               className={STEP_HEADING_CLASS}
             >
               {t('registration_review')}
@@ -609,7 +762,7 @@ export function VerifyDomainStepper({ did, handle, registeredDomains = [], onVer
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <Button type="button" variant="ghost" disabled={loading} onClick={() => goTo(isPublic ? 2 : 1)}>
+              <Button type="button" variant="ghost" disabled={loading} onClick={(event) => goTo(isPublic ? 2 : 1, event)}>
                 {t('go_back')}
               </Button>
               <Button type="button" onClick={submit} disabled={loading || !canContinue} aria-busy={loading || undefined}>
